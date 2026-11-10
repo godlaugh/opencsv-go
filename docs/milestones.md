@@ -1,5 +1,29 @@
 # Milestones
 
+## Status and Next Goal
+
+Planning review: 2026-11-11, against commit `166d3c5`.
+This is a scope/status assessment, not a fresh full acceptance run.
+Keep the original M0-M7 numbering below; implementation has progressed across
+milestones rather than completing them strictly in order.
+
+| Milestone | Current status | Remaining acceptance work |
+| --- | --- | --- |
+| M0 | Complete | Completed in `v0.1`. |
+| M1 | Core paths implemented; not fully accepted | Native file picker, preview-first background indexing with progress/cancellation, and current end-to-end first-screen evidence. |
+| M2 | Common editing implemented; not fully accepted | Operation-based undo instead of general full-record snapshots, plus repeatable fidelity/recovery acceptance. |
+| M3 | Most interactions implemented; not fully accepted | Column pinning and repeatable million-row interaction/performance acceptance. |
+| M4 | Main filter/profile workflows implemented; not fully accepted | Complete type-confidence/sample explanations and end-to-end acceptance of the planned filter/profile scope. |
+| M5 | Working SQL foundation; not fully accepted | Typed schema overrides, saved query snippets, and complete numeric/date/error-behavior acceptance. |
+| M6 | Partially implemented | 1 GB evidence, memory budgets, large-operation hardening, desktop integration and cross-platform packaging. |
+| M7 | Not started as a user-facing extension system | Internal commands are not yet a public extension API, plugin system or AI workflow. |
+
+**Next proposed goal:** [Local Alpha Acceptance](next-goal-alpha.md).
+It delivers a bounded, usable subset of M1-M5 and checks existing reliability
+features from M6. It does **not** complete all of M1-M5 or replace their original
+requirements. Deferred items stay open under their original milestone.
+Do not introduce MyGo or start M7 in this goal.
+
 ## M0: Foundation
 
 Goal: prove the Go-first core and UI performance path.
