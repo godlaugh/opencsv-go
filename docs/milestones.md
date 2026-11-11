@@ -1,23 +1,23 @@
 # Milestones
 
-## Status and Next Goal
+## Status
 
-Planning review: 2026-11-11, against commit `166d3c5`.
-This is a scope/status assessment, not a fresh full acceptance run.
+Status updated: 2026-11-11, after accepted implementation `0954430`.
 Keep the original M0-M7 numbering below; implementation has progressed across
 milestones rather than completing them strictly in order.
-The table retains that pre-Alpha planning assessment; fresh scoped acceptance
-evidence is recorded in [alpha-verification.md](alpha-verification.md).
+Scoped evidence is recorded in [alpha-verification.md](alpha-verification.md)
+and [large-file-read-verification.md](large-file-read-verification.md). Neither
+checkpoint replaces the uncompleted original milestone requirements.
 
 | Milestone | Current status | Remaining acceptance work |
 | --- | --- | --- |
 | M0 | Complete | Completed in `v0.1`. |
-| M1 | Core paths implemented; not fully accepted | Native file picker, preview-first background indexing with progress/cancellation, and current end-to-end first-screen evidence. |
-| M2 | Common editing implemented; not fully accepted | Operation-based undo instead of general full-record snapshots, plus repeatable fidelity/recovery acceptance. |
-| M3 | Most interactions implemented; not fully accepted | Column pinning and repeatable million-row interaction/performance acceptance. |
-| M4 | Main filter/profile workflows implemented; not fully accepted | Complete type-confidence/sample explanations and end-to-end acceptance of the planned filter/profile scope. |
-| M5 | Working SQL foundation; not fully accepted | Typed schema overrides, saved query snippets, and complete numeric/date/error-behavior acceptance. |
-| M6 | Partially implemented | 1 GB evidence, memory budgets, large-operation hardening, desktop integration and cross-platform packaging. |
+| M1 | Bounded reading slice accepted; not fully complete | Native file picker/desktop integration and broader original format/platform scope. Preview-first 1 GB reading, progress/cancellation and window evidence now pass. |
+| M2 | Small-file Alpha editing/fidelity/recovery accepted; not fully complete | Operation-based undo instead of general full-record snapshots and large-file editing/recovery. |
+| M3 | Common interactions and 60 Hz million-row scrolling accepted; not fully complete | Column pinning and the remaining original grid UX scope. |
+| M4 | Bounded Alpha filter/profile workflows accepted; not fully complete | Complete type-confidence/sample explanations and the broader planned scope. |
+| M5 | Bounded Alpha SQL workflows accepted; not fully complete | Typed schema overrides, saved query snippets and broader numeric/date/error behavior. |
+| M6 | 1 GB read-only resource/lifecycle slice accepted; not fully complete | Large operations/editing, broader file-shape memory hardening, desktop integration and cross-platform packaging. |
 | M7 | Not started as a user-facing extension system | Internal commands are not yet a public extension API, plugin system or AI workflow. |
 
 **Completed checkpoint (2026-11-11):** [Local Alpha Acceptance](next-goal-alpha.md).
@@ -27,20 +27,17 @@ features from M6. It does **not** complete all of M1-M5 or replace their origina
 requirements. Deferred items stay open under their original milestone.
 No MyGo or M7 work was introduced.
 
-**Active goal (accepted 2026-11-11):**
+**Completed checkpoint (2026-11-11):**
 [Progressive Large-File Reading](next-goal-large-file-read.md).
 Deliver preview-first local-path reading up to approximately 1 GB, cancellable
 background indexing and bounded resources. This is an M1/M6 reading slice, not
-large-file editing or full M6 completion. Implementation is in progress;
-the original Alpha acceptance remains a regression requirement.
-
-Current implementation checkpoint: preview-first reading, background index
-control, source-version isolation and bounded APIs/UI are implemented; LF-02
-through LF-07 have behavioral evidence. Formal LP-01 through LP-04 and the
-current desktop Alpha rerun remain pending under the non-interference policy.
+large-file editing or full M6 completion. LF-01 through LF-08 and LP-01 through
+LP-04 pass, as does the complete Alpha rerun: 38 desktop cases passed without
+skips, on the authorized 60 Hz Yomado work screen. Read-only mode and explicit
+format/resource boundaries remain part of the accepted contract.
 See [large-file-read-verification.md](large-file-read-verification.md) and the
-[pre-acceptance trial guide](large-file-read-trial.md). This advances the M1/M6
-reading scope without closing either original milestone.
+[trial guide](large-file-read-trial.md). The task screen and test processes are
+closed. Stop for user feedback; no next goal is started automatically.
 
 ## M0: Foundation
 

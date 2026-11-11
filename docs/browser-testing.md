@@ -25,6 +25,8 @@ after native browser observation timed out. The user-authorized retry passed
 native screenshot/input checks and measured 16.7 ms median frame intervals.
 No personal app windows were moved. A saved screen name or a prior preflight
 does not authorize reuse without checking the current desktop and ownership.
+The subsequent formal run passed all 38 cases; the task screen was then closed
+and the original physical main-display layout was verified unchanged.
 
 Before enabling desktop tests:
 

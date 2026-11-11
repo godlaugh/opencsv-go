@@ -1,6 +1,7 @@
 # Next Goal: Progressive Large-File Reading
 
-Status: in progress; accepted by the user on 2026-11-11.
+Status: completed and verified 2026-11-11; stopped for user feedback.
+Accepted by the user on 2026-11-11; final tested implementation `0954430`.
 Planned 2026-11-11 against `10e00a5`.
 Prerequisite: the bounded [local Alpha](alpha-verification.md) is accepted.
 Execution evidence is tracked in [large-file-read-verification.md](large-file-read-verification.md).
@@ -29,7 +30,7 @@ Alpha workflows intact.
   involve different contracts. Combining them with the read-path change would
   make the next goal substantially harder to verify and finish.
 
-Current code evidence, not new performance measurements:
+Baseline code evidence at planning time, not new performance measurements:
 
 | Area | Current implementation | Required change |
 | --- | --- | --- |

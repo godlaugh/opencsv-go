@@ -1,38 +1,169 @@
 # Progressive Large-File Read Verification
 
-Status: in progress, started 2026-11-11.
+Status: accepted 2026-11-11; stopped for user feedback after final handoff.
 Scope: [next-goal-large-file-read.md](next-goal-large-file-read.md).
-Product baseline: `10e00a5`. No new gate is passed by prior Alpha evidence alone.
+Product baseline: `10e00a5`. Final tested implementation: `0954430` (clean worktree).
+All LF-01 through LF-08 and LP-01 through LP-04 pass in the scoped environment
+below, including a fresh complete Alpha rerun. Later handoff edits are docs-only.
 
 ## Execution Checkpoints
 
 - Baseline and incremental core: index/window contract and bounded complete-record
-  preview implemented and verified; end-to-end first screen remains pending.
+  preview implemented and verified, including natural interactive first screens.
 - Session lifecycle and API: bounded automatic routing, progress/control/window
   APIs, whole-document guards and delivery-failure cleanup implemented and
   verified at core/session/handler level; browser integration is recorded below.
 - Browser integration: implemented; nine natural/headless behavior cases and
   thirteen deterministic lifecycle cases pass, including held-reader grid proof.
 - Acceptance and handoff: behavioral and real-disconnect evidence gathered below;
-  production-path performance scripts and independent RSS instrumentation are
-  prepared and calibrated headlessly; desktop acceptance and final handoff remain pending.
+  production-path LP and complete Alpha desktop acceptance passed. The trial guide
+  and original milestone scope are updated; owned verification processes and the
+  temporary work screen are closed.
 
 ## Acceptance Ledger
 
 | ID | Status | Evidence |
 | --- | --- | --- |
-| LF-01 | Independence proven; natural timing pending | Held-zero-byte index with real populated/selectable grid, bounded preview I/O and compact JSON; LP-01 natural timing still required |
-| LF-02 | Behavioral checks passed | Core chunk oracle plus browser-linked partial first/middle/boundary windows, pending-without-I/O, header/no-header and LF/CRLF EOF cases |
-| LF-03 | Behavioral checks passed | All six states, two generations, monotonic status history, partial labels and final EOF count checked |
-| LF-04 | Behavioral checks passed | Natural and held cancel/close, blocked-window cancellation, retry, old-generation rejection and late open/session/progress/window/copy isolation |
-| LF-05 | Behavioral checks passed | Replace/truncate/delete/same-size metadata changes during indexing and after window I/O, plus delayed-response discard; cache cleared and readers closed |
-| LF-06 | Behavioral checks passed | Direct API guards, disabled UI and forced action attempts, unchanged hashes, bilingual failure/cancel/error and unsupported-format checks |
-| LF-07 | Behavioral checks passed | Compact transport, bounded jobs, five natural 1 GB FD/poller cleanup cycles, and real TCP open/retry disconnect cleanup before/partway through delivery |
-| LF-08 | Partial rerun | 13 background Alpha workflow cases pass; three desktop cases and AP-01 through AP-04 still pending |
-| LP-01 | Not run | 100 MB / 1 GB interactive first screen |
-| LP-02 | Core diagnostic only | 1 GB core benchmark below; final session-path measurement pending |
-| LP-03 | Partial behavior evidence | Deterministic sub-second cancellation and five natural 1 GB UI cancellations; formal natural latency measurement pending |
-| LP-04 | Background diagnostic only | Two calibrated 1 GB / 100-window RSS runs below; formal authorized-desktop measurement remains pending |
+| LF-01 | Passed | Held-zero-byte index with real populated/selectable grid, bounded preview I/O and compact JSON; six natural LP-01 measurements |
+| LF-02 | Passed | Core chunk oracle plus browser-linked partial first/middle/boundary windows, pending-without-I/O, header/no-header and LF/CRLF EOF cases |
+| LF-03 | Passed | All six states, two generations, monotonic status history, partial labels and final EOF count checked |
+| LF-04 | Passed | Natural and held cancel/close, blocked-window cancellation, retry, old-generation rejection and late open/session/progress/window/copy isolation |
+| LF-05 | Passed | Replace/truncate/delete/same-size metadata changes during indexing and after window I/O, plus delayed-response discard; cache cleared and readers closed |
+| LF-06 | Passed | Direct API guards, disabled UI and forced action attempts, unchanged hashes, bilingual failure/cancel/error and unsupported-format checks |
+| LF-07 | Passed | Compact transport, bounded jobs, five natural 1 GB FD/poller cleanup cycles, and real TCP open/retry disconnect cleanup before/partway through delivery |
+| LF-08 | Passed | Fresh 16-case desktop Alpha workflow suite and all nine AP cases, including actual system clipboard and 60 Hz scrolling |
+| LP-01 | Passed | Three 100 MB and three 1 GB opens, timed through successful selection and populated pixels |
+| LP-02 | Passed | Three natural 1 GB session-path indexes; exact 5,000,001 source rows and all values/source coordinates in three 160-row windows per run |
+| LP-03 | Passed | Three natural mid-scan cancellations below 1 s with closed source descriptors, plus deterministic blocked-reader evidence |
+| LP-04 | Passed | Dedicated production server/page, one 1 GB plus one small tab, continuous native RSS, 100 nonadjacent windows and bounded transport/cache |
+
+## Final Acceptance
+
+The clean `0954430` desktop run finished **38 passed, zero skipped, zero failed,
+zero flaky** in 137.6 seconds: 16 Alpha workflows, nine Alpha performance cases
+and 13 LP cases. All 74 pre/post page-window checks stayed inside the verified
+work screen. No unexpected browser error was recorded. The first-screen and
+390-pixel viewport screenshots were inspected; real grid content, selection and
+the progress strip rendered correctly.
+
+Reference environment: Apple M2 Max, 64 GiB RAM, macOS 26.6.2 (25G83), Go 1.24.5,
+Node 22.21, Playwright 1.65.0, Chromium 158.0.8127.18. The user authorized desktop
+testing after manual unlock. Yomado 0.3.7 provided a dedicated 1920x1080, **60 Hz**
+work screen at **device pixel ratio 1**, with 1440x900 test viewport. Native
+screenshots and a reversible Settings/Grid interaction were verified before the
+run; preflight measured 16.7 ms median frame intervals. This is not the physical
+Retina display's scale-2 environment; the change is explicit, not hidden in the
+baseline comparison. User windows and the physical main-display layout were not
+changed. Yomado does not isolate input; the user coordinated the short interval.
+
+Fixtures: generated UTF-8, comma, LF, standard quoting and header. The 100 MB file
+is **112,857,510 bytes**, 720,000 data rows x 12 columns; the 1 GB file is
+**1,090,774,595 bytes**, 5,000,000 data rows x 16 columns. Each LP test starts a
+fresh browser context and dedicated server. OS caches were **not** flushed; the
+first run is reported separately and is not called a cold-cache result.
+
+| Metric | First Run | Run 2 | Run 3 | Gate |
+| --- | --- | --- | --- | --- |
+| LP-01 100 MB interactive screen | 131.2 ms | 135.6 ms | 122.5 ms | < 2,000 ms each |
+| LP-01 1 GB interactive screen | 156.8 ms | 277.6 ms | 118.9 ms | < 5,000 ms each |
+| LP-02 1 GB full index | 3,029.8 ms | 2,895.4 ms | 2,925.9 ms | < 15,000 ms each |
+| LP-02 maximum of three windows | 1.974 ms | 2.167 ms | 2.144 ms | < 100 ms each |
+| LP-03 cancel through closed FD | 130.97 ms | 139.52 ms | 133.58 ms | < 1,000 ms each |
+
+Every open returned an incomplete index and real preview, not an offset array.
+Each LP-02 run verified all 7,680 cell values plus 480 source coordinates across
+first/middle/last windows; final source count was exactly 5,000,001. LP-03 began
+with 3.67-4.20 MB processed and one actual source descriptor, then verified zero
+descriptors after the cancel handler joined its job. The small tab remained editable.
+
+LP-04 covered loaded-empty-app idle, open, natural indexing, switching to/editing
+a small tab and 100 nonadjacent large-file windows. There were **493 native RSS
+samples**, requested every 25 ms; maximum actual gap was **31.360 ms**, maximum
+sample duration 0.142 ms. No GC was forced. The page renderer was identified by
+its own trace marker, independently cross-checked and unchanged after measurement.
+
+| LP-04 Measurement | Observed | Limit |
+| --- | --- | --- |
+| Go-server peak RSS / increase from idle | 95.30 MiB / **76.47 MiB** | Increase <= 512 MiB |
+| Page-renderer peak RSS / increase from idle | 215.05 MiB / **60.59 MiB** | Increase <= 256 MiB |
+| Peak Go / JS heap | 68.46 / 9.16 MiB | Reported separately from RSS |
+| Clean cached rows | **4,096** | <= 4,096 |
+| Open / session response | 35,478 / 71,145 bytes | Each <= 1 MiB, no offsets |
+| Largest measured status response | 208 bytes | <= 16 KiB, no offsets |
+
+The existing Alpha thresholds also passed unchanged in meaning:
+
+- AP-01 populated first paint: 55.8 / 50.0 / 52.0 ms, each < 2 s.
+- AP-02 100 MB synchronous index: 402.520 / 403.835 / 405.560 ms;
+  window: 0.174 / 0.197 / 0.153 ms, within the original 2 s / 100 ms limits.
+- AP-03: cache maximum 4,096 rows across 100 windows; an edited small-file row
+  survived eviction and reload.
+- AP-04: three real 10-second scrolls, 599 / 600 / 601 frame intervals,
+  P50 16.7 ms each, P95 **17.6 / 17.6 / 17.5 ms**, no main-thread long task > 100 ms.
+- AL-01 through AL-10: all 16 tests passed, including Chinese multiline editing,
+  actual macOS clipboard copy/paste in both locales, fidelity, recovery and SQL.
+
+Baseline versus final: the old 100 MB open transported 6,513,464 bytes and 720,001
+offsets; the new LP-01 open transports **26,665 bytes** and zero offsets. Baseline
+first paint was 1,109.4 / 1,069.5 / 1,066.4 ms; final LP-01 first paint was
+53.6 / 48.3 / 52.9 ms, followed by the selection-inclusive times above. Display
+scale and cache conditions differ, so no hardware-independent speedup factor is
+claimed. The old 1 GB run produced no valid timing because response-body capture
+failed; the final three 1 GB runs pass. The earlier browser crash remains in the
+failure history with unknown root cause; it did not recur in final acceptance.
+
+## Reproduction and Handoff
+
+After fresh desktop authorization and native preflight, this was the actual
+formal command (the bounds are specific to this verified layout):
+
+```sh
+OPENCSV_TEST_MODE=desktop OPENCSV_TEST_DISPLAY='Codex - OpenCSV' OPENCSV_TEST_DISPLAY_BOUNDS='[1728,0,1920,1080]' ALPHA_RUN=large-accepted-60hz npx playwright test --project=large-read-perf --project=performance --project=workflows
+```
+
+Artifacts remain under ignored `.cache/alpha/`:
+
+- `large-accepted-60hz-ui-results.json`: all cases, console checks and 74 actual
+  window-bound attachments; screenshots in `large-accepted-60hz-ui-results/`.
+- `large-accepted-60hz-LP-01-{100mb,1gb}-{1,2,3}.json`, `LP-02-{1,2,3}.json`,
+  `LP-03-{1,2,3}.json` and `LP-04.json` with the same prefix: raw fixture,
+  timing, oracle, FD, PID, heap and RSS data, clean commit and environment.
+- `large-accepted-60hz-AP-*.json` and `large-accepted-60hz-AP-04-{1,2,3}-trace.json`:
+  Alpha results and scroll traces. LP-04 renderer-before/after traces are in its
+  result directory. `large-desktop-preflight-retry.*` records actual cadence.
+- Lifecycle/oracle, resource-limit, disconnect and failure evidence is detailed
+  in the chronological checkpoints below. None was replaced by performance data.
+
+Final `make test`, `make test-large-read` and
+`GOCACHE="$PWD/.cache/go-build" go test -race -tags=opencsv_browser_test ./pkg/csvcore ./pkg/document ./pkg/appserver -count=1`
+passed. `OPENCSV_TEST_MODE=background ALPHA_RUN=large-final-lifecycle make test-large-read-lifecycle-ui`
+also passed all 13 deterministic browser cases on the final implementation, with
+the race-enabled harness exiting cleanly. Five desktop-policy and three native
+RSS-sampler tests passed. `git diff --check` passed. Source mutation
+guards, bounded formats and actual socket-disconnect cleanup remain required even
+though the narrow reference fixture is fast.
+
+The [trial guide](large-file-read-trial.md) states launch steps, read-only controls,
+copy/record/window/session limits and recovery behavior. The [milestone status](milestones.md)
+keeps M0-M7 intact: this completes the M1 background-reading and a bounded M6
+reading slice, not full M1/M6. Large-file editing/SQL, MyGo, desktop shells,
+arbitrary file shapes, packaging/cross-platform certification and M7 remain out
+of scope. Successfully delivered sessions live until explicit close/server stop;
+no lease or instant page-close cleanup is claimed.
+
+The guide's literal `make serve` command was smoke-tested on
+`http://127.0.0.1:43255/`: health, HTML and app module returned HTTP 200; default
+diagnostics returned 404; the generated trial sample opened with 80 preview rows
+and its session closed successfully. The service was intentionally interrupted
+after verification, and the listening port was confirmed released.
+
+After the run, the task-created work screen was confirmed empty and closed.
+Fresh Yomado diagnostics confirmed the original physical main display at its
+prior bounds and 60 Hz; process checks found no owned browser, server or sampler.
+No further desktop input is scheduled. Work stops here for user feedback.
+
+The sections below preserve chronological checkpoint evidence and their
+then-current pending statuses; the acceptance ledger above is the final status.
 
 ## Environment and Data
 
@@ -526,3 +657,6 @@ The preflight browser/server exited normally; formal tests are still separate.
 After adding the placement guard, `desktop-placement-regression` passed 22
 background cases with the same three desktop-only skips. Five policy tests and
 `git diff --check` also passed.
+
+The subsequent complete formal run is reported in [Final Acceptance](#final-acceptance)
+above; these preflight paragraphs preserve the earlier sequence of events.
