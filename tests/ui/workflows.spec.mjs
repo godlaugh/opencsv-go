@@ -381,6 +381,7 @@ test('AL-09 a delayed recovery export remains attached to its original tab', asy
     await server.restart();
     await page.goto('/');
     await page.locator('.recovery-draft-row .file-button').filter({ hasText: 'draft-first.csv' }).click();
+    await expect(page.locator('body')).toHaveAttribute('data-recovery-draft-restored', /draft-first\.csv/);
     await expect.poll(async () => (await apiRows(page, request))[1]?.[1]).toBe('First recovery');
     expect(await readFile(second, 'utf8')).toBe('id,name\n2,Second\n');
   } finally { release(); }
