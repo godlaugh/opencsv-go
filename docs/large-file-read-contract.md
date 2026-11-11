@@ -169,7 +169,9 @@ undelivered retry stops its new job without deleting the existing tab. Successfu
 delivery transfers lifetime to the session, independent of the request context.
 `Server.Close` / `Manager.CloseAll` reject new admissions and join owned work,
 without deleting source files. Client-side late-response ownership is implemented
-below; actual network-disconnect browser evidence remains pending.
+below. Real loopback TCP tests reset a client before or partway through response
+delivery and verify joined cleanup. This covers undelivered/partial opens and
+retries, not automatic expiry of an already-delivered session after browser loss.
 
 ## Browser Contract
 
@@ -231,6 +233,10 @@ source changes during reads, failed-index retry and bounded admission. Handler
 tests verify compact transport, generation controls, first/middle/last window
 values, raw-path/source-label guards, unchanged source hashes and injected
 delivery failures. Race tests also cover manager shutdown and API lifecycle.
+The command also runs tagged real-socket disconnect tests: actual response writes
+are delayed, never replaced with fabricated I/O errors; closing the TCP connection
+must cancel the server request before delivery continues. New sessions disappear,
+retry sessions retain a valid cancelled prefix, and held real index files close.
 
 `OPENCSV_TEST_MODE=background make test-large-read-lifecycle-ui` adds deterministic
 browser behavior tests with real-file barriers. It compiles a separate race-enabled

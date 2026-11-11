@@ -13,7 +13,7 @@ Product baseline: `10e00a5`. No new gate is passed by prior Alpha evidence alone
   verified at core/session/handler level; browser integration is recorded below.
 - Browser integration: implemented; nine natural/headless behavior cases and
   thirteen deterministic lifecycle cases pass, including held-reader grid proof.
-- Acceptance and handoff: behavioral evidence gathered below; real disconnect,
+- Acceptance and handoff: behavioral and real-disconnect evidence gathered below;
   natural performance, desktop Alpha and final handoff remain pending.
 
 ## Acceptance Ledger
@@ -26,7 +26,7 @@ Product baseline: `10e00a5`. No new gate is passed by prior Alpha evidence alone
 | LF-04 | Behavioral checks passed | Natural and held cancel/close, blocked-window cancellation, retry, old-generation rejection and late open/session/progress/window/copy isolation |
 | LF-05 | Behavioral checks passed | Replace/truncate/delete/same-size metadata changes during indexing and after window I/O, plus delayed-response discard; cache cleared and readers closed |
 | LF-06 | Behavioral checks passed | Direct API guards, disabled UI and forced action attempts, unchanged hashes, bilingual failure/cancel/error and unsupported-format checks |
-| LF-07 | Partial browser evidence | Compact transport, bounded jobs and five natural 1 GB cancel/close cycles with FD/poller checks; real disconnect cleanup proof pending |
+| LF-07 | Behavioral checks passed | Compact transport, bounded jobs, five natural 1 GB FD/poller cleanup cycles, and real TCP open/retry disconnect cleanup before/partway through delivery |
 | LF-08 | Partial rerun | 13 background Alpha workflow cases pass; three desktop cases and AP-01 through AP-04 still pending |
 | LP-01 | Not run | 100 MB / 1 GB interactive first screen |
 | LP-02 | Core diagnostic only | 1 GB core benchmark below; final session-path measurement pending |
@@ -351,3 +351,35 @@ Goal completion is still unproven: real disconnected-open cleanup, LP-01 through
 LP-04 production-path measurements, the remaining Alpha desktop/performance cases,
 final report/trial guide and milestone scope update remain required. Do not use
 the race-enabled/throttled harness timings as natural performance results.
+
+## Real Disconnect Checkpoint
+
+Added after `38312da`: `TestLargeReadSocketDisconnectOwnsOpenAndRetry` uses an actual
+loopback HTTP server and raw TCP clients. It tests open and retry, each before body
+delivery and after the client has received a real partial JSON response. A test
+barrier delays the remaining write; it forwards to the real response writer and
+does not fabricate errors or manually cancel request contexts. The client resets
+the TCP connection, the test observes the server request's cancellation, and only
+then allows delivery/cleanup to finish.
+
+At disconnect the session exists and its actual index descriptor is held open.
+After the handler returns, the owned descriptor is closed with zero index bytes
+consumed and without releasing the reader barrier. A new open has no remaining
+session; a failed retry retains the original document ID, generation 2, cancelled
+state and readable valid preview. Normal successful delivery keeps its independent
+index alive. The next cycle starts another held worker, exercising slot reuse.
+All source hashes remain unchanged.
+
+Four scenarios each run three cycles. The focused command passed, then
+`GOCACHE="$PWD/.cache/go-build" go test -race -tags=opencsv_browser_test ./pkg/appserver -run '^TestLargeReadSocket' -count=10`
+passed all 120 disconnect cycles. `make test-large-read` now includes these tagged
+socket tests after the ordinary core/session/API tests. No product implementation,
+browser focus, desktop setting or system clipboard was changed by this checkpoint.
+`make test`, the updated `make test-large-read`, and a final race run with explicit
+retained cell-value/source-coordinate assertions also passed.
+
+Combined with the prior API and five-cycle browser evidence, this closes LF-07's
+behavioral scope. It does not claim a lease or automatic deletion of a session
+whose complete open response was already delivered; that session remains owned
+until explicit close or server shutdown. Formal LP/Alpha performance and desktop
+acceptance, final report/trial guide and milestone updates remain pending.

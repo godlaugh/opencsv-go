@@ -19,6 +19,7 @@ test-large-read-perf:
 
 test-large-read:
 	GOCACHE=$(GO_BUILD_CACHE) go test ./pkg/csvcore ./pkg/document ./pkg/appserver -run 'Progressive|LargeRead' -count=1
+	GOCACHE=$(GO_BUILD_CACHE) go test -tags=opencsv_browser_test ./pkg/appserver -run '^TestLargeReadSocket' -count=1
 
 test-large-read-ui:
 	npx playwright test --project=large-read
