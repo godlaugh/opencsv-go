@@ -1,0 +1,118 @@
+package csvcore
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"reflect"
+	"sync"
+	"testing"
+)
+
+func TestRowStorePublishedPrefixesAndExactValues(t *testing.T) {
+	root := t.TempDir()
+	store, err := NewRowStore(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	ctx := context.Background()
+	want := [][]string{{"id", "value"}, {}, {"", ""}, {"3", "quotes\"\tcomma,\r\nline\r\u5c3e"}}
+	for _, record := range want {
+		if err := store.Append(ctx, record); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if store.Snapshot().Rows != 0 {
+		t.Fatal("unpublished rows visible")
+	}
+	first, err := store.Publish(ctx, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var readers sync.WaitGroup
+	for i := 0; i < 4; i++ {
+		readers.Add(1)
+		go func() {
+			defer readers.Done()
+			for i := 0; i < 100; i++ {
+				window, err := store.Window(ctx, first, 0, 5)
+				if err != nil || !reflect.DeepEqual(window.Rows, want) || !window.Pending || window.TotalRowsFinal {
+					t.Errorf("prefix changed: %+v %v", window, err)
+					return
+				}
+			}
+		}()
+	}
+	for row := 4; row < 2000; row++ {
+		if err := store.Append(ctx, []string{fmt.Sprint(row), "next"}); err != nil {
+			t.Fatal(err)
+		}
+		if row%100 == 0 {
+			if _, err = store.Publish(ctx, false); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	final, err := store.Publish(ctx, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	readers.Wait()
+	if err := store.CloseWriter(); err != nil {
+		t.Fatal(err)
+	}
+	window, err := store.Window(ctx, final, 1999, 1)
+	if err != nil || window.Rows[0][0] != "1999" || !window.TotalRowsFinal {
+		t.Fatal(window, err)
+	}
+	preview, err := store.Preview(ctx, "test.xlsx", OpenOptions{PreviewRows: 4})
+	if err != nil || !reflect.DeepEqual(preview.Preview, want) {
+		t.Fatal(preview, err)
+	}
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	entries, err := os.ReadDir(root)
+	if err != nil || len(entries) != 0 {
+		t.Fatal("cache leak", entries, err)
+	}
+}
+
+func TestRowStoreCancellationRetainsPublishedPrefix(t *testing.T) {
+	store, err := NewRowStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	ctx := context.Background()
+	if err = store.Append(ctx, []string{"kept"}); err != nil {
+		t.Fatal(err)
+	}
+	index, err := store.Publish(ctx, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = store.Append(ctx, []string{"not published"}); err != nil {
+		t.Fatal(err)
+	}
+	cancelled, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, err = store.Publish(cancelled, true); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+	if err = store.CloseWriter(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = store.Publish(ctx, true); err == nil {
+		t.Fatal("closed writer published")
+	}
+	window, err := store.Window(ctx, index, 0, 2)
+	if err != nil || len(window.Rows) != 1 || window.Rows[0][0] != "kept" || !window.Pending {
+		t.Fatal(window, err)
+	}
+	if err = store.Append(ctx, []string{"after close"}); err == nil {
+		t.Fatal("closed writer appended")
+	}
+}

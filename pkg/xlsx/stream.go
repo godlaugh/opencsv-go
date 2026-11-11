@@ -35,6 +35,7 @@ type StreamRow struct {
 	Index               int
 	Values              []string
 	MissingFormulaCache []int
+	ProcessedBytes      int64
 }
 
 type SharedStringStats struct {
@@ -44,6 +45,41 @@ type SharedStringStats struct {
 }
 
 var ErrStopRows = errors.New("stop worksheet iteration")
+
+// RequiresStreaming inspects the ZIP directory without inflating parts. The
+// legacy editable path is allowed only when both ZIP and expanded input fit.
+func RequiresStreaming(source io.ReaderAt, size, budget int64) (bool, error) {
+	if size < 0 || budget < 0 {
+		return false, errors.New("invalid XLSX size budget")
+	}
+	if size > budget {
+		return true, nil
+	}
+	archive, err := zip.NewReader(source, size)
+	if err != nil {
+		return false, err
+	}
+	remaining := uint64(budget)
+	for _, part := range archive.File {
+		if part.UncompressedSize64 > remaining {
+			return true, nil
+		}
+		remaining -= part.UncompressedSize64
+	}
+	return false, nil
+}
+
+func (book *StreamWorkbook) SheetBytes(options DecodeOptions) (int64, error) {
+	selected, err := book.SelectSheet(options)
+	if err != nil {
+		return 0, err
+	}
+	part := book.parts[selected.Path]
+	if part == nil || part.UncompressedSize64 > uint64(1<<63-1) {
+		return 0, errors.New("invalid worksheet size")
+	}
+	return int64(part.UncompressedSize64), nil
+}
 
 func OpenStream(ctx context.Context, source io.ReaderAt, size int64, cacheRoot string) (_ *StreamWorkbook, err error) {
 	if err = ctx.Err(); err != nil {
@@ -201,6 +237,7 @@ func (book *StreamWorkbook) WalkSheet(ctx context.Context, options DecodeOptions
 			}
 		case xml.EndElement:
 			if value.Name.Local == "row" {
+				row.ProcessedBytes = decoder.InputOffset()
 				if err := visit(row); err != nil {
 					if errors.Is(err, ErrStopRows) {
 						return nil

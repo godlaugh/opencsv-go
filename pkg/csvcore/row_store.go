@@ -1,0 +1,276 @@
+package csvcore
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/binary"
+	"encoding/csv"
+	"encoding/json"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"sync"
+)
+
+// RowStore holds normalized records on disk. One producer appends/publishes;
+// concurrent readers use immutable snapshots. The owner joins users before Close.
+type RowStore struct {
+	dir            string
+	writer, reader *os.File
+	buffer         *bufio.Writer
+	count          *rowCountingWriter
+	offsets        *PagedOffsets
+	index          ProgressiveIndex
+	columns        int
+	writerOnce     sync.Once
+	writerErr      error
+	closeOnce      sync.Once
+	closeErr       error
+}
+
+type rowCountingWriter struct {
+	writer io.Writer
+	bytes  int64
+}
+
+func (writer *rowCountingWriter) Write(data []byte) (int, error) {
+	n, err := writer.writer.Write(data)
+	writer.bytes += int64(n)
+	return n, err
+}
+
+func (writer *rowCountingWriter) WriteString(value string) (int, error) {
+	n, err := io.WriteString(writer.writer, value)
+	writer.bytes += int64(n)
+	return n, err
+}
+
+func NewRowStore(root string) (store *RowStore, err error) {
+	dir, err := os.MkdirTemp(root, "opencsv-rows-*")
+	if err != nil {
+		return nil, err
+	}
+	store = &RowStore{dir: dir}
+	owned := store
+	defer func() {
+		if err != nil {
+			_ = owned.Close()
+		}
+	}()
+	store.writer, err = os.OpenFile(filepath.Join(dir, "rows.bin"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err != nil {
+		return nil, err
+	}
+	store.reader, err = os.Open(store.writer.Name())
+	if err != nil {
+		return nil, err
+	}
+	store.offsets, err = NewPagedOffsets(dir)
+	if err != nil {
+		return nil, err
+	}
+	store.buffer = bufio.NewWriterSize(store.writer, 64<<10)
+	store.count = &rowCountingWriter{writer: store.buffer}
+	store.index.offsets = store.offsets
+	return store, nil
+}
+
+func (store *RowStore) Append(ctx context.Context, record []string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	start := store.count.bytes
+	// Length-prefixed values preserve worksheet CR/LF and empty coordinate rows;
+	// a CSV round trip would normalize embedded CRLF and skip empty lines.
+	writeLength := func(length int) error {
+		if uint64(length) > uint64(^uint32(0)) {
+			return ErrIndexRecordLimit
+		}
+		var data [4]byte
+		binary.LittleEndian.PutUint32(data[:], uint32(length))
+		_, err := store.count.Write(data[:])
+		return err
+	}
+	if err := writeLength(len(record)); err != nil {
+		return err
+	}
+	for _, value := range record {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if err := writeLength(len(value)); err != nil {
+			return err
+		}
+		if _, err := io.WriteString(store.count, value); err != nil {
+			return err
+		}
+	}
+	if err := store.offsets.append(start); err != nil {
+		return err
+	}
+	store.index.Rows++
+	store.index.IndexedBytes = store.count.bytes
+	store.index.ProcessedBytes = store.count.bytes
+	store.index.SizeBytes = store.count.bytes
+	store.columns = max(store.columns, len(record))
+	return ctx.Err()
+}
+
+func (store *RowStore) Publish(ctx context.Context, complete bool) (ProgressiveIndex, error) {
+	if err := ctx.Err(); err != nil {
+		return store.Snapshot(), err
+	}
+	if err := store.buffer.Flush(); err != nil {
+		return store.Snapshot(), err
+	}
+	if err := store.offsets.flush(); err != nil {
+		return store.Snapshot(), err
+	}
+	store.index.publishedRows, store.index.publishedBytes = store.index.Rows, store.index.IndexedBytes
+	store.index.Complete = complete
+	if err := ctx.Err(); err != nil {
+		store.index.Complete = false
+		return store.Snapshot(), err
+	}
+	return store.Snapshot(), nil
+}
+
+// Snapshot and Columns are producer-only; transfer a returned snapshot under the
+// session lock, rather than reading mutable producer state from window handlers.
+func (store *RowStore) Snapshot() ProgressiveIndex { return store.index.snapshot() }
+func (store *RowStore) Rows() int                  { return store.index.Rows }
+func (store *RowStore) Columns() int               { return store.columns }
+
+func (store *RowStore) Preview(ctx context.Context, name string, options OpenOptions) (Document, error) {
+	count := options.PreviewRows
+	if count <= 0 {
+		count = 160
+	}
+	window, err := store.Window(ctx, store.Snapshot(), 0, min(count, 160))
+	if err != nil {
+		return Document{}, err
+	}
+	var sample bytes.Buffer
+	writer := csv.NewWriter(&sample)
+	if err := writer.WriteAll(window.Rows); err != nil {
+		return Document{}, err
+	}
+	dialect := Dialect{Delimiter: ',', DelimiterName: "comma", QuoteChar: `"`, QuoteMode: QuoteModeMinimal,
+		QuoteEscape: QuoteEscapeDouble, EstimatedColumns: store.columns,
+		HasHeader: inferHeader(sample.Bytes(), ',', `"`, QuoteEscapeDouble)}
+	if options.HasHeader != nil {
+		dialect.HasHeader = *options.HasHeader
+	}
+	if options.HeaderColumns != nil {
+		dialect.HeaderColumns = max(0, *options.HeaderColumns)
+	}
+	doc := Document{Metadata: FileMetadata{Path: name, SizeBytes: store.index.publishedBytes, Dialect: dialect,
+		Encoding: EncodingInfo{Name: EncodingUTF8}, LineEnding: LineEndingInfo{Name: LineEndingLF}},
+		Preview: window.Rows, RowsScanned: len(window.Rows),
+		RowIndex: RowIndex{Path: name, SizeBytes: store.index.publishedBytes, Rows: store.index.publishedRows, Complete: store.index.Complete}}
+	encoded, err := json.Marshal(doc)
+	if len(encoded) > MaxProgressivePreviewJSONBytes {
+		return Document{}, ErrProgressivePreviewLimit
+	}
+	return doc, err
+}
+
+func (store *RowStore) Window(ctx context.Context, index ProgressiveIndex, start, count int) (ProgressiveWindow, error) {
+	if err := ctx.Err(); err != nil {
+		return ProgressiveWindow{}, err
+	}
+	start = max(0, start)
+	if count <= 0 {
+		count = 50
+	}
+	if count > MaxProgressiveWindowRows {
+		return ProgressiveWindow{}, ErrIndexWindowLimit
+	}
+	available := max(0, min(count, index.Rows-start))
+	window := ProgressiveWindow{RecordWindow: RecordWindow{Start: start, TotalRows: index.Rows,
+		Rows: make([][]string, 0, available), SourceRows: make([]int, 0, available)},
+		TotalRowsFinal: index.Complete, Pending: !index.Complete && available < count}
+	if available == 0 {
+		return window, nil
+	}
+	begin, err := index.offset(start)
+	if err != nil {
+		return window, err
+	}
+	end := index.IndexedBytes
+	if start+available < index.Rows {
+		end, err = index.offset(start + available)
+		if err != nil {
+			return window, err
+		}
+	}
+	if begin < 0 || end < begin || end > index.SizeBytes {
+		return window, ErrIndexStorage
+	}
+	if end-begin > MaxProgressiveWindowBytes {
+		return window, ErrIndexWindowLimit
+	}
+	data := make([]byte, end-begin)
+	if _, err = (contextReaderAt{ctx: ctx, source: store.reader}).ReadAt(data, begin); err != nil {
+		return window, err
+	}
+	for row := 0; row < available; row++ {
+		if err := ctx.Err(); err != nil {
+			return window, err
+		}
+		if len(data) < 4 {
+			return window, ErrIndexStorage
+		}
+		columns := int(binary.LittleEndian.Uint32(data))
+		data = data[4:]
+		if columns > len(data)/4 {
+			return window, ErrIndexStorage
+		}
+		record := make([]string, columns)
+		for column := range record {
+			if len(data) < 4 {
+				return window, ErrIndexStorage
+			}
+			length := int(binary.LittleEndian.Uint32(data))
+			data = data[4:]
+			if length > len(data) {
+				return window, ErrIndexStorage
+			}
+			record[column], data = string(data[:length]), data[length:]
+		}
+		window.Rows = append(window.Rows, record)
+		window.SourceRows = append(window.SourceRows, start+row)
+	}
+	if len(data) != 0 {
+		return window, ErrIndexStorage
+	}
+	return window, ctx.Err()
+}
+
+func (store *RowStore) CloseWriter() error {
+	store.writerOnce.Do(func() {
+		if store.writer != nil {
+			store.writerErr = store.writer.Close()
+		}
+		if store.offsets != nil {
+			store.writerErr = errors.Join(store.writerErr, store.offsets.CloseWriter())
+		}
+	})
+	return store.writerErr
+}
+
+func (store *RowStore) Close() error {
+	store.closeOnce.Do(func() {
+		store.closeErr = store.CloseWriter()
+		if store.reader != nil {
+			store.closeErr = errors.Join(store.closeErr, store.reader.Close())
+		}
+		if store.offsets != nil {
+			store.closeErr = errors.Join(store.closeErr, store.offsets.Close())
+		}
+		store.closeErr = errors.Join(store.closeErr, os.RemoveAll(store.dir))
+	})
+	return store.closeErr
+}

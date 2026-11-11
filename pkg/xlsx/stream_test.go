@@ -33,7 +33,7 @@ func TestStreamWorkbookSparseStringsDatesAndFormulaCache(t *testing.T) {
 	t.Cleanup(func() { _ = book.Close() })
 	var rows []StreamRow
 	err = book.WalkSheet(context.Background(), DecodeOptions{}, func(row StreamRow) error { rows = append(rows, row); return nil })
-	want := []StreamRow{{Index: 0, Values: []string{"", "header"}}, {Index: 2, Values: []string{"Ada Lovelace", "TRUE", "1904-01-01", "5", ""}, MissingFormulaCache: []int{4}}}
+	want := []StreamRow{{Index: 0, Values: []string{"", "header"}, ProcessedBytes: 67}, {Index: 2, Values: []string{"Ada Lovelace", "TRUE", "1904-01-01", "5", ""}, MissingFormulaCache: []int{4}, ProcessedBytes: 224}}
 	if err != nil || !reflect.DeepEqual(rows, want) {
 		t.Fatalf("rows=%#v, want %#v; %v", rows, want, err)
 	}
@@ -54,6 +54,43 @@ func TestStreamWorkbookSparseStringsDatesAndFormulaCache(t *testing.T) {
 	entries, err := os.ReadDir(root)
 	if err != nil || len(entries) != 0 {
 		t.Fatalf("owned dictionary leaked: %v %v", entries, err)
+	}
+}
+
+func TestRequiresStreamingUsesExpandedBudget(t *testing.T) {
+	parts := streamTestParts()
+	data := zippedWorkbook(t, parts)
+	var expanded int64
+	for _, part := range parts {
+		expanded += int64(len(part))
+	}
+	for _, test := range []struct {
+		budget int64
+		want   bool
+	}{{0, true}, {int64(len(data)) - 1, true}, {max(expanded, int64(len(data))), false}} {
+		got, err := RequiresStreaming(bytes.NewReader(data), int64(len(data)), test.budget)
+		if err != nil || got != test.want {
+			t.Fatal(test, got, err)
+		}
+	}
+	parts["xl/media/unrelated"] = strings.Repeat("x", 100_000)
+	data = zippedWorkbook(t, parts)
+	if got, err := RequiresStreaming(bytes.NewReader(data), int64(len(data)), 10_000); err != nil || !got {
+		t.Fatal(got, err)
+	}
+	if _, err := RequiresStreaming(bytes.NewReader(data), int64(len(data)), -1); err == nil {
+		t.Fatal("negative budget accepted")
+	}
+	book, err := OpenStream(context.Background(), bytes.NewReader(data), int64(len(data)), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer book.Close()
+	if size, err := book.SheetBytes(DecodeOptions{SheetName: "Other"}); err != nil || size != int64(len(parts["xl/worksheets/sheet2.xml"])) {
+		t.Fatal(size, err)
+	}
+	if _, err := book.SheetBytes(DecodeOptions{SheetName: "missing"}); err == nil {
+		t.Fatal("unknown sheet accepted")
 	}
 }
 

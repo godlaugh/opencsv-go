@@ -15,7 +15,7 @@ const scratch = await mkdtemp(resolve(root, 'range-upload-run-'));
 const binary = resolve(root, 'opencsv-range-upload');
 const sourceHashes = {};
 for (const path of execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '-z', '--',
-  'pkg/bytesource', 'pkg/csvcore', 'pkg/document', 'pkg/appserver', 'web/src/app.js', 'web/src/range-upload.js',
+  'pkg/bytesource', 'pkg/csvcore', 'pkg/document', 'pkg/appserver', 'pkg/xlsx', 'web/src/app.js', 'web/src/range-upload.js',
   'tests/large-workflows/range-upload.mjs'], { encoding: 'utf8' }).split('\0').filter(Boolean)) {
   sourceHashes[path] = createHash('sha256').update(await readFile(path)).digest('hex');
 }
@@ -97,10 +97,11 @@ try {
   report.source = await (await fetch(`${url}/api/sources/${opened.sourceId}`)).json();
   const status = await (await fetch(`${url}/api/index-status?id=${opened.documentId}`)).json();
   report.index = status;
-  const expectedRows = sourceSize === 1090774595 ? 5000001 : sourceSize === 11307744299 ? 50000001 : null;
+  const expectedRows = sourceSize === 1090774595 ? 5000001 : sourceSize === 11307744299 ? 50000001 : sourceSize === 71424731 ? 250001 : null;
   if (!expectedRows || status.indexedRows !== expectedRows || !status.totalRowsFinal || !report.source.sealed) throw new Error('source/index completion differs');
   const tail = await (await fetch(`${url}/api/window?id=${opened.documentId}&generation=1&start=${expectedRows - 1}&count=1`)).json();
   if (tail.rows?.[0]?.[0] !== String(expectedRows - 1) || tail.sourceRows?.[0] !== expectedRows - 1) throw new Error('incorrect tail coordinate/value');
+  if (sourcePath.endsWith('.xlsx') && (status.phase !== 'worksheet' || status.processedWorkBytes !== status.workBytes || status.columns !== 24)) throw new Error('incorrect worksheet completion metadata');
   report.chunks = await Promise.all(chunkHeaders);
   if (unexpectedRequests.length || report.chunks.some(chunk => !chunk.bytes || chunk.bytes > 4 * 1024 * 1024)) throw new Error('unexpected upload route or body size');
   report.transferredBytes = report.chunks.reduce((total, chunk) => total + chunk.bytes, 0);

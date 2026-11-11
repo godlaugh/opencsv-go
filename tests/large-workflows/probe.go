@@ -27,6 +27,7 @@ func main() {
 	xlsxRows := flag.Int("xlsx-rows", 160, "XS rows to verify; zero scans the entire sheet")
 	generate := flag.String("generate-xs", "", "create deterministic XS fixture; refuses overwrite")
 	generateCSV := flag.String("generate-c10", "", "create deterministic C10 fixture; refuses overwrite")
+	generateWorkbookUI := flag.String("generate-workbook-ui", "", "create a small multi-sheet UI fixture with unused ZIP padding; not a performance workload")
 	wait := flag.Bool("wait", false, "wait for sampler handshakes")
 	flag.Parse()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -41,6 +42,8 @@ func main() {
 	var result map[string]any
 	var err error
 	switch {
+	case *generateWorkbookUI != "":
+		result, err = generateSheetUIFixture(*generateWorkbookUI)
 	case *generateCSV != "":
 		result, err = generateC10(ctx, *generateCSV)
 	case *generate != "":

@@ -1,5 +1,6 @@
 import { test, expect, fixture, openFile, cell, editCell, command, snapshot, apiRows, populatedPixels, clickControl } from './helpers.mjs';
-import { readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { desktopTestPolicy } from './desktop-policy.mjs';
 
@@ -9,6 +10,46 @@ test.beforeEach(async ({}, info) => {
 });
 
 const sample = 'id,name,team,score,date,note\n1,Ada,red,12,2026-05-01,alpha\n2,Bob,blue,8,2026-05-02,beta\n3,Chen,red,20,2026-05-03,alpha\n4,Dana,blue,5,2026-05-04,gamma\n';
+
+test('large XLSX upload switches sheets without reopening a guessed path', async ({ page, request }, info) => {
+  await mkdir(info.outputDir, { recursive: true });
+  const path = info.outputPath('worksheets.xlsx');
+  execFileSync('go', ['run', './tests/large-workflows', '-generate-workbook-ui', path], {
+    env: { ...process.env, GOCACHE: resolve('.cache/go-build') },
+  });
+  await page.goto('/');
+  await page.keyboard.press('ControlOrMeta+o');
+  const opening = page.waitForResponse(response => /\/api\/sources\/[^/]+\/open$/.test(response.url()));
+  await page.locator('#fileInput').setInputFiles(path);
+  const opened = await (await opening).json();
+  expect(opened.error).toBeUndefined();
+  expect(opened.sourceKind).toBe('upload');
+  await expect.poll(async () => (await snapshot(page)).largeRead?.state).toBe('ready');
+  await expect.poll(async () => (await snapshot(page)).columns.length).toBe(9);
+  await page.locator('#largeReadRowInput').fill('300');
+  await page.locator('#largeReadGoButton').click();
+  await expect.poll(async () => (await snapshot(page, [299])).records[0].values?.[8]).toBe('late-column');
+  const source = await (await request.get(`/api/sources/${opened.sourceId}`)).json();
+  expect(source.sealed).toBe(false);
+  expect(source.received).toBeLessThan(source.size);
+  const switchReply = page.waitForResponse(response => response.url().endsWith('/api/worksheet'));
+  await page.locator('#workbookSheetSelect').selectOption('2');
+  const switched = await (await switchReply).json();
+  expect(switched.documentId).toBe(opened.documentId);
+  expect(switched.sourceId).toBe(opened.sourceId);
+  await expect.poll(async () => (await snapshot(page)).largeRead?.generation).toBe(2);
+  await expect.poll(async () => (await snapshot(page, [0])).records[0].values).toEqual(['900', 'other-sheet']);
+  await expect(page.locator('#workbookSheetSelect')).toBeEnabled();
+  await expect(page.locator('#largeReadRowInput')).toHaveValue('1');
+  expect(await populatedPixels(page)).toBeGreaterThan(10);
+  await page.screenshot({ path: info.outputPath('worksheet-switch.png') });
+  await page.locator('#workbookSheetSelect').selectOption('1');
+  await expect.poll(async () => (await snapshot(page)).largeRead?.generation).toBe(3);
+  await expect.poll(async () => (await snapshot(page, [0])).records[0].values).toEqual(['1', 'value']);
+  expect((await snapshot(page)).documentId).toBe(opened.documentId);
+  await page.locator(`.file-tab-close[data-document-id="${opened.documentId}"]`).click();
+  await expect.poll(async () => (await request.get(`/api/sources/${opened.sourceId}`)).status()).toBe(404);
+});
 
 test('AL-01 open CSV, TSV, upload and restore tab selection', async ({ page }, info) => {
   const csv = await fixture(info, 'people.csv', sample);

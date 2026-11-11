@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"path/filepath"
 	"strconv"
-	"strings"
 	"sync"
 	"time"
 
@@ -43,8 +42,8 @@ func (server *Server) handleCreateSource(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	request.Name = filepath.Base(request.Name)
-	if request.Name == "." || request.Name == "" || request.Size <= docstore.LargeFileThreshold || strings.EqualFold(filepath.Ext(request.Name), ".xlsx") {
-		writeError(w, http.StatusBadRequest, errors.New("range upload requires a large CSV/TSV file"))
+	if request.Name == "." || request.Name == "" || request.Size <= docstore.LargeFileThreshold {
+		writeError(w, http.StatusBadRequest, errors.New("range upload requires a large CSV/TSV/XLSX file"))
 		return
 	}
 	server.sourceMu.Lock()

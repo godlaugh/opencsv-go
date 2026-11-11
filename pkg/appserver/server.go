@@ -30,6 +30,7 @@ type Server struct {
 	documents     *docstore.Manager
 	sourceMu      sync.Mutex
 	sources       map[string]*browserSource
+	uploads       map[string]string
 	sourcesClosed bool
 	sourceWorkers sync.WaitGroup
 }
@@ -46,6 +47,7 @@ func New(webDir string) *Server {
 		webDir:    webDir,
 		documents: docstore.NewManager(),
 		sources:   make(map[string]*browserSource),
+		uploads:   make(map[string]string),
 	}
 	server.routes()
 	return server
@@ -58,6 +60,12 @@ func (server *Server) Handler() http.Handler {
 func (server *Server) Close() {
 	server.documents.CloseAll()
 	server.closeSources()
+	server.sourceMu.Lock()
+	defer server.sourceMu.Unlock()
+	for id, dir := range server.uploads {
+		_ = os.RemoveAll(dir)
+		delete(server.uploads, id)
+	}
 }
 
 func (server *Server) routes() {
@@ -80,6 +88,7 @@ func (server *Server) routes() {
 	server.mux.HandleFunc("GET /api/index-status", server.handleIndexStatus)
 	server.mux.HandleFunc("POST /api/index-cancel", server.handleIndexCancel)
 	server.mux.HandleFunc("POST /api/index-retry", server.handleIndexRetry)
+	server.mux.HandleFunc("POST /api/worksheet", server.handleWorksheet)
 	server.mux.HandleFunc("POST /api/edit", server.handleEdit)
 	server.mux.HandleFunc("POST /api/edit-batch", server.handleEditBatch)
 	server.mux.HandleFunc("POST /api/undo", server.handleUndo)
@@ -396,6 +405,7 @@ func (server *Server) handleClose(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
+	server.releaseUpload(session.ID)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"closed":      true,
 		"documentId":  session.ID,
@@ -528,7 +538,27 @@ func (server *Server) handleUploadOpen(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	server.sourceMu.Lock()
+	closed := server.sourcesClosed
+	if !closed {
+		server.uploads[session.ID] = uploadDir
+	}
+	server.sourceMu.Unlock()
+	if closed {
+		_, _ = server.documents.Close(session.ID, true)
+		return
+	}
 	delivered = server.deliverOpen(w, r, session)
+}
+
+func (server *Server) releaseUpload(id string) {
+	server.sourceMu.Lock()
+	dir := server.uploads[id]
+	delete(server.uploads, id)
+	server.sourceMu.Unlock()
+	if dir != "" {
+		_ = os.RemoveAll(dir)
+	}
 }
 
 func (server *Server) handleNew(w http.ResponseWriter, r *http.Request) {

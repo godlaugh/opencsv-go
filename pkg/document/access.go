@@ -6,6 +6,7 @@ import (
 	"os"
 
 	"github.com/opencsv/opencsv/pkg/csvcore"
+	"github.com/opencsv/opencsv/pkg/xlsx"
 )
 
 var ErrManagerClosed = errors.New("document manager is closed")
@@ -31,6 +32,20 @@ func (manager *Manager) OpenPathContext(ctx context.Context, path string, kind S
 	}
 	if !info.Mode().IsRegular() {
 		return nil, errors.New("open requires a regular file")
+	}
+	if isXLSXPath(path) {
+		file, err := os.Open(path)
+		if err != nil {
+			return nil, err
+		}
+		stream, err := xlsx.RequiresStreaming(file, info.Size(), LargeFileThreshold)
+		_ = file.Close()
+		if err != nil {
+			return nil, err
+		}
+		if stream {
+			return manager.OpenLargeWorkbookPathContext(ctx, path, kind, displayName, options)
+		}
 	}
 	if !isXLSXPath(path) && info.Size() > LargeFileThreshold {
 		if kind != SourceFile {

@@ -87,6 +87,7 @@ func writeJSONDelivery(w http.ResponseWriter, r *http.Request, value any, limit 
 func (server *Server) deliverOpen(w http.ResponseWriter, r *http.Request, session *docstore.Session) bool {
 	if err := writeSessionJSON(w, r, session, openResponseFromSession(session)); err != nil {
 		_, _ = server.documents.Close(session.ID, true)
+		server.releaseUpload(session.ID)
 		return false
 	}
 	return true
@@ -145,6 +146,31 @@ func (server *Server) handleIndexRetry(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := writeSessionJSON(w, r, session, openResponseFromSession(session)); err != nil {
 		// A retry belongs to an existing tab; stop new work without closing it.
+		_, _ = server.documents.CancelIndex(session.ID, session.LargeRead.Generation)
+	}
+}
+
+func (server *Server) handleWorksheet(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 4096)
+	var request struct {
+		indexControlRequest
+		SheetName  string `json:"sheetName"`
+		SheetIndex int    `json:"sheetIndex"`
+	}
+	if err := readJSON(r, &request); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	if request.DocumentID == "" || request.Generation == 0 {
+		writeError(w, http.StatusBadRequest, errors.New("documentId and a positive generation are required"))
+		return
+	}
+	session, err := server.documents.SwitchWorksheetContext(r.Context(), request.DocumentID, request.Generation, request.SheetName, request.SheetIndex)
+	if err != nil {
+		writeError(w, requestContextStatus(err, http.StatusBadRequest), err)
+		return
+	}
+	if err := writeSessionJSON(w, r, session, openResponseFromSession(session)); err != nil {
 		_, _ = server.documents.CancelIndex(session.ID, session.LargeRead.Generation)
 	}
 }

@@ -1,7 +1,7 @@
 # Large-File Workflow Verification
 
-Status: active, checkpoint 1 and the paged-index/browser-CSV slices of checkpoint 2 in progress,
-2026-11-11. No LQ/LQP case accepted yet.
+Status: active, checkpoint 1 and the paged-index/browser-CSV/streamed-XLSX slices of checkpoint 2 in progress,
+2026-11-12. No LQ/LQP case accepted yet.
 Scope: [next-goal-large-file-workflows.md](next-goal-large-file-workflows.md).
 Baseline: `bbac755`. The user authorized this goal and progressive commits.
 
@@ -10,17 +10,18 @@ Baseline: `bbac755`. The user authorized this goal and progressive commits.
 | Checkpoint | Status | Remaining |
 | --- | --- | --- |
 | 1. Contracts, fixtures, feasibility | In progress | C1/C10 frozen; DuckDB foundation integrated; expand remaining XLSX/edge fixtures and oracles |
-| 2. Unified fast opening | In progress | Paged path sessions and browser CSV range opening integrated; wider CSV formats, legacy import routes and XLSX integration remain |
+| 2. Unified fast opening | In progress | CSV ranges and XLSX path/range/worksheet cache connected; wider CSV formats, legacy import routes and the full XLSX matrix remain |
 | 3. Search/filter | Not started | Progressive jobs, disk-backed view maps, UI and complete-result oracles |
-| 4. Global sort/composition | Not started | Chosen engine, complete ordered mappings and both-format UI workflow |
+| 4. Global sort/composition | Not started | Connect the integrated engine to complete ordered views and both-format UI workflows |
 | 5. Reliability/regression | Not started | Source/job lifecycle, failure matrix and applicable legacy acceptance |
 | 6. Formal acceptance/handoff | Not started | Every LQ/LQP gate, approved desktop interval, final trial guide and cleanup |
 
 The [contract](large-file-workflows-contract.md) freezes source/view ownership,
 query states and typed/stable ordering. Path sessions use disk-paged offsets, and
 ordinary browser CSV selection now routes large files through bounded ranges.
-The existing user preview server was not restarted. Query restrictions and XLSX
-whole-file preparation are not yet replaced, and no complete workflow is accepted.
+The existing user preview server was not restarted. XLSX now uses bounded
+worksheet storage when compressed or expanded ZIP input exceeds the small-editing
+budget. Query restrictions are not yet replaced, and no complete workflow is accepted.
 
 ## Browser Range Opening
 
@@ -77,7 +78,7 @@ Evidence: `.cache/large-workflows/range-upload.json`, `range-upload-final.json`,
 their `*-preview.png` screenshots, and `range-upload-shutdown.json`. These remain
 **diagnostics, not LQ/LQP passes**: two C1 diagnostics and one C10 run are recorded,
 without RSS sampling or the required small editable tab. Full query composition,
-non-UTF-8/long-record CSV paths, XLSX integration, transport-failure retained-view
+non-UTF-8/long-record CSV paths, the full XLSX matrix, transport-failure retained-view
 behavior, forced-crash recovery and the old multipart/import boundary remain open.
 The historical baseline script records the old behavior and is not a current
 expectation for the newly routed file chooser.
@@ -87,6 +88,68 @@ node tests/large-workflows/range-upload.mjs
 WORKFLOW_SOURCE=.cache/large-workflows/C10.csv WORKFLOW_RUN=range-upload-c10 node tests/large-workflows/range-upload.mjs
 WORKFLOW_RUN=range-upload-shutdown WORKFLOW_STOP_EARLY=1 node tests/large-workflows/range-upload.mjs
 ```
+
+## Streamed XLSX Sessions
+
+Ordinary path and browser opening now connect the streaming workbook reader to
+owned, disk-backed row/offset storage. Routing checks both compressed file size
+and the sum of ZIP expanded sizes; a small ZIP cannot bypass the bounded path.
+Small workbooks keep the existing editable implementation. Large browser XLSX
+sources use the same <= 4 MiB demand-range transport as CSV. They read the ZIP
+directory and required parts, not an unconditional full multipart upload.
+
+The initial <= 160 logical rows are published before background preparation.
+Sparse row gaps retain their source coordinates; columns discovered later grow
+the visible grid. Length-prefixed row values preserve empty rows, quotes, Unicode
+and embedded CRLF exactly, without CSV newline normalization. Data is flushed
+before offsets become visible. Completed, cancelled and failed prefixes are
+readable through immutable snapshots; closing/retrying joins readers before
+releasing the store. Malformed suffixes cannot produce a final row count.
+
+Worksheet preparation reports uncompressed selected-sheet work bytes separately
+from original ZIP file bytes. Missing formula-cache counts are recorded in status;
+per-cell unavailable-value presentation/query semantics still require integration.
+Changing sheets retains the document/source ID and advances generation, without
+guessing a browser file path. An invalid sheet keeps the old readable prefix.
+Closing a tab interrupts a worksheet switch awaiting an undelivered source block,
+then joins it before removing the source. Server-created multipart staging is
+also tracked and removed on close/shutdown; caller-owned source paths are untouched.
+
+One headless XS browser diagnostic on this implementation measured:
+
+| Measurement | Result |
+| --- | --- |
+| File chooser through populated Canvas and cell selection | 2.745 s |
+| Transfer plus complete selected-sheet preparation | 21.520 s |
+| Bytes received at first screen | 29,481,691 of 71,424,731, explicitly unsealed |
+| Complete uploaded bytes / requests | 71,424,731 / 18 |
+| Final source rows / columns | 250,001 / 24 |
+
+The tail value/source coordinate, final worksheet byte progress, request sizes,
+Canvas pixels, absence of browser errors and UI-close cleanup passed. No RSS
+sampling or formal three-repeat/small-tab workload was run here, so these are
+**diagnostics, not LQ/LQP acceptance**. This trace predates the subsequent
+close-during-sheet-switch hardening; its source hashes preserve that distinction.
+Evidence: `.cache/large-workflows/range-upload-xs.json` and
+`range-upload-xs-preview.png`. The server's isolated scratch directory was empty
+after shutdown. No visible browser or system clipboard was used.
+
+A separate headless UI regression uses a deliberately small two-sheet dataset
+with an unused stored ZIP part. It checks far-column growth, uploaded sheet
+switching in both directions, unchanged document/source identity, generation
+updates, real rendered values, selection and closing. The unused middle ZIP
+ranges remain unrequested even when the selected sheet is fully ready. This
+fixture is explicitly **not** X250/X1/XM or a throughput benchmark.
+
+```sh
+WORKFLOW_SOURCE=.cache/large-workflows/XS.xlsx WORKFLOW_RUN=range-upload-xs node tests/large-workflows/range-upload.mjs
+OPENCSV_TEST_MODE=background ALPHA_RUN=workbook-streaming npx playwright test --project=workflows --grep 'large XLSX upload'
+```
+
+Shared strings currently get prepared again for background continuation and sheet
+switches. Reusing their cache safely across cancellable readers, expanding the
+XLSX fixture/oracle matrix, full resource accounting, missing-formula-cache UI and
+the actual search/filter/sort connection remain open. Browsing is not completion.
 
 ## C10 Fixture and Paged Index
 
@@ -435,8 +498,19 @@ cell; previews alone stop after their requested row prefix.
   dictionary cache, malformed inputs and cleanup. A deliberately unsupported
   compression method on an unused ZIP part proves it is not opened. Preview
   stops before an invalid sheet suffix; full iteration reports that error.
-- `git diff --check`: passed. Paged offsets and browser CSV ranges are connected
-  to sessions; native query and XLSX source/job/UI integration remain pending.
+- Workbook row-store, source routing, cancellation/retry/switch and ownership
+  tests cover exact CRLF/empty rows, immutable concurrent prefixes, tiny compressed
+  ZIPs with large expanded input, unknown sheets, malformed suffixes, stale source
+  invalidation, response disconnects and close while a switch awaits browser data.
+- `go test -race ./pkg/csvcore ./pkg/xlsx ./pkg/document ./pkg/appserver -count=1`:
+  passed after the XLSX session and close-interruption changes. `make test` passed.
+- `OPENCSV_TEST_MODE=background ALPHA_RUN=workbook-streaming-final npx playwright
+  test --project=workflows`: **14 passed, 3 desktop-only skipped**, including the
+  new multi-sheet upload UI regression. This does not rerun or pass system
+  clipboard/physical-display acceptance. `node --check` passed for the changed
+  app module and range-upload diagnostic.
+- `git diff --check`: passed. Paged offsets, browser ranges and streamed XLSX
+  sessions are connected; the native query workflow/UI integration remains pending.
 
 ## Environment and Pending Acceptance
 

@@ -7639,7 +7639,7 @@ function syncWorkbookSheetControls() {
     workbookSheetSelect.value = selectedValue;
   }
   workbookSheetSelect.hidden = sheets.length <= 1;
-  workbookSheetSelect.disabled = !documentId || sheets.length <= 1 || dirty;
+  workbookSheetSelect.disabled = !documentId || sheets.length <= 1 || dirty || Boolean(largeReadControl);
   workbookSheetSelect.title = dirty
     ? t("workbook.status.saveOrReload")
     : sheets.length > 1
@@ -7687,6 +7687,10 @@ async function switchWorkbookSheet() {
   if (dirty) {
     status.textContent = t("workbook.status.saveOrReload");
     syncWorkbookSheetControls();
+    return;
+  }
+  if (largeRead) {
+    await controlLargeRead("worksheet", { sheetIndex: sheet.index });
     return;
   }
   const path = metadata?.path || activeFileEntry?.detail || pathInput.value.trim();
@@ -15494,12 +15498,14 @@ function syncLargeReadUI() {
   largeReadMode.textContent = t("large.mode");
   largeReadBar.setAttribute("aria-label", t("large.mode"));
   largeReadState.textContent = t(`large.${largeRead.state}`);
-  largeReadProgress.max = Math.max(1, largeRead.fileBytes);
-  largeReadProgress.value = largeRead.processedBytes;
+  const workBytes = largeRead.phase === "worksheet" ? largeRead.workBytes : largeRead.fileBytes;
+  const processedBytes = largeRead.phase === "worksheet" ? largeRead.processedWorkBytes : largeRead.processedBytes;
+  largeReadProgress.max = Math.max(1, workBytes);
+  largeReadProgress.value = processedBytes;
   largeReadProgress.setAttribute("aria-label", largeReadState.textContent);
   largeReadCounts.textContent = tf("large.counts", {
-    done: `${(largeRead.processedBytes / 1_000_000).toFixed(1)} MB`,
-    size: `${(largeRead.fileBytes / 1_000_000).toFixed(1)} MB`,
+    done: `${(processedBytes / 1_000_000).toFixed(1)} MB`,
+    size: `${(workBytes / 1_000_000).toFixed(1)} MB`,
     rows: formatCount(Math.max(0, largeRead.indexedRows - dataStartRow)),
   });
   for (const [button, key] of [[cancelIndexButton, "large.cancel"], [retryIndexButton, "large.retry"], [largeReadGoButton, "large.go"]]) {
@@ -15540,6 +15546,7 @@ function applyLargeReadStatus(next) {
     scrollY = 0;
   } else {
     sourceRowCount = Math.max(sourceRowCount, Math.max(0, next.availableRows - dataStartRow));
+    if (next.columns > (metadata?.dialect?.estimatedColumns || 0)) ensureSourceColumnCount(next.columns);
   }
   syncTotalRows();
   openFileTabs = openFileTabs.map(tab => tab.documentId === documentId
@@ -15582,7 +15589,7 @@ function startLargeReadChecks() {
   if (largeRead) void pollLargeRead();
 }
 
-async function controlLargeRead(action) {
+async function controlLargeRead(action, parameters = {}) {
   if (!largeRead || largeReadControl) return;
   const target = { id: documentId, generation: largeRead.generation, version: documentActivationVersion };
   largeReadControl = target;
@@ -15594,19 +15601,22 @@ async function controlLargeRead(action) {
   loadingWindow = false;
   largeReadNote = "";
   syncLargeReadUI();
+  syncWorkbookSheetControls();
   try {
-    const response = await fetch(`/api/index-${action}`, { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ documentId: target.id, generation: target.generation }) });
+    const endpoint = action === "worksheet" ? "/api/worksheet" : `/api/index-${action}`;
+    const response = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ documentId: target.id, generation: target.generation, ...parameters }) });
     const payload = await response.json();
     if (target !== largeReadControl || target.id !== documentId || target.version !== documentActivationVersion) return;
     if (!response.ok) throw new Error(payload.error ?? "index control failed");
-    if (action === "retry") {
-      const selection = { ...selected };
+    if (action === "retry" || action === "worksheet") {
+      const selection = action === "worksheet" ? { row: 0, col: 0 } : { ...selected };
       metadata = payload.document.metadata;
       loadDocument(payload.document, payload.largeRead);
       selected = { row: Math.min(selection.row, Math.max(0, sourceRowCount - 1)), col: Math.min(selection.col, Math.max(0, columns.length - 1)) };
       selectionAnchor = { ...selected };
       externalFileChanged = false;
+      if (action === "worksheet") largeReadRowInput.value = "1";
       updateFileList(activeFileEntry.name, activeFileEntry.detail, sourceRowCount, { sourceKind: activeFileEntry.sourceKind });
       draw();
     } else {
@@ -15620,6 +15630,7 @@ async function controlLargeRead(action) {
     if (target.id === documentId && target.version === documentActivationVersion) {
       largeReadControl = null;
       syncLargeReadUI();
+      syncWorkbookSheetControls();
       startLargeReadChecks();
     }
   }
@@ -15844,7 +15855,7 @@ async function uploadAndOpen(file) {
   let transfer;
   let payload;
   try {
-    if (file.size > 10_000_000 && !file.name.toLowerCase().endsWith(".xlsx")) {
+    if (file.size > 10_000_000) {
       transfer = await createRangeUpload(file, error => {
         if (fileTransfers.get(documentId)?.id === transfer?.id) status.textContent = error.message;
       });
@@ -18413,6 +18424,11 @@ function buildColumns(document) {
 function ensureSourceColumnsForEdits(edits) {
   if (!Array.isArray(edits) || edits.length === 0) return;
   const maxSourceCol = Math.max(-1, ...edits.map((edit) => Number.isInteger(edit.col) ? edit.col : -1));
+  ensureSourceColumnCount(maxSourceCol + 1);
+}
+
+function ensureSourceColumnCount(count) {
+  const maxSourceCol = count - 1;
   if (maxSourceCol < 0) return;
   if (metadata?.dialect) {
     metadata.dialect.estimatedColumns = Math.max(metadata.dialect.estimatedColumns || 0, maxSourceCol + 1);
