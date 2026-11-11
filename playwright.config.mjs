@@ -23,6 +23,7 @@ export default defineConfig({
     screenshot: 'only-on-failure',
   },
   projects: [
+    { name: 'workbench', testMatch: /workbench\.spec\.mjs/ },
     { name: 'desktop-preflight', testMatch: /desktop-preflight\.spec\.mjs/, use: { permissions: [], trace: 'off' } },
     { name: 'workflows', testMatch: /workflows\.spec\.mjs/ },
     { name: 'large-read', testMatch: /large-read\.spec\.mjs/ },

@@ -1,4 +1,4 @@
-import { test, expect, fixture, openFile, cell, editCell, command, snapshot, populatedPixels, alphaDir, binary } from './helpers.mjs';
+import { test, expect, fixture, openFile, cell, editCell, command, snapshot, populatedPixels, alphaDir, binary, clickControl } from './helpers.mjs';
 import { writeFile } from 'node:fs/promises';
 import { existsSync, statSync, statfsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -14,9 +14,9 @@ for (const locale of ['en', 'zh-cn']) {
   test(`large-read populated grid, controls, bounded copy and layout (${locale})`, async ({ page }, info) => {
     const path = await fixture(info, 'large.csv', largeData());
     await page.goto('/');
-    await page.locator('#settingsTabButton').click();
+    await clickControl(page, '#settingsTabButton');
     await page.locator('#localeSelect').selectOption(locale);
-    await page.locator('#gridTabButton').click();
+    await clickControl(page, '#gridTabButton');
     const opened = await openFile(page, path);
     expect(opened.largeRead.mode).toBe('large-read');
     expect(JSON.stringify(opened)).not.toContain('"offsets"');
@@ -97,7 +97,7 @@ test('large-read bounded copy fetches missing rows and discards late results wit
   page.on('request', request => {
     if (request.url().includes('/api/window?')) copyWindows.push(new URL(request.url()));
   });
-  await page.locator('#copyFormatButton').click();
+  await clickControl(page, '#copyFormatButton');
   const expected = Array.from({ length: 2001 }, (_, i) => `${i + 1}\t${note}`).join('\n');
   await expect.poll(() => page.evaluate(() => copyWrites.at(-1))).toBe(expected);
   expect(copyWindows.length).toBeGreaterThan(5);
@@ -116,7 +116,7 @@ test('large-read bounded copy fetches missing rows and discards late results wit
     await release.promise;
     await route.fulfill({ response });
   });
-  await page.locator('#copyFormatButton').click();
+  await clickControl(page, '#copyFormatButton');
   await held.promise;
   const small = await openFile(page, smallPath);
   release.resolve();
@@ -196,6 +196,7 @@ test('late large open cannot replace a newer small tab and closes its session', 
     await route.fulfill({ response });
   });
   await page.goto('/');
+  await page.keyboard.press('ControlOrMeta+o');
   await page.locator('#pathInput').fill(largePath);
   await page.locator('#pathInput').press('Enter');
   await held.promise;

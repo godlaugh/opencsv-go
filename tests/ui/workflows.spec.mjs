@@ -1,4 +1,4 @@
-import { test, expect, fixture, openFile, cell, editCell, command, snapshot, apiRows, populatedPixels } from './helpers.mjs';
+import { test, expect, fixture, openFile, cell, editCell, command, snapshot, apiRows, populatedPixels, clickControl } from './helpers.mjs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
 import { desktopTestPolicy } from './desktop-policy.mjs';
@@ -25,7 +25,7 @@ test('AL-01 open CSV, TSV, upload and restore tab selection', async ({ page }, i
   await page.locator('#fileInput').setInputFiles(tsv);
   await expect(page.locator('body')).toHaveAttribute('data-open-source-kind', 'upload');
   await expect(page.locator('#saveButton')).toBeEnabled();
-  await page.locator('#saveButton').click();
+  await clickControl(page, '#saveButton');
   await expect(page.locator('#saveAsPath')).toBeVisible();
   expect(await populatedPixels(page)).toBeGreaterThan(10);
   await page.screenshot({ path: info.outputPath('open-upload.png') });
@@ -106,20 +106,20 @@ test('AL-03 save, reopen, backup restore and Save As through UI', async ({ page,
   await openFile(page, path);
   await editCell(page, 0, 1, '\u4e2d\u6587\nline');
   const savedResponse = page.waitForResponse(r => r.url().endsWith('/api/save'));
-  await page.locator('#saveButton').click();
+  await clickControl(page, '#saveButton');
   const saved = await (await savedResponse).json();
   expect(await readFile(saved.backupPath, 'utf8')).toBe(original);
   await expect.poll(async () => (await snapshot(page)).dirty).toBe(false);
   await openFile(page, path);
   expect((await apiRows(page, request))[1][1]).toBe('\u4e2d\u6587\nline');
-  await page.locator('#restoreBackupButton').click();
+  await clickControl(page, '#restoreBackupButton');
   await page.locator('.restore-backup-item').first().click();
   await expect.poll(async () => (await apiRows(page, request))[1][1]).toBe('Ada');
   expect((await snapshot(page)).dirty).toBe(true);
   await command(page, 'edit.undo');
   await expect.poll(async () => (await apiRows(page, request))[1][1]).toBe('\u4e2d\u6587\nline');
   const before = await readFile(path);
-  await page.locator('#saveAsButton').click();
+  await clickControl(page, '#saveAsButton');
   await page.locator('#saveAsPath').fill(path + '.copy.csv');
   await page.locator('#confirmSaveAsButton').click();
   await expect(page.locator('#saveAsPanel')).toBeHidden();
@@ -132,6 +132,7 @@ test('AL-04 find modes, navigation, scoped preview and replacement', async ({ pa
   await page.goto('/');
   await openFile(page, path);
   const find = async (query, count) => {
+    if (!(await page.locator('#findBar').isVisible())) await page.locator('#searchToggleButton').click();
     await page.locator('#commandInput').fill(query);
     await page.locator('#findButton').click();
     await expect(page.locator('#findMatchCount')).toHaveText(`1/${count}`);
@@ -155,6 +156,7 @@ test('AL-04 find modes, navigation, scoped preview and replacement', async ({ pa
   await cell(page, 1, 2, { modifiers: ['Shift'] });
   await page.locator('#findSelectionButton').click();
   await page.locator('#commandInput').fill('alpha');
+  await page.locator('#replaceToggleButton').click();
   await page.locator('#replaceInput').fill('changed');
   const before = await apiRows(page, request);
   const rangeBeforePreview = (await snapshot(page)).selection;
@@ -174,7 +176,7 @@ test('AL-06 SQL unsaved edits, join, CAST/date, history, export and errors', asy
   await page.goto('/');
   await openFile(page, path);
   await editCell(page, 0, 3, '30');
-  await page.locator('#sqlTabButton').click();
+  await clickControl(page, '#sqlTabButton');
   const query = `SELECT c.id, t.label, CAST(c.score AS INTEGER) AS score, date(c.date, '+1 day') AS tomorrow FROM current c JOIN '${teams}' t ON c.team = t.team WHERE CAST(c.score AS INTEGER) >= 20 ORDER BY CAST(c.score AS INTEGER) DESC`;
   const run = async (sql) => {
     await page.locator('#sqlInput').fill(sql);
@@ -198,7 +200,7 @@ test('AL-06 SQL unsaved edits, join, CAST/date, history, export and errors', asy
   await expect(page.locator('#sqlResult tbody tr')).toHaveCount(2);
   await page.reload();
   await openFile(page, path);
-  await page.locator('#sqlTabButton').click();
+  await clickControl(page, '#sqlTabButton');
   await expect(page.locator('#sqlHistoryList')).toContainText(query);
 });
 
@@ -254,7 +256,7 @@ test('AL-05 checklist, nested Builder, two-key sort, saved view and SQL handoff'
   await expect(page.locator('#sqlInput')).toHaveValue(/CAST\("score" AS REAL\)/);
   await page.locator('#runSqlButton').click();
   await expect(page.locator('#sqlResult tbody tr')).toHaveCount(3);
-  await page.locator('#gridTabButton').click();
+  await clickControl(page, '#gridTabButton');
   await command(page, 'view.clear');
   await expect.poll(async () => (await snapshot(page)).sourceRowCount).toBe(4);
   expect((await snapshot(page)).dirty).toBe(false);
@@ -265,7 +267,7 @@ test('AL-07 profile rules, issue locations, deterministic fix and undo', async (
   const path = await fixture(info, 'profile.csv', 'id,name,score\n1,Ada,150\n2,,bad\n3,Chen,10\n');
   await page.goto('/');
   await openFile(page, path);
-  await page.locator('#profileTabButton').click();
+  await clickControl(page, '#profileTabButton');
   await expect(page.locator('#profileColumns tbody tr')).toHaveCount(3);
   await page.locator('#toggleProfileSchemaButton').click();
   await page.locator('#profileSchemaInput').fill(JSON.stringify({ columns: [
@@ -293,7 +295,7 @@ test('AL-08 keyed diff, navigation and merges in both directions', async ({ page
   const left = await fixture(info, 'left.csv', 'id,name\n1,Ada\n2,Bob\n3,Chen\n');
   const right = await fixture(info, 'right.csv', 'id,name\n3,Chen\n1,Grace\n2,Robert\n');
   await page.goto('/');
-  await page.locator('#diffButton').click();
+  await clickControl(page, '#diffButton');
   await page.locator('#leftDiffPath').fill(left);
   await page.locator('#rightDiffPath').fill(right);
   await page.locator('#diffKeyColumn').fill('id');
@@ -319,7 +321,7 @@ test('AL-09 read-only, dirty close, overwrite guard and server restart recovery'
   const path = await fixture(info, 'safety.csv', sample);
   await page.goto('/');
   await openFile(page, path);
-  await page.locator('#readOnlyButton').click();
+  await clickControl(page, '#readOnlyButton');
   await expect(page.locator('#saveButton')).toBeDisabled();
   await expect(page.locator('#cellValueInput')).toBeDisabled();
   const id = (await snapshot(page)).documentId;
@@ -329,14 +331,14 @@ test('AL-09 read-only, dirty close, overwrite guard and server restart recovery'
     expect(await response.text()).toContain('read-only');
   }
   expect(await readFile(path, 'utf8')).toBe(sample);
-  await page.locator('#readOnlyButton').click();
+  await clickControl(page, '#readOnlyButton');
   await editCell(page, 0, 1, 'Recover me');
   await page.getByRole('button', { name: 'Close safety.csv', exact: true }).click();
   await expect(page.locator('#dirtyClosePanel')).toBeVisible();
   await page.locator('#cancelDirtyCloseButton').click();
   const external = sample.replace('Ada', 'External edit');
   await writeFile(path, external);
-  await page.locator('#saveButton').click();
+  await clickControl(page, '#saveButton');
   await expect(page.locator('#externalChangePanel')).toBeVisible();
   expect(await readFile(path, 'utf8')).toBe(external);
   await page.locator('#keepExternalChangeButton').click();
@@ -457,9 +459,9 @@ test.describe('AL-10 focused system clipboard and both locales', () => {
     test(`clipboard, palette and shortcuts (${locale})`, { tag: '@desktop' }, async ({ page, request }, info) => {
       const path = await fixture(info, 'clipboard.csv', sample);
       await page.goto('/');
-      await page.locator('#settingsTabButton').click();
+      await clickControl(page, '#settingsTabButton');
       await page.locator('#localeSelect').selectOption(locale);
-      await page.locator('#gridTabButton').click();
+      await clickControl(page, '#gridTabButton');
       await openFile(page, path);
       await page.bringToFront();
       await cell(page, 0, 1);

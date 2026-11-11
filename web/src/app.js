@@ -1,4 +1,18 @@
 import { recoveryStore } from "./recovery-store.js";
+import { mountWorkbench } from "./workbench.js";
+
+const workbench = mountWorkbench({
+  command: (id) => executeCommand(id),
+  find: () => focusFindInput(),
+  home: () => setViewMode("grid"),
+  focusGrid: () => canvas.focus(),
+  scroll: (axis, value) => {
+    if (axis === "x") scrollX = Math.max(0, Math.min(maxHorizontalScroll(), value));
+    else scrollY = Math.max(0, Math.min(maxVerticalScroll(), value));
+    if (editing) commitEditor();
+    draw();
+  },
+});
 
 const canvas = document.querySelector("#grid");
 const ctx = canvas.getContext("2d");
@@ -8,6 +22,7 @@ const editor = document.querySelector("#editor");
 const status = document.querySelector("#status");
 const statusbar = document.querySelector("#statusbar");
 const encodingStatus = document.querySelector("#encodingStatus");
+const lineEndingStatus = document.querySelector("#lineEndingStatus");
 const delimiterStatus = document.querySelector("#delimiterStatus");
 const quoteStatus = document.querySelector("#quoteStatus");
 const headerStatus = document.querySelector("#headerStatus");
@@ -1313,6 +1328,7 @@ const localeCatalog = {
     "workbench.columnCount": "{{columns}} columns",
     "workbench.aggregateCount": " + {{count}} aggregate",
     "workbench.selectionCell": "row {{row}}, {{column}}",
+    "workbench.status.compactSummary": "{{rows}} × {{columns}}   {{row}}:{{column}} ({{cells}} cells){{flags}}",
     "workbench.selectionColumn": "row {{row}}, column {{column}}",
     "workbench.view.grid": "Grid",
     "workbench.view.sql": "SQL",
@@ -2985,6 +3001,7 @@ const localeCatalog = {
     "workbench.columnCount": "{{columns}} 列",
     "workbench.aggregateCount": " + {{count}} 个汇总",
     "workbench.selectionCell": "第 {{row}} 行，{{column}}",
+    "workbench.status.compactSummary": "{{rows}} × {{columns}}   {{row}}:{{column}}（{{cells}} 个单元格）{{flags}}",
     "workbench.selectionColumn": "第 {{row}} 行，第 {{column}} 列",
     "workbench.view.grid": "网格",
     "workbench.view.sql": "SQL",
@@ -3055,7 +3072,7 @@ const localeCatalog = {
     "settings.mode": "模式",
     "settings.themeModeAria": "主题模式",
     "settings.theme.system": "跟随系统",
-    "settings.theme.light": "浅色",
+    "settings.theme.light": "亮白",
     "settings.theme.dark": "深色",
     "settings.theme.highContrast": "高对比度",
     "settings.theme.summarySystem": "跟随系统（{{resolved}}）",
@@ -4485,7 +4502,7 @@ const editorFontFamilies = {
 const defaultEditorAppearance = {
   gridFont: "mono",
   gridSize: 13,
-  gridRowHeight: 28,
+  gridRowHeight: 24,
   editorFont: "mono",
   editorSize: 13,
 };
@@ -4734,14 +4751,15 @@ function resizeCanvasBackingStore(target, width, height, scale) {
 
 function maxVerticalScroll() {
   if (totalRows <= 0) return 0;
-  const viewportRowsHeight = Math.max(0, canvas.clientHeight - headerHeight);
+  const viewportRowsHeight = Math.max(0, canvas.clientHeight - headerHeight - (maxHorizontalScroll() > 0 ? 12 : 0));
   const fullVisibleRows = Math.max(1, Math.floor(viewportRowsHeight / rowHeight));
   return Math.max(0, totalRows - fullVisibleRows) * rowHeight;
 }
 
 function maxHorizontalScroll() {
   const totalWidth = columns.reduce((sum, column) => sum + column.width, 0);
-  return Math.max(0, totalWidth - canvas.clientWidth + rowNumberWidth);
+  const scrollbarWidth = totalRows * rowHeight > canvas.clientHeight - headerHeight ? 12 : 0;
+  return Math.max(0, totalWidth - canvas.clientWidth + rowNumberWidth + scrollbarWidth);
 }
 
 function scrollPositionKey() {
@@ -5179,6 +5197,7 @@ function setLocalePreference(locale, persist = true) {
   updateInspector();
   syncCellValueDialog();
   syncLargeReadUI();
+  workbench.localize(localeLanguageTag());
 }
 
 function localePreferenceModified() {
@@ -6272,6 +6291,7 @@ function applyHiddenColumns() {
 }
 
 function draw() {
+  workbench.sync({ hasDocument: Boolean(documentId), mode: viewMode });
   if (viewMode !== "grid") {
     updateCommandState();
     syncAppTitle();
@@ -6289,18 +6309,14 @@ function draw() {
   drawSelection();
   drawRowReorderPreview(width, height);
   drawHeaders(headerCtx, width);
+  workbench.syncScroll({ x: scrollX, y: scrollY, maxX: maxHorizontalScroll(), maxY: maxVerticalScroll() });
 
-  const selectedColumn = columns[selected.col]?.name || t("workbench.columnFallback");
-  const path = metadata?.path ? ` - ${metadata.path}` : "";
   const dirtyLabel = dirty ? t("workbench.status.dirtySuffix") : "";
   const aggregateStats = currentSelectionAggregateStats();
-  const aggregate = selectionAggregateSummary(aggregateStats);
   const modeLabel = readOnly ? t("workbench.status.readOnlySuffix") : "";
   const externalLabel = externalFileChanged ? t("workbench.status.externalSuffix") : "";
-  const aggregateLabel = aggregateRows.length ? tf("workbench.aggregateCount", { count: aggregateRows.length }) : "";
   const rowsLabel = largeReadRowsLabel();
   const columnsLabel = tf("workbench.columnCount", { columns: columns.length });
-  const selectionLabel = tf("workbench.selectionCell", { row: selected.row + 1, column: selectedColumn });
   document.body.dataset.selectionRange = documentId ? selectionSummary() : "";
   document.body.dataset.columnWidths = columns.map((column) => Math.round(column.width)).join(",");
   document.body.dataset.gridHeaderHeight = String(headerHeight);
@@ -6308,20 +6324,10 @@ function draw() {
   queueScrollPositionSave();
   copyHeadersToggle.checked = includeHeadersInSelection;
   updateAggregateStatus(aggregateStats);
-  status.textContent =
-    documentId
-      ? tf("workbench.status.gridSummary", {
-        rows: rowsLabel,
-        aggregate: aggregateLabel,
-        columns: columnsLabel,
-        path,
-        dirty: dirtyLabel,
-        mode: modeLabel,
-        external: externalLabel,
-        selection: selectionLabel,
-        stats: aggregate,
-      })
-      : t("status.ready");
+  status.textContent = documentId
+    ? tf("workbench.status.compactSummary", { rows: rowsLabel, columns: columnsLabel, row: selected.row + 1, column: selected.col + 1, cells: selectionCellCount(), flags: `${dirtyLabel}${modeLabel}${externalLabel}` })
+    : t("status.ready");
+  status.title = metadata?.path || "";
   renderEditorGroups();
   syncAppTitle();
   updateFormatStatus();
@@ -6839,6 +6845,7 @@ function setViewMode(mode) {
   closeColumnMenu();
   closeGridContextMenu();
   viewMode = mode;
+  workbench.sync({ hasDocument: Boolean(documentId), mode });
   gridFrame.classList.toggle("sql-mode", mode === "sql");
   gridFrame.classList.toggle("diff-mode", mode === "diff");
   gridFrame.classList.toggle("profile-mode", mode === "profile");
@@ -7317,6 +7324,7 @@ function updateFormatStatus() {
     return;
   }
   encodingStatus.textContent = encodingDisplayLabel();
+  lineEndingStatus.textContent = lineEndingLabel();
   delimiterStatus.textContent = delimiterDisplayLabel(metadata.dialect);
   quoteStatus.textContent = quotePolicyDisplayLabel(metadata.dialect);
   headerStatus.textContent = headerModeDisplayLabel(metadata.dialect);
@@ -13576,7 +13584,7 @@ async function executeCommand(commandID, options = {}) {
       await createNewFile();
       break;
     case "file.open":
-      await openPathInputOrPicker();
+      workbench.openFileDialog();
       break;
     case "file.closeTab":
       await closeActiveOpenFileTab();
@@ -14100,14 +14108,16 @@ async function executeCommand(commandID, options = {}) {
 }
 
 function drawHeaders(target, width) {
-  const headerNameY = Math.max(14, Math.round(headerHeight * 0.34));
-  const headerTypeY = Math.min(headerHeight - 10, Math.round(headerHeight * 0.72));
+  const numberHeight = Math.round(headerHeight / 2);
+  const headerNameY = numberHeight + (headerHeight - numberHeight) / 2;
   target.save();
   target.beginPath();
   target.rect(0, 0, width, headerHeight);
   target.clip();
   target.fillStyle = themeColors.gridHeader;
   target.fillRect(0, 0, width, headerHeight);
+  target.fillStyle = themeColors.gridGutter;
+  target.fillRect(0, numberHeight, width, headerHeight - numberHeight);
   target.fillStyle = themeColors.gridGutter;
   target.fillRect(0, 0, rowNumberWidth, headerHeight);
   target.strokeStyle = themeColors.gridLine;
@@ -14129,14 +14139,20 @@ function drawHeaders(target, width) {
   }
 
   let x = rowNumberWidth - scrollX;
-  for (const column of columns) {
+  for (const [index, column] of columns.entries()) {
     if (x + column.width >= rowNumberWidth && x <= width) {
-      target.fillStyle = themeColors.text;
-      drawHeaderText(target, column.name, x, column.width, headerNameY, width);
+      target.save();
+      target.beginPath();
+      target.rect(Math.max(rowNumberWidth, x), 0, Math.max(0, x + column.width - Math.max(rowNumberWidth, x)), numberHeight);
+      target.clip();
+      target.font = gridBodyFont();
+      target.textAlign = "center";
       target.fillStyle = themeColors.muted;
-      target.font = "600 11px Inter, system-ui, sans-serif";
-      drawHeaderText(target, column.type ?? "string", x, column.width, headerTypeY, width);
-      target.font = "600 12px Inter, system-ui, sans-serif";
+      target.fillText(String(index + 1), x + column.width / 2, numberHeight / 2);
+      target.restore();
+      target.fillStyle = themeColors.text;
+      target.font = `600 ${editorAppearance.gridSize}px ${editorFontFamilies[editorAppearance.gridFont]}`;
+      drawHeaderText(target, column.name, x, column.width, headerNameY, width);
       drawHeaderMenuGlyph(target, x, column.width, headerNameY);
       target.strokeStyle = themeColors.gridLine;
       target.beginPath();
@@ -14146,6 +14162,10 @@ function drawHeaders(target, width) {
     }
     x += column.width;
   }
+  target.beginPath();
+  target.moveTo(0, numberHeight + .5);
+  target.lineTo(width, numberHeight + .5);
+  target.stroke();
   drawColumnReorderPreview(target, width);
   target.restore();
 }
@@ -14227,6 +14247,11 @@ function drawBodySeparators(width, height) {
     }
     x += column.width;
   }
+  const firstLine = headerHeight - scrollY % rowHeight + rowHeight;
+  for (let y = firstLine; y < Math.min(height, headerHeight + totalRows * rowHeight - scrollY); y += rowHeight) {
+    ctx.moveTo(0, y + 0.5);
+    ctx.lineTo(width, y + 0.5);
+  }
   ctx.stroke();
   ctx.restore();
 }
@@ -14263,10 +14288,12 @@ function drawRows(width, height) {
       ? themeColors.panelSubtle
       : (row % 2 === 0 ? themeColors.gridRow : themeColors.gridRowAlt);
     ctx.fillRect(0, y, width, rowHeight);
-    ctx.fillStyle = themeColors.gridHeader;
+    ctx.fillStyle = row === selected.row ? themeColors.accent : themeColors.gridGutter;
     ctx.fillRect(0, y, rowNumberWidth, rowHeight);
-    ctx.fillStyle = themeColors.muted;
-    ctx.fillText(aggregateRow ? `agg${row - sourceRowCount + 1}` : String(row + 1), 10, y + rowHeight / 2);
+    ctx.fillStyle = row === selected.row ? "#ffffff" : themeColors.muted;
+    ctx.textAlign = "right";
+    ctx.fillText(aggregateRow ? `agg${row - sourceRowCount + 1}` : String(row + 1), rowNumberWidth - 12, y + rowHeight / 2);
+    ctx.textAlign = "left";
 
     let x = rowNumberWidth - scrollX;
     for (let col = 0; col < columns.length; col++) {
@@ -14283,7 +14310,8 @@ function drawRows(width, height) {
         ctx.fillStyle = themeColors.text;
         ctx.save();
         ctx.beginPath();
-        ctx.rect(x + 1, y + 1, column.width - 2, rowHeight - 2);
+        const clipLeft = Math.max(rowNumberWidth + 1, x + 1);
+        ctx.rect(clipLeft, y + 1, Math.max(0, x + column.width - 1 - clipLeft), rowHeight - 2);
         ctx.clip();
         drawFindHighlights(value, row, col, x, y, column.width);
         ctx.fillStyle = themeColors.text;
@@ -17460,6 +17488,12 @@ function updateFileList(name, detail, rowCount, options = {}) {
 
 function renderFileList() {
   fileList.replaceChildren();
+  const welcomeActions = document.querySelector("#welcomeActions");
+  const recentList = document.querySelector("#recentFiles");
+  const recentMenu = document.querySelector("#recentMenuFiles");
+  welcomeActions.replaceChildren();
+  recentList.replaceChildren();
+  recentMenu.replaceChildren();
   if (!activeFileEntry) {
     document.body.dataset.openTabCount = "0";
     document.body.dataset.openTabs = "";
@@ -17476,22 +17510,19 @@ function renderFileList() {
     const label = document.createElement("div");
     label.className = "file-section-label";
     label.textContent = t("file.recent");
-    fileList.append(label);
+    recentMenu.append(label);
     for (const item of recent) {
-      fileList.append(fileButton(item, { onClick: () => openRecentFile(item) }));
+      recentList.append(fileButton(item, { onClick: () => openRecentFile(item) }));
+      recentMenu.append(fileButton(item, { onClick: () => openRecentFile(item) }));
     }
   }
+  workbench.sync({ hasDocument: Boolean(documentId), mode: viewMode });
   ensureActiveOpenFileTabVisible();
 }
 
 function renderOpenFileTabs() {
   const tabs = openFileTabs.length ? openFileTabs : [activeFileEntry].filter(Boolean);
-  if (tabs.length > 1) {
-    const label = document.createElement("div");
-    label.className = "file-section-label";
-    label.textContent = t("file.openTabs");
-    fileList.append(label);
-  }
+  fileList.setAttribute("aria-label", t("file.openTabs"));
   for (const tab of tabs) {
     const isActive = tab.documentId && tab.documentId === documentId;
     fileList.append(fileTabItem(tab, isActive));
@@ -17910,15 +17941,8 @@ function renderStartActions() {
   openPathButton.type = "button";
   openPathButton.append(fileText(t("start.openCsv"), t("start.openHelp")));
   openPathButton.addEventListener("click", () => {
-    pathInput.focus();
-    pathInput.select();
+    workbench.openFileDialog();
   });
-
-  const chooseButton = document.createElement("button");
-  chooseButton.className = "file-button file-action";
-  chooseButton.type = "button";
-  chooseButton.append(fileText(t("start.chooseFile"), t("start.chooseHelp")));
-  chooseButton.addEventListener("click", () => fileInput.click());
 
   const settingsButton = document.createElement("button");
   settingsButton.className = "file-button file-action";
@@ -17926,22 +17950,26 @@ function renderStartActions() {
   settingsButton.append(fileText(t("start.settings"), t("start.settingsHelp")));
   settingsButton.addEventListener("click", () => openSettingsPanel());
 
-  const supportButton = document.createElement("button");
-  supportButton.className = "file-button file-action";
-  supportButton.type = "button";
-  supportButton.append(fileText(t("start.support"), t("start.supportHelp")));
-  supportButton.addEventListener("click", () => openAboutSupportPanel());
+  const commandsButton = document.createElement("button");
+  commandsButton.className = "file-button file-action";
+  commandsButton.type = "button";
+  commandsButton.append(fileText(t("command.paletteAria"), ""));
+  commandsButton.addEventListener("click", () => openCommandPalette());
 
-  fileList.append(newFileButton, openPathButton, chooseButton, settingsButton, supportButton);
+  for (const [button, icon] of [[newFileButton, "file-plus-2"], [openPathButton, "folder-open"], [settingsButton, "settings-2"], [commandsButton, "list-filter"]]) {
+    workbench.setIcon(button, icon);
+  }
+  const target = document.querySelector("#welcomeActions");
+  target.append(newFileButton, openPathButton, settingsButton, commandsButton);
 
   const drafts = dirtyDrafts();
   if (drafts.length > 0) {
     const label = document.createElement("div");
     label.className = "file-section-label";
     label.textContent = t("recovery.section");
-    fileList.append(label);
+    target.append(label);
     for (const draft of drafts) {
-      fileList.append(recoveryDraftItem(draft));
+      target.append(recoveryDraftItem(draft));
     }
   }
 }
@@ -17978,6 +18006,7 @@ function fileTabItem(tab, isActive) {
   row.className = isActive ? "file-tab-row active" : "file-tab-row";
   if (tab.documentId) row.dataset.documentId = tab.documentId;
   row.dataset.editorGroup = tabGroup(tab);
+  row.dataset.dirty = String(Boolean(tab.dirty));
   row.append(fileButton(tab, {
     active: isActive,
     onClick: () => {
@@ -17995,7 +18024,8 @@ function fileTabItem(tab, isActive) {
   const closeButton = document.createElement("button");
   closeButton.className = "file-tab-close";
   closeButton.type = "button";
-  closeButton.textContent = "x";
+  closeButton.textContent = "Close";
+  workbench.setIcon(closeButton, "x", true);
   closeButton.title = tf("file.closeTabAria", { name: tab.name });
   closeButton.setAttribute("aria-label", closeButton.title);
   if (tab.documentId) closeButton.dataset.documentId = tab.documentId;
@@ -18027,14 +18057,14 @@ function ensureActiveOpenFileTabVisible() {
 
 function scrollOpenFileTabIntoView(tabNode) {
   const padding = 4;
-  const tabTop = tabNode.offsetTop;
-  const tabBottom = tabTop + tabNode.offsetHeight;
-  const viewTop = fileList.scrollTop;
-  const viewBottom = viewTop + fileList.clientHeight;
+  const tabTop = tabNode.offsetLeft;
+  const tabBottom = tabTop + tabNode.offsetWidth;
+  const viewTop = fileList.scrollLeft;
+  const viewBottom = viewTop + fileList.clientWidth;
   if (tabTop < viewTop) {
-    fileList.scrollTop = Math.max(0, tabTop - padding);
+    fileList.scrollLeft = Math.max(0, tabTop - padding);
   } else if (tabBottom > viewBottom) {
-    fileList.scrollTop = Math.max(0, tabBottom - fileList.clientHeight + padding);
+    fileList.scrollLeft = Math.max(0, tabBottom - fileList.clientWidth + padding);
   }
 }
 
@@ -18042,11 +18072,11 @@ function syncOpenFileTabOverflowState() {
   const activeTab = fileList.querySelector(".file-tab-row.active");
   const listRect = fileList.getBoundingClientRect();
   const activeRect = activeTab?.getBoundingClientRect();
-  const overflows = fileList.scrollHeight > fileList.clientHeight + 1;
+  const overflows = fileList.scrollWidth > fileList.clientWidth + 1;
   const visible = Boolean(
     activeRect &&
-    activeRect.top >= listRect.top - 1 &&
-    activeRect.bottom <= listRect.bottom + 1,
+    activeRect.left >= listRect.left - 1 &&
+    activeRect.right <= listRect.right + 1,
   );
   document.body.dataset.openTabOverflow = overflows ? "true" : "false";
   document.body.dataset.openTabScrollTop = String(Math.round(fileList.scrollTop));
@@ -18537,7 +18567,10 @@ function cancelFindRequest() {
 }
 
 async function focusFindInput(options = {}) {
+  if (!documentId) return;
+  if (largeRead) { ensureWholeDocumentAccess(); return; }
   const seeded = applyFindSeed(options.target ?? document.activeElement);
+  workbench.showFind();
   commandInput.focus();
   commandInput.select();
   if ((options.run || seeded) && commandInput.value.trim()) {
@@ -18626,7 +18659,8 @@ async function runFind(direction, forceRefresh) {
     Array.isArray(findState.scopeCells) &&
     findState.scopeCells.length > 0;
   const stateKey = sameSelectionScope ? findState.key : key;
-  if (forceRefresh || (!sameSelectionScope && findState.key !== key) || findState.matches.length === 0) {
+  const refreshed = forceRefresh || (!sameSelectionScope && findState.key !== key) || findState.matches.length === 0;
+  if (refreshed) {
     const ok = await refreshFindState(search, stateKey, { offset: 0, index: 0 });
     if (!ok) return;
   }
@@ -18638,7 +18672,7 @@ async function runFind(direction, forceRefresh) {
     updateFindMatchCount();
     return;
   }
-  if (direction !== 0) {
+  if (direction !== 0 && (!refreshed || direction < 0)) {
     const paged = await advanceFindState(search, stateKey, direction);
     if (!paged) return;
   }
@@ -25072,6 +25106,7 @@ window.addEventListener("paste", (event) => {
 });
 
 window.addEventListener("keydown", (event) => {
+  if (event.defaultPrevented) return;
   if (handleShortcutEditorKeydown(event)) return;
   if (shortcutEditorOpen) return;
   if (linkConfirmDialog && !linkConfirmDialog.hidden) {
@@ -25082,6 +25117,7 @@ window.addEventListener("keydown", (event) => {
     return;
   }
   if (handleGlobalShortcut(event)) return;
+  if (event.target instanceof HTMLElement && event.target.closest("button, summary, dialog, .grid-scrollbar")) return;
   if (conditionBuilderOpen) return;
   if (paletteOpen) return;
   if (editing) return;
@@ -25263,7 +25299,7 @@ function handleGlobalShortcut(event) {
   }
   if (key === "o" && defaultShortcutActive("file.open")) {
     event.preventDefault();
-    fileInput.click();
+    workbench.openFileDialog();
     return true;
   }
   if (key === "s" && event.shiftKey && defaultShortcutActive("file.saveAs")) {
@@ -25288,6 +25324,7 @@ function handleGlobalShortcut(event) {
   }
   if (key === "f" && event.shiftKey && defaultShortcutActive("view.filter")) {
     event.preventDefault();
+    workbench.showFind();
     commandInput.focus();
     commandInput.select();
     return true;
@@ -25369,8 +25406,11 @@ async function openPathInputOrPicker() {
   }
   try {
     await openPath(path);
+    workbench.closeOpen();
+    canvas.focus();
   } catch (error) {
     status.textContent = tf("file.status.openFailed", { message: error.message });
+    workbench.showOpenError(status.textContent);
   }
 }
 
@@ -25642,8 +25682,11 @@ fileInput.addEventListener("change", async () => {
   if (!file) return;
   try {
     await uploadAndOpen(file);
+    workbench.closeOpen();
+    canvas.focus();
   } catch (error) {
     status.textContent = tf("file.status.openFailed", { message: error.message });
+    workbench.showOpenError(status.textContent);
   } finally {
     fileInput.value = "";
   }

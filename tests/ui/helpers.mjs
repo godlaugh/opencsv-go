@@ -104,6 +104,8 @@ export async function fixture(info, name, text) {
 }
 
 export async function openFile(page, path) {
+  if (!(await page.locator('#openFileDialog').isVisible())) await page.keyboard.press('ControlOrMeta+o');
+  await expect(page.locator('#openFileDialog')).toBeVisible();
   await page.locator('#pathInput').fill(path);
   const response = page.waitForResponse((r) => r.url().endsWith('/api/open') && r.request().method() === 'POST');
   await page.locator('#pathInput').press('Enter');
@@ -123,6 +125,7 @@ export async function cell(page, row, col, options = {}) {
 
 export async function editCell(page, row, col, value) {
   await cell(page, row, col);
+  if (!(await page.locator('#cellValueInput').isVisible())) await page.locator('#inspectorToggleButton').click();
   await page.locator('#cellValueInput').fill(value);
   await page.locator('#applyCellValueButton').click();
   await expect.poll(async () => (await snapshot(page, [row])).records[0].values?.[col]).toBe(value);
@@ -133,6 +136,13 @@ export async function command(page, id) {
   await page.locator('#paletteInput').fill(id);
   await page.locator('#paletteInput').press('Enter');
   await expect(page.locator('#commandPalette')).toBeHidden();
+}
+
+export async function clickControl(page, selector) {
+  const control = page.locator(selector);
+  const menu = control.locator('xpath=ancestor::details');
+  if (await menu.count() && !(await control.isVisible())) await menu.locator('summary').click();
+  await control.click();
 }
 
 export const snapshot = (page, indices = []) => page.evaluate((rows) => __alphaRead(rows), indices);

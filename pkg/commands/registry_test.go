@@ -1585,7 +1585,7 @@ func TestSplitWorkbenchLocalizationIsWired(t *testing.T) {
 		`"workbench.moveToGroup": "移到组 {{number}}"`,
 		`editorGroupTitle("primary"`,
 		`tf("workbench.rowsColumns"`,
-		`tf("workbench.status.gridSummary"`,
+		`tf("workbench.status.compactSummary"`,
 		`t("workbench.status.splitOpened")`,
 		`tf("workbench.status.layout"`,
 		`tf("workbench.status.noTabInGroup"`,
@@ -2718,10 +2718,17 @@ func TestStartPageNewFileIsWired(t *testing.T) {
 	}
 }
 
-func TestStartPageSupportSurfaceIsWired(t *testing.T) {
+func TestAboutSupportSurfaceIsWired(t *testing.T) {
 	appJS, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "app.js"))
 	if err != nil {
 		t.Fatal(err)
+	}
+	workbenchJS, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "workbench.js"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(workbenchJS), `'help.aboutSupport'`) {
+		t.Fatal("missing About & Support menu command")
 	}
 	indexHTML, err := os.ReadFile(filepath.Join("..", "..", "web", "index.html"))
 	if err != nil {
@@ -2746,7 +2753,6 @@ func TestStartPageSupportSurfaceIsWired(t *testing.T) {
 		"function openAboutSupportPanel()",
 		"function syncAboutSupportPanel()",
 		"function runAboutSupportUpdateCheck()",
-		`t("start.support")`,
 		`document.body.dataset.aboutSupportPanel`,
 		`document.body.dataset.aboutSupportStatus`,
 		`"about.dialogAria": "关于与支持"`,

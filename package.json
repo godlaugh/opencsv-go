@@ -2,10 +2,13 @@
   "name": "opencsv-alpha-tests",
   "private": true,
   "scripts": {
+    "sync:icons": "node scripts/sync-icons.mjs",
+    "test:workbench": "playwright test --project=workbench",
     "test:ui": "playwright test",
     "test:perf": "playwright test --project=performance"
   },
   "devDependencies": {
-    "@playwright/test": "1.65.0"
+    "@playwright/test": "1.65.0",
+    "lucide-static": "1.72.0"
   }
 }

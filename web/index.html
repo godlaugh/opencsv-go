@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>opencsv</title>
     <link rel="stylesheet" href="./src/styles.css?v=sql-row-progress-1" />
+    <link rel="stylesheet" href="./src/workbench.css" />
   </head>
   <body>
     <main class="app-shell">
@@ -697,8 +698,8 @@
               <span id="secondaryEditorGroupMeta">Ready</span>
               <button id="secondaryEditorTab" class="editor-tab" type="button" draggable="true" hidden>No file</button>
               <div class="editor-group-actions">
-                <button id="focusSecondaryGroupButton" type="button">Focus</button>
-                <button id="closeSecondaryGroupButton" type="button">Close</button>
+                <button id="focusSecondaryGroupButton" type="button" data-i18n="workbench.focus" data-i18n-title="workbench.focus">Focus</button>
+                <button id="closeSecondaryGroupButton" type="button" data-i18n="workbench.close" data-i18n-title="workbench.close">Close</button>
               </div>
             </header>
             <div id="secondaryEditorGroupBody" class="editor-group-body">
@@ -716,6 +717,7 @@
           <span id="status">Ready</span>
           <button id="aggregateStatusButton" class="aggregate-status" type="button" data-command="selection.cycleAggregate" data-i18n="aggregate.button.empty" hidden disabled>Count 0</button>
           <span id="encodingStatus">Encoding</span>
+          <span id="lineEndingStatus">LF</span>
           <span id="delimiterStatus">Delimiter</span>
           <span id="quoteStatus">Quote minimal</span>
           <button id="headerStatus" class="status-toggle" type="button">Header</button>

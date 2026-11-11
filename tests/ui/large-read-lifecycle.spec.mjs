@@ -1,4 +1,4 @@
-import { test as base, expect, fixture, openFile, cell, editCell, snapshot, populatedPixels, alphaDir } from './helpers.mjs';
+import { test as base, expect, fixture, openFile, cell, editCell, snapshot, populatedPixels, alphaDir, clickControl } from './helpers.mjs';
 import { execFileSync } from 'node:child_process';
 import { join, resolve } from 'node:path';
 import { open, readFile, rename, truncate, unlink, utimes, writeFile } from 'node:fs/promises';
@@ -46,9 +46,9 @@ async function jump(page, row) {
 }
 async function locale(page, value) {
   await page.goto('/');
-  await page.locator('#settingsTabButton').click();
+  await clickControl(page, '#settingsTabButton');
   await page.locator('#localeSelect').selectOption(value);
-  await page.locator('#gridTabButton').click();
+  await clickControl(page, '#gridTabButton');
 }
 
 for (const shape of [
@@ -258,6 +258,7 @@ for (const language of ['en', 'zh-cn']) {
     }
     const unsupported = await fixture(info, 'unsupported.csv', dataset({ delimiter: ';' }));
     const before = hash(await readFile(unsupported));
+    await page.keyboard.press('ControlOrMeta+o');
     await page.locator('#pathInput').fill(unsupported);
     const response = page.waitForResponse(item => item.url().endsWith('/api/open'));
     await page.locator('#pathInput').press('Enter');
