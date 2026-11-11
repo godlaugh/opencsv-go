@@ -1,6 +1,8 @@
 import { defineConfig } from '@playwright/test';
+import { desktopTestPolicy } from './tests/ui/desktop-policy.mjs';
 
 const run = (process.env.ALPHA_RUN || 'baseline').replace(/[^a-zA-Z0-9_-]/g, '_');
+const desktopPolicy = desktopTestPolicy();
 
 export default defineConfig({
   testDir: './tests/ui',
@@ -14,14 +16,14 @@ export default defineConfig({
   use: {
     browserName: 'chromium',
     viewport: { width: 1440, height: 900 },
-    headless: false,
-    permissions: ['clipboard-read', 'clipboard-write'],
+    headless: desktopPolicy.headless,
+    permissions: desktopPolicy.permissions,
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
   projects: [
     { name: 'workflows', testMatch: /workflows\.spec\.mjs/ },
-    { name: 'performance', testMatch: /performance\.spec\.mjs/, use: { headless: false, trace: 'off' } },
+    { name: 'performance', testMatch: /performance\.spec\.mjs/, use: { trace: 'off' } },
     { name: 'large-read-perf', testMatch: /large-read-perf\.spec\.mjs/, use: { trace: 'off' } },
   ],
 });

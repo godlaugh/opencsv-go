@@ -3,6 +3,9 @@ import { existsSync } from 'node:fs';
 import { writeFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test, expect, alphaDir, binary, openFile, snapshot, populatedPixels, cell, editCell, fixture } from './helpers.mjs';
+import { requireDesktopTests } from './desktop-policy.mjs';
+
+test.beforeAll(() => { requireDesktopTests(); });
 
 const large = join(alphaDir, '100mb.csv');
 const million = join(alphaDir, 'million.csv');

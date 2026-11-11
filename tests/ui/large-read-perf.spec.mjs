@@ -3,6 +3,9 @@ import { existsSync } from 'node:fs';
 import { stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test, expect, alphaDir, binary, openFile, cell, snapshot, populatedPixels } from './helpers.mjs';
+import { requireDesktopTests } from './desktop-policy.mjs';
+
+test.beforeAll(() => { requireDesktopTests(); });
 
 test.setTimeout(180_000);
 

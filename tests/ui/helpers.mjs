@@ -4,12 +4,16 @@ import { once } from 'node:events';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { resolve, join } from 'node:path';
+import { requireDesktopTests } from './desktop-policy.mjs';
 
 export const alphaDir = resolve('.cache/alpha');
 export const binary = join(alphaDir, 'opencsv');
 
 export const test = base.extend({
-  server: [async ({}, use) => {
+  server: [async ({}, use, workerInfo) => {
+    if (workerInfo.project.name === 'performance' || workerInfo.project.name === 'large-read-perf') {
+      requireDesktopTests();
+    }
     const reservation = createServer();
     reservation.listen(0, '127.0.0.1');
     await once(reservation, 'listening');

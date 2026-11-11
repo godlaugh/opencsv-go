@@ -1,6 +1,12 @@
 import { test, expect, fixture, openFile, cell, editCell, command, snapshot, apiRows, populatedPixels } from './helpers.mjs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
+import { desktopTestPolicy } from './desktop-policy.mjs';
+
+test.beforeEach(async ({}, info) => {
+  test.skip(!desktopTestPolicy().desktop && info.tags.includes('@desktop'),
+    'System clipboard acceptance awaits an authorized desktop run.');
+});
 
 const sample = 'id,name,team,score,date,note\n1,Ada,red,12,2026-05-01,alpha\n2,Bob,blue,8,2026-05-02,beta\n3,Chen,red,20,2026-05-03,alpha\n4,Dana,blue,5,2026-05-04,gamma\n';
 
@@ -25,7 +31,7 @@ test('AL-01 open CSV, TSV, upload and restore tab selection', async ({ page }, i
   await page.screenshot({ path: info.outputPath('open-upload.png') });
 });
 
-test('AL-02 cell edits, Chinese multiline text and undo/redo', async ({ page, request }, info) => {
+test('AL-02 cell edits, Chinese multiline text and undo/redo', { tag: '@desktop' }, async ({ page, request }, info) => {
   const path = await fixture(info, 'edit.csv', sample);
   await page.goto('/');
   await openFile(page, path);
@@ -206,7 +212,7 @@ test('AL-05 checklist, nested Builder, two-key sort, saved view and SQL handoff'
   await page.locator('#columnMenuValues input[value="red"]').check();
   await page.locator('#columnApplyValues').click();
   await expect.poll(async () => (await apiRows(page, request)).map(row => row[0])).toEqual(['1', '3']);
-  expect((await snapshot(page, [0, 1])).records.map(r => r.source)).toEqual([1, 3]);
+  await expect.poll(async () => (await snapshot(page, [0, 1])).records.map(r => r.source)).toEqual([1, 3]);
   await command(page, 'view.clear');
   await page.locator('#filterBuilderButton').click();
   await page.locator('#conditionColumn').selectOption('2');
@@ -448,7 +454,7 @@ test('AL-01 toolbar and populated canvas fit desktop and narrow viewports', asyn
 
 test.describe('AL-10 focused system clipboard and both locales', () => {
   for (const locale of ['en', 'zh-cn']) {
-    test(`clipboard, palette and shortcuts (${locale})`, async ({ page, request }, info) => {
+    test(`clipboard, palette and shortcuts (${locale})`, { tag: '@desktop' }, async ({ page, request }, info) => {
       const path = await fixture(info, 'clipboard.csv', sample);
       await page.goto('/');
       await page.locator('#settingsTabButton').click();
