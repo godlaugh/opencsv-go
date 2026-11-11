@@ -75,7 +75,7 @@ AP-04 已在固定 60 Hz 下通过三次 10 秒测试：P95 帧间隔分别为
 下面是验证完成后的复测命令，屏幕名称本身不会移动浏览器窗口：
 
 ```sh
-OPENCSV_TEST_MODE=desktop OPENCSV_TEST_DISPLAY='<已验证的工作屏名称>' ALPHA_RUN=60hz npx playwright test --project=performance --grep AP-04
+OPENCSV_TEST_MODE=desktop OPENCSV_TEST_DISPLAY='<已验证的工作屏名称>' OPENCSV_TEST_DISPLAY_BOUNDS='<实测的[x,y,width,height] JSON>' ALPHA_RUN=60hz npx playwright test --project=performance --grep AP-04
 ```
 
 三个 10 秒测试均须通过，不能修改阈值来消除失败。全部验收结果、环境和性能

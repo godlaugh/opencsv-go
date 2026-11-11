@@ -20,8 +20,11 @@ Do not enable desktop mode while the user is working without fresh agreement.
 Yomado is installed and running. Its virtual displays share the login session's
 focus, pointer, keyboard and system clipboard; they are not input isolation.
 See the [upstream explanation](https://github.com/chekusu/yomado#share-the-mouse-and-keyboard).
-No OpenCSV work screen has been created or verified yet, and no user windows
-have been moved for this task.
+The first authorized attempt created a dedicated OpenCSV screen and closed it
+after native browser observation timed out. The user-authorized retry passed
+native screenshot/input checks and measured 16.7 ms median frame intervals.
+No personal app windows were moved. A saved screen name or a prior preflight
+does not authorize reuse without checking the current desktop and ownership.
 
 Before enabling desktop tests:
 
@@ -36,9 +39,25 @@ Before enabling desktop tests:
    display evidence, and stop on wrong-window input or unexpected layout changes.
 
 Only after those checks, the runner opt-in is `OPENCSV_TEST_MODE=desktop` with
-`OPENCSV_TEST_DISPLAY` set to the verified work screen's name. This is a safety
-declaration, not a Yomado management API. Until then, continue core/API/headless
-work and leave desktop-only acceptance pending.
+`OPENCSV_TEST_DISPLAY` set to the verified work screen's name and
+`OPENCSV_TEST_DISPLAY_BOUNDS` set to the actual `[x,y,width,height]` JSON array.
+The display must fit the 1440x900 viewport plus native chrome (at least 1520x1040).
+The browser launch position is inside those bounds; each page fixture checks and
+records its actual window bounds before any test interaction and after the test.
+A misplaced or minimized window fails rather than being silently moved.
+These are safety declarations, not a Yomado management API or proof of native
+capture. Until verified, continue core/API/headless work and leave desktop-only
+acceptance pending.
+
+The `desktop-preflight` project opens an empty app on the declared work screen
+without clipboard permission or test input. It waits up to three minutes for
+native CUA screenshot/input verification, then measures 120 real animation-frame
+intervals without changing the clock. Its release file is removed at startup and
+must be written only after a fresh native target screenshot and reversible input
+have actually succeeded. An expired preflight is a failure, not permission to
+continue on another window. Keep the native app binding ready before starting a
+new timed preflight; a first-time browser binding can be slow. This is not an
+LP/AP acceptance case and does not replace AP-04.
 
 The policy can be checked without opening any browser:
 

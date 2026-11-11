@@ -4,7 +4,7 @@ import { once } from 'node:events';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { resolve, join } from 'node:path';
-import { requireDesktopTests } from './desktop-policy.mjs';
+import { desktopTestPolicy, requireDesktopTests, windowWithinDisplay } from './desktop-policy.mjs';
 
 export const alphaDir = resolve('.cache/alpha');
 export const binary = join(alphaDir, 'opencsv');
@@ -54,6 +54,17 @@ export const test = base.extend({
   }, { scope: 'worker' }],
   baseURL: async ({ server }, use) => { await use(server.url); },
   page: async ({ page }, use, info) => {
+    const policy = desktopTestPolicy();
+    const checkWindow = async phase => {
+      if (!policy.desktop || info.project.use.headless === true) return;
+      const cdp = await page.context().newCDPSession(page);
+      try {
+        const window = await cdp.send('Browser.getWindowForTarget');
+        await info.attach(`desktop-window-${phase}`, { body: JSON.stringify({ display: policy.display, displayBounds: policy.bounds, ...window }), contentType: 'application/json' });
+        expect(windowWithinDisplay(window.bounds, policy.bounds), 'test window must stay on the authorized work screen').toBe(true);
+      } finally { await cdp.detach(); }
+    };
+    await checkWindow('before');
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
     page.on('console', (message) => {
@@ -77,6 +88,7 @@ globalThis.__alphaRead = (indices = []) => ({
 });\n` });
     });
     await use(page);
+    await checkWindow('after');
     await info.attach('console-errors', { body: JSON.stringify(errors, null, 2), contentType: 'application/json' });
     expect(errors, 'unexpected browser errors').toEqual([]);
   },

@@ -18,10 +18,12 @@ export default defineConfig({
     viewport: { width: 1440, height: 900 },
     headless: desktopPolicy.headless,
     permissions: desktopPolicy.permissions,
+    launchOptions: { args: desktopPolicy.launchArgs },
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
   projects: [
+    { name: 'desktop-preflight', testMatch: /desktop-preflight\.spec\.mjs/, use: { permissions: [], trace: 'off' } },
     { name: 'workflows', testMatch: /workflows\.spec\.mjs/ },
     { name: 'large-read', testMatch: /large-read\.spec\.mjs/ },
     { name: 'large-read-lifecycle', testMatch: /large-read-lifecycle\.spec\.mjs/, timeout: 120_000 },

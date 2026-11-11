@@ -46,9 +46,10 @@ Product baseline: `10e00a5`. No new gate is passed by prior Alpha evidence alone
 The user requested non-interfering tests on 2026-11-11. See
 [browser-testing.md](browser-testing.md): ordinary workflows now default to
 headless mode, system clipboard cases remain pending, and performance acceptance
-requires a separately authorized, verified work screen. Yomado is running but
-no task screen/input isolation has been verified. This does not waive any LF/LP
-or Alpha gate.
+requires a separately authorized, verified work screen. The first authorized
+Yomado setup was safely closed after the native-observation preflight expired.
+A subsequent user-authorized retry verified target capture/input and actual
+60 Hz cadence; this does not itself pass any LF/LP or Alpha performance gate.
 
 Policy verification: four Node policy tests pass. The headless
 `ALPHA_RUN=background-policy-check make test-ui` run has 13 passes and three
@@ -466,3 +467,62 @@ fresh authorized desktop coordination, verified Yomado placement/capture and
 actual 60 Hz, LP-01 through LP-04, all Alpha desktop/performance cases, then the
 final accepted report and handoff. No work screen has been created or user
 windows moved, and no input-isolation claim is made.
+
+## Authorized Desktop Preflight Attempt
+
+The user authorized a short desktop interval and subsequently confirmed manual
+unlock. Before that unlock, the native tool reported a locked Mac; no test input
+was attempted on the lock screen. This attempt used Yomado 0.3.7 (build 13).
+
+Yomado's read-only diagnostic showed the existing physical main display at 60 Hz.
+A new task-owned `Codex - OpenCSV` virtual display was created at 1920x1080 and
+60 Hz. The physical display's bounds, scale and main-display designation stayed
+unchanged. Existing saved screens belonging to other tasks were not reused.
+Recovery details are private artifacts under ignored `.cache/alpha/`.
+
+The runner now requires actual display bounds and launches inside them. A new
+pre-interaction guard records the Chromium window bounds and rejects windows
+outside the authorized screen. It checks again at teardown. The preflight's
+1442x980 window was reported wholly inside the intended virtual display, and
+both placement assertions passed. This is placement evidence only, not native
+visual input or frame-cadence acceptance.
+
+The native `getApp` call for Chrome for Testing took approximately 900 seconds.
+The preflight's three-minute native-verification wait expired in that interval,
+so the test ended as a failure and shut down its browser/server. The eventual
+native response showed a new blank browser window, not the live OpenCSV target.
+No release file was written and no LP, AP or clipboard tests were run. The
+failure remains under `.cache/alpha/large-desktop-preflight-*`. It does not prove
+a product failure or establish the cause of the native tool delay.
+
+Recovery: the blank task browser was quit using its own Quit menu, the empty
+task-created virtual screen was closed through Yomado, and a fresh diagnostic
+confirmed only the original physical main display at its prior bounds and 60 Hz.
+Process inspection found no remaining task test-browser or verification-server
+process. No personal windows were moved and no system clipboard operation ran.
+
+Five desktop-policy tests pass, including malformed/small display-bound rejection
+and off-screen/minimized-window checks. The native observation must still be
+re-established before another timed preflight; do not extend or bypass the gate
+merely to obtain a green result. All formal LP and current Alpha desktop gates
+remain pending.
+
+### Authorized Preflight Retry
+
+The user explicitly authorized another preflight. Fresh diagnostics found the
+task-owned screen running at the same verified bounds and 60 Hz, with the
+physical main display unchanged. Reusing the initialized native app binding
+returned the actual OpenCSV window in seconds. Native screenshots showed its
+real page on the virtual screen; clicking Settings and returning to Grid changed
+and restored the visible page correctly. Only then was the preflight released.
+
+`large-desktop-preflight-retry` passed. Its 120 real animation-frame intervals
+had P50 **16.7 ms** and P95 **17.3 ms**. Device pixel ratio was **1**, unlike the
+physical Retina display's scale 2; the virtual-display environment must be named
+in the final results. The browser was Chromium 158.0.8127.18 and the 1442x980
+window stayed wholly inside the task screen. No clock overrides were used.
+The preflight browser/server exited normally; formal tests are still separate.
+
+After adding the placement guard, `desktop-placement-regression` passed 22
+background cases with the same three desktop-only skips. Five policy tests and
+`git diff --check` also passed.
