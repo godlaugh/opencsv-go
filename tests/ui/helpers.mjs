@@ -34,7 +34,7 @@ export const test = base.extend({
       }).toBe(true);
     };
     await start();
-    try { await use({ url, restart: async () => { await stop(); await start(); } }); }
+    try { await use({ url, get pid() { return child?.pid; }, restart: async () => { await stop(); await start(); } }); }
     finally { await stop(); }
   }, { scope: 'worker' }],
   baseURL: async ({ server }, use) => { await use(server.url); },
