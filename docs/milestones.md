@@ -25,7 +25,14 @@ All AL-01 through AL-10 and AP-01 through AP-04 pass on the reference environmen
 It delivers a bounded, usable subset of M1-M5 and checks existing reliability
 features from M6. It does **not** complete all of M1-M5 or replace their original
 requirements. Deferred items stay open under their original milestone.
-No MyGo or M7 work was introduced. Stop for user feedback before planning more work.
+No MyGo or M7 work was introduced.
+
+**Active goal (accepted 2026-11-11):**
+[Progressive Large-File Reading](next-goal-large-file-read.md).
+Deliver preview-first local-path reading up to approximately 1 GB, cancellable
+background indexing and bounded resources. This is an M1/M6 reading slice, not
+large-file editing or full M6 completion. Implementation is in progress;
+the original Alpha acceptance remains a regression requirement.
 
 ## M0: Foundation
 
