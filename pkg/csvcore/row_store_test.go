@@ -6,9 +6,54 @@ import (
 	"fmt"
 	"os"
 	"reflect"
+	"strings"
 	"sync"
 	"testing"
 )
+
+func TestRowStoreBufferedFramingBoundaries(t *testing.T) {
+	store, err := NewRowStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	want := [][]string{{strings.Repeat("x", store.buffer.Size()-10)}, {"", "a\r\nb"}, {strings.Repeat("y", store.buffer.Size()+7)}, nil, {"tail"}}
+	var bytes int64
+	for _, record := range want {
+		bytes += 4
+		for _, value := range record {
+			bytes += 4 + int64(len(value))
+		}
+		if err := store.Append(context.Background(), record); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if store.Snapshot().Rows != 0 {
+		t.Fatal("automatic flush published offsets")
+	}
+	index, err := store.Publish(context.Background(), true)
+	if err != nil || index.IndexedBytes != bytes {
+		t.Fatal(index, bytes, err)
+	}
+	window, err := store.Window(context.Background(), index, 0, len(want))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for row, expected := range want {
+		if len(window.Rows[row]) != len(expected) {
+			t.Fatal("column count differs", row)
+		}
+		for column, value := range expected {
+			if window.Rows[row][column] != value {
+				t.Fatal("framing differs", row, column)
+			}
+		}
+	}
+	info, err := store.reader.Stat()
+	if err != nil || info.Size() != bytes {
+		t.Fatal(info, bytes, err)
+	}
+}
 
 func TestRowStorePublishedPrefixesAndExactValues(t *testing.T) {
 	root := t.TempDir()

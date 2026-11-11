@@ -88,9 +88,13 @@ func (store *RowStore) Append(ctx context.Context, record []string) error {
 		if uint64(length) > uint64(^uint32(0)) {
 			return ErrIndexRecordLimit
 		}
-		var data [4]byte
-		binary.LittleEndian.PutUint32(data[:], uint32(length))
-		_, err := store.count.Write(data[:])
+		if store.buffer.Available() < 4 {
+			if err := store.buffer.Flush(); err != nil {
+				return err
+			}
+		}
+		data := binary.LittleEndian.AppendUint32(store.buffer.AvailableBuffer(), uint32(length))
+		_, err := store.count.Write(data)
 		return err
 	}
 	if err := writeLength(len(record)); err != nil {

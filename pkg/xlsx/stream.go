@@ -200,6 +200,7 @@ func (book *StreamWorkbook) WalkSheet(ctx context.Context, options DecodeOptions
 	decoder := xml.NewDecoder(contextInput{ctx, reader})
 	var row StreamRow
 	inRow, nextRow := false, 0
+	widthHint := 0
 	for {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -223,6 +224,9 @@ func (book *StreamWorkbook) WalkSheet(ctx context.Context, options DecodeOptions
 					return errors.New("invalid XLSX row order or coordinate")
 				}
 				row, inRow, nextRow = StreamRow{Index: index}, true, index+1
+				if widthHint > 0 {
+					row.Values = make([]string, 0, widthHint)
+				}
 			case "c":
 				if !inRow {
 					return errors.New("XLSX cell outside row")
@@ -242,6 +246,12 @@ func (book *StreamWorkbook) WalkSheet(ctx context.Context, options DecodeOptions
 			}
 		case xml.EndElement:
 			if value.Name.Local == "row" {
+				// Each emitted row owns its values. A bounded hint avoids repeated
+				// growth without retaining a sparse row's maximum column width.
+				widthHint = min(len(row.Values), 256)
+				if len(row.Values) == 0 {
+					row.Values = nil
+				}
 				row.ProcessedBytes = decoder.InputOffset()
 				if err := visit(row); err != nil {
 					if errors.Is(err, ErrStopRows) {

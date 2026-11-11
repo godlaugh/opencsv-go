@@ -32,7 +32,7 @@ func main() {
 	workbookAction := flag.String("workbook-action", "open", "open, search-prefix/tail/many/absent, filter, sort1 or sort3")
 	workbookSheet := flag.Int("workbook-sheet", 0, "zero-based worksheet index")
 	workbookOracle := flag.String("workbook-oracle", "", "independent full-workbook oracle JSON")
-	workbookProfile := flag.String("workbook-cpu-profile", "", "optional diagnostic CPU profile; not a natural timing run")
+	workbookProfile := flag.String("workbook-cpu-profile", "", "optional CPU profile plus .allocs sidecar; not a natural timing run")
 	generate := flag.String("generate-xs", "", "create deterministic XS fixture; refuses overwrite")
 	generateCSV := flag.String("generate-c10", "", "create deterministic C10 fixture; refuses overwrite")
 	generateWorkbookUI := flag.String("generate-workbook-ui", "", "create a small multi-sheet UI fixture with unused ZIP padding; not a performance workload")

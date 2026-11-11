@@ -191,3 +191,31 @@ func TestStreamWorkbookCancellationAndMalformedDictionaryCleanUp(t *testing.T) {
 		}
 	}
 }
+
+func TestStreamWorkbookWidthHintRetainsIndependentRowsAndStaysBounded(t *testing.T) {
+	parts := streamTestParts()
+	parts["xl/worksheets/sheet1.xml"] = `<worksheet><sheetData><row><c r="XFD1"><v>wide</v></c></row><row><c><v>narrow</v></c></row><row/><row><c><v>tail</v></c></row></sheetData></worksheet>`
+	data := zippedWorkbook(t, parts)
+	book, err := OpenStream(context.Background(), bytes.NewReader(data), int64(len(data)), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer book.Close()
+	var rows []StreamRow
+	err = book.WalkSheet(context.Background(), DecodeOptions{}, func(row StreamRow) error {
+		rows = append(rows, row)
+		return nil
+	})
+	if err != nil || len(rows) != 4 {
+		t.Fatal(rows, err)
+	}
+	if len(rows[0].Values) != 16384 || rows[0].Values[16383] != "wide" ||
+		!reflect.DeepEqual(rows[1].Values, []string{"narrow"}) || cap(rows[1].Values) > 256 ||
+		rows[2].Values != nil || !reflect.DeepEqual(rows[3].Values, []string{"tail"}) {
+		t.Fatal("retained row values or bounded width hint changed")
+	}
+	rows[1].Values[0] = "changed"
+	if rows[0].Values[0] != "" || rows[3].Values[0] != "tail" {
+		t.Fatal("row storage was shared")
+	}
+}

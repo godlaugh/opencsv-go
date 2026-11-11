@@ -133,11 +133,20 @@ func documentWorkbook(ctx context.Context, path, oraclePath string, sheet int, a
 		if err != nil {
 			return nil, err
 		}
-		if err := pprof.StartCPUProfile(file); err != nil {
+		allocations, err := os.OpenFile(profilePath+".allocs", os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+		if err != nil {
 			_ = file.Close()
 			return nil, err
 		}
-		defer func() { pprof.StopCPUProfile(); resultErr = errors.Join(resultErr, file.Close()) }()
+		if err := pprof.StartCPUProfile(file); err != nil {
+			_ = file.Close()
+			_ = allocations.Close()
+			return nil, err
+		}
+		defer func() {
+			pprof.StopCPUProfile()
+			resultErr = errors.Join(resultErr, pprof.Lookup("allocs").WriteTo(allocations, 0), file.Close(), allocations.Close())
+		}()
 	}
 	var manifest workbookManifest
 	if err := readProbeJSON(path+".manifest.json", &manifest); err != nil {
