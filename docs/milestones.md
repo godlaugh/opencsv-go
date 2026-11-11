@@ -6,6 +6,8 @@ Planning review: 2026-11-11, against commit `166d3c5`.
 This is a scope/status assessment, not a fresh full acceptance run.
 Keep the original M0-M7 numbering below; implementation has progressed across
 milestones rather than completing them strictly in order.
+The table retains that pre-Alpha planning assessment; fresh scoped acceptance
+evidence is recorded in [alpha-verification.md](alpha-verification.md).
 
 | Milestone | Current status | Remaining acceptance work |
 | --- | --- | --- |
@@ -18,11 +20,12 @@ milestones rather than completing them strictly in order.
 | M6 | Partially implemented | 1 GB evidence, memory budgets, large-operation hardening, desktop integration and cross-platform packaging. |
 | M7 | Not started as a user-facing extension system | Internal commands are not yet a public extension API, plugin system or AI workflow. |
 
-**Next proposed goal:** [Local Alpha Acceptance](next-goal-alpha.md).
+**Completed checkpoint (2026-11-11):** [Local Alpha Acceptance](next-goal-alpha.md).
+All AL-01 through AL-10 and AP-01 through AP-04 pass on the reference environment.
 It delivers a bounded, usable subset of M1-M5 and checks existing reliability
 features from M6. It does **not** complete all of M1-M5 or replace their original
 requirements. Deferred items stay open under their original milestone.
-Do not introduce MyGo or start M7 in this goal.
+No MyGo or M7 work was introduced. Stop for user feedback before planning more work.
 
 ## M0: Foundation
 

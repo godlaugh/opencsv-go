@@ -1,12 +1,12 @@
 # Local Alpha Verification
 
-Status: handoff candidate, **not fully accepted**. Updated 2026-11-11.
+Status: **accepted within the bounded local Alpha scope**. Updated 2026-11-11.
 Scope: [next-goal-alpha.md](next-goal-alpha.md).
 
-AL-01 through AL-10 and AP-01 through AP-03 pass: 13 of 14 acceptance IDs.
-AP-04 remains unverified on its required 60 Hz reference configuration. The
-observed browser cadence is approximately 120 Hz. Do not mark the goal complete
-or substitute these measurements for the required reference run.
+AL-01 through AL-10 and AP-01 through AP-04 pass: all 14 acceptance IDs.
+After the user switched the display to 60 Hz, AP-04 passed with a measured
+16.7 ms median frame interval. All 25 browser/performance tests pass together.
+This completes the Alpha checkpoint, not the full original M1-M5 milestones.
 
 User instructions: [Local Alpha Trial](alpha-trial.md). Implementation stops at
 this bounded handoff; no MyGo, desktop shell, full M6 or M7 work is included.
@@ -32,29 +32,39 @@ this bounded handoff; no MyGo, desktop shell, full M6 or M7 work is included.
 | AL-08 | Passed | Key alignment across reordered records, next/previous changes, both merge directions, exact target file contents |
 | AL-09 | Passed | Read-only UI/API, dirty-close dialog, overwrite rejection, server restart recovery, delayed cross-tab export, 9.3 MB draft, legacy migration |
 | AL-10 | Passed | Headed Chromium: native copy, `pbpaste` equality, native paste/undo, palette and focus in en/zh-cn |
-| AP-01 | Passed | First 1052.3 ms; subsequent 1045.7/1046.8 ms; fresh contexts, populated pixels and usable selection |
-| AP-02 | Passed | 112,857,510 bytes; index 397.178/394.339/397.491 ms; window 0.178/0.146/0.218 ms; first/last values asserted |
+| AP-01 | Passed | First 1063.4 ms; subsequent 1087.1/1077.7 ms; fresh contexts, populated pixels and usable selection |
+| AP-02 | Passed | 112,857,510 bytes; index 398.803/400.401/403.252 ms; window 0.163/0.126/0.136 ms; first/last values asserted |
 | AP-03 | Passed | Baseline 16,159 rows; final cap 4,096 after 100 windows; revisited source mapping and edits survive eviction |
-| AP-04 | Unverified; environment check failed | All three final runs have P50 8.3 ms, not a 60 Hz reference; traces retained, no gate relaxation |
+| AP-04 | Passed | Actual 60 Hz: P50 16.7 ms; P95 17.6/17.6/17.7 ms; three 10-second traces, no main-thread task over 100 ms |
 
 ## Final Run
 
 Performance-tested product and harness:
-`c05a2de08ed290ff4c2809d308599e8008bf54ff`, clean worktree.
-Subsequent changes are documentation and an AL-10 test-only asynchronous wait;
-production code and the performance harness are unchanged. Measurement time:
-2026-11-11 09:10-09:12 Asia/Shanghai.
+`e63162c6162d3a0e4f72890be368bf95f9a89516`, clean worktree, 60 Hz.
+The following completion commit changes documentation only. Measurement time:
+2026-11-11 11:31-11:33 Asia/Shanghai.
 
 - `make test`: passed, including the format and temporary-source matrices.
-- `ALPHA_RUN=final npx playwright test`: 22 passed, 3 failed. All three failures
-  are the AP-04 reference-cadence assertion; all 16 workflow tests pass.
-- `ALPHA_RUN=handoff-final make test-ui`: 16 passed after synchronizing the
-  asynchronous command assertion described below.
+- `ALPHA_RUN=final-60hz npx playwright test`: **25 passed**, zero failed,
+  skipped or flaky; includes all 16 workflow tests and all 9 performance tests.
+- `ALPHA_RUN=60hz-completion npx playwright test --project=performance --grep AP-04`:
+  three passed before the complete suite was rerun.
 - `git diff --check`: passed.
 - `make serve`: actual headed-browser smoke at `http://127.0.0.1:43255/` passed
   with a generated 1,000-row CSV, populated Canvas and no page errors.
 - All owned browser/server validation processes were stopped. The URL above is
   a tested launch destination, not a currently running preview.
+
+The documentation-only completion commit is checked with `make test`,
+`ALPHA_RUN=release-check npx playwright test` and `git diff --check`.
+Its separately retained `release-check-*` artifacts record that final commit
+without overwriting the measured run above.
+
+### Earlier Runs and Test Synchronization
+
+The earlier `ALPHA_RUN=final npx playwright test` at `c05a2de` had 22 passes and
+three AP-04 reference-cadence failures at 120 Hz. Those results were explicitly
+not counted as AP-04 acceptance and remain available as historical evidence.
 
 A later `ALPHA_RUN=handoff make test-ui` exposed one flaky AL-10 assertion:
 closing the command palette precedes completion of its asynchronous read-only
@@ -65,14 +75,22 @@ passed five repetitions each (`ALPHA_RUN=clipboard-repeat`, `--repeat-each=5`),
 followed by the complete 16-test `handoff-final` pass. No product behavior or
 acceptance threshold changed.
 
+The first complete 60 Hz rerun (`accepted-60hz`) then exposed an AL-09 test
+synchronization error: it requested `/api/window?id=` immediately after clicking
+Restore, before the new document was ready. The trace shows the empty-ID 400 and
+a successful recovery upload. `e63162c` waits for the existing recovery-completed
+state before checking row data, matching the other recovery tests. Five repeated
+runs passed (`recovery-60hz-repeat`), followed by the complete 25-test pass above.
+This was a test-only change; product behavior and acceptance gates were unchanged.
+
 ### Performance Evidence
 
-| Measurement | Baseline | Final |
+| Measurement | Baseline (120 Hz) | Final (60 Hz) |
 | --- | --- | --- |
-| AP-01 first run, ms | 1070.5 | 1052.3 |
-| AP-01 runs 2/3, ms | 1046.5 / 1047.5 | 1045.7 / 1046.8 |
-| AP-02 index, ms | 401.038 / 395.663 / 396.233 | 397.178 / 394.339 / 397.491 |
-| AP-02 far window, ms | 0.147 / 0.197 / 0.139 | 0.178 / 0.146 / 0.218 |
+| AP-01 first run, ms | 1070.5 | 1063.4 |
+| AP-01 runs 2/3, ms | 1046.5 / 1047.5 | 1087.1 / 1077.7 |
+| AP-02 index, ms | 401.038 / 395.663 / 396.233 | 398.803 / 400.401 / 403.252 |
+| AP-02 far window, ms | 0.147 / 0.197 / 0.139 | 0.163 / 0.126 / 0.136 |
 | AP-03 maximum cached rows | 16,159 | 4,096 |
 | AP-03 edited fixture cache | 6,400 | 4,096; edited value survives |
 
@@ -80,29 +98,51 @@ The first-screen timings include the UI open action, API/index waits, actual
 grid text paint and two animation frames. This is not the CLI preview timing.
 Both versions were already below the AP-01/AP-02 limits; these measurements do
 not establish a major opening-speed improvement. The demonstrated performance
-fix is bounded retention and correct asynchronous request ownership.
+fix is bounded retention and correct asynchronous request ownership. Display
+refresh changed between baseline and final runs; do not infer a speedup from
+small first-screen differences across these environments.
 
 AP-03 uses a 211,774,597-byte, 1,000,000-data-row, 16-column UTF-8/LF CSV.
-After 100 nonadjacent windows, JS heap changed from 8,186,800 to 7,918,092 bytes.
-Renderer RSS (KiB), matched by PID: 62,544 to 62,528; 189,488 to 238,896;
-115,280 to 115,280. GC was not forced; process RSS still grows, and this is **not**
+After 100 nonadjacent windows, JS heap changed from 8,185,400 to 9,062,504 bytes.
+Renderer RSS (KiB), matched by PID: 62,624 to 62,624; 191,616 to 238,448;
+115,248 to 115,264. GC was not forced; process RSS still grows, and this is **not**
 a full memory-budget or leak certification. The separate 12,000-row, 2-column
 edit fixture is 181,792 bytes. Its changed value and dirty state survive eviction.
 
-| AP-04 supplemental run | P50, ms | P95, ms | Frames | Tasks over 100 ms |
+| AP-04 accepted 60 Hz run | P50, ms | P95, ms | Frames | Tasks over 100 ms |
+| --- | --- | --- | --- | --- |
+| 1 | 16.7 | 17.6 | 601 | 0 |
+| 2 | 16.7 | 17.6 | 600 | 0 |
+| 3 | 16.7 | 17.7 | 601 | 0 |
+
+Each run covers 10 seconds of steady scrolling after load. All three meet the
+unchanged 33.4 ms P95 and 100 ms long-task limits. The retained traces were also
+parsed: no complete event on `CrRendererMain` exceeded 100 ms; the longest
+recorded main-thread events were 7.687/6.842/7.096 ms. No timer emulation or
+threshold relaxation was used. This does not certify the PRD's full 60 FPS target.
+
+| Earlier 120 Hz supplemental run | P50, ms | P95, ms | Frames | Tasks over 100 ms |
 | --- | --- | --- | --- | --- |
 | 1 | 8.3 | 9.3 | 1203 | 0 |
 | 2 | 8.3 | 9.7 | 1200 | 0 |
 | 3 | 8.3 | 9.7 | 1201 | 0 |
 
-Each run covers 10 seconds of steady scrolling after load. These are useful
-120 Hz observations, **not AP-04 passes**. A real 60 Hz reference run is still
-required; no browser timer emulation or altered threshold is used.
+These earlier 120 Hz observations remain supplemental, **not AP-04 passes**.
+The accepted results are the actual 60 Hz runs above.
 
 ### Retained Artifacts
 
 Generated data and large evidence remain ignored under `.cache/alpha/`:
 
+- `final-60hz-ui-results.json` and `final-60hz-ui-results/`: all 25 passing tests,
+  console-error attachments, upload/locale/viewport/first-screen screenshots.
+- `final-60hz-AP-*.json` and `final-60hz-AP-04-{1,2,3}-trace.json`: authoritative
+  accepted metrics and traces, exact commit, clean-tree status and environment.
+- `release-check-ui-results.json` and `release-check-AP-*.json`: verification on
+  the documentation-only completion commit, with matching trace files.
+- `60hz-completion-*`: first three passing AP-04 runs on the 60 Hz display.
+- `accepted-60hz-ui-results/`: the retained AL-09 synchronization failure trace;
+  `recovery-60hz-repeat-ui-results.json`: five passing repetitions after the fix.
 - `final-ui-results.json`: per-test results and console-error attachments.
 - `final-ui-results/`: upload, locale, viewport and first-screen screenshots;
   AP-04 failure screenshots. Workflow traces are retained on failure only.
@@ -114,8 +154,8 @@ Generated data and large evidence remain ignored under `.cache/alpha/`:
 - `final-AP-04-{1,2,3}.json` and matching `-trace.json`: raw frame intervals and
   Chromium tracing streams, suitable for local trace inspection.
 - `launch-smoke.json`, `launch-preview.png`, `trial.csv`: standard launch smoke.
-- `baseline-AP-*.json` and `candidate-AP-*.json`: earlier measurements. The final
-  clean-commit files above are authoritative for this handoff.
+- `baseline-AP-*.json`, `candidate-AP-*.json` and `final-AP-*.json`: earlier
+  120 Hz measurements, preserved for comparison and failure history.
 
 ## Known Baseline Risks
 
@@ -123,9 +163,10 @@ Generated data and large evidence remain ignored under `.cache/alpha/`:
 - Wheel events synchronously redraw and update surrounding panels.
 - Opening requests synchronous full indexing; measure before changing it.
 
-These are investigation findings, not measured gate results. No Alpha completion
-is claimed until the full ledger passes. Generated fixtures and browser artifacts
-belong under ignored `.cache/`, not in version control.
+These baseline findings guided the bounded fixes. The measured opening and
+scrolling gates pass without a new indexing or drawing architecture. They are
+not general guarantees for larger files or other environments. Generated
+fixtures and browser artifacts stay under ignored `.cache/`, not in git.
 
 ## Repeatable Browser Suite
 
@@ -137,15 +178,15 @@ ALPHA_RUN=workflows make test-ui
 ALPHA_RUN=performance make test-perf
 ```
 
-To rerun only the unresolved gate after switching the reference display to
-60 Hz, keep the browser foreground and avoid interacting with it during the run:
+To rerun only AP-04, use a fixed 60 Hz reference display, keep the browser
+foreground and avoid interacting with it during the run:
 
 ```sh
 ALPHA_RUN=60hz npx playwright test --project=performance --grep AP-04
 ```
 
 All three reference checks and performance limits must pass. `make test-perf`
-currently exits nonzero at 120 Hz; that is intentional, not an ignored failure.
+exits nonzero at 120 Hz; that is intentional, not an ignored failure.
 Use a distinct `ALPHA_RUN` label to preserve earlier artifacts.
 
 Fixture generation is deterministic and invoked by the test suite:
@@ -177,8 +218,9 @@ synthetic wheel events to request exact nonadjacent windows; AP-04 uses Chromium
 input dispatch and actual frame timing. AP-01 instruments Canvas text painting
 and waits two animation frames, then checks populated pixels and selection.
 
-Reference baseline: Apple M2 Max, 64 GiB RAM, macOS 26.6.2 (25G83),
-Chromium 158.0.8127.18, 1440x900 viewport. OS cache is **not** flushed.
+Reference environment: Apple M2 Max, 64 GiB RAM, macOS 26.6.2 (25G83),
+Chromium 158.0.8127.18, 1440x900 viewport, fixed 60 Hz for final acceptance
+(120 Hz for the original baseline). OS cache is **not** flushed.
 All ten workflow IDs passed in sixteen browser tests after the fixes below,
 including delayed-window, delayed recovery, large draft, migration and viewport
 regressions. Narrow-screen checks establish layout only, not mobile/touch support.
@@ -264,7 +306,7 @@ the full M6 recovery design. Use the same browser profile and exact origin.
 
 ## Limits and Remaining Work
 
-- AP-04 is the only unresolved acceptance ID. No data-loss/corruption, crash or
+- All 14 scoped acceptance IDs pass. No data-loss/corruption, crash or
   core-workflow-blocking defect remains observed in the tested small-file paths;
   this is not proof for every possible CSV, browser or operation sequence.
 - Edit/SQL/profile/compare acceptance is limited to generated CSV/TSV fixtures
@@ -298,6 +340,8 @@ the full M6 recovery design. Use the same browser profile and exact origin.
 | `2761c80` | Per-document recovery queue, bounded IndexedDB, migration/restart tests |
 | `c05a2de` | Narrow-viewport checks/fixes and versioned final evidence |
 | `7510f18` | Acceptance report, Chinese trial guide and README entry |
+| `7428532` | Synchronize the asynchronous palette command assertion |
+| `e63162c` | Wait for recovery completion before verifying restored rows |
 
-The final follow-up synchronizes the AL-10 test and records its rerun evidence.
-No automatic next milestone is authorized by this checkpoint.
+The documentation-only completion commit records the final 60 Hz acceptance.
+Stop for user feedback; no automatic next milestone is authorized.

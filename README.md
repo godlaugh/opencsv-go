@@ -1,8 +1,9 @@
 # opencsv
 
-Local Alpha candidate: see the [trial guide](docs/alpha-trial.md) and
-[acceptance report](docs/alpha-verification.md). Thirteen of fourteen acceptance
-IDs pass; the required 60 Hz AP-04 reference run is still outstanding.
+Local Alpha accepted within its bounded scope: see the [trial guide](docs/alpha-trial.md)
+and [acceptance report](docs/alpha-verification.md). All fourteen acceptance IDs
+pass, including the required 60 Hz AP-04 reference run. Full M1-M5 completion,
+desktop packaging and M7 remain outside this checkpoint.
 
 opencsv is a local-first CSV and tabular data workbench. The goal is to keep the fast, familiar feel of a spreadsheet while handling large files, typed queries, and repeatable data-cleaning workflows more gracefully than traditional CSV editors.
 

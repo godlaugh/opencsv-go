@@ -1,6 +1,8 @@
 # Next Goal: Local Alpha Acceptance
 
-Status: in progress; accepted by the user on 2026-11-11.
+Status: completed on 2026-11-11; all AL-01 through AL-10 and AP-01 through AP-04
+passed, including the required 60 Hz reference run. Stop for user feedback.
+Accepted by the user on 2026-11-11.
 Planned: 2026-11-11. Source baseline: `166d3c5`.
 
 ## Objective
