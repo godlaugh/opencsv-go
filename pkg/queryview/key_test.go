@@ -6,7 +6,11 @@ import (
 	"math/big"
 	"math/rand"
 	"slices"
+	"strings"
 	"testing"
+	"time"
+
+	"golang.org/x/text/width"
 )
 
 func TestExactNumberOrder(t *testing.T) {
@@ -81,5 +85,59 @@ func TestCategoryAndPrefixOrdering(t *testing.T) {
 	}
 	if !bytes.Equal(Key("\u4e2d\u6587", Length, false), Key("ab", Length, false)) {
 		t.Fatal("length must count code points")
+	}
+}
+
+func BenchmarkKey(b *testing.B) {
+	for _, item := range []struct {
+		name  string
+		value string
+		mode  Mode
+	}{
+		{"integer", "2345678", Number},
+		{"precise-integer", "9007199254740993", Number},
+		{"decimal", "1234.56789", Number},
+		{"exponent", "-1.23456789e123", Number},
+		{"date", "2026-05-14", Date},
+		{"text", "segment_11", Text},
+	} {
+		b.Run(item.name, func(b *testing.B) {
+			b.ReportAllocs()
+			for i := 0; i < b.N; i++ {
+				_ = Key(item.value, item.mode, true)
+			}
+		})
+	}
+}
+
+func TestIntegerFastPathMatchesGeneralEncoding(t *testing.T) {
+	random := rand.New(rand.NewSource(20261112))
+	values := []string{"0", "-0", "+0", "00000", "-00000", "+00001000", "-9007199254740993", "18446744073709551616", "\t123\r\n", "\u3000\uff0b\uff11\uff10\uff10\u3000", "-" + strings.Repeat("9", 10000)}
+	for i := 0; i < 10000; i++ {
+		values = append(values, fmt.Sprintf("%s%s%d%s", []string{"", "+", "-"}[random.Intn(3)], strings.Repeat("0", random.Intn(5)), random.Uint64(), strings.Repeat("0", random.Intn(20))))
+	}
+	for _, value := range values {
+		actual, ok := numberKey(value)
+		expected, expectedOK := decimalKey(strings.TrimSpace(width.Narrow.String(value)))
+		if ok != expectedOK || !ok || !bytes.Equal(actual, expected) {
+			t.Fatalf("integer fast path changed encoding for %q", value)
+		}
+	}
+}
+
+func TestDateFastPathMatchesGeneralParsing(t *testing.T) {
+	for _, value := range []string{"2026-11-11", "2024-02-29", "2026-02-29", "1900-01-01", "2026/11/11", "2026-11-11T08:00:00+08:00", "2026-11-11 08:00:00", "2026-05-1", "\uff12\uff10\uff12\uff16-11-11", "invalid", " 2026-11-11 "} {
+		actual, ok := dateKey(value)
+		var expected []byte
+		expectedOK := false
+		for _, layout := range []string{time.RFC3339Nano, "2006-01-02", "2006/01/02", "2006-01-02 15:04:05", "2006/01/02 15:04:05"} {
+			if parsed, err := time.Parse(layout, strings.TrimSpace(width.Narrow.String(value))); err == nil {
+				expected, expectedOK = timestampKey(parsed), true
+				break
+			}
+		}
+		if ok != expectedOK || !bytes.Equal(actual, expected) {
+			t.Fatalf("date fast path changed encoding for %q", value)
+		}
 	}
 }

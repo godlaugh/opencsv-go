@@ -86,7 +86,51 @@ func signedKey(value int64) []byte {
 }
 
 func numberKey(value string) ([]byte, bool) {
-	value = strings.TrimSpace(width.Narrow.String(value))
+	value = normalizeKeyValue(value)
+	if key, ok := integerKey(value); ok {
+		return key, true
+	}
+	return decimalKey(value)
+}
+
+func normalizeKeyValue(value string) string {
+	for index := 0; index < len(value); index++ {
+		if value[index] >= utf8.RuneSelf {
+			return strings.TrimSpace(width.Narrow.String(value))
+		}
+	}
+	return strings.TrimSpace(value)
+}
+
+// Common integer cells need no regexp captures or floating-point conversion.
+func integerKey(value string) ([]byte, bool) {
+	if value == "" {
+		return nil, false
+	}
+	start := 0
+	negative := value[0] == '-'
+	if negative || value[0] == '+' {
+		start++
+	}
+	if start == len(value) {
+		return nil, false
+	}
+	for index := start; index < len(value); index++ {
+		if value[index] < '0' || value[index] > '9' {
+			return nil, false
+		}
+	}
+	for start < len(value) && value[start] == '0' {
+		start++
+	}
+	if start == len(value) {
+		return []byte{1}, true
+	}
+	digits := strings.TrimRight(value[start:], "0")
+	return magnitudeKey(digits, int64(len(value)-start-1), negative), true
+}
+
+func decimalKey(value string) ([]byte, bool) {
 	parts := decimalSyntax.FindStringSubmatch(value)
 	if parts == nil {
 		return nil, false
@@ -111,25 +155,40 @@ func numberKey(value string) ([]byte, bool) {
 	}
 	exponent += adjustment
 	digits = strings.TrimRight(digits[leading:], "0")
-	key := append([]byte{2}, signedKey(exponent)...)
+	return magnitudeKey(digits, exponent, parts[1] == "-"), true
+}
+
+func magnitudeKey(digits string, exponent int64, negative bool) []byte {
+	key := make([]byte, 1, len(digits)+10)
+	key[0] = 2
+	key = binary.BigEndian.AppendUint64(key, uint64(exponent)^(1<<63))
 	key = append(key, digits...)
 	key = append(key, 0)
-	if parts[1] == "-" {
+	if negative {
 		key[0] = 0
 		for i := 1; i < len(key); i++ {
 			key[i] = ^key[i]
 		}
 	}
-	return key, true
+	return key
 }
 
 func dateKey(value string) ([]byte, bool) {
-	value = strings.TrimSpace(width.Narrow.String(value))
+	value = normalizeKeyValue(value)
+	if len(value) == 10 && value[4] == '-' && value[7] == '-' {
+		if parsed, err := time.Parse("2006-01-02", value); err == nil {
+			return timestampKey(parsed), true
+		}
+	}
 	for _, layout := range []string{time.RFC3339Nano, "2006-01-02", "2006/01/02", "2006-01-02 15:04:05", "2006/01/02 15:04:05"} {
 		if parsed, err := time.Parse(layout, value); err == nil {
-			key := signedKey(parsed.Unix())
-			return binary.BigEndian.AppendUint32(key, uint32(parsed.Nanosecond())), true
+			return timestampKey(parsed), true
 		}
 	}
 	return nil, false
+}
+
+func timestampKey(parsed time.Time) []byte {
+	key := signedKey(parsed.Unix())
+	return binary.BigEndian.AppendUint32(key, uint32(parsed.Nanosecond()))
 }
