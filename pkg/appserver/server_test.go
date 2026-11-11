@@ -2286,7 +2286,7 @@ func TestServerFindFilterSort(t *testing.T) {
 
 	findPayload = postJSON(t, handler, "/api/find", map[string]any{
 		"documentId": documentID,
-		"query":      "i",
+		"query":      "a",
 		"limit":      1,
 		"offset":     1,
 	})
@@ -2295,7 +2295,7 @@ func TestServerFindFilterSort(t *testing.T) {
 		t.Fatalf("offset matches = %#v, want one match", findPayload["matches"])
 	}
 	match = matches[0].(map[string]any)
-	if findPayload["offset"].(float64) != 1 || match["row"].(float64) != 2 {
+	if findPayload["offset"].(float64) != 1 || match["row"].(float64) != 3 {
 		t.Fatalf("offset find payload = %#v, want second matching row", findPayload)
 	}
 
@@ -2355,6 +2355,27 @@ func TestServerFindFilterSort(t *testing.T) {
 	})
 	if filterPayload["totalRows"].(float64) != 1 {
 		t.Fatalf("filter totalRows = %#v, want 1", filterPayload["totalRows"])
+	}
+	for _, scope := range []string{"view", "source"} {
+		want := float64(0)
+		if scope == "source" {
+			want = 1
+		}
+		found := postJSON(t, handler, "/api/find", map[string]any{"documentId": documentID, "query": "Ken", "scope": scope})
+		if found["total"] != want {
+			t.Fatalf("scope %s: %#v", scope, found)
+		}
+		preview := postJSON(t, handler, "/api/replace", map[string]any{"documentId": documentID, "query": "Ken", "scope": scope,
+			"replacement": "hidden", "preview": true, "all": true})
+		if preview["count"] != want {
+			t.Fatalf("replacement scope %s: %#v", scope, preview)
+		}
+	}
+	for _, endpoint := range []string{"/api/find", "/api/replace"} {
+		response := postJSONResponse(t, handler, endpoint, map[string]any{"documentId": documentID, "query": "Ken", "scope": "unknown"})
+		if response.Code != http.StatusBadRequest {
+			t.Fatal(endpoint, response.Code, response.Body.String())
+		}
 	}
 
 	windowPayload := getJSON(t, handler, "/api/window?id="+documentID+"&start=0&count=2")

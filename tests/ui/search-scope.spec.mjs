@@ -1,0 +1,261 @@
+import { test, expect, fixture, openFile, command, snapshot, cell, clickControl } from './helpers.mjs';
+import { execFileSync } from 'node:child_process';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+
+const deferred = () => { let resolve; const promise = new Promise(done => { resolve = done; }); return { promise, resolve }; };
+
+async function filterAndSort(page, query, count) {
+  await page.keyboard.press('ControlOrMeta+f');
+  await page.locator('#commandInput').fill(query);
+  await clickControl(page, '#filterButton');
+  await expect.poll(async () => (await snapshot(page)).sourceRowCount).toBe(count);
+  const before = await snapshot(page);
+  if (before.largeRead) await expect.poll(async () => (await snapshot(page)).largeView?.totalFinal).toBe(true);
+  await cell(page, 0, 0);
+  await command(page, 'column.sortDescending');
+  if (before.largeRead) {
+    await expect.poll(async () => (await snapshot(page)).largeView?.viewVersion).toBeGreaterThan(before.largeView.viewVersion);
+    await expect(page.locator('body')).toHaveAttribute('data-large-sort-state', 'ready');
+  }
+}
+
+async function find(page, query, scope = 'view') {
+  await page.keyboard.press('ControlOrMeta+f');
+  await page.locator('#findScopeSelect').selectOption(scope);
+  await page.locator('#commandInput').fill(query);
+  await page.locator('#commandInput').press('Enter');
+}
+
+for (const count of [12, 30000]) {
+  test(`view and source search preserve coordinates and navigate ${count} CSV rows`, async ({ page, request }, info) => {
+    const path = await fixture(info, 'scope.csv', 'id,label,group,note\n' + Array.from({ length: count }, (_, i) =>
+      `${i + 1},needle \u4e2d\u6587 ${i + 1},${i % 2 ? 'keep' : 'hide'},${'x'.repeat(400)}\n`).join(''));
+    await page.goto('/');
+    await openFile(page, path);
+    await filterAndSort(page, 'keep', count / 2);
+    await find(page, 'needle');
+    await expect(page.locator('#findMatchCount')).toHaveText(`1/${(count / 2).toLocaleString('en-US')}`);
+    await expect.poll(async () => (await snapshot(page, [0])).records[0].source).toBe(count);
+    expect((await snapshot(page)).viewMapped).toBe(true);
+    await expect(page.locator('#findSourcePreview')).toBeHidden();
+    await page.locator('#findPrevButton').click();
+    await expect.poll(async () => (await snapshot(page)).selected.row).toBe(count / 2 - 1);
+    await expect.poll(async () => (await snapshot(page, [count / 2 - 1])).records[0].source).toBe(2);
+    const accepted = (await snapshot(page)).largeView;
+    let starts = 0, searchIdentity;
+    page.on('response', async response => {
+      if (!response.url().endsWith('/api/search/start') || !response.ok()) return;
+      starts++;
+      const result = await response.json();
+      searchIdentity = Object.fromEntries(['documentId', 'generation', 'worksheet', 'viewVersion', 'jobId'].map(key => [key, result[key]]));
+    });
+    await find(page, 'needle', 'source');
+    await expect(page.locator('#findMatchCount')).toHaveText(`1/${count.toLocaleString('en-US')}`);
+    await expect(page.locator('#findSourceCoordinate')).toHaveText('Source row 2, column 2');
+    await expect(page.locator('#findSourceValue')).toHaveText('needle \u4e2d\u6587 1');
+    await expect(page.locator('#findSourceValue mark')).toHaveText('needle');
+    expect((await snapshot(page)).viewMapped).toBe(true);
+    expect((await snapshot(page)).sourceRowCount).toBe(count / 2);
+    if (accepted) expect((await snapshot(page)).largeView).toEqual(accepted);
+    await page.locator('#findPrevButton').click();
+    await expect(page.locator('#findMatchCount')).toHaveText(`${count.toLocaleString('en-US')}/${count.toLocaleString('en-US')}`);
+    await expect(page.locator('#findSourceValue')).toHaveText(`needle \u4e2d\u6587 ${count}`);
+    await page.locator('#findNextButton').click();
+    await expect(page.locator('#findSourceValue')).toHaveText('needle \u4e2d\u6587 1');
+    if (count === 12) {
+      for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+        await page.setViewportSize(viewport);
+        const overflow = await page.locator('#findBar').evaluate(bar => {
+          const outer = bar.getBoundingClientRect();
+          return [...bar.querySelectorAll('button,select,input,span')].filter(element => {
+            const rect = element.getBoundingClientRect();
+            return rect.width && (rect.left < outer.left || rect.right > outer.right + 1);
+          }).map(element => element.id);
+        });
+        expect(overflow).toEqual([]);
+        await page.screenshot({ path: info.outputPath(`scope-${viewport.width}.png`) });
+      }
+      await page.emulateMedia({ colorScheme: 'dark' });
+      await expect(page.locator('body')).toHaveAttribute('data-theme', 'dark');
+      await page.screenshot({ path: info.outputPath('scope-dark-390.png') });
+    }
+    await page.locator('#findRevealButton').click();
+    await expect.poll(async () => (await snapshot(page)).viewMapped).toBe(false);
+    await expect.poll(async () => (await snapshot(page, [0])).records[0].source).toBe(1);
+    await expect(page.locator('#findSourcePreview')).toBeHidden();
+    await page.locator('#findNextButton').click();
+    await expect.poll(async () => (await snapshot(page)).selected.row).toBe(1);
+    await expect.poll(async () => (await snapshot(page, [1])).records[0].values[1]).toBe('needle \u4e2d\u6587 2');
+    if (accepted) {
+      expect(starts).toBe(1);
+      const result = await request.post('/api/search/status', { data: searchIdentity });
+      expect(result.ok()).toBe(true);
+      expect((await result.json()).matches).toBe(count);
+    }
+    await find(page, 'not present', 'source');
+    await expect(page.locator('#findMatchCount')).toHaveText('0/0');
+    await expect(page.locator('#findSourcePreview')).toBeHidden();
+  });
+}
+
+test('XLSX whole-sheet search reveals a filtered-out source row without restarting the job', async ({ page }, info) => {
+  await mkdir(info.outputDir, { recursive: true });
+  const path = info.outputPath('scope.xlsx');
+  execFileSync('go', ['run', './tests/large-workflows', '-generate-workbook-ui', path], {
+    env: { ...process.env, GOCACHE: resolve('.cache/go-build') },
+  });
+  await page.goto('/');
+  await clickControl(page, '#settingsTabButton');
+  await page.locator('#localeSelect').selectOption('zh-cn');
+  await clickControl(page, '#gridTabButton');
+  await openFile(page, path);
+  await filterAndSort(page, 'where c1 >= 290', 11);
+  await expect(page.locator('#findScopeSelect option[value="source"]')).toHaveText('\u6574\u5f20\u5de5\u4f5c\u8868');
+  await find(page, '/^(3|300)$/');
+  await expect(page.locator('#findMatchCount')).toHaveText('1/1');
+  await find(page, '/^(3|300)$/', 'source');
+  await expect(page.locator('#findSourceValue')).toHaveText('3');
+  await expect(page.locator('#findSourceCoordinate')).toHaveText('\u6e90\u884c 4\uff0c\u5217 1');
+  expect((await snapshot(page)).sourceRowCount).toBe(11);
+  await page.screenshot({ path: info.outputPath('scope-xlsx-zh.png') });
+  await page.locator('#findRevealButton').click();
+  await expect.poll(async () => (await snapshot(page)).selected.row).toBe(2);
+  await expect.poll(async () => (await snapshot(page, [2])).records[0].values[0]).toBe('3');
+  await page.locator('#workbookSheetSelect').selectOption('Other');
+  await expect(page.locator('#findMatchCount')).toHaveText('0/0');
+  await expect(page.locator('#findSourcePreview')).toBeHidden();
+});
+
+test('late source previews cannot overwrite a new query or tab', async ({ page }, info) => {
+  const path = await fixture(info, 'late.csv', 'id,label,group,note\n' + Array.from({ length: 30000 }, (_, i) =>
+    `${i + 1},needle,${i % 2 ? 'keep' : 'hide'},${'x'.repeat(400)}\n`).join(''));
+  const other = await fixture(info, 'other.csv', 'id,name\n1,other\n');
+  await page.goto('/');
+  await openFile(page, path);
+  await filterAndSort(page, 'keep', 15000);
+  const held = deferred(), release = deferred();
+  await page.route('**/api/window?*', async route => {
+    const url = new URL(route.request().url());
+    if (url.searchParams.get('count') !== '1') return route.continue();
+    const response = await route.fetch();
+    held.resolve();
+    await release.promise;
+    await route.fulfill({ response });
+  });
+  await find(page, 'needle', 'source');
+  await held.promise;
+  const next = await openFile(page, other);
+  release.resolve();
+  await expect(page.locator('#findSourcePreview')).toBeHidden();
+  expect((await snapshot(page)).documentId).toBe(next.documentId);
+  await find(page, 'other');
+  await expect(page.locator('#findMatchCount')).toHaveText('1/1');
+  await expect(page.locator('#findSourcePreview')).toBeHidden();
+});
+
+test('small current-view replace stays mapped and leaves hidden matches unchanged', async ({ page, request }, info) => {
+  const path = await fixture(info, 'replace-scope.csv', 'id,label,group\n1,needle,hide\n2,needle,keep\n3,needle,keep\n');
+  await page.goto('/');
+  const opened = await openFile(page, path);
+  await filterAndSort(page, 'keep', 2);
+  await find(page, 'needle');
+  await page.locator('#replaceToggleButton').click();
+  await page.locator('#replaceInput').fill('shown');
+  await page.locator('#replacePreviewButton').click();
+  await expect(page.locator('body')).toHaveAttribute('data-replace-preview-count', '2');
+  await page.locator('#replaceAllButton').click();
+  await expect.poll(async () => (await snapshot(page, [0, 1])).records.map(row => row.values?.[1])).toEqual(['shown', 'shown']);
+  expect((await snapshot(page)).viewMapped).toBe(true);
+  expect((await snapshot(page)).selected.row).toBe(0);
+  const hidden = await request.post('/api/find', { data: { documentId: opened.documentId, query: 'needle', scope: 'source' } });
+  expect((await hidden.json()).matches.map(match => match.row)).toEqual([1]);
+  await find(page, 'needle', 'source');
+  await expect(page.locator('#findSourceValue')).toHaveText('needle');
+  await page.locator('#replaceToggleButton').click();
+  const invalidWindows = [];
+  page.on('request', request => {
+    const url = new URL(request.url());
+    if (url.pathname === '/api/window' && !/^\d+$/.test(url.searchParams.get('start'))) invalidWindows.push(url.href);
+  });
+  await page.locator('#replacePreviewButton').click();
+  await expect(page.locator('#status')).toContainText('first source row 2, column 2');
+  expect((await snapshot(page)).sourceRowCount).toBe(2);
+  expect(invalidWindows).toEqual([]);
+  const saveCombined = page.locator('.active-sort-chip [data-command="view.saveCombined"]');
+  await expect(saveCombined).toBeEnabled();
+  await find(page, '3');
+  await page.locator('#replaceToggleButton').click();
+  await page.locator('#replaceInput').fill('4');
+  await page.locator('#replaceAllButton').click();
+  await expect(saveCombined).toBeDisabled();
+  await expect.poll(async () => (await snapshot(page, [0])).records[0].values?.[0]).toBe('4');
+});
+
+test('bounded source preview preserves Unicode and treats cell markup as text', async ({ page }, info) => {
+  const value = 'x'.repeat(500) + '\ud83d\ude00\u4e2d\u6587<script>needle</script>' + 'z'.repeat(500);
+  const path = await fixture(info, 'unicode.csv', `id,label,group\n1,${value},hide\n2,other,keep\n`);
+  await page.goto('/');
+  await openFile(page, path);
+  await filterAndSort(page, 'keep', 1);
+  await find(page, '\u4e2d\u6587', 'source');
+  await expect(page.locator('#findSourceValue mark')).toHaveText('\u4e2d\u6587');
+  const snippet = await page.locator('#findSourceValue').textContent();
+  expect(snippet.length).toBeLessThanOrEqual(247);
+  expect(snippet).toContain('\ud83d\ude00\u4e2d\u6587<script>needle</script>');
+  expect(await page.locator('#findSourceValue script').count()).toBe(0);
+});
+
+test('late small-file search cannot select a row or publish cancellation on another tab', async ({ page }, info) => {
+  const path = await fixture(info, 'old.csv', 'id,name\n1,old\n2,old\n');
+  const other = await fixture(info, 'new.csv', 'id,name\n1,new\n');
+  await page.goto('/');
+  await openFile(page, path);
+  const held = deferred(), release = deferred(), delivered = deferred();
+  await page.route('**/api/find', async route => {
+    const response = await route.fetch();
+    held.resolve();
+    await release.promise;
+    await route.fulfill({ response });
+    delivered.resolve();
+  });
+  await find(page, 'old');
+  await held.promise;
+  const opened = await openFile(page, other);
+  const newStatus = await page.locator('#status').textContent();
+  release.resolve();
+  await delivered.promise;
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  expect((await snapshot(page)).documentId).toBe(opened.documentId);
+  await expect(page.locator('#findMatchCount')).toHaveText('0/0');
+  await expect(page.locator('#status')).toHaveText(newStatus);
+});
+
+test('source invalidation clears a successful but delayed match preview', async ({ page, request }, info) => {
+  const path = await fixture(info, 'stale-preview.csv', 'id,label,group,note\n' + Array.from({ length: 30000 }, (_, i) =>
+    `${i + 1},needle,${i % 2 ? 'keep' : 'hide'},${'x'.repeat(400)}\n`).join(''));
+  await page.goto('/');
+  const opened = await openFile(page, path);
+  await filterAndSort(page, 'keep', 15000);
+  const held = deferred(), release = deferred(), delivered = deferred();
+  await page.route('**/api/window?*', async route => {
+    if (new URL(route.request().url()).searchParams.get('count') !== '1') return route.continue();
+    const response = await route.fetch();
+    held.resolve();
+    await release.promise;
+    await route.fulfill({ response });
+    delivered.resolve();
+  });
+  await find(page, 'needle', 'source');
+  await held.promise;
+  await writeFile(path, 'id,label,group,note\n1,changed,keep,changed\n');
+  await request.get(`/api/index-status?id=${opened.documentId}`);
+  await expect(page.locator('body')).toHaveAttribute('data-large-read-state', 'stale');
+  await expect(page.locator('#findSourcePreview')).toBeHidden();
+  release.resolve();
+  await delivered.promise;
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await expect(page.locator('#findSourcePreview')).toBeHidden();
+  await expect(page.locator('#findMatchCount')).toHaveText('0/0');
+  expect((await snapshot(page)).sourceRowCount).toBe(0);
+});

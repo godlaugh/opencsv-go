@@ -173,7 +173,7 @@ func (manager *Manager) StartLargeFilter(ctx context.Context, id string, generat
 		_ = log.Close()
 		return LargeViewStatus{}, errors.New("source is unavailable for filtering")
 	}
-	manager.retireSearch(large)
+	manager.retireViewSearch(large)
 	manager.retireView(large)
 	manager.mu.Lock()
 	defer manager.mu.Unlock()
@@ -286,7 +286,7 @@ func (manager *Manager) ClearLargeView(id string, generation uint64) (LargeViewS
 		return LargeViewStatus{}, err
 	}
 	defer large.control.Unlock()
-	manager.retireSearch(large)
+	manager.retireViewSearch(large)
 	manager.retireView(large)
 	manager.mu.Lock()
 	large.viewVersion++

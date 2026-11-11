@@ -112,6 +112,13 @@ body[data-workbench-view="settings"] .editor-tools { display: none; }
 .find-options button.active, .find-options button[aria-pressed="true"] { color: var(--text); background: var(--accent-quiet); }
 #findMatchCount { min-width: 34px; font-size: 11px; color: var(--muted); text-align: center; white-space: nowrap; }
 #closeFindButton { margin-left: auto; }
+#findScopeSelect { width: 116px; height: 28px; flex: 0 0 116px; padding: 2px 5px; font-size: 12px; color: var(--text); background: var(--input-bg); border: 1px solid var(--border); border-radius: 3px; }
+.find-source-preview { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 6px 0 2px 34px; font-size: 12px; }
+.find-source-preview[hidden] { display: none; }
+#findSourceCoordinate { color: var(--muted); }
+#findSourceValue { flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; max-height: 80px; overflow: auto; font-family: monospace; }
+#findSourceValue mark { background: var(--accent-quiet); color: var(--text); }
+#findRevealButton { font-size: 12px; padding: 3px 8px; min-height: 28px; }
 .replace-row { padding: 5px 34px 1px; }
 #replaceInput { flex: 1; min-width: 80px; height: 28px; border: 1px solid var(--border); border-radius: 3px; padding: 4px 8px; background: var(--input-bg); color: var(--text); }
 .replace-row button { height: 28px; border-radius: 3px; font-size: 12px; padding: 0 10px; }

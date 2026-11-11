@@ -306,7 +306,7 @@ func (manager *Manager) LargeSortStatus(identity QueryIdentity) (LargeSortStatus
 	manager.mu.Unlock()
 	if prepared {
 		<-job.done
-		manager.retireSearch(large)
+		manager.retireViewSearch(large)
 		manager.retireValues(large)
 		manager.mu.Lock()
 		if large.closing || session.LargeRead.State == "stale" || large.viewVersion != identity.ViewVersion || job.ctx.Err() != nil {

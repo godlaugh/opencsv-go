@@ -2058,15 +2058,33 @@ func (manager *Manager) RestoreBackup(id string, backupPath string) (MutationRes
 	return MutationResult{Session: updated, TotalRows: updated.Document.RowIndex.Rows, Dirty: updated.Dirty, Changed: len(records)}, nil
 }
 
+type SearchScope string
+
+const (
+	SearchView   SearchScope = "view"
+	SearchSource SearchScope = "source"
+)
+
+func normalizeSearchScope(scope SearchScope) (SearchScope, error) {
+	if scope == "" || scope == SearchView {
+		return SearchView, nil
+	}
+	if scope == SearchSource {
+		return scope, nil
+	}
+	return "", errors.New("search scope must be view or source")
+}
+
 type FindOptions struct {
-	Query         string `json:"query"`
-	Column        *int   `json:"column,omitempty"`
-	Cells         []Cell `json:"cells,omitempty"`
-	CaseSensitive bool   `json:"caseSensitive"`
-	WholeCell     bool   `json:"wholeCell"`
-	Regex         bool   `json:"regex"`
-	Limit         int    `json:"limit"`
-	Offset        int    `json:"offset"`
+	Scope         SearchScope `json:"scope,omitempty"`
+	Query         string      `json:"query"`
+	Column        *int        `json:"column,omitempty"`
+	Cells         []Cell      `json:"cells,omitempty"`
+	CaseSensitive bool        `json:"caseSensitive"`
+	WholeCell     bool        `json:"wholeCell"`
+	Regex         bool        `json:"regex"`
+	Limit         int         `json:"limit"`
+	Offset        int         `json:"offset"`
 }
 
 type Match struct {
@@ -2112,6 +2130,11 @@ func (manager *Manager) FindDetailedContext(ctx context.Context, id string, opti
 	if err := ctx.Err(); err != nil {
 		return FindResult{}, err
 	}
+	scopeKind, err := normalizeSearchScope(options.Scope)
+	if err != nil {
+		return FindResult{}, err
+	}
+	options.Scope = scopeKind
 	session, ok := manager.snapshot(id)
 	if !ok {
 		return FindResult{}, errors.New("document not found")
@@ -2124,6 +2147,10 @@ func (manager *Manager) FindDetailedContext(ctx context.Context, id string, opti
 	}
 	if options.Offset < 0 {
 		options.Offset = 0
+	}
+	if options.Scope == SearchSource {
+		// The snapshot is private; source search never clears the accepted view.
+		session.ViewActive, session.ViewRows = false, nil
 	}
 	matcher, err := newMatcher(options)
 	if err != nil {
@@ -2144,10 +2171,22 @@ func (manager *Manager) FindDetailedContext(ctx context.Context, id string, opti
 	var matches []Match
 	total := 0
 	scope := cellScope(options.Cells)
-	for row, record := range records {
+	rowCount := len(records)
+	if session.ViewActive {
+		rowCount = len(session.ViewRows)
+	}
+	for ordinal := 0; ordinal < rowCount; ordinal++ {
 		if err := ctx.Err(); err != nil {
 			return FindResult{}, err
 		}
+		row := ordinal
+		if session.ViewActive {
+			row = session.ViewRows[ordinal]
+		}
+		if session.Document.Metadata.Dialect.HasHeader && row == 0 {
+			continue
+		}
+		record := records[row]
 		for col, value := range record {
 			if options.Column != nil && col != *options.Column {
 				continue
@@ -2161,7 +2200,12 @@ func (manager *Manager) FindDetailedContext(ctx context.Context, id string, opti
 					continue
 				}
 				if len(matches) < options.Limit {
-					matches = append(matches, newFindMatch(row, col, value, textRanges))
+					match := newFindMatch(row, col, value, textRanges)
+					if session.ViewActive {
+						viewRow := ordinal
+						match.ViewRow = &viewRow
+					}
+					matches = append(matches, match)
 				}
 			}
 		}
@@ -2183,6 +2227,9 @@ func findDetailedInStream(ctx context.Context, session *Session, options FindOpt
 	_, err := csvcore.ForEachRecordContext(ctx, session.WorkingPath, session.Document.Metadata, func(row int, record []string) error {
 		if err := ctx.Err(); err != nil {
 			return err
+		}
+		if session.Document.Metadata.Dialect.HasHeader && row == 0 {
+			return nil
 		}
 		for col, value := range record {
 			if options.Column != nil && col != *options.Column {
@@ -2232,6 +2279,11 @@ type ReplaceResult struct {
 }
 
 func (manager *Manager) Replace(id string, options ReplaceOptions) (ReplaceResult, error) {
+	scopeKind, err := normalizeSearchScope(options.Scope)
+	if err != nil {
+		return ReplaceResult{}, err
+	}
+	options.Scope = scopeKind
 	if options.Query == "" {
 		return ReplaceResult{}, nil
 	}
@@ -2257,7 +2309,20 @@ func (manager *Manager) Replace(id string, options ReplaceOptions) (ReplaceResul
 	edits := make(map[Cell]string)
 	var changes []Match
 	scope := cellScope(options.Cells)
-	for row, record := range records {
+	mapped := options.Scope == SearchView && session.ViewActive
+	rowCount := len(records)
+	if mapped {
+		rowCount = len(session.ViewRows)
+	}
+	for ordinal := 0; ordinal < rowCount; ordinal++ {
+		row := ordinal
+		if mapped {
+			row = session.ViewRows[ordinal]
+		}
+		if session.Document.Metadata.Dialect.HasHeader && row == 0 {
+			continue
+		}
+		record := records[row]
 		for col, value := range record {
 			if options.Column != nil && col != *options.Column {
 				continue
@@ -2274,7 +2339,12 @@ func (manager *Manager) Replace(id string, options ReplaceOptions) (ReplaceResul
 				continue
 			}
 			edits[Cell{Row: row, Col: col}] = replaced
-			changes = append(changes, newFindMatch(row, col, replaced, textRanges))
+			change := newFindMatch(row, col, replaced, textRanges)
+			if mapped {
+				viewRow := ordinal
+				change.ViewRow = &viewRow
+			}
+			changes = append(changes, change)
 			if !options.All {
 				if options.Preview {
 					return ReplaceResult{Changes: changes, Count: len(changes), Dirty: session.Dirty, Preview: true}, nil

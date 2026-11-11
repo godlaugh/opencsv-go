@@ -139,9 +139,12 @@ and `/cancel`. Wire identity fields are `documentId`, `generation`, `worksheet`,
 `viewVersion`, `jobId`; this maps the source-generation/sheet tuple above without
 including a whole session. Start parameters are immutable. The current unfiltered
 source view begins at version 1. Filter and clear operations now advance it, and
-search follows the current filter/sort mapping, including UI navigation.
-Explicit current-view versus whole-source scope remains pending. Backend searches
-traverse a sorted mapping in visible ordinal order.
+search follows the current filter/sort mapping, including UI navigation. The
+explicit `scope` parameter accepts `view` (also the omitted default) or `source`;
+unknown values fail before replacing an accepted search. View searches traverse
+the accepted mapping in visible ordinal order and return both source coordinates
+and `viewRow`. Source searches ignore the mapping and return source coordinates.
+For XLSX, source means the entire selected worksheet, not all workbook sheets.
 
 CSV and XLSX scans consume published source prefixes and wait for preparation to
 advance. Only verified EOF produces `totalFinal: true`. Cancelled/failed input
@@ -161,8 +164,38 @@ regressions. Its mutation/save/source-version protections remain, as do sort gua
 pending their implementation; checklist support is described below. Legacy
 `/api/find` still rejects large sessions; the ordinary find UI routes them to the
 new bounded job endpoints.
-LQ-03 is not accepted by this slice: whole-source scope, the full format/edge
+LQ-03 is not accepted by this slice: the full format/edge
 matrix, sparse implicit-empty matching and formal workload/resource gates remain.
+
+### Explicit Search Scope and Navigation
+
+Small editable and large disk-backed paths share the default view scope. Header
+records are not data matches; no-header files include source row zero. This
+intentionally corrects the legacy small-file behavior that searched header names
+and ignored filtered/sorted mappings. Column and selected-source-cell restrictions
+intersect the chosen scope. Small source searches include unsaved edits without
+mutating the accepted view. Replace/preview use the same scope and mapped row order;
+current-view replacement cannot change a hidden row.
+
+Large source-search status includes `scope: source`. Its complete immutable job
+identity still includes the view version at admission, but that version is not a
+dependency on later accepted views. Filter/sort/clear retire view-scoped searches
+only. Source close/retry, worksheet generation changes and new search requests
+still retire either scope and join readers before releasing the log. Source-search
+pages never acquire a mapping reader, so retiring a view cannot block on them.
+
+When a source result is selected while a view is mapped, the UI keeps that view
+and shows the source record coordinate plus a bounded text preview around the
+first match. The one-based source row label includes a header where present.
+The preview contains at most approximately 240 UTF-16 units plus ellipses, preserves
+surrogate boundaries and renders cell markup as text. A large result fetches one
+generation-aware source window; old query/tab preview responses are discarded.
+The explicit Show Row action clears filtering/sorting and selects the source row.
+It preserves the existing source-search job/page instead of starting a new scan.
+Next/previous navigation remains paginated beyond 10,000 results. New documents
+start in current-view scope; restoring a large-file search restores its scope and
+matching options. Scope/navigation functionality does not establish latency,
+memory, temporary-storage or desktop acceptance.
 
 ### Filter Map Slice
 
@@ -244,7 +277,7 @@ editing and source preparation remain independent.
 The previous view stays readable while the job scans every input row, projects
 the exact ordering keys and seals its complete disk-backed mapping. No sorted
 prefix is published. A status poll acquires the lifecycle control lock, joins the
-completed worker, retires dependent search/value jobs, and atomically swaps in a
+completed worker, retires dependent view-search/value jobs, and atomically swaps in a
 new view version. The worker never waits on that lock, so close/cancel can join it
 without a lock cycle. Old mapped readers are cancelled/joined before their store
 is removed. Failed/cancelled/unpublished candidates leave the prior view intact.
@@ -352,7 +385,7 @@ to reconcile a possible committed result instead of assuming it was cancelled.
 Background failures retain an error alongside the accepted view so returning to
 the file does not silently lose the failure; a successful replacement clears it.
 
-Published identities invalidate old window/copy/search requests. Current-view
+Published identities invalidate old window/copy/view-search requests. Current-view
 search and copy use sorted source coordinates. Existing saved-sort keys and saved
 filters can be applied through these controls without storing row arrays. This
 now includes combined filter-plus-sort persistence as specified above. Explicit

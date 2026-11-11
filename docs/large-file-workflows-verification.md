@@ -11,7 +11,7 @@ Baseline: `bbac755`. The user authorized this goal and progressive commits.
 | --- | --- | --- |
 | 1. Contracts, fixtures, feasibility | In progress | C1/C10 frozen; DuckDB foundation integrated; expand remaining XLSX/edge fixtures and oracles |
 | 2. Unified fast opening | In progress | CSV ranges and XLSX path/range/worksheet cache connected; wider CSV formats, legacy import routes and the full XLSX matrix remain |
-| 3. Search/filter | In progress | CSV/XLSX search, contains/SQL/Builder filters and paged checklists connected; explicit whole-source scope and full workload/resource oracles remain |
+| 3. Search/filter | In progress | CSV/XLSX view/source search, contains/SQL/Builder filters and paged checklists connected; full format/workload/resource oracles remain |
 | 4. Global sort/composition | In progress | Native views and ordinary controls connected; exact ordering, bounded scans and combined saved views with inherited ties implemented; explicit modes and full workload performance remain |
 | 5. Reliability/regression | Not started | Source/job lifecycle, failure matrix and applicable legacy acceptance |
 | 6. Formal acceptance/handoff | Not started | Every LQ/LQP gate, approved desktop interval, final trial guide and cleanup |
@@ -1228,6 +1228,74 @@ cell; previews alone stop after their requested row prefix.
 - `git diff --check`: passed. Paged offsets, browser ranges and streamed XLSX
   sessions and source-order search are connected; filter/global-sort composition
   and formal query acceptance remain pending.
+
+## Explicit Search Scope and Navigation
+
+The ordinary find bar now selects current-view or whole-source scope. CSV source
+scope is labelled Whole File; XLSX is Whole Sheet and remains bound to the selected
+worksheet generation. Small-file searches now respect complete filtered/sorted
+membership and return mapped ordinals, matching the large-file path. Header cells
+are excluded from data search/replacement; no-header source row zero is retained.
+Small replacements/previews use the same scope and do not modify hidden matches
+in current-view mode. Source searches include unsaved small-file edits. Replacing
+a sort-key column invalidates its effective replay metadata through the same rule
+as cell editing; unrelated replacements preserve it.
+
+Whole-source jobs survive filter/sort/clear without changing their admission
+identity or starting another scan. A mapped view remains in place while the find
+bar previews a source hit. Show Row explicitly clears the mapping and selects the
+source record; next/previous still pages the same job. Preview text is bounded and
+text-only, including Unicode/surrogate boundaries. Query/tab/view/source lifecycle
+guards prevent a late preview from changing another result or document.
+
+Evidence for this incremental slice:
+
+- Backend scope tests compare all 100,000 source matches before/after a filtered
+  global sort and after filter/clear, including exact source coordinates and no
+  spurious `viewRow`. A held-index test retains the 159-match provisional prefix
+  across view replacement, then completes at 100,000 after release. XLSX source
+  search ignores an empty view but is invalidated by a worksheet generation change.
+- Small-file tests cover mapped paging, unsaved hidden edits, default/explicit
+  scopes, sorted replacement order, headers/no-header data, intersecting column
+  and source-cell scope, case-sensitive Chinese regex and invalid parameters.
+  Server tests verify the scope reaches both find and replacement handlers.
+- `go test ./... -count=1`: passed (document 29.342 s, appserver 8.377 s).
+  The prior run caught a fixed-string i18n wiring check after a conditional
+  translation call; both branches now retain explicit translation calls.
+- Focused `go test -race ./pkg/document ./pkg/appserver -run
+  'Search|Find|Replace|LargeFilter|LargeSort' -count=1 -timeout=3m`: passed
+  (126.866 s / 12.663 s). The existing Darwin `LC_DYSYMTAB` warning remains;
+  native C++ is not Go-race-instrumented. These runs are not timing acceptance.
+- All 32 Node tests passed for view/preset controllers, desktop policy and RSS
+  sampling. `node --check` and `git diff --check` passed before the final UI guard.
+- `checkpoint4-search-scope-first`: four new headless tests passed. The expanded
+  `checkpoint4-search-scope-regression` had 72 passes, three desktop-only skips
+  and two new-test failures: the theme attribute belongs on `body`, not `html`,
+  and opening Find again collapses Replace, which the test must reopen. Both
+  test interactions were corrected; failure traces/screenshots remain available.
+- The eight-project `checkpoint4-search-scope-final` run passed **75 tests**, with
+  **three desktop-only skips**, zero unexpected/flaky results (305.127 s).
+  These cover workbench, ordinary workflows, saved views, search scope, large
+  reading/filtering/sorting and source lifecycle.
+- After adding the source-invalidation preview guard, the three affected projects
+  passed **32 tests** (`checkpoint4-search-scope-guards`, 72.633 s). A deliberately
+  held successful source-window response cannot restore an invalidated preview.
+  Retry/sheet/index-control actions now clear the retired search state immediately.
+- The final replacement/replay adjustment passed **32 tests, three desktop-only
+  skips** across search scope, saved views and ordinary workflows
+  (`checkpoint4-search-scope-replace`, 55.5 s). The regression also asserts that
+  a hidden source replacement preview never requests a non-integer window offset.
+  All final search-scope tests include correct mapped navigation, source reveal
+  without a restart, more-than-10,000 paging, multilingual/Unicode previews,
+  late query/tab responses, source invalidation and worksheet isolation.
+- Light/dark, desktop/390px and Chinese XLSX screenshots were inspected. Controls
+  and bounded text fit; Canvas data remains populated. These are headless
+  screenshots, not physical-display or system-clipboard acceptance.
+
+No LQ/LQP gate is accepted by this functional slice. The complete format/fixture
+matrix, C10 and XLSX workload/resource measurements, failure matrix and approved
+desktop acceptance still remain. All diagnostic failures were retained; no
+performance threshold or desktop policy was relaxed.
 
 ## Environment and Pending Acceptance
 

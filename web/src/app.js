@@ -125,6 +125,11 @@ const findCaseButton = document.querySelector("#findCaseButton");
 const findWholeButton = document.querySelector("#findWholeButton");
 const findRegexButton = document.querySelector("#findRegexButton");
 const findSelectionButton = document.querySelector("#findSelectionButton");
+const findScopeSelect = document.querySelector("#findScopeSelect");
+const findSourcePreview = document.querySelector("#findSourcePreview");
+const findSourceCoordinate = document.querySelector("#findSourceCoordinate");
+const findSourceValue = document.querySelector("#findSourceValue");
+const findRevealButton = document.querySelector("#findRevealButton");
 const diffButton = document.querySelector("#diffButton");
 const exportFormatSelect = document.querySelector("#exportFormatSelect");
 const exportButton = document.querySelector("#exportButton");
@@ -1017,6 +1022,13 @@ const localeCatalog = {
     "find.wholeCell": "Match whole cell",
     "find.regex": "Use regular expression",
     "find.selection": "Search in selection",
+    "find.scope": "Search scope",
+    "find.scopeView": "Current view",
+    "find.scopeSource": "Whole file",
+    "find.scopeSheet": "Whole sheet",
+    "find.sourceCoordinate": "Source row {{row}}, column {{column}}",
+    "find.reveal": "Show row in file",
+    "find.revealTitle": "Clear filters and sorting, then show this source row",
     "find.selectionShort": "Sel",
     "find.previous": "Previous match",
     "find.next": "Next match",
@@ -1047,6 +1059,7 @@ const localeCatalog = {
     "replace.status.replacedOne": "Replaced 1 cell",
     "replace.status.previewFirst": "; first row {{row}}, column {{column}}",
     "replace.status.preview": "Preview: {{count}} cells would change{{rowLabel}}: {{before}} -> {{after}}",
+    "replace.status.previewOutsideView": "Preview: {{count}} cells would change; first source row {{row}}, column {{column}} -> {{after}}",
     "condition.title": "Filter Builder",
     "condition.close": "Close",
     "condition.quick": "Quick Condition",
@@ -2727,6 +2740,13 @@ const localeCatalog = {
     "find.wholeCell": "匹配整个单元格",
     "find.regex": "使用正则表达式",
     "find.selection": "在选区中搜索",
+    "find.scope": "搜索范围",
+    "find.scopeView": "当前视图",
+    "find.scopeSource": "全文件",
+    "find.scopeSheet": "整张工作表",
+    "find.sourceCoordinate": "源行 {{row}}，列 {{column}}",
+    "find.reveal": "显示原始行",
+    "find.revealTitle": "清除筛选和排序，显示这条原始行",
     "find.selectionShort": "选",
     "find.previous": "上一个匹配",
     "find.next": "下一个匹配",
@@ -2757,6 +2777,7 @@ const localeCatalog = {
     "replace.status.replacedOne": "已替换 1 个单元格",
     "replace.status.previewFirst": "；首个在第 {{row}} 行，第 {{column}} 列",
     "replace.status.preview": "预览：{{count}} 个单元格将变更{{rowLabel}}：{{before}} -> {{after}}",
+    "replace.status.previewOutsideView": "预览：{{count}} 个单元格将变更；首个在源行 {{row}}，列 {{column}} -> {{after}}",
     "condition.title": "筛选构建器",
     "condition.close": "关闭",
     "condition.quick": "快速条件",
@@ -4790,6 +4811,8 @@ let findRegex = false;
 let findInSelection = false;
 let findState = emptyFindState();
 let activeFindController = null;
+let findPreviewController = null;
+let searchViewVersion = 0;
 let findProgressTimer = 0;
 let findProgressStartedAt = 0;
 let findProgressQuery = "";
@@ -5473,6 +5496,13 @@ function applyFindLocaleStrings() {
   if (replacePreviewButton) replacePreviewButton.title = t("find.previewTitle");
   if (replaceButton) replaceButton.title = t("find.replaceTitle");
   if (replaceAllButton) replaceAllButton.title = t("find.replaceAllTitle");
+  updateFindScopeLabel();
+}
+
+function updateFindScopeLabel() {
+  const option = findScopeSelect.options[1];
+  option.dataset.i18n = metadata?.workbook ? "find.scopeSheet" : "find.scopeSource";
+  option.textContent = t(option.dataset.i18n);
 }
 
 function conditionOperatorLabelKeys() {
@@ -15708,12 +15738,16 @@ function submitCellEdits(edits, windowRow, message) {
     });
 }
 
-function applyEditsToLoadedRows(edits) {
+function invalidateEditedSortReplay(edits) {
   if (sortReplayKeys?.some(key => edits.some(edit => edit.col === key.column))) {
     // Edited sort values no longer describe the retained input-view order.
     sortReplayKeys = null;
     renderViewChips();
   }
+}
+
+function applyEditsToLoadedRows(edits) {
+  invalidateEditedSortReplay(edits);
   for (const edit of edits) {
     const displayRow = displayRowForSourceRow(edit.row);
     if (displayRow < 0) continue;
@@ -15838,10 +15872,11 @@ function applyLargeViewStatus(job, restoring = false) {
   if (changed) {
     closeColumnMenu();
     largeCopyController?.abort();
-    if (!restoring) {
+    if (!restoring && largeFindJobs.get(documentId)?.search.scope !== "source") {
       stopLargeFindJob(documentId, false);
       invalidateFindState({ keepLargeJob: true });
     }
+    clearFindSourcePreview();
     clearSortViewHistory();
     clearSortState();
     sortKeys = (next.sortKeys || []).map(key => ({ ...key }));
@@ -15873,6 +15908,9 @@ function applyLargeViewStatus(job, restoring = false) {
   syncLargeViewUI();
   draw();
   if (changed || sourceRowCount > previousRows) void maybeLoadWindow(Math.floor(scrollY / rowHeight));
+  if (changed && findState.search?.scope === "source" && findState.matches.length) {
+    void selectFindMatch(findState.matches[findState.index], findState.search.query);
+  }
 }
 
 async function applyLargeFilterRequest(body, label, preserveCol, descriptorOptions) {
@@ -15929,6 +15967,8 @@ function applyLargeReadStatus(next) {
   largeRead = { ...next };
   readOnly = true;
   if (next.state === "stale") {
+    stopLargeFindJob(documentId, false);
+    invalidateFindState({ keepLargeJob: true });
     largeViews.forget(documentId, true);
     if (largeView?.active) largeView = { ...largeView, state: "stale", totalFinal: false, error: t("large.changed") };
     stopLargeReadChecks();
@@ -15991,7 +16031,7 @@ function startLargeReadChecks() {
 
 async function controlLargeRead(action, parameters = {}) {
   if (!largeRead || largeReadControl) return;
-  stopLargeFindJob(documentId);
+  invalidateFindState();
   const target = { id: documentId, generation: largeRead.generation, version: documentActivationVersion };
   largeReadControl = target;
   largeCopyController?.abort();
@@ -16359,6 +16399,8 @@ async function createNewFile() {
 }
 
 function loadDocument(document, indexStatus = null, viewStatus = null) {
+  findScopeSelect.value = "view";
+  updateFindScopeLabel();
   stopLargeReadChecks();
   largeRead = indexStatus ? { ...indexStatus } : null;
   largeView = null;
@@ -16424,10 +16466,17 @@ function loadDocument(document, indexStatus = null, viewStatus = null) {
   if (viewJob) applyLargeViewStatus(viewJob, true);
   const searchJob = largeFindJobs.get(documentId);
   if (searchJob && searchJob.generation === largeRead?.generation &&
-    (!searchJob.identity || searchJob.identity.viewVersion === largeView?.viewVersion)) {
+    (searchJob.search.scope === "source" || !searchJob.identity || searchJob.identity.viewVersion === largeView?.viewVersion)) {
     findState = searchJob.findState;
     commandInput.value = searchJob.input;
+    findScopeSelect.value = searchJob.search.scope || "view";
+    findCaseSensitive = searchJob.search.caseSensitive;
+    findRegex = searchJob.search.regex;
+    findWholeCell = searchJob.search.wholeCell;
+    findInSelection = searchJob.search.inSelection;
+    updateFindOptionButtons();
     if (searchJob.status) applyLargeFindStatus(searchJob, searchJob.status);
+    if (findState.matches.length) void selectFindMatch(findState.matches[findState.index], searchJob.search.query);
   } else if (searchJob) stopLargeFindJob(documentId);
 }
 
@@ -18980,7 +19029,7 @@ async function maybeLoadWindow(row) {
 
 function currentLargeFind(job) {
   return largeFindJobs.get(job.id) === job && job.id === documentId && job.generation === largeRead?.generation &&
-    (!job.identity || job.identity.viewVersion === largeView?.viewVersion);
+    (job.search.scope === "source" || !job.identity || job.identity.viewVersion === largeView?.viewVersion);
 }
 
 function stopLargeFindJob(id, cancel = true) {
@@ -19118,9 +19167,10 @@ async function runLargeFind(direction, forceRefresh) {
     const fullColumn = ranges.length === 1 && ranges[0].startCol === ranges[0].endCol &&
       ranges[0].startRow === 0 && ranges[0].endRow >= sourceRowCount - 1;
     const column = fullColumn ? sourceColFor(ranges[0].startCol) : undefined;
-    const cells = search.inSelection && !fullColumn ? selectedCellsForSearch() : [];
+    const cells = search.inSelection && !fullColumn ? selectedCellsForSearch(10000) : [];
     if (cells == null) return;
     stopLargeFindJob(documentId);
+    clearFindSourcePreview();
     const state = { ...emptyFindState(), key, criteriaKey: key, search: findCriteriaKeyObject(search), scopeCells: cells, streamed: true, totalFinal: false };
     job = { id: documentId, generation: largeRead.generation, key, search, input: commandInput.value, findState: state,
       controller: new AbortController(), timer: 0, started: performance.now(), identity: null, status: null, polling: false, cancelRequested: false };
@@ -19129,7 +19179,7 @@ async function runLargeFind(direction, forceRefresh) {
     applyLargeFindStatus(job, { state: "running", processedRows: 0, matches: 0, totalFinal: false });
     try {
       const started = await startLargeFind(job,
-        { query: search.query, regex: search.regex, caseSensitive: search.caseSensitive, wholeCell: search.wholeCell, column, cells });
+        { query: search.query, scope: search.scope, regex: search.regex, caseSensitive: search.caseSensitive, wholeCell: search.wholeCell, column, cells });
       if (largeFindJobs.get(job.id) !== job) return;
       applyLargeFindStatus(job, started);
       if (job.cancelRequested) { await cancelLargeFindJob(job); return; }
@@ -19366,6 +19416,8 @@ async function advanceFindState(search, key, direction) {
 }
 
 async function refreshFindState(search, key, options = {}) {
+  clearFindSourcePreview();
+  const activation = documentActivationVersion, id = documentId, viewVersion = searchViewVersion;
   const offset = Math.max(0, options.offset ?? 0);
   const cells = options.scopeCells ?? (search.inSelection ? selectedCellsForSearch() : []);
   if (cells == null) return false;
@@ -19380,6 +19432,7 @@ async function refreshFindState(search, key, options = {}) {
       body: JSON.stringify({
         documentId,
         query: search.query,
+        scope: search.scope,
         regex: search.regex,
         caseSensitive: search.caseSensitive,
         wholeCell: search.wholeCell,
@@ -19389,6 +19442,8 @@ async function refreshFindState(search, key, options = {}) {
       }),
     });
     payload = await response.json();
+    if (activation !== documentActivationVersion || id !== documentId || activeFindController !== controller ||
+      (search.scope !== "source" && viewVersion !== searchViewVersion)) return false;
     if (!response.ok) {
       stopFindProgressTimer();
       status.textContent = tf("find.status.failed", { message: payload.error ?? "unknown error" });
@@ -19397,6 +19452,7 @@ async function refreshFindState(search, key, options = {}) {
     elapsed = stopFindProgressTimer();
     document.body.dataset.findStreamed = String(Boolean(payload.streamed));
   } catch (error) {
+    if (activation !== documentActivationVersion || id !== documentId || activeFindController !== controller) return false;
     if (error.name === "AbortError") {
       if (!activeFindController || activeFindController === controller) {
         const canceledElapsed = stopFindProgressTimer();
@@ -19435,14 +19491,106 @@ async function refreshFindState(search, key, options = {}) {
   return true;
 }
 
+function clearFindSourcePreview() {
+  findPreviewController?.abort();
+  findPreviewController = null;
+  findSourcePreview.hidden = true;
+  findSourceValue.replaceChildren();
+}
+
+async function showFindSourcePreview(match) {
+  clearFindSourcePreview();
+  const state = findState, id = documentId, activation = documentActivationVersion;
+  const generation = largeRead?.generation, job = largeFindJobs.get(id);
+  const controller = findPreviewController = new AbortController();
+  const current = () => findPreviewController === controller && findState === state && state.matches[state.index] === match &&
+    documentId === id && activation === documentActivationVersion && viewMapped && !largeReadControl && largeRead?.state !== "stale" &&
+    generation === largeRead?.generation && (!generation || largeFindJobs.get(id) === job);
+  findSourceCoordinate.textContent = tf("find.sourceCoordinate", { row: formatCount(match.row + 1), column: formatCount(match.col + 1) });
+  findSourcePreview.hidden = false;
+  findRevealButton.disabled = true;
+  try {
+    let value = match.value;
+    if (largeRead) {
+      const response = await fetch(`/api/window?id=${encodeURIComponent(id)}&generation=${largeRead.generation}&start=${match.row}&count=1`, { signal: controller.signal });
+      const payload = await response.json();
+      if (!current()) return false;
+      if (!response.ok) throw new Error(payload.error || "source row unavailable");
+      if (payload.rows?.length !== 1) throw new Error("source row unavailable");
+      value = payload.rows[0][match.col];
+    }
+    if (!current()) return false;
+    value = String(value ?? "");
+    const ranges = normalizeServerFindRanges(value, match);
+    let start = Math.max(0, (ranges[0]?.start || 0) - 60);
+    let end = Math.min(value.length, start + 240);
+    if (start && /[\uDC00-\uDFFF]/.test(value[start])) start--;
+    if (end < value.length && /[\uDC00-\uDFFF]/.test(value[end])) end--;
+    if (start) findSourceValue.append("...");
+    let cursor = start;
+    for (const range of ranges) {
+      const from = Math.max(cursor, range.start), to = Math.min(end, range.end);
+      if (from >= to) continue;
+      findSourceValue.append(value.slice(cursor, from));
+      const highlight = document.createElement("mark");
+      highlight.textContent = value.slice(from, to);
+      findSourceValue.append(highlight);
+      cursor = to;
+    }
+    findSourceValue.append(value.slice(cursor, end), end < value.length ? "..." : "");
+    findRevealButton.disabled = false;
+    return true;
+  } catch (error) {
+    if (current() && error.name !== "AbortError") findSourceValue.textContent = tf("find.status.failed", { message: error.message });
+    return false;
+  }
+}
+
+async function revealFindSourceMatch() {
+  const state = findState, match = state.matches[state.index], id = documentId, activation = documentActivationVersion;
+  if (!match || state.search?.scope !== "source" || !viewMapped) return;
+  findRevealButton.disabled = true;
+  try {
+    await clearView();
+    if (id !== documentId || activation !== documentActivationVersion || findState !== state || state.matches[state.index] !== match || viewMapped) return;
+    await selectFindMatch(match, state.search.query);
+  } catch (error) {
+    if (id === documentId && activation === documentActivationVersion) status.textContent = tf("find.status.failed", { message: error.message });
+  } finally {
+    if (findState === state) findRevealButton.disabled = false;
+  }
+}
+
+function searchViewChanged() {
+  searchViewVersion++;
+  if (findState.search?.scope !== "source") {
+    invalidateFindState();
+  } else {
+    clearFindSourcePreview();
+    queueMicrotask(() => {
+      if (findState.search?.scope === "source" && findState.matches.length) {
+        void selectFindMatch(findState.matches[findState.index], findState.search.query);
+      }
+    });
+  }
+}
+
 async function selectFindMatch(match, query) {
   const activation = documentActivationVersion;
   const targetId = documentId;
   const view = largeView;
-  if (viewMapped && !largeRead) await clearView();
+  const state = findState, viewVersion = searchViewVersion;
+  if (viewMapped && findState.search?.scope === "source") {
+    if (!await showFindSourcePreview(match)) return;
+    updateFindMatchCount();
+    updateFindHighlightDataset();
+    draw();
+    return;
+  }
+  clearFindSourcePreview();
   if (activation !== documentActivationVersion || targetId !== documentId) return;
-  if (largeView?.active && !Number.isInteger(match.viewRow)) return;
-  const displayRow = largeView?.active ? match.viewRow : Math.max(0, match.row - dataStartRow);
+  if (viewMapped && !Number.isInteger(match.viewRow)) return;
+  const displayRow = viewMapped ? match.viewRow : Math.max(0, match.row - dataStartRow);
   if (largeRead && hiddenSourceColumns.delete(match.col)) {
     applyHiddenColumns();
     saveHiddenColumnsState();
@@ -19453,7 +19601,8 @@ async function selectFindMatch(match, query) {
   scrollRangeIntoView({ startRow: displayRow, startCol: visibleCol });
   wheelRemainderY = 0;
   await maybeLoadWindow(displayRow);
-  if (activation !== documentActivationVersion || targetId !== documentId || (view && !sameQueryIdentity(view, largeView))) return;
+  if (activation !== documentActivationVersion || targetId !== documentId || state !== findState || state.matches[state.index] !== match ||
+    viewVersion !== searchViewVersion || (view && !sameQueryIdentity(view, largeView))) return;
   draw();
   updateFindMatchCount();
   updateFindHighlightDataset();
@@ -19490,6 +19639,7 @@ async function replaceCurrentQuery(all, options = {}) {
       documentId,
       query,
       replacement: replaceInput.value,
+      scope: search.scope,
       regex: search.regex,
       caseSensitive: search.caseSensitive,
       wholeCell: search.wholeCell,
@@ -19515,12 +19665,13 @@ async function replaceCurrentQuery(all, options = {}) {
   document.body.dataset.replaceChange = first
     ? replaceChangePreview(first)
     : String(payload.count);
+  invalidateEditedSortReplay(payload.changes ?? []);
   invalidateFindState();
   resetRowCache();
   windowStart = 0;
   windowEnd = 0;
-  if (first) {
-    const displayRow = Math.max(0, first.row - dataStartRow);
+  if (first && (!viewMapped || Number.isInteger(first.viewRow))) {
+    const displayRow = viewMapped ? first.viewRow : Math.max(0, first.row - dataStartRow);
     selected = { row: displayRow, col: first.col };
     selectionAnchor = { ...selected };
     scrollY = Math.max(0, displayRow * rowHeight - rowHeight * 2);
@@ -19538,9 +19689,9 @@ async function replaceCurrentQuery(all, options = {}) {
 
 function replaceChangePreview(change) {
   if (!change || typeof change !== "object") return "";
-  const displayRow = Math.max(0, change.row - dataStartRow);
+  const displayRow = viewMapped ? change.viewRow : Math.max(0, change.row - dataStartRow);
   const visibleCol = visibleColForSource(change.col);
-  const before = visibleCol >= 0 ? valueAt(displayRow, visibleCol) : "";
+  const before = visibleCol >= 0 && Number.isInteger(displayRow) ? valueAt(displayRow, visibleCol) : "";
   return `${change.row}:${change.col}:${before}->${change.value ?? ""}`;
 }
 
@@ -19579,6 +19730,7 @@ async function previewReplace(options = {}) {
       documentId,
       query,
       replacement: replaceInput.value,
+      scope: search.scope,
       regex: search.regex,
       caseSensitive: search.caseSensitive,
       wholeCell: search.wholeCell,
@@ -19598,8 +19750,9 @@ async function previewReplace(options = {}) {
     return;
   }
   const first = payload.changes?.[0];
-  if (first && !search.inSelection) {
-    const displayRow = Math.max(0, first.row - dataStartRow);
+  const sourceOnly = viewMapped && first && !Number.isInteger(first.viewRow);
+  if (first && !search.inSelection && (!viewMapped || Number.isInteger(first.viewRow))) {
+    const displayRow = viewMapped ? first.viewRow : Math.max(0, first.row - dataStartRow);
     const visibleCol = Math.max(0, visibleColForSource(first.col));
     selected = { row: displayRow, col: visibleCol };
     selectionAnchor = { ...selected };
@@ -19609,8 +19762,8 @@ async function previewReplace(options = {}) {
   }
   draw();
   const firstVisibleCol = first ? visibleColForSource(first.col) : -1;
-  const before = first && firstVisibleCol >= 0
-    ? valueAt(Math.max(0, first.row - dataStartRow), firstVisibleCol)
+  const before = first && firstVisibleCol >= 0 && !sourceOnly
+    ? valueAt(viewMapped ? first.viewRow : Math.max(0, first.row - dataStartRow), firstVisibleCol)
     : "";
   const after = first?.value ?? "";
   const rowLabel = first
@@ -19626,12 +19779,15 @@ async function previewReplace(options = {}) {
   document.body.dataset.replacePreviewRanges = (payload.changes ?? [])
     .flatMap((change) => formatServerMatchRanges(change))
     .join(",");
-  status.textContent = tf("replace.status.preview", {
+  const previewValues = {
     count: formatCount(payload.count),
+    row: formatCount((first?.row ?? 0) + 1),
+    column: formatCount((first?.col ?? 0) + 1),
     rowLabel,
     before: truncateMenuValue(before),
     after: truncateMenuValue(after),
-  });
+  };
+  status.textContent = sourceOnly ? tf("replace.status.previewOutsideView", previewValues) : tf("replace.status.preview", previewValues);
 }
 
 function clearReplacePreview() {
@@ -19647,7 +19803,7 @@ function parseSearchQuery(raw) {
   const slashRegex = Boolean(match);
   const regex = findRegex || slashRegex;
   const caseSensitive = findCaseSensitive || (slashRegex && !match[2].includes("i"));
-  return { query, regex, caseSensitive, wholeCell: findWholeCell, inSelection: findInSelection };
+  return { query, scope: findScopeSelect.value, regex, caseSensitive, wholeCell: findWholeCell, inSelection: findInSelection };
 }
 
 function findKey(search) {
@@ -19666,6 +19822,7 @@ function findCriteriaKeyObject(search) {
   return {
     documentId,
     query: search.query,
+    scope: search.scope,
     regex: search.regex,
     caseSensitive: search.caseSensitive,
     wholeCell: search.wholeCell,
@@ -19721,6 +19878,11 @@ function emptyFindState() {
 }
 
 function invalidateFindState(options = {}) {
+  clearFindSourcePreview();
+  if (activeFindController) {
+    activeFindController.abort();
+    finishFindProgress(activeFindController);
+  }
   if (!options.keepLargeJob) stopLargeFindJob(documentId);
   findState = emptyFindState();
   clearReplacePreview();
@@ -19739,11 +19901,11 @@ function updateFindMatchCount() {
 
 function updateFindHighlightDataset() {
   const match = findState.matches[findState.index];
-  if (!match || !findState.search) {
+  if (!match || !findState.search || (viewMapped && !Number.isInteger(match.viewRow))) {
     document.body.dataset.findHighlight = "";
     return;
   }
-  const displayRow = largeView?.active ? match.viewRow : Math.max(0, match.row - dataStartRow);
+  const displayRow = viewMapped ? match.viewRow : Math.max(0, match.row - dataStartRow);
   const visibleCol = visibleColForSource(match.col);
   const value = visibleCol >= 0 ? valueAt(displayRow, visibleCol) : "";
   const serverRanges = normalizeServerFindRanges(value, match);
@@ -20743,6 +20905,7 @@ async function applyFilterRequest(body, label, preserveCol = selected.col, statu
   }
   viewMapped = true;
   if (!descriptorOptions.preserveSortHistory) clearSortViewHistory();
+  searchViewChanged();
   document.body.dataset.filterStreamed = String(Boolean(payload.streamed));
   if (body.mode === "values") document.body.dataset.valueFilterStreamed = String(Boolean(payload.streamed));
   clearSortState();
@@ -20830,17 +20993,20 @@ async function removeLastSortKey() {
 }
 
 async function resetViewMappingForReplay(selectedSourceCol = selected.col) {
+  const activation = documentActivationVersion, id = documentId;
   const response = await fetch("/api/view-clear", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ documentId }),
   });
   const payload = await response.json();
+  if (activation !== documentActivationVersion || id !== documentId) return false;
   if (!response.ok) {
     status.textContent = tf("view.status.clearFailed", { message: payload.error ?? "unknown error" });
     return false;
   }
   viewMapped = false;
+  searchViewChanged();
   clearSortState();
   resetRowCache();
   aggregateRows = [];
@@ -20892,6 +21058,7 @@ async function applySortKeys(nextKeys, selectedColumn, successMessage = "", opti
   }
   if (undoSnapshot) pushSortViewUndoSnapshot(undoSnapshot);
   viewMapped = true;
+  searchViewChanged();
   sortKeys = nextKeys;
   sortReplayKeys = replayKeys;
   sortStable = payload.stable !== false;
@@ -21088,6 +21255,7 @@ async function applyColumnValueChecklist() {
 }
 
 async function clearView() {
+  const activation = documentActivationVersion, id = documentId;
   if (largeRead) {
     if (largeReadControl || largeRead.state === "stale") return;
     largeViewError = "";
@@ -21102,12 +21270,14 @@ async function clearView() {
     body: JSON.stringify({ documentId }),
   });
   const payload = await response.json();
+  if (activation !== documentActivationVersion || id !== documentId) return;
   if (!response.ok) {
     status.textContent = tf("view.status.clearFailed", { message: payload.error ?? "unknown error" });
     return;
   }
   viewMapped = false;
   clearSortViewHistory();
+  searchViewChanged();
   clearSortState();
   clearActiveFilter();
   hiddenSourceColumns = new Set();
@@ -21262,6 +21432,7 @@ async function hideSelectedRow() {
     return;
   }
   viewMapped = true;
+  searchViewChanged();
   resetRowCache();
   aggregateRows = [];
   sourceRowCount = payload.totalRows ?? Math.max(0, sourceRowCount - (payload.changed ?? 0));
@@ -21289,6 +21460,7 @@ async function showAllRows() {
     return;
   }
   viewMapped = false;
+  searchViewChanged();
   clearSortState();
   clearActiveFilter();
   resetRowCache();
@@ -26974,6 +27146,8 @@ findCaseButton.addEventListener("click", () => toggleFindOption("case"));
 findWholeButton.addEventListener("click", () => toggleFindOption("whole"));
 findRegexButton.addEventListener("click", () => toggleFindOption("regex"));
 findSelectionButton.addEventListener("click", () => toggleFindOption("selection"));
+findScopeSelect.addEventListener("change", () => { invalidateFindState(); draw(); });
+findRevealButton.addEventListener("click", () => void revealFindSourceMatch());
 filterButton.addEventListener("click", filterCurrentQuery);
 recentFilterSelect.addEventListener("change", applyFilterDropdownSelection);
 filterBuilderButton.addEventListener("click", openConditionBuilder);

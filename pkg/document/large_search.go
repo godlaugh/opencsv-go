@@ -21,11 +21,12 @@ type QueryIdentity struct {
 
 type SearchStatus struct {
 	QueryIdentity
-	State         string `json:"state"`
-	ProcessedRows int    `json:"processedRows"`
-	Matches       int64  `json:"matches"`
-	TotalFinal    bool   `json:"totalFinal"`
-	Error         string `json:"error,omitempty"`
+	Scope         SearchScope `json:"scope"`
+	State         string      `json:"state"`
+	ProcessedRows int         `json:"processedRows"`
+	Matches       int64       `json:"matches"`
+	TotalFinal    bool        `json:"totalFinal"`
+	Error         string      `json:"error,omitempty"`
 }
 
 type SearchPage struct {
@@ -49,6 +50,11 @@ type largeSearch struct {
 }
 
 func (manager *Manager) StartLargeSearch(ctx context.Context, id string, generation uint64, options FindOptions) (SearchStatus, error) {
+	scope, err := normalizeSearchScope(options.Scope)
+	if err != nil {
+		return SearchStatus{}, err
+	}
+	options.Scope = scope
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -81,6 +87,9 @@ func (manager *Manager) StartLargeSearch(ctx context.Context, id string, generat
 	}
 	manager.mu.Lock()
 	view := large.view
+	if options.Scope == SearchSource {
+		view = nil
+	}
 	manager.mu.Unlock()
 	width := 2
 	if view != nil {
@@ -106,7 +115,7 @@ func (manager *Manager) StartLargeSearch(ctx context.Context, id string, generat
 		identity.Worksheet = workbook.SelectedSheetPath
 	}
 	job := &largeSearch{ctx: jobContext, cancel: cancel, done: make(chan struct{}), readContext: readContext, cancelReaders: cancelReaders,
-		log: log, matcher: match, options: options, view: view, status: SearchStatus{QueryIdentity: identity, State: "running"}}
+		log: log, matcher: match, options: options, view: view, status: SearchStatus{QueryIdentity: identity, Scope: scope, State: "running"}}
 	if view != nil {
 		view.readers.Add(1)
 	}
@@ -115,6 +124,16 @@ func (manager *Manager) StartLargeSearch(ctx context.Context, id string, generat
 	epoch.running.Add(1)
 	go manager.runLargeSearch(large, epoch, job, session.Document.Metadata.Dialect.HasHeader)
 	return job.status, nil
+}
+
+// Called with large.control held, so publication/replacement cannot race Close.
+func (manager *Manager) retireViewSearch(large *largeReadSession) {
+	manager.mu.Lock()
+	sourceSearch := large.search != nil && large.search.options.Scope == SearchSource
+	manager.mu.Unlock()
+	if !sourceSearch {
+		manager.retireSearch(large)
+	}
 }
 
 // Called with large.control held, so publication/replacement cannot race Close.
@@ -221,7 +240,8 @@ func (manager *Manager) searchLocked(identity QueryIdentity) (*Session, *largeSe
 		return nil, nil, ErrQueryIdentity
 	}
 	job := session.large.search
-	if identity != job.status.QueryIdentity || session.LargeRead.Generation != identity.Generation || session.large.viewVersion != identity.ViewVersion {
+	if identity != job.status.QueryIdentity || session.LargeRead.Generation != identity.Generation ||
+		(job.options.Scope != SearchSource && session.large.viewVersion != identity.ViewVersion) {
 		return nil, nil, ErrQueryIdentity
 	}
 	if session.LargeRead.State == "stale" {

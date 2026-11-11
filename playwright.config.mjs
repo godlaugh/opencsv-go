@@ -27,6 +27,7 @@ export default defineConfig({
     { name: 'desktop-preflight', testMatch: /desktop-preflight\.spec\.mjs/, use: { permissions: [], trace: 'off' } },
     { name: 'workflows', testMatch: /workflows\.spec\.mjs/ },
     { name: 'saved-views', testMatch: /saved-views\.spec\.mjs/, timeout: 120_000 },
+    { name: 'search-scope', testMatch: /search-scope\.spec\.mjs/, timeout: 120_000 },
     { name: 'large-read', testMatch: /large-read\.spec\.mjs/ },
     { name: 'large-filter', testMatch: /large-filter\.spec\.mjs/, timeout: 120_000 },
     { name: 'large-sort', testMatch: /large-sort\.spec\.mjs/, timeout: 120_000 },

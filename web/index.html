@@ -43,6 +43,15 @@
               <button id="findRegexButton" type="button" title="Use regular expression" data-i18n-title="find.regex" aria-pressed="false">.*</button>
               <button id="findSelectionButton" type="button" title="Search in selection" data-i18n-title="find.selection" aria-pressed="false">Sel</button>
             </div>
+            <select id="findScopeSelect" aria-label="Search scope" data-i18n-aria-label="find.scope">
+              <option value="view" data-i18n="find.scopeView">Current view</option>
+              <option value="source" data-i18n="find.scopeSource">Whole file</option>
+            </select>
+            <div id="findSourcePreview" class="find-source-preview" hidden>
+              <span id="findSourceCoordinate"></span>
+              <span id="findSourceValue"></span>
+              <button id="findRevealButton" type="button" data-i18n="find.reveal" data-i18n-title="find.revealTitle">Show row in file</button>
+            </div>
             <select id="copyFormatSelect" class="copy-format-select" aria-label="Copy format" data-i18n-aria-label="copy.formatAria">
               <option value="tsv">TSV</option>
               <option value="csv">CSV</option>

@@ -138,7 +138,7 @@ export function mountWorkbench(actions) {
   move(searchField, 'commandInput');
   searchField.append(document.querySelector('.find-options'));
   findRow.append(searchField);
-  move(findRow, 'findMatchCount', 'findPrevButton', 'findNextButton', 'findButton', 'cancelFindButton', 'filterButton');
+  move(findRow, 'findScopeSelect', 'findMatchCount', 'findPrevButton', 'findNextButton', 'findButton', 'cancelFindButton', 'filterButton');
   for (const [id, icon] of [['findPrevButton', 'arrow-up'], ['findNextButton', 'arrow-down'], ['findButton', 'search'], ['filterButton', 'filter'], ['cancelFindButton', 'square'], ['findSelectionButton', 'scan']]) setIcon($(id), icon, true);
   const closeFind = button('closeFindButton', 'Close find', '关闭查找', () => { findBar.hidden = true; actions.focusGrid(); }, 'x');
   setIcon(closeFind, 'x', true);
@@ -148,6 +148,7 @@ export function mountWorkbench(actions) {
   replaceRow.hidden = true;
   move(replaceRow, 'replaceInput', 'replacePreviewButton', 'replaceButton', 'replaceAllButton');
   findBar.append(findRow, replaceRow);
+  move(findBar, 'findSourcePreview');
   findBar.addEventListener('keydown', event => {
     if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); findBar.hidden = true; actions.focusGrid(); }
   });
