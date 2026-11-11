@@ -12,7 +12,7 @@ Baseline: `bbac755`. The user authorized this goal and progressive commits.
 | 1. Contracts, fixtures, feasibility | In progress | C1/C10 frozen; DuckDB foundation integrated; expand remaining XLSX/edge fixtures and oracles |
 | 2. Unified fast opening | In progress | CSV ranges and XLSX path/range/worksheet cache connected; wider CSV formats, legacy import routes and the full XLSX matrix remain |
 | 3. Search/filter | In progress | CSV/XLSX search, contains/SQL/Builder filters and paged checklists connected; explicit whole-source scope and full workload/resource oracles remain |
-| 4. Global sort/composition | In progress | Native views and ordinary sort/filter/search/copy controls connected; small/large exact ordering aligned; combined saved views, explicit modes and large sorted-scan optimization remain |
+| 4. Global sort/composition | In progress | Native views and ordinary sort/filter/search/copy controls connected; exact ordering aligned and mapped scans batched; combined saved views, explicit modes and full workload performance remain |
 | 5. Reliability/regression | Not started | Source/job lifecycle, failure matrix and applicable legacy acceptance |
 | 6. Formal acceptance/handoff | Not started | Every LQ/LQP gate, approved desktop interval, final trial guide and cleanup |
 
@@ -640,6 +640,69 @@ visually checked; test-owned race servers exited cleanly. Evidence is
 screenshots and clean-exit/race logs. No visible browser, physical input or system
 clipboard was used. These checks are not C10/XLSX performance acceptance. No LQ/LQP
 gate is passed.
+
+## Bounded Sorted-View Scans
+
+Sorted search, distinct-value scans and stable re-sorts now retain one source
+handle per scan instead of reopening it for each scattered source row. Each page
+contains at most 1,024 row IDs and 4 MiB of raw source bytes; an oversized page is
+reduced before reading. A bounded physical-order plan coalesces neighbouring rows
+without reading unselected gaps. CSV uses one standard parser and field arena per
+page; XLSX reads its normalized binary row store. Callbacks and published search
+locators still follow visible order, not physical read order. A missing final
+newline, embedded quoted newline, BOM, ragged row or sparse worksheet does not
+change this mapping. Truncated reads cannot silently produce a shortened value.
+
+Each page verifies source and view/generation/window ownership before publishing.
+Cancellation joins the scan and closes its source descriptor. Tests verify every
+cell/source/ordinal in a 100,000-row noncontiguous sorted scan, every locator in its
+100,000-match search log, blocked cancellation, source modification during a read,
+and complete sparse/multiline XLSX scans. A held second page proves the first
+1,024 matches remain available in correct view order before EOF. Primitive tests
+cover duplicate IDs, immutable published prefixes, physical coalescing, skipped
+gaps, UTF-8 errors, cancellation, truncation and adaptive byte budgets. Column-scoped
+search now visits only the selected stored column; tests preserve the distinction
+between missing and empty cells and intersection with explicit cell scopes.
+
+The same C1 three-key view was measured before and after, using whole-cell ID
+searches for the final visible row and an absent ID. Both scan all 5,000,000 rows;
+the final match source/column/view coordinate and exact final count are checked.
+The frozen source hash is checked before and after; 200 prepared mapped windows
+check every returned cell and source coordinate. The complete C1 cell/order oracle
+is not rerun by this particular diagnostic; the 100,000-row tests above are separate.
+
+| Diagnostic | Tail Search | Absent Search | Peak Server RSS |
+| --- | ---: | ---: | ---: |
+| Previous per-row reader baseline | 101.476 s | 101.708 s | 193.016 MiB |
+| Batched reader | 9.758 s | 9.783 s | 203.453 MiB |
+| Batched reader + field arena | 9.725 s | 9.730 s | 189.641 MiB |
+| Final column-scoped path, run 1 | 8.873 s | 8.845 s | 184.609 MiB |
+| Final column-scoped path, run 2 | 8.942 s | 8.925 s | 196.250 MiB |
+| Final column-scoped path, run 3 | 8.859 s | 8.959 s | 189.969 MiB |
+
+Evidence under `.cache/large-workflows/`:
+`checkpoint4-sorted-search-{baseline,batched,arena,final-1,final-2,final-3}.json`.
+All iterations remain recorded. These are serial native, non-race backend
+diagnostics after sorting, not browser or cold-filesystem measurements. Source
+hashing warms the OS cache, and the second search follows the first. They do not
+pass LQP-02's separate fresh-session workload or imply C10/XLSX throughput. The
+observed final times also remain above 8 seconds; no target is weakened.
+
+The broader mapped/row-store/query race tests passed for csvcore (1.570 s), document
+(102.199 s) and appserver (70.035 s), before the final column-scoped search change.
+Focused document race checks after that change passed (6.686 s). Final mapped,
+row-store, progressive-prefix, sparse-workbook and reader-lifecycle race checks
+passed for csvcore (1.672 s) and document (9.066 s). `make test` passed for every Go
+package, including document (16.073 s), appserver (7.382 s), csvcore (2.381 s) and
+the workflow harness (3.346 s). The native C++ dependency is not instrumented by
+Go's race detector; the existing Darwin linker warning remains recorded.
+All 17 large-view controller tests passed. The final six-project background
+Playwright run passed **59 tests**, skipped the **3 desktop-only tests**, and had
+no unexpected or flaky results (275.240 s). Filter, sort and lifecycle race-enabled
+server harnesses each exited cleanly with `PASS` and no race report. Evidence:
+`.cache/alpha/checkpoint4-mapped-scans-ui-results.json`, its corresponding result
+directory and `checkpoint4-mapped-scans-*-worker-*.log`. No visible browser,
+physical input or system clipboard was used. No LQ/LQP is accepted.
 
 ## C10 Fixture and Paged Index
 

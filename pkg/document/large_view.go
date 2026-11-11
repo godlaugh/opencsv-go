@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"strings"
 	"sync"
 
@@ -513,38 +514,121 @@ func (manager *Manager) scanFilteredRows(ctx context.Context, view *largeView, h
 	return progress(int(ordinal))
 }
 
-// Sorted scans preserve visible ordinal (including stable ties on re-sort).
-// Each fetch stays bounded; no complete permutation or table enters Go memory.
+// Sorted scans pin one source handle and decode bounded mapped pages. Physical
+// read order is local to a page; visitors always see the original visible order.
 func (manager *Manager) scanSortedRows(ctx context.Context, view *largeView, handle func(int, int, []string) error, progress func(int) error) error {
+	identity := view.status.QueryIdentity
+	manager.mu.Lock()
+	session := manager.sessions[identity.DocumentID]
+	if session == nil || session.large == nil || session.LargeRead.Generation != identity.Generation || session.large.restarting || session.large.closing {
+		manager.mu.Unlock()
+		return ErrIndexGeneration
+	}
+	if session.LargeRead.State == "stale" {
+		manager.mu.Unlock()
+		return ErrLargeSourceStale
+	}
+	large, epoch, index := session.large, session.large.windows, session.large.index
+	path, base, metadata, workbook := session.WorkingPath, large.base, session.Document.Metadata, large.workbook
+	epoch.running.Add(1)
+	manager.mu.Unlock()
+	defer epoch.running.Done()
 	ctx, cancel := context.WithCancel(ctx)
 	stop := context.AfterFunc(view.readContext, cancel)
-	defer func() { stop(); cancel() }()
+	stopEpoch := context.AfterFunc(epoch.ctx, cancel)
+	defer func() { stop(); stopEpoch(); cancel() }()
+	if !index.Complete {
+		return ErrIncompleteSource
+	}
+	reader, file, err := openLargeSource(ctx, large, path, base)
+	if err != nil {
+		if errors.Is(err, ErrLargeSourceStale) {
+			manager.markLargeStale(identity.DocumentID, large, identity.Generation)
+		}
+		return err
+	}
+	defer reader.Close()
+	if file != nil {
+		defer closeFileOnCancel(ctx, file)()
+	}
+	var source io.ReaderAt = reader
+	if file != nil && manager.windowSource != nil {
+		source = manager.windowSource(ctx, file)
+	}
+	validate := func() error {
+		if err := manager.largeWindowContextError(ctx, identity.DocumentID, large); err != nil {
+			return err
+		}
+		manager.mu.Lock()
+		current := manager.sessions[identity.DocumentID]
+		valid := current != nil && current.large == large && current.LargeRead.Generation == identity.Generation &&
+			large.windows == epoch && large.view == view && large.viewVersion == identity.ViewVersion && !large.restarting && !large.closing
+		manager.mu.Unlock()
+		if !valid {
+			return ErrQueryIdentity
+		}
+		if err := checkLargeSource(large, path, file, base); err != nil {
+			manager.markLargeStale(identity.DocumentID, large, identity.Generation)
+			return err
+		}
+		return nil
+	}
+	if err := validate(); err != nil {
+		return err
+	}
 	for start := 0; int64(start) < view.status.Rows; {
-		count := 160
-		var window LargeViewWindow
-		var err error
+		count := 1024
+		ids, err := view.sorted.Window(int64(start), count)
+		if err != nil {
+			return err
+		}
+		if len(ids) == 0 {
+			return ErrIncompleteSource
+		}
+		sources := make([]int, len(ids))
+		for i, id := range ids {
+			if id < 0 || id >= int64(index.Rows) {
+				return ErrIncompleteSource
+			}
+			sources[i] = int(id)
+		}
+		count = len(sources)
+		var records [][]string
 		for {
-			window, err = manager.ReadLargeViewWindow(ctx, view.status.QueryIdentity, start, count)
+			if workbook != nil {
+				records, err = workbook.store.ReadRows(ctx, index, sources[:count])
+			} else {
+				records, err = csvcore.ReadProgressiveRows(ctx, source, metadata, index, sources[:count])
+			}
 			if !errors.Is(err, csvcore.ErrIndexWindowLimit) || count == 1 {
 				break
 			}
 			count = max(1, count/2)
 		}
 		if err != nil {
+			if sourceErr := validate(); sourceErr != nil {
+				return sourceErr
+			}
 			return err
 		}
-		if len(window.Rows) == 0 {
+		if len(records) != count {
 			return ErrIncompleteSource
 		}
-		for index, record := range window.Rows {
+		if err := validate(); err != nil {
+			return err
+		}
+		for index, record := range records {
 			if err := ctx.Err(); err != nil {
 				return err
 			}
-			if err := handle(start+index, window.SourceRows[index], record); err != nil {
+			if err := handle(start+index, sources[index], record); err != nil {
 				return err
 			}
 		}
-		start += len(window.Rows)
+		if err := validate(); err != nil {
+			return err
+		}
+		start += len(records)
 		if err := progress(start); err != nil {
 			return err
 		}

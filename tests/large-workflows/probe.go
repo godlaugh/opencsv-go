@@ -21,6 +21,7 @@ func main() {
 	indexPath := flag.String("index-csv", "", "verify a paged CSV index and random windows")
 	documentSort := flag.String("document-sort", "", "diagnose production document sorting and mapped windows")
 	fullSortOracle := flag.Bool("document-sort-full-oracle", false, "verify every sorted source coordinate and cell after timing")
+	sortedSearch := flag.Bool("document-sort-search", false, "measure tail-only and absent whole-cell searches on the complete sorted view")
 	manifestPath := flag.String("csv-manifest", "", "frozen C10 manifest; defaults to C1")
 	root := flag.String("cache", "", "existing scratch parent")
 	keys := flag.Int("keys", 1, "one or three sort keys")
@@ -65,7 +66,7 @@ func main() {
 			break
 		}
 		if *documentSort != "" {
-			result, err = documentSortCSV(ctx, *documentSort, *keys, manifest, *fullSortOracle)
+			result, err = documentSortCSV(ctx, *documentSort, *keys, manifest, *fullSortOracle, *sortedSearch)
 			break
 		}
 		var info queryview.EngineInfo

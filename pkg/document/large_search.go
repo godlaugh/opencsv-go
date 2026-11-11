@@ -147,14 +147,21 @@ func (manager *Manager) runLargeSearch(large *largeReadSession, epoch *windowEpo
 		if header && row == 0 {
 			return nil
 		}
-		for col, value := range record {
+		first, end := 0, len(record)
+		if column := job.options.Column; column != nil {
+			if *column >= end {
+				return nil
+			}
+			first, end = *column, *column+1
+		}
+		for col := first; col < end; col++ {
 			if err := job.ctx.Err(); err != nil {
 				return err
 			}
-			if job.options.Column != nil && col != *job.options.Column || !cellInScope(scope, row, col) {
+			if !cellInScope(scope, row, col) {
 				continue
 			}
-			if job.matcher.matches(value) {
+			if job.matcher.matches(record[col]) {
 				var err error
 				if job.view == nil {
 					err = job.log.Append(job.ctx, int64(row), int64(col))

@@ -260,13 +260,23 @@ same-generation/sheet view reuse that mapping after source validation. Different
 parameters, source generations or worksheets cannot reuse it.
 
 Sorted windows coalesce both ascending and descending contiguous source runs.
-Search, distinct values and a subsequent stable sort traverse bounded windows in
-visible order, preserving original source coordinates and input-view tie order.
-This path is correct but still needs large-workload scan optimization: fast
-random windows alone do not prove fast complete sorted-view queries. Ordinary
-source-order filtering/search retain their sequential scanners. Clear removes
-both predicates and keys and restores the source view. Small-file comparator
-alignment, complete saved-view composition and the full acceptance matrix remain.
+Search, distinct values and a subsequent stable sort now pin one source reader
+and traverse pages of up to 1,024 mapped rows. Within a page, source IDs are ordered
+for physical reads and adjacent source spans are coalesced. The standard CSV parser
+decodes the bounded spans once; XLSX uses its existing normalized binary row store.
+Decoded rows are restored to visible order before callbacks or progress publication,
+preserving source coordinates, match-page order and input-view ties on re-sort.
+No complete table or permutation is loaded. The existing 4 MiB raw-page budget
+remains, with adaptive row-count reduction before reading an oversized page.
+Source identity and view/generation/window ownership are checked before publication;
+cancellation closes the owned source handle and joins the scan. A truncated span
+cannot silently return a plausible shorter cell. Column-scoped search visits only
+that stored column, without treating absent ragged cells as empty stored values.
+
+This reduces repeated file opens, stats and parsers; it does not prove C10/XLSX
+performance from C1 alone. Ordinary source-order filtering/search retain their
+sequential scanners. Clear removes both predicates and keys and restores the
+source view. Complete saved-view composition and the full acceptance matrix remain.
 
 ### Ordinary Sort Controls
 

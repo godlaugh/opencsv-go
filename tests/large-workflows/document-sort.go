@@ -11,6 +11,7 @@ import (
 	"math/rand"
 	"os"
 	"sort"
+	"strconv"
 	"time"
 
 	"github.com/opencsv/opencsv/internal/workflowprobe"
@@ -85,7 +86,7 @@ func frozenSourceHash(ctx context.Context, path string, manifest workflowprobe.C
 	return nil
 }
 
-func documentSortCSV(ctx context.Context, path string, keys int, manifest workflowprobe.CSVManifest, fullOracle bool) (_ map[string]any, resultErr error) {
+func documentSortCSV(ctx context.Context, path string, keys int, manifest workflowprobe.CSVManifest, fullOracle, sortedSearch bool) (_ map[string]any, resultErr error) {
 	if err := manifest.Validate(); err != nil {
 		return nil, err
 	}
@@ -228,6 +229,13 @@ func documentSortCSV(ctx context.Context, path string, keys int, manifest workfl
 		return nil, err
 	}
 	reuseMs := time.Since(reuseStarted).Seconds() * 1000
+	var searches []map[string]any
+	if sortedSearch {
+		searches, err = probeSortedSearch(ctx, manager, *status.Result, oracle(manifest.Rows-1))
+		if err != nil {
+			return nil, err
+		}
+	}
 	if err := frozenSourceHash(ctx, path, manifest); err != nil {
 		return nil, err
 	}
@@ -236,7 +244,60 @@ func documentSortCSV(ctx context.Context, path string, keys int, manifest workfl
 		"orderedRowIDsSHA256":  outputDigest,
 		"sourceVerificationMs": hashMs, "previewMs": previewMs, "indexMs": indexMs, "prepareMs": preparedMs, "sealMs": totalMs - preparedMs,
 		"totalMs": totalMs, "oracleMs": oracleMs, "cachedQueryMs": reuseMs, "fullRowAndCellOracle": fullOracle,
-		"windowCount": len(timings), "windowRows": 160, "windowTimingsMs": timings, "windowP95Ms": ordered[189], "windowMaxMs": ordered[len(ordered)-1],
+		"sortedSearches": searches,
+		"windowCount":    len(timings), "windowRows": 160, "windowTimingsMs": timings, "windowP95Ms": ordered[189], "windowMaxMs": ordered[len(ordered)-1],
 		"oracle":      "frozen source hash before/after; exact generated sorted ordinal, all cells and source coordinates in 200 seeded windows; optional complete scan",
 		"timingScope": "fresh document manager; sort submitted immediately after preview, includes pending index work, native setup, projected keys, seal and publication; source hashes outside timing; not cold filesystem or browser acceptance"}, nil
+}
+
+func probeSortedSearch(ctx context.Context, manager *document.Manager, view document.LargeViewStatus, lastSource int64) ([]map[string]any, error) {
+	var results []map[string]any
+	for _, sample := range []struct {
+		name, query string
+		matches     int64
+	}{{"tail", strconv.FormatInt(lastSource, 10), 1}, {"absent", "absent-id", 0}} {
+		column := 0
+		started := time.Now()
+		status, err := manager.StartLargeSearch(ctx, view.DocumentID, view.Generation, document.FindOptions{
+			Query: sample.query, Column: &column, CaseSensitive: true, WholeCell: true})
+		if err != nil {
+			return nil, err
+		}
+		var firstMatchMs int64 = -1
+		for status.State == "running" {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+			status, err = manager.LargeSearchStatus(status.QueryIdentity)
+			if err != nil {
+				return nil, err
+			}
+			if status.Matches > 0 && firstMatchMs < 0 {
+				firstMatchMs = time.Since(started).Milliseconds()
+			}
+			if status.State == "running" {
+				time.Sleep(10 * time.Millisecond)
+			}
+		}
+		elapsed := time.Since(started).Milliseconds()
+		if status.State != "ready" || !status.TotalFinal || status.Matches != sample.matches || int64(status.ProcessedRows) != view.Rows {
+			return nil, fmt.Errorf("sorted %s search incomplete: %+v", sample.name, status)
+		}
+		page, err := manager.LargeSearchPage(ctx, status.QueryIdentity, 0, 200)
+		if err != nil || int64(len(page.Matches)) != sample.matches {
+			return nil, fmt.Errorf("sorted %s search page: %+v, %v", sample.name, page, err)
+		}
+		if sample.matches == 1 {
+			match := page.Matches[0]
+			if int64(match.Row) != lastSource || match.Col != 0 || match.ViewRow == nil || int64(*match.ViewRow) != view.Rows-1 {
+				return nil, fmt.Errorf("sorted tail locator differs: %+v", match)
+			}
+		}
+		result := map[string]any{"workload": sample.name, "query": sample.query, "totalMs": elapsed,
+			"firstMatchMs": firstMatchMs, "matches": status.Matches, "processedRows": status.ProcessedRows,
+			"oracle": "complete unique-ID scan; exact count and tail source/view coordinate; no-match requires EOF"}
+		results = append(results, result)
+		emit(map[string]any{"phase": "sorted-search-complete", "result": result})
+	}
+	return results, nil
 }

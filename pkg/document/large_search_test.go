@@ -150,6 +150,24 @@ func TestLargeWorkbookSearchAndGenerationIsolation(t *testing.T) {
 	if err != nil || ready.Matches != 1 || page.Matches[0].Range.Start != 4 || page.Matches[0].Range.End != 6 {
 		t.Fatal(page, err)
 	}
+	for _, sample := range []struct {
+		column  int
+		cells   []Cell
+		matches int64
+	}{{7, nil, 1}, {8, nil, 0}, {100, nil, 0}, {7, []Cell{{Row: 299, Col: 7}}, 0}, {7, []Cell{{Row: 300, Col: 7}}, 1}} {
+		status, err = manager.StartLargeSearch(context.Background(), session.ID, 1, FindOptions{Query: "^$", Regex: true, Column: &sample.column, Cells: sample.cells})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ready = waitSearch(t, manager, status.QueryIdentity, func(status SearchStatus) bool { return status.TotalFinal })
+		page, err = manager.LargeSearchPage(context.Background(), status.QueryIdentity, 0, 10)
+		if err != nil || ready.Matches != sample.matches || int64(len(page.Matches)) != sample.matches {
+			t.Fatal("missing cells must not become empty stored cells", sample, ready, page, err)
+		}
+		if sample.matches == 1 && (page.Matches[0].Row != 300 || page.Matches[0].Col != 7) {
+			t.Fatal("column and cell scopes did not intersect", page)
+		}
+	}
 	if _, err = manager.SwitchWorksheetContext(context.Background(), session.ID, 1, "Other", 0); err != nil {
 		t.Fatal(err)
 	}

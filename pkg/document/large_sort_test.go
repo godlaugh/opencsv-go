@@ -384,6 +384,32 @@ func TestLargeSortWorkbookAndBlockedOldReaderPublication(t *testing.T) {
 	if err != nil || window.Rows[0][0] != "300" || len(window.Rows[1]) != 1 || window.Rows[1][0] != "299" {
 		t.Fatal(window, err)
 	}
+	manager.mu.Lock()
+	view := manager.sessions[session.ID].large.view
+	view.readers.Add(1)
+	manager.mu.Unlock()
+	visited := 0
+	err = manager.scanSortedRows(ctx, view, func(ordinal, source int, record []string) error {
+		if ordinal != visited || source != 300-ordinal {
+			return fmt.Errorf("worksheet sorted position %d/%d", ordinal, source)
+		}
+		if source == 1 {
+			if len(record) != 0 {
+				return errors.New("missing worksheet row gained values")
+			}
+		} else if len(record) == 0 || record[0] != strconv.Itoa(source) {
+			return errors.New("worksheet values changed order")
+		}
+		if source == 300 && (len(record) != 9 || record[8] != "CR\r\nLF") {
+			return errors.New("worksheet multiline cell changed")
+		}
+		visited++
+		return nil
+	}, func(int) error { return nil })
+	view.readers.Done()
+	if err != nil || visited != 300 {
+		t.Fatal("complete sorted worksheet scan", visited, err)
+	}
 	if _, err := manager.SwitchWorksheetContext(ctx, session.ID, 1, "Other", 0); err != nil {
 		t.Fatal(err)
 	}

@@ -216,37 +216,48 @@ func (store *RowStore) Window(ctx context.Context, index ProgressiveIndex, start
 	if _, err = (contextReaderAt{ctx: ctx, source: store.reader}).ReadAt(data, begin); err != nil {
 		return window, err
 	}
-	for row := 0; row < available; row++ {
+	window.Rows, err = decodeStoredRows(ctx, data, available)
+	if err != nil {
+		return window, err
+	}
+	for row := range window.Rows {
+		window.SourceRows = append(window.SourceRows, start+row)
+	}
+	return window, ctx.Err()
+}
+
+func decodeStoredRows(ctx context.Context, data []byte, count int) ([][]string, error) {
+	rows := make([][]string, 0, count)
+	for row := 0; row < count; row++ {
 		if err := ctx.Err(); err != nil {
-			return window, err
+			return nil, err
 		}
 		if len(data) < 4 {
-			return window, ErrIndexStorage
+			return nil, ErrIndexStorage
 		}
 		columns := int(binary.LittleEndian.Uint32(data))
 		data = data[4:]
 		if columns > len(data)/4 {
-			return window, ErrIndexStorage
+			return nil, ErrIndexStorage
 		}
 		record := make([]string, columns)
 		for column := range record {
 			if len(data) < 4 {
-				return window, ErrIndexStorage
+				return nil, ErrIndexStorage
 			}
 			length := int(binary.LittleEndian.Uint32(data))
 			data = data[4:]
 			if length > len(data) {
-				return window, ErrIndexStorage
+				return nil, ErrIndexStorage
 			}
 			record[column], data = string(data[:length]), data[length:]
 		}
-		window.Rows = append(window.Rows, record)
-		window.SourceRows = append(window.SourceRows, start+row)
+		rows = append(rows, record)
 	}
 	if len(data) != 0 {
-		return window, ErrIndexStorage
+		return nil, ErrIndexStorage
 	}
-	return window, ctx.Err()
+	return rows, ctx.Err()
 }
 
 func (store *RowStore) CloseWriter() error {
