@@ -1,6 +1,6 @@
 # Large-File Workflow Verification
 
-Status: active, checkpoints 1/2 and the progressive-search/filter/checklist slices of checkpoint 3 in progress,
+Status: active, checkpoints 1/2/3 and the backend global-sort slice of checkpoint 4 in progress,
 2026-11-12. No LQ/LQP case accepted yet.
 Scope: [next-goal-large-file-workflows.md](next-goal-large-file-workflows.md).
 Baseline: `bbac755`. The user authorized this goal and progressive commits.
@@ -12,7 +12,7 @@ Baseline: `bbac755`. The user authorized this goal and progressive commits.
 | 1. Contracts, fixtures, feasibility | In progress | C1/C10 frozen; DuckDB foundation integrated; expand remaining XLSX/edge fixtures and oracles |
 | 2. Unified fast opening | In progress | CSV ranges and XLSX path/range/worksheet cache connected; wider CSV formats, legacy import routes and the full XLSX matrix remain |
 | 3. Search/filter | In progress | CSV/XLSX search, contains/SQL/Builder filters and paged checklists connected; explicit whole-source scope and full workload/resource oracles remain |
-| 4. Global sort/composition | Not started | Connect the integrated engine to complete ordered views and both-format UI workflows |
+| 4. Global sort/composition | In progress | Native complete views, stable re-sort and filter-key reapplication connected in backend; UI/saved views, small-file comparator parity and large sorted-scan optimization remain |
 | 5. Reliability/regression | Not started | Source/job lifecycle, failure matrix and applicable legacy acceptance |
 | 6. Formal acceptance/handoff | Not started | Every LQ/LQP gate, approved desktop interval, final trial guide and cleanup |
 
@@ -22,8 +22,8 @@ ordinary browser CSV selection now routes large files through bounded ranges.
 The existing user preview server was not restarted. XLSX now uses bounded
 worksheet storage when compressed or expanded ZIP input exceeds the small-editing
 budget. Large-file find, contains/SQL/Builder filtering and column-value checklists
-now use bounded jobs. Sort/composition integration remains; no complete workflow
-is accepted.
+now use bounded jobs. Backend sorting now atomically publishes complete native
+maps; sort UI/composition and formal acceptance remain incomplete.
 
 ## Browser Range Opening
 
@@ -436,6 +436,105 @@ replaced.
 All LQ/LQP gates remain pending, particularly high-cardinality natural workload
 latency/RSS, long-cell handling, whole-source search scope, sorted/saved-view
 composition and the complete CSV/XLSX/resource matrix.
+
+## Backend Global Sort Integration
+
+Sort jobs keep the accepted view visible until the complete native row map is
+sealed and published under the lifecycle control lock. The sort worker never
+needs that lock, avoiding a close-versus-publication join cycle. One native worker
+runs at a time; queued work allocates no native store. Cancellation includes
+joining queued/active work and closing a private candidate. Completed published
+maps remain valid on cancel. Source/sheet replacement and Clear retire the jobs.
+
+Focused manager/API checks cover:
+
+- 100,000-row complete permutation, far/tail window cells and original coordinates;
+  search locates source row 1 at descending view ordinal 99,999. Re-sorting by a
+  duplicate category preserves the previous descending order within every tie.
+- A replacement predicate reapplies active keys from the source, retains the old
+  view until publication, supports a complete zero-row result, and Clear restores
+  source order. Identical accepted queries reuse the mapping without a new native
+  store; mutable response keys cannot alter the stored query definition.
+- All five modes in both directions against independent finite-fixture ranks,
+  including >2^53 integers, numeric-equivalent text, invalid values, whitespace,
+  blanks and Unicode length. The complete 6,000-row permutation is checked per case.
+- Two-key XLSX sorting, sparse coordinates and worksheet generation invalidation;
+  stale prepared output cannot publish. A blocked old reader is interrupted and
+  joined during atomic replacement. Superseded/queued/cancelled work, queue close
+  and small-file edits while a native job waits on source preparation are covered.
+  Session snapshots also exclude old mapped views/pending jobs during the short
+  generation-change-before-cleanup interval.
+- All 100,000 rows/cells/coordinates through paged HTTP view requests. Failed sort
+  or sorted-filter start delivery cancels the private candidate without replacing
+  the accepted view. Incomplete/stale identities are rejected.
+
+The first C1 production-manager diagnostic sorted three keys in **14.285 s** with
+the source already indexed. It checked 200 exact 160-row windows (P95 **3.579 ms**),
+peak process RSS **196.05 MiB**, maximum sampling gap **35.069 ms**. This baseline
+is explicitly not the immediately-after-preview timing gate.
+
+A follow-up submits immediately after the preview and includes any pending index
+work: three-key publication **14.344 s**, index completion **2.883 s**, preview
+return **20 ms**. All **5,000,000 rows x 16 columns** then passed exact sorted-ordinal,
+cell-value and source-coordinate checks; source SHA-256 was unchanged before/after.
+The separate full oracle took **109.592 s**; it is not hidden in sort timing and is
+not a search benchmark. The 200-window P95 was **3.502 ms**, identical-query reuse
+through its first window **3.452 ms**, peak process RSS **196.72 MiB**, maximum
+sampling gap **36.091 ms**. These two runs preceded the explicit native queue.
+
+Evidence: `.cache/large-workflows/checkpoint4-document-c1-three.json` and
+`checkpoint4-document-c1-three-first-use-full.json`. Source hashes and actual
+dirty-worktree code hashes are recorded by the runner. Fixture hashing precedes
+timing; filesystem-cache coldness is not claimed. These are manager-only
+diagnostics, not UI/renderer/three-run/all-format acceptance.
+
+After the native queue and generation guards, final-code diagnostics submitted
+immediately after preview measured:
+
+| Keys | Complete Publication | 200-Window P95 | Identical Query + First Window | Peak Process RSS | Maximum RSS Gap |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 6.923 s | 0.179 ms | 0.399 ms | 184.52 MiB | 35.322 ms |
+| 3 | 14.255 s | 3.578 ms | 3.373 ms | 188.64 MiB | 37.134 ms |
+
+Both runs validate all 5,000,000 rows x 16 columns, their exact visible order and
+source coordinates, and unchanged source hashes. Separate full-oracle times are
+12.483 s / 110.237 s. The complete little-endian uint64 source-row-ID digests match
+the independent engine experiment's previously verified permutations:
+
+- One key: `db2fc6d185de8a3de7c6dd71bd2ebef4b0ad0e384e2c902f2fa709575b2a9d7e`.
+- Three keys: `d8f0f2eb0d4fba520965283f8d3531e3fd704d68a8909f558abf88e7f9085dd1`.
+
+Evidence: `checkpoint4-document-c1-one-digest-fixed.json` and
+`checkpoint4-document-c1-three-final.json` in `.cache/large-workflows/`. The earlier
+`checkpoint4-document-c1-one-final.json` is retained: its 6.968 s timing and full
+row/cell checks are valid, but its digest incorrectly appended the 160-row cached
+query check. That digest is superseded, not evidence of a different sort order.
+The harness now freezes the complete-output digest before checking cache reuse;
+both corrected digests were explicitly compared with the prior engine records.
+
+`make test` and `make test-large-workflows` passed, including all five view-controller
+unit tests. The full document/appserver race suites passed before the last
+generation guards (120.768 s / 81.937 s), followed by focused
+`TestLargeSort|TestLargeFilter|TestLargeView` race runs after those guards
+(21.815 s / 9.452 s). Native C++ itself is not race-instrumented; the existing
+Darwin `LC_DYSYMTAB` linker warning remains. Initial focused failures were incorrect
+test expectations: sparse XLSX row 299 has one cell, and a failed-delivery case
+must submit different keys to exercise a private candidate instead of cache reuse.
+Those assertions/inputs were corrected without relaxing production invariants.
+
+The existing five-project headless browser regression passed **52 tests**, with
+the same **3 desktop-only skips**, in 3.1 minutes (`workbench`, `workflows`,
+`large-read`, `large-filter`, `large-read-lifecycle`). It covers the existing
+CSV/XLSX opening, search/filter/checklist, small-file and lifecycle UI, not the
+still-unconnected large-sort controls. Evidence:
+`.cache/alpha/checkpoint4-backend-sort-ui-results.json` and its result directory.
+The run used `OPENCSV_TEST_MODE=background`, no system clipboard permissions and
+no visible browser. No existing preview service was restarted.
+
+No LQ/LQP gate is accepted. The sorted-window traversal still requires full-query
+performance work; the complete oracle's elapsed time must not be presented as
+proof of fast sorted-view search. Sort UI, small-path ordering alignment, saved
+views, C10/XLSX matrices, spill/high-water accounting and formal repeats remain.
 
 ## C10 Fixture and Paged Index
 

@@ -105,8 +105,8 @@ now uses DuckDB; `NewSQLite` retains the baseline. The native sort builder uses 
 external access and extension loading are disabled after private spill setup.
 Failed builds cannot be reused or published. A successful seal joins/releases
 native handles and key storage, retaining only the immutable paged row-ID file.
-Readers must be joined before the owner closes a view. Session/job/UI integration
-and the complete resource/latency gates are still required.
+Readers must be joined before the owner closes a view. Session/job integration is
+described below; UI integration and the complete resource/latency gates remain.
 
 ## Evidence and Compatibility
 
@@ -127,7 +127,8 @@ and `/cancel`. Wire identity fields are `documentId`, `generation`, `worksheet`,
 including a whole session. Start parameters are immutable. The current unfiltered
 source view begins at version 1. Filter and clear operations now advance it, and
 search follows the current filter mapping, including UI navigation. Sorted-view
-support and explicit current-view versus whole-source scope remain pending.
+UI support and explicit current-view versus whole-source scope remain pending.
+Backend searches can now traverse a sorted mapping in visible ordinal order.
 
 CSV and XLSX scans consume published source prefixes and wait for preparation to
 advance. Only verified EOF produces `totalFinal: true`. Cancelled/failed input
@@ -172,7 +173,8 @@ source scan. It does not open a random source window per matching row. Search
 locators include both original row/column and filtered `viewRow`; cancellation,
 replacement and source/sheet changes invalidate obsolete identities. A cancelled
 filter cannot produce a final no-match search. This source-order merge must be
-extended for global sorted mappings; it is not a sorted-view implementation.
+extended for fast large sorted scans; sorted mappings currently use the bounded
+window traversal described below, not this source-order merge.
 
 The browser owns one compact filter job per document. Starts/clears serialize;
 superseded responses are consumed, and close/retry invalidates their ownership.
@@ -216,3 +218,39 @@ membership. The UI bounds its selected/exception request to 10,000 values and
 the checklist replaces the source predicate through the ordinary filter job.
 Natural high-cardinality timing/RSS, long-cell paging beyond the current response
 budget, query reuse and sorted-view composition remain pending acceptance.
+
+### Backend Global Sort
+
+POST `/api/sort/start`, `/status` and `/cancel` use an immutable input query
+identity. Start accepts one to 64 existing `SortKey` definitions, rejects negative
+columns/unknown modes and optionally compiles a replacement source predicate.
+The manager allows one native sorting worker at a time; queued jobs own no native store and
+can be cancelled or closed without waiting for the active worker. Existing small
+editing and source preparation remain independent.
+
+The previous view stays readable while the job scans every input row, projects
+the exact ordering keys and seals its complete disk-backed mapping. No sorted
+prefix is published. A status poll acquires the lifecycle control lock, joins the
+completed worker, retires dependent search/value jobs, and atomically swaps in a
+new view version. The worker never waits on that lock, so close/cancel can join it
+without a lock cycle. Old mapped readers are cancelled/joined before their store
+is removed. Failed/cancelled/unpublished candidates leave the prior view intact.
+
+The sort job keeps its input identity; its `result` contains the new view identity.
+Consumers must use `result` for windows/search/copy. Compact current-view/session
+responses expose `pendingSort` while an unpublished candidate exists. Changing a
+source generation cannot relabel the previous generation's map or pending job
+as current, including the metadata-to-cleanup transition during worksheet changes.
+Changing a filter on an accepted sorted view reapplies its active keys through the same
+private-candidate path. Identical keys and predicate on the currently accepted,
+same-generation/sheet view reuse that mapping after source validation. Different
+parameters, source generations or worksheets cannot reuse it.
+
+Sorted windows coalesce both ascending and descending contiguous source runs.
+Search, distinct values and a subsequent stable sort traverse bounded windows in
+visible order, preserving original source coordinates and input-view tie order.
+This path is correct but still needs large-workload scan optimization: fast
+random windows alone do not prove fast complete sorted-view queries. Ordinary
+source-order filtering/search retain their sequential scanners. Clear removes
+both predicates and keys and restores the source view. Small-file comparator
+alignment, sort UI/saved-view composition and the full acceptance matrix remain.

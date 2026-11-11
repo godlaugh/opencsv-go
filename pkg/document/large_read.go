@@ -60,6 +60,7 @@ type largeReadSession struct {
 	viewVersion   uint64
 	view          *largeView
 	values        *largeValues
+	sort          *largeSort
 }
 
 type indexJob struct {

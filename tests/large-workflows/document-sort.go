@@ -1,0 +1,242 @@
+package main
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"hash"
+	"io"
+	"math/rand"
+	"os"
+	"sort"
+	"time"
+
+	"github.com/opencsv/opencsv/internal/workflowprobe"
+	"github.com/opencsv/opencsv/pkg/csvcore"
+	"github.com/opencsv/opencsv/pkg/document"
+)
+
+type fixtureSortGroup struct{ first, count, end int64 }
+
+func fixtureSortedRow(rows int64, keys int) (func(int64) int64, error) {
+	if keys == 1 {
+		return func(ordinal int64) int64 { return rows - ordinal }, nil
+	}
+	if keys != 3 {
+		return nil, errors.New("document sort probe needs one or three keys")
+	}
+	var groups []fixtureSortGroup
+	segments := []int{0, 1, 10, 11, 2, 3, 4, 5, 6, 7, 8, 9}
+	var total int64
+	for _, segment := range segments {
+		for day := 0; day < 28; day++ {
+			for residue := 0; residue < 84; residue++ {
+				if residue%12 != segment || residue%28 != day {
+					continue
+				}
+				first := int64(residue + 1)
+				if first > rows {
+					continue
+				}
+				count := (rows-first)/84 + 1
+				total += count
+				groups = append(groups, fixtureSortGroup{first: first, count: count, end: total})
+			}
+		}
+	}
+	if total != rows {
+		return nil, errors.New("fixture sort oracle count differs")
+	}
+	return func(ordinal int64) int64 {
+		index := sort.Search(len(groups), func(index int) bool { return groups[index].end > ordinal })
+		group := groups[index]
+		return group.first + (group.end-ordinal-1)*84
+	}, nil
+}
+
+func frozenSourceHash(ctx context.Context, path string, manifest workflowprobe.CSVManifest) error {
+	file, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+	hash := sha256.New()
+	buffer := make([]byte, 1<<20)
+	var bytes int64
+	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		n, err := file.Read(buffer)
+		bytes += int64(n)
+		_, _ = hash.Write(buffer[:n])
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return err
+		}
+	}
+	if bytes != manifest.SourceBytes || fmt.Sprintf("%x", hash.Sum(nil)) != manifest.SourceSHA256 {
+		return errors.New("source differs from frozen manifest")
+	}
+	return nil
+}
+
+func documentSortCSV(ctx context.Context, path string, keys int, manifest workflowprobe.CSVManifest, fullOracle bool) (_ map[string]any, resultErr error) {
+	if err := manifest.Validate(); err != nil {
+		return nil, err
+	}
+	oracle, err := fixtureSortedRow(manifest.Rows, keys)
+	if err != nil {
+		return nil, err
+	}
+	hashStarted := time.Now()
+	if err := frozenSourceHash(ctx, path, manifest); err != nil {
+		return nil, err
+	}
+	hashMs := time.Since(hashStarted).Milliseconds()
+	manager := document.NewManager()
+	openedAt := time.Now()
+	session, err := manager.OpenPathContext(ctx, path, document.SourceFile, "", csvcore.OpenOptions{})
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _, err := manager.Close(session.ID, true); resultErr = errors.Join(resultErr, err) }()
+	previewMs := time.Since(openedAt).Milliseconds()
+	var indexMs int64
+	sortKeys := []document.SortKey{{Column: 0, Mode: document.SortNumber, Descending: true}}
+	if keys == 3 {
+		sortKeys = append([]document.SortKey{{Column: 1, Mode: document.SortText}, {Column: 2, Mode: document.SortDate}}, sortKeys...)
+	}
+	started := time.Now()
+	status, err := manager.StartLargeSort(ctx, session.ID, session.LargeRead.Generation, document.LargeSortOptions{Keys: sortKeys})
+	if err != nil {
+		return nil, err
+	}
+	phase := ""
+	var preparedMs int64
+	for status.Result == nil {
+		if indexMs == 0 {
+			index, err := manager.IndexStatus(session.ID)
+			if err != nil {
+				return nil, err
+			}
+			if index.TotalRowsFinal {
+				indexMs = time.Since(openedAt).Milliseconds()
+			}
+		}
+		status, err = manager.LargeSortStatus(status.QueryIdentity)
+		if err != nil {
+			return nil, err
+		}
+		if status.State != "running" && status.State != "ready" {
+			return nil, fmt.Errorf("sort: %+v", status)
+		}
+		if status.Phase != phase {
+			phase = status.Phase
+			emit(map[string]any{"phase": "document-sort-progress", "sortPhase": phase, "rows": status.Rows, "elapsedMs": time.Since(started).Milliseconds()})
+			if phase == "ordering" {
+				preparedMs = time.Since(started).Milliseconds()
+			}
+		}
+		if status.Result == nil {
+			select {
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case <-time.After(10 * time.Millisecond):
+			}
+		}
+	}
+	totalMs := time.Since(started).Milliseconds()
+	if status.Result.Rows != manifest.Rows {
+		return nil, errors.New("sort row count differs")
+	}
+	verifiedAt := time.Now()
+	var orderedDigest hash.Hash
+	verify := func(start, count int) (float64, error) {
+		began := time.Now()
+		window, err := manager.ReadLargeViewWindow(ctx, status.Result.QueryIdentity, start, count)
+		elapsed := time.Since(began).Seconds() * 1000
+		if err != nil {
+			return elapsed, err
+		}
+		if len(window.Rows) != min(count, int(manifest.Rows)-start) || !window.TotalRowsFinal || window.Pending {
+			return elapsed, errors.New("incorrect sorted window count/finality")
+		}
+		for index, cells := range window.Rows {
+			source := oracle(int64(start + index))
+			if int64(window.SourceRows[index]) != source {
+				return elapsed, fmt.Errorf("sorted ordinal %d: source %d, expected %d", start+index, window.SourceRows[index], source)
+			}
+			if err := checkSyntheticRow(cells, int(source), manifest.Columns); err != nil {
+				return elapsed, err
+			}
+			if orderedDigest != nil {
+				var encoded [8]byte
+				binary.LittleEndian.PutUint64(encoded[:], uint64(window.SourceRows[index]))
+				_, _ = orderedDigest.Write(encoded[:])
+			}
+		}
+		return elapsed, nil
+	}
+	random := rand.New(rand.NewSource(4))
+	timings := make([]float64, 200)
+	for n := range timings {
+		start := random.Intn(int(manifest.Rows) - 160)
+		if n == 0 {
+			start = 0
+		}
+		if n == 1 {
+			start = int(manifest.Rows) - 160
+		}
+		timings[n], err = verify(start, 160)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if fullOracle {
+		orderedDigest = sha256.New()
+		for start := 0; int64(start) < manifest.Rows; start += 160 {
+			if _, err := verify(start, 160); err != nil {
+				return nil, err
+			}
+			if start%1_000_000 == 0 {
+				emit(map[string]any{"phase": "document-oracle-progress", "verifiedRows": start + 160, "elapsedMs": time.Since(verifiedAt).Milliseconds()})
+			}
+		}
+	}
+	ordered := append([]float64(nil), timings...)
+	sort.Float64s(ordered)
+	oracleMs := time.Since(verifiedAt).Milliseconds()
+	outputDigest := ""
+	if orderedDigest != nil {
+		outputDigest = fmt.Sprintf("%x", orderedDigest.Sum(nil))
+		orderedDigest = nil
+	}
+	reuseStarted := time.Now()
+	reused, err := manager.StartLargeSort(ctx, session.ID, session.LargeRead.Generation, document.LargeSortOptions{Keys: sortKeys})
+	if err != nil {
+		return nil, err
+	}
+	if reused.Phase != "cached" || reused.Result == nil || reused.Result.QueryIdentity != status.Result.QueryIdentity {
+		return nil, errors.New("identical sort did not reuse its complete view")
+	}
+	if _, err := verify(0, 160); err != nil {
+		return nil, err
+	}
+	reuseMs := time.Since(reuseStarted).Seconds() * 1000
+	if err := frozenSourceHash(ctx, path, manifest); err != nil {
+		return nil, err
+	}
+	return map[string]any{"experiment": "document-global-sort", "acceptance": false, "fixture": manifest.Fixture,
+		"source": path, "sourceBytes": manifest.SourceBytes, "sourceSHA256": manifest.SourceSHA256, "keys": keys, "rows": manifest.Rows,
+		"orderedRowIDsSHA256":  outputDigest,
+		"sourceVerificationMs": hashMs, "previewMs": previewMs, "indexMs": indexMs, "prepareMs": preparedMs, "sealMs": totalMs - preparedMs,
+		"totalMs": totalMs, "oracleMs": oracleMs, "cachedQueryMs": reuseMs, "fullRowAndCellOracle": fullOracle,
+		"windowCount": len(timings), "windowRows": 160, "windowTimingsMs": timings, "windowP95Ms": ordered[189], "windowMaxMs": ordered[len(ordered)-1],
+		"oracle":      "frozen source hash before/after; exact generated sorted ordinal, all cells and source coordinates in 200 seeded windows; optional complete scan",
+		"timingScope": "fresh document manager; sort submitted immediately after preview, includes pending index work, native setup, projected keys, seal and publication; source hashes outside timing; not cold filesystem or browser acceptance"}, nil
+}

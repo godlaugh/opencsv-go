@@ -130,6 +130,7 @@ type Manager struct {
 	sessions      map[string]*Session
 	closed        bool
 	indexSlots    chan struct{}
+	sortSlots     chan struct{}
 	indexSource   func(*os.File) io.ReadCloser
 	newOffsets    func() (*csvcore.PagedOffsets, error)
 	windowSource  func(context.Context, *os.File) io.ReaderAt
@@ -139,7 +140,7 @@ type Manager struct {
 const defaultTransposeCellLimit = 1_000_000
 
 func NewManager() *Manager {
-	return &Manager{sessions: make(map[string]*Session), indexSlots: make(chan struct{}, 1)}
+	return &Manager{sessions: make(map[string]*Session), indexSlots: make(chan struct{}, 1), sortSlots: make(chan struct{}, 1)}
 }
 
 func (manager *Manager) OpenPath(path string, kind SourceKind, displayName string, options csvcore.OpenOptions) (*Session, error) {
@@ -3705,10 +3706,7 @@ func cloneSession(session *Session) *Session {
 		status := *session.LargeRead
 		copy.LargeRead = &status
 		copy.Document.RowIndex.Offsets = nil
-		view := sourceViewStatus(session)
-		if session.large.view != nil {
-			view = session.large.view.status
-		}
+		view := currentLargeViewLocked(session)
 		copy.LargeView = &view
 	}
 	copy.Edits = make(map[Cell]string, len(session.Edits))

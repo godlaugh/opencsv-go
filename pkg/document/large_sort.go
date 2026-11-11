@@ -1,0 +1,369 @@
+package document
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"reflect"
+	"slices"
+
+	"github.com/opencsv/opencsv/pkg/queryview"
+)
+
+type LargeSortOptions struct {
+	Keys   []SortKey           `json:"keys"`
+	Filter *LargeFilterOptions `json:"filter,omitempty"`
+}
+
+type LargeSortStatus struct {
+	QueryIdentity
+	State         string           `json:"state"`
+	Phase         string           `json:"phase"`
+	ProcessedRows int              `json:"processedRows"`
+	Rows          int64            `json:"rows"`
+	Error         string           `json:"error,omitempty"`
+	Result        *LargeViewStatus `json:"result,omitempty"`
+}
+
+type largeSort struct {
+	ctx    context.Context
+	cancel context.CancelFunc
+	done   chan struct{}
+	store  *queryview.Store
+	input  *largeView
+	keys   []SortKey
+	filter *LargeFilterOptions
+	match  func([]string) (bool, error)
+	status LargeSortStatus // manager.mu protects status; store transfers only after done
+}
+
+func cloneLargeFilter(options *LargeFilterOptions) *LargeFilterOptions {
+	if options == nil {
+		return nil
+	}
+	copy := *options
+	copy.Column = cloneOpenOption(options.Column)
+	copy.Values = append([]string(nil), options.Values...)
+	return &copy
+}
+
+func cloneLargeViewStatus(status LargeViewStatus) LargeViewStatus {
+	status.SortKeys = append([]SortKey(nil), status.SortKeys...)
+	status.PendingSort = cloneOpenOption(status.PendingSort)
+	return status
+}
+
+func cloneLargeSortStatus(status LargeSortStatus) LargeSortStatus {
+	if status.Result != nil {
+		result := cloneLargeViewStatus(*status.Result)
+		status.Result = &result
+	}
+	return status
+}
+
+func currentLargeViewLocked(session *Session) LargeViewStatus {
+	status := sourceViewStatus(session)
+	if session.large.view != nil && session.large.view.status.Generation == session.LargeRead.Generation {
+		status = cloneLargeViewStatus(session.large.view.status)
+	}
+	if job := session.large.sort; job != nil && job.status.Generation == session.LargeRead.Generation && job.status.Result == nil && (job.status.State == "running" || job.status.State == "ready") {
+		identity := job.status.QueryIdentity
+		status.PendingSort = &identity
+	}
+	return status
+}
+
+func (manager *Manager) StartLargeSort(ctx context.Context, id string, generation uint64, options LargeSortOptions) (LargeSortStatus, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	large, err := manager.largeControl(id, generation)
+	if err != nil {
+		return LargeSortStatus{}, err
+	}
+	defer large.control.Unlock()
+	return manager.startLargeSortLocked(ctx, id, large, options)
+}
+
+// Replacement and publication use the control lock, but the worker never takes
+// it: close/cancel can join a blocked worker without a lock cycle.
+func (manager *Manager) startLargeSortLocked(ctx context.Context, id string, large *largeReadSession, options LargeSortOptions) (LargeSortStatus, error) {
+	if err := ctx.Err(); err != nil {
+		return LargeSortStatus{}, err
+	}
+	if _, err := manager.IndexStatus(id); err != nil {
+		return LargeSortStatus{}, err
+	}
+	keys := append([]SortKey(nil), options.Keys...)
+	if len(keys) == 0 || len(keys) > 64 {
+		return LargeSortStatus{}, errors.New("sort requires 1 to 64 keys")
+	}
+	for index, key := range keys {
+		if key.Column < 0 {
+			return LargeSortStatus{}, errors.New("column must be non-negative")
+		}
+		switch key.Mode {
+		case "", SortAuto, SortText, SortNumber, SortDate, SortLength:
+			keys[index].Mode = normalizeSortMode(key.Mode, key.Numeric)
+		default:
+			return LargeSortStatus{}, fmt.Errorf("unsupported sort mode %q", key.Mode)
+		}
+	}
+	manager.mu.Lock()
+	session := manager.sessions[id]
+	if session == nil || large.closing || large.restarting || session.LargeRead.State == "stale" {
+		manager.mu.Unlock()
+		return LargeSortStatus{}, errors.New("source is unavailable for sorting")
+	}
+	identity := sourceViewStatus(session).QueryIdentity
+	input, filter := large.view, cloneLargeFilter(options.Filter)
+	current := input
+	header := session.Document.Metadata.Dialect.HasHeader
+	var headers []string
+	if header && len(session.Document.Preview) > 0 {
+		headers = append([]string(nil), session.Document.Preview[0]...)
+	}
+	manager.mu.Unlock()
+	var match func([]string) (bool, error)
+	var err error
+	if filter != nil {
+		match, err = compileLargeFilter(*filter, headers)
+		if err != nil {
+			return LargeSortStatus{}, err
+		}
+		input = nil
+	} else if input != nil {
+		filter = cloneLargeFilter(input.filter)
+	}
+	if current != nil && current.sorted != nil && slices.Equal(keys, current.status.SortKeys) && (options.Filter == nil || reflect.DeepEqual(filter, current.filter)) {
+		manager.retireSort(large)
+		manager.mu.Lock()
+		defer manager.mu.Unlock()
+		if large.closing || session.LargeRead.State == "stale" || ctx.Err() != nil {
+			return LargeSortStatus{}, ErrQueryIdentity
+		}
+		large.nextQuery++
+		identity.JobID = large.nextQuery
+		result := cloneLargeViewStatus(current.status)
+		jobContext, cancel := context.WithCancel(context.Background())
+		job := &largeSort{ctx: jobContext, cancel: cancel, done: make(chan struct{}), keys: keys, filter: filter,
+			status: LargeSortStatus{QueryIdentity: identity, State: "ready", Phase: "cached", Rows: result.Rows, Result: &result}}
+		close(job.done)
+		large.sort = job
+		return cloneLargeSortStatus(job.status), nil
+	}
+	manager.retireSort(large)
+	manager.mu.Lock()
+	defer manager.mu.Unlock()
+	if large.closing || ctx.Err() != nil {
+		return LargeSortStatus{}, errors.New("sort start was cancelled")
+	}
+	large.nextQuery++
+	identity.JobID = large.nextQuery
+	jobContext, cancel := context.WithCancel(context.Background())
+	job := &largeSort{ctx: jobContext, cancel: cancel, done: make(chan struct{}),
+		input: input, keys: keys, filter: filter, match: match,
+		status: LargeSortStatus{QueryIdentity: identity, State: "running", Phase: "queued"}}
+	if input != nil {
+		input.readers.Add(1)
+	}
+	large.sort = job
+	epoch := large.windows
+	epoch.running.Add(1)
+	go manager.runLargeSort(epoch, job, header)
+	return job.status, nil
+}
+
+func (manager *Manager) runLargeSort(epoch *windowEpoch, job *largeSort, header bool) {
+	defer epoch.running.Done()
+	defer close(job.done)
+	if job.input != nil {
+		defer job.input.readers.Done()
+	}
+	stop := context.AfterFunc(epoch.ctx, job.cancel)
+	defer stop()
+	var err error
+	select {
+	case manager.sortSlots <- struct{}{}:
+		defer func() { <-manager.sortSlots }()
+		job.store, err = queryview.New(job.ctx, "", len(job.keys))
+	case <-job.ctx.Done():
+		err = job.ctx.Err()
+	}
+	if err != nil {
+		manager.mu.Lock()
+		if job.ctx.Err() != nil {
+			job.status.State = "cancelled"
+		} else {
+			job.status.State, job.status.Error = "failed", err.Error()
+		}
+		manager.mu.Unlock()
+		return
+	}
+	manager.mu.Lock()
+	job.status.Phase = "scanning"
+	manager.mu.Unlock()
+	encoded := make([][]byte, len(job.keys))
+	handle := func(_ int, source int, record []string) error {
+		if header && source == 0 {
+			return nil
+		}
+		if job.match != nil {
+			matched, err := job.match(record)
+			if err != nil || !matched {
+				return err
+			}
+		}
+		for index, key := range job.keys {
+			encoded[index] = queryview.Key(cellValue(record, key.Column), queryview.Mode(key.Mode), key.Descending)
+		}
+		return job.store.Append(job.ctx, int64(source), encoded...)
+	}
+	progress := func(rows int) error {
+		manager.mu.Lock()
+		job.status.ProcessedRows, job.status.Rows = rows, job.store.Rows()
+		manager.mu.Unlock()
+		return job.ctx.Err()
+	}
+	if job.input == nil {
+		err = manager.scanLargeRows(job.ctx, job.status.DocumentID, job.status.Generation,
+			func(row int, record []string) error { return handle(row, row, record) }, progress)
+	} else {
+		err = manager.scanFilteredRows(job.ctx, job.input, handle, progress)
+	}
+	if err == nil {
+		manager.mu.Lock()
+		job.status.Phase = "ordering"
+		manager.mu.Unlock()
+		err = job.store.Seal(job.ctx)
+	}
+	if job.ctx.Err() != nil {
+		err = job.ctx.Err()
+	}
+	if err != nil {
+		err = errors.Join(err, job.store.Close())
+		job.store = nil
+	}
+	manager.mu.Lock()
+	defer manager.mu.Unlock()
+	switch {
+	case err == nil:
+		job.status.State, job.status.Phase = "ready", "prepared"
+	case errors.Is(err, context.Canceled):
+		job.status.State = "cancelled"
+	default:
+		job.status.State, job.status.Error = "failed", err.Error()
+	}
+}
+
+func (manager *Manager) retireSort(large *largeReadSession) {
+	manager.mu.Lock()
+	job := large.sort
+	large.sort = nil
+	if job != nil {
+		job.cancel()
+	}
+	manager.mu.Unlock()
+	if job != nil {
+		<-job.done
+		if job.store != nil {
+			_ = job.store.Close()
+			job.store = nil
+		}
+	}
+}
+
+func (manager *Manager) sortLocked(identity QueryIdentity) (*Session, *largeSort, error) {
+	session := manager.sessions[identity.DocumentID]
+	if session == nil || session.large == nil || session.large.sort == nil || session.large.closing || session.large.restarting || session.LargeRead.Generation != identity.Generation {
+		return nil, nil, ErrQueryIdentity
+	}
+	job := session.large.sort
+	if job.status.QueryIdentity != identity {
+		return nil, nil, ErrQueryIdentity
+	}
+	if session.LargeRead.State == "stale" {
+		return nil, nil, ErrLargeSourceStale
+	}
+	return session, job, nil
+}
+
+// A status poll publishes a fully prepared mapping under control. Until this
+// transaction, readers keep using the previous view, even after worker EOF.
+func (manager *Manager) LargeSortStatus(identity QueryIdentity) (LargeSortStatus, error) {
+	if _, err := manager.IndexStatus(identity.DocumentID); err != nil {
+		return LargeSortStatus{}, err
+	}
+	large, err := manager.largeControl(identity.DocumentID, identity.Generation)
+	if err != nil {
+		return LargeSortStatus{}, err
+	}
+	defer large.control.Unlock()
+	manager.mu.Lock()
+	session, job, err := manager.sortLocked(identity)
+	if err != nil {
+		manager.mu.Unlock()
+		return LargeSortStatus{}, err
+	}
+	prepared := job.status.State == "ready" && job.status.Result == nil
+	manager.mu.Unlock()
+	if prepared {
+		<-job.done
+		manager.retireSearch(large)
+		manager.retireValues(large)
+		manager.mu.Lock()
+		if large.closing || session.LargeRead.State == "stale" || large.viewVersion != identity.ViewVersion || job.ctx.Err() != nil {
+			manager.mu.Unlock()
+			return LargeSortStatus{}, ErrQueryIdentity
+		}
+		old := large.view
+		large.viewVersion++
+		resultIdentity := identity
+		resultIdentity.ViewVersion = large.viewVersion
+		ctx, cancel := context.WithCancel(context.Background())
+		readCtx, cancelReaders := context.WithCancel(context.Background())
+		view := &largeView{ctx: ctx, cancel: cancel, done: make(chan struct{}), readContext: readCtx, cancelReaders: cancelReaders,
+			sorted: job.store, filter: job.filter, changed: make(chan struct{}), status: LargeViewStatus{QueryIdentity: resultIdentity,
+				Active: true, State: "ready", Rows: job.status.Rows, ProcessedRows: job.status.ProcessedRows, TotalFinal: true,
+				SortKeys: append([]SortKey(nil), job.keys...)}}
+		close(view.done)
+		large.view, job.store = view, nil
+		result := cloneLargeViewStatus(view.status)
+		job.status.Result, job.status.Phase = &result, "complete"
+		manager.mu.Unlock()
+		releaseLargeView(old)
+	}
+	manager.mu.Lock()
+	defer manager.mu.Unlock()
+	return cloneLargeSortStatus(job.status), nil
+}
+
+func (manager *Manager) CancelLargeSort(identity QueryIdentity) (LargeSortStatus, error) {
+	large, err := manager.largeControl(identity.DocumentID, identity.Generation)
+	if err != nil {
+		return LargeSortStatus{}, err
+	}
+	defer large.control.Unlock()
+	manager.mu.Lock()
+	_, job, err := manager.sortLocked(identity)
+	if err != nil {
+		manager.mu.Unlock()
+		return LargeSortStatus{}, err
+	}
+	if job.status.Result != nil || job.status.State == "cancelled" || job.status.State == "failed" {
+		status := cloneLargeSortStatus(job.status)
+		manager.mu.Unlock()
+		return status, nil
+	}
+	job.cancel()
+	manager.mu.Unlock()
+	<-job.done
+	if job.store != nil {
+		_ = job.store.Close()
+		job.store = nil
+	}
+	manager.mu.Lock()
+	defer manager.mu.Unlock()
+	job.status.State = "cancelled"
+	return cloneLargeSortStatus(job.status), nil
+}

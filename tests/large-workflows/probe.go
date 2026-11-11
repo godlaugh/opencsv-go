@@ -19,6 +19,8 @@ import (
 func main() {
 	path := flag.String("csv", "", "existing deterministic C1 CSV fixture")
 	indexPath := flag.String("index-csv", "", "verify a paged CSV index and random windows")
+	documentSort := flag.String("document-sort", "", "diagnose production document sorting and mapped windows")
+	fullSortOracle := flag.Bool("document-sort-full-oracle", false, "verify every sorted source coordinate and cell after timing")
 	manifestPath := flag.String("csv-manifest", "", "frozen C10 manifest; defaults to C1")
 	root := flag.String("cache", "", "existing scratch parent")
 	keys := flag.Int("keys", 1, "one or three sort keys")
@@ -60,6 +62,10 @@ func main() {
 		}
 		if *indexPath != "" {
 			result, err = indexCSV(ctx, *indexPath, *root, manifest)
+			break
+		}
+		if *documentSort != "" {
+			result, err = documentSortCSV(ctx, *documentSort, *keys, manifest, *fullSortOracle)
 			break
 		}
 		var info queryview.EngineInfo

@@ -17,7 +17,7 @@ const buildArgs = engine === 'duckdb'
 const implementation = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
 const worktree = execFileSync('git', ['status', '--short'], { encoding: 'utf8' }).trim();
 const sourcePaths = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '-z', '--',
-  'go.mod', 'go.sum', 'pkg/queryview', 'pkg/xlsx', 'pkg/csvcore', 'internal/workflowprobe', 'experiments/duckdb',
+  'go.mod', 'go.sum', 'pkg/queryview', 'pkg/xlsx', 'pkg/csvcore', 'pkg/document', 'pkg/bytesource', 'internal/workflowprobe', 'experiments/duckdb',
   'tests/large-workflows', 'tests/ui/rss-sampler.mjs', 'tests/ui/rss-sampler.c'], { encoding: 'utf8' }).split('\0').filter(Boolean);
 const sourceHashes = {};
 for (const path of [...new Set(sourcePaths)].sort()) {

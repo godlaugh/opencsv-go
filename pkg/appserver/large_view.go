@@ -24,7 +24,11 @@ func (server *Server) handleLargeFilterStart(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	if err := writeJSONDelivery(w, r, status, 16<<10); err != nil {
-		_, _ = server.documents.CancelLargeFilter(status.QueryIdentity)
+		if status.PendingSort != nil {
+			_, _ = server.documents.CancelLargeSort(*status.PendingSort)
+		} else {
+			_, _ = server.documents.CancelLargeFilter(status.QueryIdentity)
+		}
 	}
 }
 

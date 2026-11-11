@@ -25,12 +25,14 @@ type LargeFilterOptions struct {
 
 type LargeViewStatus struct {
 	QueryIdentity
-	Active        bool   `json:"active"`
-	State         string `json:"state"`
-	ProcessedRows int    `json:"processedRows"`
-	Rows          int64  `json:"rows"`
-	TotalFinal    bool   `json:"totalFinal"`
-	Error         string `json:"error,omitempty"`
+	Active        bool           `json:"active"`
+	State         string         `json:"state"`
+	ProcessedRows int            `json:"processedRows"`
+	Rows          int64          `json:"rows"`
+	TotalFinal    bool           `json:"totalFinal"`
+	Error         string         `json:"error,omitempty"`
+	SortKeys      []SortKey      `json:"sortKeys,omitempty"`
+	PendingSort   *QueryIdentity `json:"pendingSort,omitempty"`
 }
 
 type LargeViewWindow struct {
@@ -48,6 +50,8 @@ type largeView struct {
 	cancelReaders context.CancelFunc
 	readers       sync.WaitGroup
 	log           *queryview.RowLog
+	sorted        *queryview.Store
+	filter        *LargeFilterOptions
 	status        LargeViewStatus // manager.mu protects status and changed
 	changed       chan struct{}
 }
@@ -117,10 +121,7 @@ func (manager *Manager) CurrentLargeView(id string, generation uint64) (LargeVie
 	if session.LargeRead.State == "stale" {
 		return LargeViewStatus{}, ErrLargeSourceStale
 	}
-	if session.large.view != nil {
-		return session.large.view.status, nil
-	}
-	return sourceViewStatus(session), nil
+	return currentLargeViewLocked(session), nil
 }
 
 func (manager *Manager) StartLargeFilter(ctx context.Context, id string, generation uint64, options LargeFilterOptions) (LargeViewStatus, error) {
@@ -143,7 +144,17 @@ func (manager *Manager) StartLargeFilter(ctx context.Context, id string, generat
 		headers = append([]string(nil), session.Document.Preview[0]...)
 	}
 	identity := sourceViewStatus(session).QueryIdentity
+	var sortKeys []SortKey
+	if large.view != nil {
+		sortKeys = append([]SortKey(nil), large.view.status.SortKeys...)
+	}
 	manager.mu.Unlock()
+	if len(sortKeys) > 0 {
+		if _, err := manager.startLargeSortLocked(ctx, id, large, LargeSortOptions{Keys: sortKeys, Filter: &options}); err != nil {
+			return LargeViewStatus{}, err
+		}
+		return manager.CurrentLargeView(id, generation)
+	}
 	match, err := compileLargeFilter(options, headers)
 	if err != nil {
 		return LargeViewStatus{}, err
@@ -173,7 +184,7 @@ func (manager *Manager) StartLargeFilter(ctx context.Context, id string, generat
 	jobContext, cancel := context.WithCancel(context.Background())
 	readContext, cancelReaders := context.WithCancel(context.Background())
 	view := &largeView{ctx: jobContext, cancel: cancel, done: make(chan struct{}), readContext: readContext,
-		cancelReaders: cancelReaders, log: log, changed: make(chan struct{}),
+		cancelReaders: cancelReaders, log: log, filter: cloneLargeFilter(&options), changed: make(chan struct{}),
 		status: LargeViewStatus{QueryIdentity: identity, Active: true, State: "running"}}
 	large.view = view
 	epoch := large.windows
@@ -242,19 +253,27 @@ func (manager *Manager) runLargeFilter(epoch *windowEpoch, view *largeView, head
 // The control lock serializes replacements. Readers are cancelled and joined
 // before removing the row map, independently of source-window ownership.
 func (manager *Manager) retireView(large *largeReadSession) {
+	manager.retireSort(large)
 	manager.retireValues(large)
 	manager.mu.Lock()
 	view := large.view
 	large.view = nil
+	manager.mu.Unlock()
+	releaseLargeView(view)
+}
+
+func releaseLargeView(view *largeView) {
 	if view != nil {
 		view.cancel()
 		view.cancelReaders()
-	}
-	manager.mu.Unlock()
-	if view != nil {
 		<-view.done
 		view.readers.Wait()
-		_ = view.log.Close()
+		if view.log != nil {
+			_ = view.log.Close()
+		}
+		if view.sorted != nil {
+			_ = view.sorted.Close()
+		}
 	}
 }
 
@@ -315,9 +334,12 @@ func (manager *Manager) ReadLargeViewWindow(ctx context.Context, identity QueryI
 		return LargeViewWindow{}, ErrQueryIdentity
 	}
 	view, epoch := session.large.view, session.large.windows
+	if view != nil && view.status.Generation != identity.Generation {
+		view = nil
+	}
 	status := sourceViewStatus(session)
 	if view != nil {
-		status = view.status
+		status = cloneLargeViewStatus(view.status)
 	}
 	if status.QueryIdentity != identity {
 		manager.mu.Unlock()
@@ -343,7 +365,11 @@ func (manager *Manager) ReadLargeViewWindow(ctx context.Context, identity QueryI
 	var ids []int64
 	if view != nil {
 		var err error
-		ids, err = view.log.Window(ctx, status.Rows, int64(start), count)
+		if view.sorted != nil {
+			ids, err = view.sorted.Window(int64(start), count)
+		} else {
+			ids, err = view.log.Window(ctx, status.Rows, int64(start), count)
+		}
 		if err != nil {
 			return window, err
 		}
@@ -359,10 +385,18 @@ func (manager *Manager) ReadLargeViewWindow(ctx context.Context, identity QueryI
 	bytes := 0
 	for pos := 0; pos < len(ids); {
 		end := pos + 1
-		for end < len(ids) && ids[end] == ids[end-1]+1 {
+		direction := int64(1)
+		if end < len(ids) && ids[end] == ids[pos]-1 {
+			direction = -1
+		}
+		for end < len(ids) && ids[end] == ids[end-1]+direction {
 			end++
 		}
-		part, err := manager.ReadLargeWindow(ctx, identity.DocumentID, identity.Generation, int(ids[pos]), end-pos)
+		first := ids[pos]
+		if direction < 0 {
+			first = ids[end-1]
+		}
+		part, err := manager.ReadLargeWindow(ctx, identity.DocumentID, identity.Generation, int(first), end-pos)
 		if err != nil {
 			return window, err
 		}
@@ -377,8 +411,15 @@ func (manager *Manager) ReadLargeViewWindow(ctx context.Context, identity QueryI
 		if int64(bytes) > csvcore.MaxProgressiveWindowBytes {
 			return window, csvcore.ErrIndexWindowLimit
 		}
-		window.Rows = append(window.Rows, part.Rows...)
-		window.SourceRows = append(window.SourceRows, part.SourceRows...)
+		if direction > 0 {
+			window.Rows = append(window.Rows, part.Rows...)
+			window.SourceRows = append(window.SourceRows, part.SourceRows...)
+		} else {
+			for index := len(part.Rows) - 1; index >= 0; index-- {
+				window.Rows = append(window.Rows, part.Rows[index])
+				window.SourceRows = append(window.SourceRows, part.SourceRows[index])
+			}
+		}
 		pos = end
 	}
 	if _, err := manager.LargeViewStatus(identity); err != nil {
@@ -391,6 +432,9 @@ func (manager *Manager) ReadLargeViewWindow(ctx context.Context, identity QueryI
 // scan instead of reopening a source window for every sparse matching row.
 // The caller pins view.readers until this scan returns.
 func (manager *Manager) scanFilteredRows(ctx context.Context, view *largeView, handle func(int, int, []string) error, progress func(int) error) error {
+	if view.sorted != nil {
+		return manager.scanSortedRows(ctx, view, handle, progress)
+	}
 	ctx, cancel := context.WithCancel(ctx)
 	stop := context.AfterFunc(view.readContext, cancel)
 	defer func() { stop(); cancel() }()
@@ -467,4 +511,46 @@ func (manager *Manager) scanFilteredRows(ctx context.Context, view *largeView, h
 		return ErrIncompleteSource
 	}
 	return progress(int(ordinal))
+}
+
+// Sorted scans preserve visible ordinal (including stable ties on re-sort).
+// Each fetch stays bounded; no complete permutation or table enters Go memory.
+func (manager *Manager) scanSortedRows(ctx context.Context, view *largeView, handle func(int, int, []string) error, progress func(int) error) error {
+	ctx, cancel := context.WithCancel(ctx)
+	stop := context.AfterFunc(view.readContext, cancel)
+	defer func() { stop(); cancel() }()
+	for start := 0; int64(start) < view.status.Rows; {
+		count := 160
+		var window LargeViewWindow
+		var err error
+		for {
+			window, err = manager.ReadLargeViewWindow(ctx, view.status.QueryIdentity, start, count)
+			if !errors.Is(err, csvcore.ErrIndexWindowLimit) || count == 1 {
+				break
+			}
+			count = max(1, count/2)
+		}
+		if err != nil {
+			return err
+		}
+		if len(window.Rows) == 0 {
+			return ErrIncompleteSource
+		}
+		for index, record := range window.Rows {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			if err := handle(start+index, window.SourceRows[index], record); err != nil {
+				return err
+			}
+		}
+		start += len(window.Rows)
+		if err := progress(start); err != nil {
+			return err
+		}
+	}
+	if _, err := manager.LargeViewStatus(view.status.QueryIdentity); err != nil {
+		return err
+	}
+	return progress(int(view.status.Rows))
 }

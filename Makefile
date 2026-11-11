@@ -33,7 +33,7 @@ test-large-read-lifecycle-ui:
 
 test-large-workflows:
 	GOCACHE=$(GO_BUILD_CACHE) go test ./pkg/queryview ./pkg/xlsx -count=1
-	GOCACHE=$(GO_BUILD_CACHE) go test -p 1 ./pkg/document ./pkg/appserver -run 'Large(Search|Filter|Values|View)' -count=1
+	GOCACHE=$(GO_BUILD_CACHE) go test -p 1 ./pkg/document ./pkg/appserver -run 'Large(Search|Filter|Values|View|Sort)' -count=1
 	node --test tests/ui/large-views.test.mjs
 
 test-large-workflows-ui:
