@@ -96,6 +96,11 @@ func (scanner *rowBoundaryScanner) scan(input []byte, baseOffset int64) []int64 
 	var boundaries []int64
 	for i, b := range input {
 		offset := baseOffset + int64(i)
+		// A CR boundary precedes the next record, even when it starts quoted.
+		if scanner.prevCR && b != '\n' {
+			boundaries = append(boundaries, offset)
+			scanner.prevCR = false
+		}
 
 		if scanner.escaped {
 			scanner.escaped = false
@@ -137,10 +142,6 @@ func (scanner *rowBoundaryScanner) scan(input []byte, baseOffset int64) []int64 
 			boundaries = append(boundaries, offset+1)
 			scanner.prevCR = false
 			continue
-		}
-		if scanner.prevCR {
-			boundaries = append(boundaries, offset)
-			scanner.prevCR = false
 		}
 		if b == '\r' {
 			scanner.prevCR = true

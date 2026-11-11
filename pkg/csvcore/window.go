@@ -75,6 +75,9 @@ func ReadRecordWindow(path string, metadata FileMetadata, start int, count int) 
 }
 
 func canReadIndexedWindow(metadata FileMetadata, index RowIndex, start int) bool {
+	if metadata.LineEnding.Name == LineEndingCR {
+		return false
+	}
 	if start < 0 {
 		start = 0
 	}

@@ -211,6 +211,10 @@ func ReadAllRecords(path string, metadata FileMetadata) ([][]string, error) {
 }
 
 func CanStreamRecords(metadata FileMetadata) bool {
+	// encoding/csv recognizes LF and CRLF, but not CR record separators.
+	if metadata.LineEnding.Name == LineEndingCR {
+		return false
+	}
 	switch metadata.Encoding.Name {
 	case "", EncodingUTF8, EncodingUTF8BOM:
 	default:
@@ -320,7 +324,7 @@ func normalizeQuoteEscapeInput(input []byte, dialect Dialect) []byte {
 	quoteByte := quote[0]
 	normalizeQuoteChar := quoteByte != '"'
 	normalizeBackslashEscape := DialectQuoteEscape(dialect) == QuoteEscapeBackslash
-	if !normalizeQuoteChar && !normalizeBackslashEscape {
+	if !normalizeQuoteChar && !normalizeBackslashEscape && !bytes.ContainsRune(input, '\r') {
 		return input
 	}
 
@@ -349,7 +353,7 @@ func normalizeQuoteEscapeInput(input []byte, dialect Dialect) []byte {
 			}
 			if char == quoteByte {
 				if !normalizeBackslashEscape && index+1 < len(input) && input[index+1] == quoteByte {
-					appendNormalizedQuotedByte(&output, char, normalizeQuoteChar)
+					appendEscapedQuoteForReader(&output, char, normalizeQuoteChar)
 					index++
 					continue
 				}
@@ -380,7 +384,15 @@ func normalizeQuoteEscapeInput(input []byte, dialect Dialect) []byte {
 			atFieldStart = true
 			continue
 		}
-		output = append(output, char)
+		// Normalize only record separators; CR inside quoted values is data.
+		if char == '\r' {
+			output = append(output, '\n')
+			if index+1 < len(input) && input[index+1] == '\n' {
+				index++
+			}
+		} else {
+			output = append(output, char)
+		}
 		atFieldStart = char == '\n' || char == '\r'
 	}
 	return output

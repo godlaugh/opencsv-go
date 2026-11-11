@@ -146,13 +146,13 @@ func EncodeRecord(record []string, metadata FileMetadata, rowIndex int) ([]byte,
 			buffer.WriteString(field)
 		}
 	}
-	buffer.WriteByte('\n')
-
-	if metadata.LineEnding.Name == LineEndingCRLF {
-		return bytes.ReplaceAll(buffer.Bytes(), []byte("\n"), []byte("\r\n")), nil
-	}
-	if metadata.LineEnding.Name == LineEndingCR {
-		return bytes.ReplaceAll(buffer.Bytes(), []byte("\n"), []byte("\r")), nil
+	switch metadata.LineEnding.Name {
+	case LineEndingCRLF:
+		buffer.WriteString("\r\n")
+	case LineEndingCR:
+		buffer.WriteByte('\r')
+	default:
+		buffer.WriteByte('\n')
 	}
 	return buffer.Bytes(), nil
 }

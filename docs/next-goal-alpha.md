@@ -1,6 +1,6 @@
 # Next Goal: Local Alpha Acceptance
 
-Status: proposed, not started.
+Status: in progress; accepted by the user on 2026-11-11.
 Planned: 2026-11-11. Source baseline: `166d3c5`.
 
 ## Objective
@@ -142,5 +142,4 @@ docs/alpha-verification.md records reproducible evidence and user trial steps.
 Then notify the user and stop for feedback; do not continue to another milestone.
 ```
 
-This file proposes an objective only. It does not create, edit, resume or complete
-the currently paused goal.
+Execution evidence is tracked in [alpha-verification.md](alpha-verification.md).
