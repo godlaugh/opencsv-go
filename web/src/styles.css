@@ -258,7 +258,7 @@ button:disabled {
 
 .toolbar {
   display: grid;
-  grid-template-columns: auto minmax(180px, 1fr) auto;
+  grid-template-columns: auto minmax(180px, 1fr);
   align-items: center;
   gap: 8px;
   min-width: 0;
@@ -276,6 +276,8 @@ button:disabled {
 }
 
 .tool-actions {
+  grid-column: 1 / -1;
+  flex-wrap: wrap;
   align-items: center;
   min-width: 0;
 }
@@ -368,7 +370,8 @@ button:disabled {
 
 .view-chips {
   display: flex;
-  max-width: min(420px, 42vw);
+  flex: 1 1 420px;
+  max-width: 100%;
   align-items: center;
   gap: 4px;
   overflow-x: auto;
@@ -381,6 +384,8 @@ button:disabled {
 
 .view-chip {
   display: inline-flex;
+  flex: 0 0 auto;
+  max-width: 100%;
   min-width: 0;
   height: 30px;
   align-items: center;

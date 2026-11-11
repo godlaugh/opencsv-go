@@ -17,15 +17,15 @@ Status: in progress. Started 2026-11-11. Scope: [next-goal-alpha.md](next-goal-a
 | AL-02 | Passed | Browser Chinese multiline edit, clipboard rectangle, fill, row/column insert/delete, undo/redo with API value assertions |
 | AL-03 | Passed | Nine-combination API matrix plus browser save/reopen, exact backup, restore/undo and Save As |
 | AL-04 | Passed | Browser case/whole/regex, next/previous, unchanged preview and selection-scoped replace/undo |
-| AL-05 | Not rerun | Filters, nested Builder, sorts, saved views |
+| AL-05 | Passed | Value checklist, two-level parentheses, two sort keys, saved/reapplied filter and sort, Builder replay, SQL results, unchanged file bytes |
 | AL-06 | Passed | Browser unsaved score, second-file join, numeric CAST/date, selected result/export, invalid query recovery and reloaded history |
-| AL-07 | Not rerun | Profile, validation, deterministic fix |
-| AL-08 | Not rerun | Keyed comparison, bidirectional merge |
-| AL-09 | Not rerun | Read-only, dirty close, overwrite, restart recovery |
+| AL-07 | Passed | Four expected schema issues (required, type, two range checks), exact coordinates, clamp to 100 and undo |
+| AL-08 | Passed | Key alignment across reordered records, next/previous changes, both merge directions, exact target file contents |
+| AL-09 | Passed | Read-only UI/API, dirty-close dialog, external overwrite rejection, actual server restart with draft restore and clean reopen |
 | AL-10 | Passed | Headed Chromium: native copy, `pbpaste` equality, native paste/undo, palette and focus in en/zh-cn |
-| AP-01 | Not measured | Three 100 MB UI opens, each below 2 s |
+| AP-01 | Baseline passed; final rerun pending | First 1070.5 ms; subsequent 1046.5/1047.5 ms; fresh contexts, populated pixels and usable selection |
 | AP-02 | Baseline passed; final rerun pending | 112,857,510 bytes; index 401.038/395.663/396.233 ms; window 0.147/0.197/0.139 ms; first/last values asserted |
-| AP-03 | Not measured | Bounded cache, revisits, edit retention, memory |
+| AP-03 | Baseline failed; fix under test | 16,159 clean cached rows after 100 windows; small edit fixture retained 6,400 rows. Required cap: 4,096 |
 | AP-04 | Reference configuration pending | Current headed browser measured 120 Hz, not the required 60 Hz; do not count as acceptance |
 
 ## Known Baseline Risks
@@ -64,8 +64,9 @@ and waits two animation frames, then checks populated pixels and selection.
 
 Reference baseline: Apple M2 Max, 64 GiB RAM, macOS 26.6.2 (25G83),
 Chromium 158.0.8127.18, 1440x900 viewport. OS cache is **not** flushed.
-Seven browser tests passed after the fixes below. Remaining workflows and final
-performance runs are still required; this is not the final acceptance report.
+All ten workflow IDs passed in eleven browser tests after the fixes below. A
+twelfth delayed-window regression also passed after request cancellation was
+added. Final performance runs remain required; this is not a completion claim.
 
 ## Fixes and Regression Evidence
 
@@ -103,3 +104,24 @@ The scoped replacement test initially changed only one of two previewed cells:
 preview navigation had collapsed the selection. Preview now preserves a scoped
 selection. The browser test asserts both unchanged selection and unchanged data
 before applying replacement, then checks both changes and undo.
+
+### Filter Handoff and Reachable Controls
+
+The original 1440px toolbar placed actions outside the workspace beneath the
+inspector. Wrapping the existing action row makes saved-sort controls reachable.
+The nested filter produced three rows in the grid but only one in SQL because
+SQLite imports CSV columns as TEXT. Builder numeric comparisons now emit
+explicit `CAST(... AS REAL)` in the SQL handoff; the grid filter and stored
+Builder representation retain their existing semantics. This is not automatic
+typed-schema support.
+
+### Bounded Cache and Request Ownership
+
+Baseline AP-03 retained 16,159 rows. The browser now evicts old row data and its
+source-row mappings beyond 4,096 entries, protecting the current window and
+selected inspector row. Authoritative edits remain on the server. Cache resets
+abort obsolete requests, and responses must still match the document, generation
+and controller that issued them. A delayed response previously left a newly
+opened document's far window blank; the added browser test failed before this
+fix and passed afterward. Late edit acknowledgments cannot mutate another tab's
+display state.

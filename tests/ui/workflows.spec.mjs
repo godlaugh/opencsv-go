@@ -64,6 +64,35 @@ test('AL-02 cell edits, Chinese multiline text and undo/redo', async ({ page, re
   }
 });
 
+test('AL-01 late window responses cannot stall a newly opened document', async ({ page }, info) => {
+  const data = 'id,name\n' + Array.from({ length: 1000 }, (_, i) => `${i + 1},first_${i}\n`).join('');
+  const first = await fixture(info, 'first.csv', data);
+  const second = await fixture(info, 'second.csv', data.replaceAll('first_', 'second_'));
+  await page.goto('/');
+  await openFile(page, first);
+  const oldId = (await snapshot(page)).documentId;
+  let release;
+  let started;
+  const held = new Promise(resolve => { release = resolve; });
+  const requested = new Promise(resolve => { started = resolve; });
+  await page.route('**/api/window?*', async route => {
+    if (new URL(route.request().url()).searchParams.get('id') !== oldId) return route.continue();
+    const response = await route.fetch();
+    started();
+    await held;
+    try { await route.fulfill({ response }); } catch { /* A document switch may abort the old request. */ }
+  });
+  try {
+    const height = (await snapshot(page)).rowHeight;
+    await page.locator('#grid').dispatchEvent('wheel', { deltaY: height * 400 });
+    await requested;
+    await openFile(page, second);
+    await page.locator('#grid').dispatchEvent('wheel', { deltaY: height * 300 });
+    release();
+    await expect.poll(async () => (await snapshot(page, [300])).records[0].values?.[1]).toBe('second_300');
+  } finally { release(); }
+});
+
 test('AL-03 save, reopen, backup restore and Save As through UI', async ({ page, request }, info) => {
   const original = '\ufeffid,name\r\n1,Ada\r\n2,Bob\r\n';
   const path = await fixture(info, 'fidelity.csv', original);
@@ -165,6 +194,163 @@ test('AL-06 SQL unsaved edits, join, CAST/date, history, export and errors', asy
   await openFile(page, path);
   await page.locator('#sqlTabButton').click();
   await expect(page.locator('#sqlHistoryList')).toContainText(query);
+});
+
+test('AL-05 checklist, nested Builder, two-key sort, saved view and SQL handoff', async ({ page, request }, info) => {
+  const path = await fixture(info, 'views.csv', sample);
+  await page.goto('/');
+  await openFile(page, path);
+  const state = await snapshot(page);
+  const menuX = state.rowNumberWidth + state.columns.slice(0, 3).reduce((n, c) => n + c.width, 0) - 15;
+  await page.locator('#grid').click({ position: { x: menuX, y: 20 } });
+  await page.locator('#columnMenuValues input[value="red"]').check();
+  await page.locator('#columnApplyValues').click();
+  await expect.poll(async () => (await apiRows(page, request)).map(row => row[0])).toEqual(['1', '3']);
+  expect((await snapshot(page, [0, 1])).records.map(r => r.source)).toEqual([1, 3]);
+  await command(page, 'view.clear');
+  await page.locator('#filterBuilderButton').click();
+  await page.locator('#conditionColumn').selectOption('2');
+  await page.locator('#conditionOperator').selectOption('equals');
+  await page.locator('#conditionValue').fill('red');
+  await page.locator('#conditionPrimaryOpenGroup').selectOption('2');
+  await page.locator('#addConditionButton').click();
+  const second = page.locator('.condition-row-extra').nth(0);
+  await second.locator('[data-condition-field="join"]').selectOption('OR');
+  await second.locator('[data-condition-field="column"]').selectOption('2');
+  await second.locator('[data-condition-field="operator"]').selectOption('equals');
+  await second.locator('[data-condition-field="value"]').fill('blue');
+  await second.locator('[data-condition-field="groupEnd"]').selectOption('2');
+  await page.locator('#addConditionButton').click();
+  const third = page.locator('.condition-row-extra').nth(1);
+  await third.locator('[data-condition-field="column"]').selectOption('3');
+  await third.locator('[data-condition-field="operator"]').selectOption('gte');
+  await third.locator('[data-condition-field="value"]').fill('8');
+  await page.locator('#applyConditionButton').click();
+  await expect.poll(async () => (await apiRows(page, request)).map(row => row[0])).toEqual(['1', '2', '3']);
+  await cell(page, 0, 2);
+  await command(page, 'column.sortAscending');
+  await cell(page, 0, 3);
+  await command(page, 'column.addSortDescending');
+  await expect.poll(async () => (await apiRows(page, request)).map(row => row[0])).toEqual(['2', '3', '1']);
+  expect((await snapshot(page, [0, 1, 2])).records.map(r => r.source)).toEqual([2, 3, 1]);
+  await command(page, 'view.saveFilter');
+  await page.locator('.active-sort-chip button').first().click();
+  await command(page, 'view.clear');
+  await page.locator('.saved-filter-chip button').first().click();
+  await page.locator('.saved-sort-chip button').first().click();
+  await expect.poll(async () => (await apiRows(page, request)).map(row => row[0])).toEqual(['2', '3', '1']);
+  await command(page, 'view.editFilterBuilder');
+  await expect(page.locator('.condition-row-extra')).toHaveCount(2);
+  await expect(page.locator('#conditionPrimaryOpenGroup')).toHaveValue('2');
+  await page.locator('#closeConditionButton').click();
+  await command(page, 'view.openFilterInSQL');
+  await expect(page.locator('#sqlInput')).toHaveValue(/SELECT.*WHERE.*OR.*AND/s);
+  await expect(page.locator('#sqlInput')).toHaveValue(/CAST\("score" AS REAL\)/);
+  await page.locator('#runSqlButton').click();
+  await expect(page.locator('#sqlResult tbody tr')).toHaveCount(3);
+  await page.locator('#gridTabButton').click();
+  await command(page, 'view.clear');
+  await expect.poll(async () => (await snapshot(page)).sourceRowCount).toBe(4);
+  expect((await snapshot(page)).dirty).toBe(false);
+  expect(await readFile(path, 'utf8')).toBe(sample);
+});
+
+test('AL-07 profile rules, issue locations, deterministic fix and undo', async ({ page, request }, info) => {
+  const path = await fixture(info, 'profile.csv', 'id,name,score\n1,Ada,150\n2,,bad\n3,Chen,10\n');
+  await page.goto('/');
+  await openFile(page, path);
+  await page.locator('#profileTabButton').click();
+  await expect(page.locator('#profileColumns tbody tr')).toHaveCount(3);
+  await page.locator('#toggleProfileSchemaButton').click();
+  await page.locator('#profileSchemaInput').fill(JSON.stringify({ columns: [
+    { name: 'name', required: true, default: 'Unknown' },
+    { name: 'score', type: 'number', min: 0, max: 100 },
+  ] }));
+  await page.locator('#runProfileButton').click();
+  await expect(page.locator('body')).toHaveAttribute('data-profile-schema-issue-count', '4');
+  const required = page.locator('#profileIssues tbody tr').filter({ hasText: 'schema-required' });
+  await expect(required).toContainText('name');
+  await expect(required.locator('td').nth(2)).toHaveText('3');
+  await expect(required.locator('td').nth(3)).toHaveText('2');
+  await expect(page.locator('#profileIssues tbody tr').filter({ hasText: 'schema-range' })).toHaveCount(2);
+  const range = page.locator('#profileIssues tbody tr').filter({ hasText: 'schema-range' }).filter({ hasText: 'maximum' });
+  await expect(range.locator('td').nth(2)).toHaveText('2');
+  await expect(range.locator('td').nth(3)).toHaveText('3');
+  await expect(page.locator('#profileIssues tbody tr').filter({ hasText: 'schema-type' })).toHaveCount(1);
+  await range.locator('button').click();
+  await expect.poll(async () => (await apiRows(page, request))[1][2]).toBe('100');
+  await command(page, 'edit.undo');
+  await expect.poll(async () => (await apiRows(page, request))[1][2]).toBe('150');
+});
+
+test('AL-08 keyed diff, navigation and merges in both directions', async ({ page }, info) => {
+  const left = await fixture(info, 'left.csv', 'id,name\n1,Ada\n2,Bob\n3,Chen\n');
+  const right = await fixture(info, 'right.csv', 'id,name\n3,Chen\n1,Grace\n2,Robert\n');
+  await page.goto('/');
+  await page.locator('#diffButton').click();
+  await page.locator('#leftDiffPath').fill(left);
+  await page.locator('#rightDiffPath').fill(right);
+  await page.locator('#diffKeyColumn').fill('id');
+  await page.locator('#runDiffButton').click();
+  await expect(page.locator('#diffResult tr.changed')).toHaveCount(2);
+  const first = await page.locator('.active-diff').getAttribute('data-result-index');
+  await page.locator('#diffNextButton').click();
+  expect(await page.locator('.active-diff').getAttribute('data-result-index')).not.toBe(first);
+  await page.locator('#diffPrevButton').click();
+  expect(await page.locator('.active-diff').getAttribute('data-result-index')).toBe(first);
+  const ada = page.locator('#diffResult tr.changed').filter({ hasText: 'Ada' });
+  await ada.locator('button[title="Apply right row to left file"]').click();
+  await expect.poll(() => readFile(left, 'utf8')).toContain('1,Grace\n');
+  const bob = page.locator('#diffResult tr.changed').filter({ hasText: 'Bob' });
+  await bob.locator('button[title="Apply left row to right file"]').click();
+  await expect.poll(() => readFile(right, 'utf8')).toContain('2,Bob\n');
+  await expect(page.locator('#diffResult tr.changed')).toHaveCount(0);
+  expect(await readFile(left, 'utf8')).toBe('id,name\n1,Grace\n2,Bob\n3,Chen\n');
+  expect(await readFile(right, 'utf8')).toBe('id,name\n3,Chen\n1,Grace\n2,Bob\n');
+});
+
+test('AL-09 read-only, dirty close, overwrite guard and server restart recovery', async ({ page, request, server }, info) => {
+  const path = await fixture(info, 'safety.csv', sample);
+  await page.goto('/');
+  await openFile(page, path);
+  await page.locator('#readOnlyButton').click();
+  await expect(page.locator('#saveButton')).toBeDisabled();
+  await expect(page.locator('#cellValueInput')).toBeDisabled();
+  const id = (await snapshot(page)).documentId;
+  for (const [route, body] of [['/api/edit', { row: 1, col: 1, value: 'bad' }], ['/api/save', {}]]) {
+    const response = await request.post(route, { data: { documentId: id, ...body } });
+    expect(response.status()).toBe(400);
+    expect(await response.text()).toContain('read-only');
+  }
+  expect(await readFile(path, 'utf8')).toBe(sample);
+  await page.locator('#readOnlyButton').click();
+  await editCell(page, 0, 1, 'Recover me');
+  await page.getByRole('button', { name: 'Close safety.csv', exact: true }).click();
+  await expect(page.locator('#dirtyClosePanel')).toBeVisible();
+  await page.locator('#cancelDirtyCloseButton').click();
+  const external = sample.replace('Ada', 'External edit');
+  await writeFile(path, external);
+  await page.locator('#saveButton').click();
+  await expect(page.locator('#externalChangePanel')).toBeVisible();
+  expect(await readFile(path, 'utf8')).toBe(external);
+  await page.locator('#keepExternalChangeButton').click();
+  await expect(page.locator('body')).toHaveAttribute('data-dirty-draft', /safety\.csv/);
+  await page.goto('about:blank');
+  await server.restart();
+  await page.goto('/');
+  await page.locator('.recovery-draft-row .file-button').filter({ hasText: 'safety.csv' }).click();
+  await expect(page.locator('body')).toHaveAttribute('data-recovery-draft-restored', /safety\.csv/);
+  expect((await apiRows(page, request))[1][1]).toBe('Recover me');
+  expect((await snapshot(page)).dirty).toBe(true);
+  expect(await readFile(path, 'utf8')).toBe(external);
+  const clean = await fixture(info, 'unchanged.csv', 'id,name\n1,Unchanged\n');
+  await openFile(page, clean);
+  await page.goto('about:blank');
+  await server.restart();
+  await page.goto('/');
+  await openFile(page, clean);
+  expect((await apiRows(page, request))[1][1]).toBe('Unchanged');
+  expect((await snapshot(page)).dirty).toBe(false);
 });
 
 test.describe('AL-10 focused system clipboard and both locales', () => {

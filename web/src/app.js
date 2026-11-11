@@ -405,6 +405,7 @@ let rowHeight = 28;
 const headerHeight = cssPixelValue("--grid-header-height", 48);
 const rowNumberWidth = 58;
 const windowSize = 160;
+const rowCacheLimit = 4096;
 const minColumnWidth = 92;
 const maxColumnWidth = 420;
 const columnReorderDragThreshold = 8;
@@ -4511,6 +4512,7 @@ let windowStart = 0;
 let windowEnd = 0;
 let loadingWindow = false;
 let windowGeneration = 0;
+let windowRequestController = null;
 let dirty = false;
 let dirtyDraftSaveTimer = 0;
 let dirtyDraftSaveInFlight = false;
@@ -12956,7 +12958,7 @@ function conditionNodesExpression(nodes) {
   return expression;
 }
 
-function conditionExpression(sourceCol, operator, value, valueInput = conditionValue) {
+function conditionExpression(sourceCol, operator, value, valueInput = conditionValue, sqlite = false) {
   if (!Number.isInteger(sourceCol) || sourceCol < 0) {
     status.textContent = t("condition.status.chooseColumn");
     return "";
@@ -13004,31 +13006,38 @@ function conditionExpression(sourceCol, operator, value, valueInput = conditionV
     case "dateOnOrAfter":
       return dateConditionExpression(identifier, ">=", value, valueInput);
     case "gt":
-      return `${identifier} > ${sqlComparisonLiteral(value)}`;
+      return comparisonConditionExpression(identifier, ">", value, sqlite);
     case "gte":
-      return `${identifier} >= ${sqlComparisonLiteral(value)}`;
+      return comparisonConditionExpression(identifier, ">=", value, sqlite);
     case "lt":
-      return `${identifier} < ${sqlComparisonLiteral(value)}`;
+      return comparisonConditionExpression(identifier, "<", value, sqlite);
     case "lte":
-      return `${identifier} <= ${sqlComparisonLiteral(value)}`;
+      return comparisonConditionExpression(identifier, "<=", value, sqlite);
     case "between":
-      return rangeConditionExpression(identifier, value, valueInput, false);
+      return rangeConditionExpression(identifier, value, valueInput, false, sqlite);
     case "notBetween":
-      return rangeConditionExpression(identifier, value, valueInput, true);
+      return rangeConditionExpression(identifier, value, valueInput, true, sqlite);
     default:
       status.textContent = t("condition.status.chooseOperator");
       return "";
   }
 }
 
-function rangeConditionExpression(identifier, value, valueInput, negate) {
+function comparisonConditionExpression(identifier, operator, value, sqlite) {
+  const literal = sqlComparisonLiteral(value);
+  // SQLite source columns are TEXT; explicit numeric Builder rules need a cast.
+  const operand = sqlite && !literal.startsWith("'") ? `CAST(${identifier} AS REAL)` : identifier;
+  return `${operand} ${operator} ${literal}`;
+}
+
+function rangeConditionExpression(identifier, value, valueInput, negate, sqlite = false) {
   const range = conditionRangeParts(value);
   if (!range) {
     status.textContent = t("condition.status.enterRange");
     valueInput.focus();
     return "";
   }
-  const expression = `(${identifier} >= ${sqlComparisonLiteral(range[0])} AND ${identifier} <= ${sqlComparisonLiteral(range[1])})`;
+  const expression = `(${comparisonConditionExpression(identifier, ">=", range[0], sqlite)} AND ${comparisonConditionExpression(identifier, "<=", range[1], sqlite)})`;
   return negate ? `NOT ${expression}` : expression;
 }
 
@@ -15245,6 +15254,7 @@ function submitCellEdits(edits, windowRow, message) {
   profileData = null;
   draw();
   if (!documentId) return;
+  const editedDocumentId = documentId;
   fetch(edits.length > 1 ? "/api/edit-batch" : "/api/edit", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -15257,10 +15267,10 @@ function submitCellEdits(edits, windowRow, message) {
     .then(async (response) => {
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error ?? "edit failed");
+      if (documentId !== editedDocumentId) return;
       windowGeneration++;
       loadingWindow = false;
-      rows = new Map();
-      rowSource = new Map();
+      resetRowCache();
       windowStart = 0;
       windowEnd = 0;
       await maybeLoadWindow(windowRow);
@@ -15270,6 +15280,7 @@ function submitCellEdits(edits, windowRow, message) {
       scheduleDirtyDraftSave();
     })
     .catch((error) => {
+      if (documentId !== editedDocumentId) return;
       status.textContent = localizedCellStatus("editFailed", { message: error.message });
     });
 }
@@ -15534,8 +15545,7 @@ async function createNewFile() {
 
 function loadDocument(document) {
   windowGeneration++;
-  rows = new Map();
-  rowSource = new Map();
+  resetRowCache();
   profileData = null;
   lastSQLResult = null;
   sqlInput.value = defaultSQLQuery;
@@ -17273,8 +17283,7 @@ async function switchOpenFileTab(targetDocumentId, options = {}) {
   loadDocument(document);
   dirty = Boolean(session.dirty);
   restoreOpenFileTabState(tab);
-  rows = new Map();
-  rowSource = new Map();
+  resetRowCache();
   windowStart = 0;
   windowEnd = 0;
   await maybeLoadWindow(selected.row);
@@ -17411,8 +17420,7 @@ function clearCurrentDocumentState(closedName = "") {
   activeEditorGroup = "primary";
   editorGroupActiveTabs = { primary: "", secondary: "" };
   metadata = null;
-  rows = new Map();
-  rowSource = new Map();
+  resetRowCache();
   windowStart = 0;
   windowEnd = 0;
   sourceRowCount = 0;
@@ -17874,6 +17882,27 @@ function ensureSourceRowsForEdits(edits) {
   document.body.dataset.extendedRows = String(sourceRowCount);
 }
 
+function resetRowCache() {
+  windowGeneration++;
+  windowRequestController?.abort();
+  windowRequestController = null;
+  loadingWindow = false;
+  rows = new Map();
+  rowSource = new Map();
+  windowStart = 0;
+  windowEnd = 0;
+}
+
+function trimRowCache() {
+  // The server owns edits. Keep the active window and inspector cell resident.
+  for (const row of rows.keys()) {
+    if (rows.size <= rowCacheLimit) break;
+    if (row === selected.row || (row >= windowStart && row < windowEnd)) continue;
+    rows.delete(row);
+    rowSource.delete(row);
+  }
+}
+
 async function maybeLoadWindow(row) {
   if (!documentId || loadingWindow) return;
   if (row >= sourceRowCount) return;
@@ -17883,28 +17912,40 @@ async function maybeLoadWindow(row) {
   }
   loadingWindow = true;
   const generation = windowGeneration;
+  const requestedDocumentId = documentId;
+  const controller = new AbortController();
+  windowRequestController = controller;
+  let loaded = false;
   const displayStart = Math.max(0, row - 20);
   const sourceStart = viewMapped ? displayStart : displayStart + dataStartRow;
   try {
-    const response = await fetch(`/api/window?id=${encodeURIComponent(documentId)}&start=${sourceStart}&count=${windowSize}`);
+    const response = await fetch(`/api/window?id=${encodeURIComponent(requestedDocumentId)}&start=${sourceStart}&count=${windowSize}`, { signal: controller.signal });
     const payload = await response.json();
     if (!response.ok) throw new Error(payload.error ?? "window load failed");
-    if (generation !== windowGeneration) return;
+    if (generation !== windowGeneration || requestedDocumentId !== documentId || controller !== windowRequestController) return;
     payload.rows.forEach((record, index) => {
       const sourceRow = payload.sourceRows?.[index] ?? payload.start + index;
       const displayRow = viewMapped ? payload.start + index : sourceRow - dataStartRow;
+      rows.delete(displayRow);
       rows.set(displayRow, record);
       rowSource.set(displayRow, sourceRow);
     });
     windowStart = displayStart;
     windowEnd = displayStart + payload.rows.length;
+    trimRowCache();
     sourceRowCount = viewMapped ? payload.totalRows : Math.max(0, payload.totalRows - dataStartRow);
     syncTotalRows();
-    draw();
+    loaded = true;
   } catch (error) {
-    status.textContent = tf("window.status.loadFailed", { message: error.message });
+    if (error.name !== "AbortError" && controller === windowRequestController) {
+      status.textContent = tf("window.status.loadFailed", { message: error.message });
+    }
   } finally {
-    loadingWindow = false;
+    if (controller === windowRequestController) {
+      loadingWindow = false;
+      windowRequestController = null;
+      if (loaded) draw();
+    }
   }
 }
 
@@ -18256,8 +18297,7 @@ async function replaceCurrentQuery(all, options = {}) {
     ? replaceChangePreview(first)
     : String(payload.count);
   invalidateFindState();
-  rows = new Map();
-  rowSource = new Map();
+  resetRowCache();
   windowStart = 0;
   windowEnd = 0;
   if (first) {
@@ -19372,7 +19412,17 @@ function filterDescriptor(display, expression, options = {}) {
     sqlQuery: `SELECT * FROM current WHERE ${expression} LIMIT 500`,
   };
   const builderRows = normalizeConditionBuilderRows(options.builderRows);
-  if (builderRows.length) descriptor.builderRows = builderRows;
+  if (builderRows.length) {
+    descriptor.builderRows = builderRows;
+    const terms = builderRows.map((row) => ({
+      ...row,
+      expression: conditionExpression(Number(row.column), row.operator, row.value, conditionValue, true),
+    }));
+    const sqlExpression = terms.some((row) => row.groupStart || row.groupEnd)
+      ? conditionGroupedExpression(terms)
+      : conditionNodesExpression(terms);
+    if (sqlExpression) descriptor.sqlQuery = `SELECT * FROM current WHERE ${sqlExpression} LIMIT 500`;
+  }
   return descriptor;
 }
 
@@ -19431,8 +19481,7 @@ async function applyFilterRequest(body, label, preserveCol = selected.col, statu
   const descriptor = filterDescriptorFromRequest(body, label, descriptorOptions);
   setActiveFilter(descriptor);
   rememberRecentFilter(body, descriptor);
-  rows = new Map();
-  rowSource = new Map();
+  resetRowCache();
   selected = { row: 0, col: Math.max(0, Math.min(columns.length - 1, preserveCol)) };
   selectionAnchor = { ...selected };
   scrollY = 0;
@@ -19524,8 +19573,7 @@ async function resetViewMappingForReplay(selectedSourceCol = selected.col) {
   }
   viewMapped = false;
   clearSortState();
-  rows = new Map();
-  rowSource = new Map();
+  resetRowCache();
   aggregateRows = [];
   sourceRowCount = Math.max(0, (payload.totalRows ?? 0) - dataStartRow);
   syncTotalRows();
@@ -19569,8 +19617,7 @@ async function applySortKeys(nextKeys, selectedColumn, successMessage = "", opti
   sortKeys = nextKeys;
   sortStable = payload.stable !== false;
   sortDescending = Boolean(primaryKey.descending);
-  rows = new Map();
-  rowSource = new Map();
+  resetRowCache();
   selected = { row: 0, col: Math.max(0, Math.min(columns.length - 1, selectedColumn)) };
   selectionAnchor = { ...selected };
   scrollY = 0;
@@ -19763,8 +19810,7 @@ async function applyColumnValueChecklist() {
   const descriptor = valueFilterDescriptor(sourceCol, values, includeBlank);
   setActiveFilter(descriptor);
   rememberRecentFilter({ mode: "sql", expression: descriptor.expression }, descriptor);
-  rows = new Map();
-  rowSource = new Map();
+  resetRowCache();
   selected = { row: 0, col: column };
   selectionAnchor = { ...selected };
   scrollY = 0;
@@ -19800,8 +19846,7 @@ async function clearView() {
   hiddenSourceColumns = new Set();
   applyHiddenColumns();
   saveHiddenColumnsState();
-  rows = new Map();
-  rowSource = new Map();
+  resetRowCache();
   aggregateRows = [];
   sourceRowCount = Math.max(0, (payload.totalRows ?? 0) - dataStartRow);
   syncTotalRows();
@@ -19950,8 +19995,7 @@ async function hideSelectedRow() {
     return;
   }
   viewMapped = true;
-  rows = new Map();
-  rowSource = new Map();
+  resetRowCache();
   aggregateRows = [];
   sourceRowCount = payload.totalRows ?? Math.max(0, sourceRowCount - (payload.changed ?? 0));
   syncTotalRows();
@@ -19980,8 +20024,7 @@ async function showAllRows() {
   viewMapped = false;
   clearSortState();
   clearActiveFilter();
-  rows = new Map();
-  rowSource = new Map();
+  resetRowCache();
   aggregateRows = [];
   sourceRowCount = Math.max(0, (payload.totalRows ?? 0) - dataStartRow);
   syncTotalRows();
@@ -23369,8 +23412,7 @@ async function applyProfileQuickFix(issue, fix) {
     if (!response.ok) throw new Error(payload.error ?? "quick fix failed");
     dirty = true;
     profileData = null;
-    rows = new Map();
-    rowSource = new Map();
+    resetRowCache();
     windowStart = 0;
     windowEnd = 0;
     windowGeneration++;
@@ -23430,8 +23472,7 @@ async function applyProfileMissingColumnQuickFix(issue, fix) {
       if (!editResponse.ok) throw new Error(editPayload.error ?? "fill column failed");
       dirty = true;
       profileData = null;
-      rows = new Map();
-      rowSource = new Map();
+      resetRowCache();
       windowStart = 0;
       windowEnd = 0;
       windowGeneration++;
