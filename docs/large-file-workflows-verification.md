@@ -8,7 +8,7 @@ Baseline: `bbac755`. The user authorized this goal and progressive commits.
 
 | Checkpoint | Status | Remaining |
 | --- | --- | --- |
-| 1. Contracts, fixtures, feasibility | In progress | Resolve sort backend after below-target SQLite experiments; expand fixture/oracle manifests and XLSX baseline |
+| 1. Contracts, fixtures, feasibility | In progress | DuckDB integration authorized after measured comparison; expand fixture/oracle manifests and XLSX baseline |
 | 2. Unified fast opening | Not started | Production source/range transport, automatic routing, paged CSV index and XLSX integration |
 | 3. Search/filter | Not started | Progressive jobs, disk-backed view maps, UI and complete-result oracles |
 | 4. Global sort/composition | Not started | Chosen engine, complete ordered mappings and both-format UI workflow |
@@ -58,6 +58,8 @@ checks every source ID, complete permutation and full output order; not only sam
 | One key, individual inserts | 28.140 s | 9.542 s | 37.682 s | 47.81 MiB | 443,152,896 bytes |
 | One key, 128-row batches | 16.745 s | 8.912 s | 25.658 s | 50.73 MiB | 443,152,896 bytes |
 | Three keys, batches + covering index | 26.407 s | 13.089 s | 39.496 s | 53.45 MiB | 836,487,680 bytes |
+| One key, covering index + exact-key fast paths | 14.440 s | 7.275 s | 21.716 s | 51.56 MiB | 462,785,024 bytes |
+| Three keys, covering index + exact-key fast paths | 23.400 s | 13.920 s | 37.321 s | 54.08 MiB | 836,487,680 bytes |
 
 All complete-order oracles passed; all totals exceed the proposed 20-second C1
 gate. The experiment includes source hashing and input-oracle checks in preparation;
@@ -73,6 +75,8 @@ Raw files under `.cache/large-workflows/`:
 - `checkpoint1-sort-one.json`
 - `checkpoint1-sort-one-batch.json`
 - `checkpoint1-sort-three-covering.json`
+- `checkpoint1-sqlite-fast-one.json`
+- `checkpoint1-sqlite-fast-three.json`
 
 Reproduction (diagnostic, not formal acceptance):
 
@@ -80,13 +84,104 @@ Reproduction (diagnostic, not formal acceptance):
 WORKFLOW_RUN=checkpoint1-sort-three-covering node tests/large-workflows/run-probe.mjs -csv .cache/alpha/1gb.csv -keys 3
 ```
 
-Decision: the existing pure-Go SQLite candidate is not yet selected for production
-global sorting. A user question proposes an isolated DuckDB comparison before any
-major dependency addition; no new engine has been installed or added to `go.mod`.
+Decision: the existing pure-Go SQLite candidate is not selected for production
+global sorting at these measured throughputs. The user explicitly authorized an
+isolated DuckDB comparison on 2026-11-11. Its dependencies are confined to
+`experiments/duckdb/go.mod`; the product's root `go.mod` remains unchanged.
 The [official Go client](https://duckdb.org/docs/current/clients/go/overview) and
 [memory/spill design](https://duckdb.org/2024/07/09/memory-management) identify it
 as a candidate, not evidence that it meets our correctness/resource/latency gates.
-Independent XLSX/source work continues while that decision is outstanding.
+The user authorized production integration after reviewing the comparison below.
+That integration is next; the comparison's positive results are not product acceptance.
+
+## Authorized DuckDB Comparison
+
+Pinned Go driver `github.com/duckdb/duckdb-go/v2 v2.5.6`, native bindings `v0.3.5`,
+runtime-reported engine `v1.4.5`; macOS ARM64, CGO enabled, Arrow disabled.
+The isolated module is not imported by the product. The comparison binary is about
+58 MiB versus 9.8 MiB for the SQLite/XLSX probe, not a production distribution size.
+External access and extension autoload/autoinstall are disabled. The native spill
+directory is verified to lie inside this run's private scratch directory.
+
+Both engines call the same `internal/workflowprobe.SortCSV`, including source
+hashing, exact keys, timing boundaries, complete row-map write and independent
+five-million-row permutation/order oracle. Sorting never uses `LIMIT` or Float64
+numeric approximations. Each repeat starts a new process/private database; OS file
+caches are uncontrolled, so these are not claimed to be cold-filesystem runs.
+
+Initial DuckDB results with the original key preparation:
+
+| Keys | Prepare | Seal/Map | Total | Peak Backend RSS |
+| --- | --- | --- | --- | --- |
+| 1 | 10.031 s | 1.292 s | 11.323 s | 389.78 MiB |
+| 3 | 15.717 s | 4.172 s | 19.890 s | 380.39 MiB |
+
+Diagnostic key benchmarks exposed repeated normalization/regexp work on common
+integer/date cells. Exact ASCII integer and ISO-date fast paths now preserve the
+original key bytes; non-ASCII, decimal/exponent and other date forms retain the
+general path. Both engines use the improvement. Integer benchmark allocations
+fell from 8 / 569 bytes to 2 / 72 bytes per key; this microbenchmark is diagnostic,
+not an application acceptance result. Ten thousand generated integer cases also
+match the general encoding, in addition to the independent rational-order tests.
+
+Three natural repeats with the improved keys and 256 MiB native buffer budget:
+
+| Keys | Run 1 | Run 2 | Run 3 | Maximum Peak Backend RSS |
+| --- | --- | --- | --- | --- |
+| 1 | 8.356 s | 8.216 s | 8.357 s | 438.56 MiB |
+| 3 | 15.683 s | 15.763 s | 15.617 s | 383.55 MiB |
+
+All full-order/permutation oracles passed. Maximum RSS sampling gap across those
+six runs: 39.10 ms. The configured native buffer budget is not a total RSS cap.
+
+A lower-memory three-key probe (`64MiB`, one worker) completed in **15.563 s**,
+peak backend RSS **185.94 MiB**, with **375,750,656 bytes of observed native spill**.
+Sampled owned-file high water was 419,278,848 bytes, including database, sidecars,
+row-map and spill. Retained bytes after sorting were only 83,528,192, illustrating
+why retained size alone cannot establish the peak-storage gate. Scratch is sampled
+at 100 ms (maximum observed gap 102.48 ms): this proves real spill, not an exact
+upper bound on transient or unlinked storage. LQP-08 still requires formal evidence.
+
+Three further natural repeats at 64 MiB confirmed the complete ordered-row-ID
+digest is identical on every repeat of each workload:
+
+| Keys | Run 1 | Run 2 | Run 3 | Maximum Observed Backend RSS |
+| --- | --- | --- | --- | --- |
+| 1 | 8.561 s | 8.377 s | 8.237 s | 185.59 MiB |
+| 3 | 15.684 s | 14.990 s | 14.855 s | 198.14 MiB |
+
+Observed native spill peaked at 386,596,864 bytes; sampled owned files peaked at
+430,125,056 bytes. One run (`checkpoint1-duckdb-64-3-1`) had an RSS sampling gap of
+**123.871 ms**, and its scratch gap was **125.829 ms**. That interruption is retained
+in the evidence, not discarded or hidden by a new run. Its measured RSS is an
+observation, not proof of a hard peak during the missing interval; the formal
+memory/sampling gate remains pending. The other five RSS gaps were <= 36.79 ms.
+
+Evidence under `.cache/large-workflows/`: `checkpoint1-duckdb-one.json`,
+`checkpoint1-duckdb-three.json`, `checkpoint1-duckdb-fast-{1,3}-{1,2,3}.json`, and
+`checkpoint1-duckdb-spill-64.json`, and `checkpoint1-duckdb-64-{1,3}-{1,2,3}.json`.
+New probe records include pre-build source
+hashes, binary byte size, Go build metadata and runtime identity. Subsequent runs
+also include the complete ordered-row-ID digest. No GC was forced.
+
+Focused native tests cover byte ordering across batches and stable ties for every
+mode/direction, >2^53 integers, invalid/blank values, embedded NULs, full-width
+characters, cancellation of an active native query and joined scratch cleanup.
+The initial setup rejected `temp_directory` as a connector option; the probe now
+verifies the private database's native default spill path instead. The initial
+cross-platform `go mod tidy` was stopped; current-platform `go test -mod=mod`
+resolved only the dependencies needed for this Mac. Other native platforms are
+not certified by this experiment.
+
+The user explicitly authorized production integration on this evidence on
+2026-11-11, including CGO/native binary and RSS tradeoffs. This checkpoint commit
+still keeps DuckDB isolated; subsequent implementation will connect the approved
+engine at the internal query boundary. No LQ/LQP item is marked passed.
+
+```sh
+GOCACHE="$PWD/.cache/go-build" go -C experiments/duckdb test ./... -count=1
+WORKFLOW_ENGINE=duckdb WORKFLOW_RUN=checkpoint1-duckdb-spill-64 node tests/large-workflows/run-probe.mjs -csv .cache/alpha/1gb.csv -keys 3 -memory 64MiB
+```
 
 ## XLSX Shared-String Feasibility
 
@@ -108,23 +203,41 @@ are 94,000,000; preview's string-value cache is 31,744 bytes. RSS interval 25 ms
 maximum gap 35.04 ms. This is a decoder-only result, not browser-file transfer,
 Canvas first-screen or a complete workbook query acceptance.
 
+The first full-cell scan checked 250,001 rows (including the header), all
+6,000,024 cells and source coordinates in **18.281 s**, including **2.560 s**
+dictionary preparation. Peak backend RSS was **16 MiB**; maximum RSS gap 35.06 ms.
+The stricter follow-up continued through the sheet's closing XML and checked the
+same 6,000,024 cells: **20.204 s** including **3.606 s** dictionary preparation,
+peak RSS **16.125 MiB**, maximum RSS gap **86.900 ms**. Both results remain in the
+evidence; they are decoder/oracle checks, not a complete UI/query workflow.
+
 Evidence: `.cache/large-workflows/checkpoint1-xs-generator.json`,
-`checkpoint1-xs-preview.json`, and owned fixture `XS.xlsx`.
+`checkpoint1-xs-preview.json`, `checkpoint1-xs-fullscan.json`,
+`checkpoint1-xs-fullscan-eof.json`, and owned fixture `XS.xlsx`.
 
 ```sh
 WORKFLOW_RUN=checkpoint1-xs-generator node tests/large-workflows/run-probe.mjs -generate-xs .cache/large-workflows/XS.xlsx
 WORKFLOW_RUN=checkpoint1-xs-preview node tests/large-workflows/run-probe.mjs -xlsx .cache/large-workflows/XS.xlsx
+WORKFLOW_RUN=checkpoint1-xs-fullscan node tests/large-workflows/run-probe.mjs -xlsx .cache/large-workflows/XS.xlsx -xlsx-rows 0
 ```
 
 The generator refuses to overwrite a file. Reuse the existing fixture for repeats.
 It writes ZIP/XML incrementally and records source hash/shape. Independent workbook
-reader validation and full sheet oracles still need expansion beyond this preview.
+reader validation and broader sheet/workbook oracles still need expansion. Full
+scans now continue through the sheet's closing XML, not just the final expected
+cell; previews alone stop after their requested row prefix.
 
 ## Focused Verification
 
 - `make test`: passed before changes, and passed with the new foundations.
 - `go test ./pkg/queryview ./pkg/xlsx -count=1`: passed.
 - `go test -race ./pkg/queryview ./pkg/xlsx -count=1`: passed.
+- `go -C experiments/duckdb test ./... -count=1`: passed.
+- `go -C experiments/duckdb test -race ./... -count=1`: passed (Go-side race
+  checks; native C++ is not race-instrumented). The macOS linker emitted an
+  `LC_DYSYMTAB` warning for the race binary; normal probe builds did not emit it.
+- Exact-key fast paths are committed as `31a4644`; the comparison harness and
+  decision ledger are a separate progressive commit before product integration.
 - Exact numeric keys are checked against 10,000 deterministic `math/big.Rat`
   oracle values; tests cover values beyond 2^53, decimal/exponent equivalence,
   full-width characters, prefix reversal, invalid/blank categories and date zones.

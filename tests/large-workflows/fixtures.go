@@ -115,7 +115,13 @@ func generateXS(ctx context.Context, path string) (_ map[string]any, err error) 
 	return map[string]any{"fixture": "XS", "generatorVersion": 1, "rows": xsRows, "columns": xsColumns, "sharedStrings": xsStrings, "sharedStringValueBytes": valueBytes, "sourceBytes": info.Size(), "sourceSHA256": fmt.Sprintf("%x", digest.Sum(nil)), "source": path}, nil
 }
 
-func previewXS(ctx context.Context, path, root string) (map[string]any, error) {
+func previewXS(ctx context.Context, path, root string, limit int) (map[string]any, error) {
+	if limit < 0 || limit > xsRows+1 {
+		return nil, fmt.Errorf("invalid XS row limit")
+	}
+	if limit == 0 {
+		limit = xsRows + 1
+	}
 	started := time.Now()
 	file, err := os.Open(path)
 	if err != nil {
@@ -158,7 +164,7 @@ func previewXS(ctx context.Context, path, root string) (map[string]any, error) {
 			}
 		}
 		count++
-		if count == 160 {
+		if count == limit && limit < xsRows+1 {
 			return xlsx.ErrStopRows
 		}
 		return nil
@@ -166,8 +172,8 @@ func previewXS(ctx context.Context, path, root string) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if count != 160 || book.SharedStrings().Count != xsStrings {
+	if count != limit || book.SharedStrings().Count != xsStrings {
 		return nil, fmt.Errorf("incomplete XS oracle")
 	}
-	return map[string]any{"acceptance": false, "experiment": "xlsx-disk-shared-strings-preview", "source": path, "sourceBytes": info.Size(), "rows": count, "sharedStrings": book.SharedStrings(), "prepareMs": prepared.Sub(started).Milliseconds(), "totalMs": time.Since(started).Milliseconds(), "oracle": "all 3840 preview cells, source coordinates, high shared-string references"}, nil
+	return map[string]any{"acceptance": false, "experiment": "xlsx-disk-shared-strings-scan", "source": path, "sourceBytes": info.Size(), "rows": count, "sharedStrings": book.SharedStrings(), "prepareMs": prepared.Sub(started).Milliseconds(), "totalMs": time.Since(started).Milliseconds(), "oracle": fmt.Sprintf("all %d cells, source coordinates, high shared-string references", count*xsColumns)}, nil
 }
