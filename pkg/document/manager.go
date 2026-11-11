@@ -74,6 +74,7 @@ type QuoteValueRuleResult struct {
 type Session struct {
 	ID                       string            `json:"id"`
 	SourceKind               SourceKind        `json:"sourceKind"`
+	SourceID                 string            `json:"sourceId,omitempty"`
 	DisplayName              string            `json:"displayName"`
 	OriginalPath             string            `json:"originalPath"`
 	WorkingPath              string            `json:"workingPath"`

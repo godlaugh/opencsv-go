@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"sync"
 
+	"github.com/opencsv/opencsv/pkg/bytesource"
 	"github.com/opencsv/opencsv/pkg/csvcore"
 )
 
@@ -41,6 +42,7 @@ type largeReadSession struct {
 	options    csvcore.OpenOptions
 	index      csvcore.ProgressiveIndex
 	offsets    *csvcore.PagedOffsets
+	ranges     *bytesource.Ranges
 	job        *indexJob
 	windows    *windowEpoch
 	restarting bool
@@ -136,6 +138,41 @@ func (manager *Manager) OpenLargePathContext(ctx context.Context, path, displayN
 	if err != nil {
 		return nil, err
 	}
+	large := &largeReadSession{base: base, options: options, index: index, windows: newWindowEpoch()}
+	return manager.admitLarge(ctx, path, displayName, SourceFile, doc, large)
+}
+
+// OpenRangeContext transfers source ownership only after successful admission.
+// An unsealed browser source is readable only through its blocking range reader.
+func (manager *Manager) OpenRangeContext(ctx context.Context, source *bytesource.Ranges, displayName string) (*Session, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if source == nil {
+		return nil, errors.New("file source is required")
+	}
+	if source.Size() <= LargeFileThreshold || isXLSXPath(displayName) {
+		return nil, errors.New("range-backed CSV opening requires a large CSV/TSV source")
+	}
+	options := csvcore.OpenOptions{PreviewRows: 160}
+	doc, index, err := prepareRangePreview(ctx, source, displayName, options)
+	if err != nil {
+		return nil, err
+	}
+	large := &largeReadSession{ranges: source, options: options, index: index, windows: newWindowEpoch()}
+	return manager.admitLarge(ctx, "", displayName, SourceUpload, doc, large)
+}
+
+func prepareRangePreview(ctx context.Context, source *bytesource.Ranges, name string, options csvcore.OpenOptions) (csvcore.Document, csvcore.ProgressiveIndex, error) {
+	reader, err := source.Open(ctx)
+	if err != nil {
+		return csvcore.Document{}, csvcore.ProgressiveIndex{}, err
+	}
+	defer reader.Close()
+	return csvcore.ReadProgressivePreview(ctx, reader, name, source.Size(), options)
+}
+
+func (manager *Manager) admitLarge(ctx context.Context, path, displayName string, kind SourceKind, doc csvcore.Document, large *largeReadSession) (*Session, error) {
 	manager.mu.Lock()
 	defer manager.mu.Unlock()
 	if manager.closed {
@@ -158,11 +195,14 @@ func (manager *Manager) OpenLargePathContext(ctx context.Context, path, displayN
 	if displayName == "" {
 		displayName = filepath.Base(path)
 	}
-	large := &largeReadSession{base: base, options: options, index: index, windows: newWindowEpoch()}
-	session := &Session{ID: id, SourceKind: SourceFile, DisplayName: displayName, OriginalPath: path, WorkingPath: path,
+	index := large.index
+	session := &Session{ID: id, SourceKind: kind, DisplayName: displayName, OriginalPath: path, WorkingPath: path,
 		Document: doc, Edits: make(map[Cell]string), ReadOnly: true, large: large,
 		LargeRead: &LargeReadStatus{Mode: "large-read", Reason: "large-file-read-only", Generation: 1, State: "queued",
-			FileBytes: base.Size(), ProcessedBytes: index.ProcessedBytes, IndexedRows: index.Rows, AvailableRows: index.Rows}}
+			FileBytes: doc.Metadata.SizeBytes, ProcessedBytes: index.ProcessedBytes, IndexedRows: index.Rows, AvailableRows: index.Rows}}
+	if large.ranges != nil {
+		session.SourceID = large.ranges.ID()
+	}
 	session.recordKnownFileState()
 	manager.sessions[id] = session
 	manager.startIndexLocked(session)
@@ -205,13 +245,8 @@ func (manager *Manager) runIndex(id string, large *largeReadSession, job *indexJ
 	}
 	session.LargeRead.State = "indexing"
 	manager.mu.Unlock()
-	file, err := os.Open(path)
+	reader, file, err := openLargeSource(job.ctx, large, path, base)
 	if err != nil {
-		failure = ErrLargeSourceStale
-		return
-	}
-	if err := checkLargeVersion(path, file, base); err != nil {
-		_ = file.Close()
 		failure = err
 		return
 	}
@@ -221,7 +256,7 @@ func (manager *Manager) runIndex(id string, large *largeReadSession, job *indexJ
 	}
 	offsets, err := newOffsets()
 	if err != nil {
-		_ = file.Close()
+		_ = reader.Close()
 		failure = err
 		return
 	}
@@ -229,22 +264,25 @@ func (manager *Manager) runIndex(id string, large *largeReadSession, job *indexJ
 	session = manager.sessions[id]
 	if session == nil || session.large != large || large.job != job || job.ctx.Err() != nil {
 		manager.mu.Unlock()
-		_ = file.Close()
+		_ = reader.Close()
 		_ = offsets.Close()
 		failure = context.Canceled
 		return
 	}
 	large.offsets = offsets
 	manager.mu.Unlock()
-	var source io.ReadCloser = file
-	if manager.indexSource != nil {
+	var source io.ReadCloser = &largeSequentialReader{Reader: io.NewSectionReader(reader, 0, metadata.SizeBytes), Closer: reader}
+	if file != nil {
+		source = file
+	}
+	if file != nil && manager.indexSource != nil {
 		source = manager.indexSource(file)
 	}
 	result, failure = csvcore.BuildProgressiveIndex(job.ctx, source, metadata, csvcore.ProgressiveIndexOptions{OffsetStore: offsets}, func(index csvcore.ProgressiveIndex) error {
 		if err := job.ctx.Err(); err != nil {
 			return err
 		}
-		if err := checkLargeVersion(path, file, base); err != nil {
+		if err := checkLargeSource(large, path, file, base); err != nil {
 			return err
 		}
 		manager.mu.Lock()
@@ -257,7 +295,7 @@ func (manager *Manager) runIndex(id string, large *largeReadSession, job *indexJ
 		return nil
 	})
 	if failure == nil {
-		failure = checkLargeVersion(path, nil, base)
+		failure = checkLargeSource(large, path, nil, base)
 	}
 }
 
@@ -347,7 +385,7 @@ func (manager *Manager) IndexStatus(id string) (LargeReadStatus, error) {
 	}
 	large, base, path, generation := session.large, session.large.base, session.WorkingPath, session.LargeRead.Generation
 	manager.mu.Unlock()
-	if checkLargeVersion(path, nil, base) != nil {
+	if checkLargeSource(large, path, nil, base) != nil {
 		manager.markLargeStale(id, large, generation)
 	}
 	manager.mu.Lock()
@@ -411,13 +449,18 @@ func (manager *Manager) ReadLargeWindow(ctx context.Context, id string, generati
 	if err := manager.largeWindowContextError(ctx, id, large); err != nil {
 		return LargeWindow{}, err
 	}
-	file, err := os.Open(path)
+	reader, file, err := openLargeSource(ctx, large, path, base)
 	if err != nil {
-		manager.markLargeStale(id, large, generation)
-		return LargeWindow{}, ErrLargeSourceStale
+		if errors.Is(err, ErrLargeSourceStale) {
+			manager.markLargeStale(id, large, generation)
+		}
+		return LargeWindow{}, err
 	}
-	defer closeFileOnCancel(ctx, file)()
-	versionErr := checkLargeVersion(path, file, base)
+	defer reader.Close()
+	if file != nil {
+		defer closeFileOnCancel(ctx, file)()
+	}
+	versionErr := checkLargeSource(large, path, file, base)
 	if err := manager.largeWindowContextError(ctx, id, large); err != nil {
 		return LargeWindow{}, err
 	}
@@ -425,15 +468,15 @@ func (manager *Manager) ReadLargeWindow(ctx context.Context, id string, generati
 		manager.markLargeStale(id, large, generation)
 		return LargeWindow{}, versionErr
 	}
-	var source io.ReaderAt = file
-	if manager.windowSource != nil {
+	var source io.ReaderAt = reader
+	if file != nil && manager.windowSource != nil {
 		source = manager.windowSource(ctx, file)
 	}
 	window, err := csvcore.ReadProgressiveWindow(ctx, source, metadata, index, start, count)
 	if err := manager.largeWindowContextError(ctx, id, large); err != nil {
 		return LargeWindow{}, err
 	}
-	versionErr = checkLargeVersion(path, file, base)
+	versionErr = checkLargeSource(large, path, file, base)
 	if err := manager.largeWindowContextError(ctx, id, large); err != nil {
 		return LargeWindow{}, err
 	}
@@ -526,9 +569,16 @@ func (manager *Manager) RetryIndexContext(ctx context.Context, id string, genera
 	}()
 	manager.stopLargeWork(large, false)
 	manager.mu.Lock()
-	path, options := manager.sessions[id].WorkingPath, large.options
+	path, name, options := manager.sessions[id].WorkingPath, manager.sessions[id].DisplayName, large.options
 	manager.mu.Unlock()
-	doc, index, base, err := manager.prepareLargePreview(ctx, path, options)
+	var doc csvcore.Document
+	var index csvcore.ProgressiveIndex
+	var base os.FileInfo
+	if large.ranges != nil {
+		doc, index, err = prepareRangePreview(ctx, large.ranges, name, options)
+	} else {
+		doc, index, base, err = manager.prepareLargePreview(ctx, path, options)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -544,7 +594,7 @@ func (manager *Manager) RetryIndexContext(ctx context.Context, id string, genera
 	large.windows = newWindowEpoch()
 	session.Document = doc
 	session.LargeRead = &LargeReadStatus{Mode: "large-read", Reason: "large-file-read-only", Generation: generation + 1, State: "queued",
-		ProcessedBytes: index.ProcessedBytes, FileBytes: base.Size(), IndexedRows: index.Rows, AvailableRows: index.Rows}
+		ProcessedBytes: index.ProcessedBytes, FileBytes: doc.Metadata.SizeBytes, IndexedRows: index.Rows, AvailableRows: index.Rows}
 	session.recordKnownFileState()
 	manager.startIndexLocked(session)
 	snapshot := cloneSession(session)
@@ -568,8 +618,44 @@ func (manager *Manager) closeLarge(id string, large *largeReadSession) (*Session
 	delete(manager.sessions, id)
 	manager.mu.Unlock()
 	manager.stopLargeWork(large, false)
-	if large.offsets != nil {
-		return snapshot, large.offsets.Close()
+	var sourceErr error
+	if large.ranges != nil {
+		sourceErr = large.ranges.Close()
 	}
-	return snapshot, nil
+	if large.offsets != nil {
+		return snapshot, errors.Join(sourceErr, large.offsets.Close())
+	}
+	return snapshot, sourceErr
+}
+
+type largeReader interface {
+	io.ReaderAt
+	io.Closer
+}
+type largeSequentialReader struct {
+	io.Reader
+	io.Closer
+}
+
+func openLargeSource(ctx context.Context, large *largeReadSession, path string, base os.FileInfo) (largeReader, *os.File, error) {
+	if large.ranges != nil {
+		reader, err := large.ranges.Open(ctx)
+		return reader, nil, err
+	}
+	file, err := os.Open(path)
+	if err != nil {
+		return nil, nil, ErrLargeSourceStale
+	}
+	if err := checkLargeVersion(path, file, base); err != nil {
+		_ = file.Close()
+		return nil, nil, err
+	}
+	return file, file, nil
+}
+
+func checkLargeSource(large *largeReadSession, path string, file *os.File, base os.FileInfo) error {
+	if large.ranges != nil {
+		return nil
+	}
+	return checkLargeVersion(path, file, base)
 }

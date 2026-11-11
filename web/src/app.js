@@ -1,5 +1,9 @@
 import { recoveryStore } from "./recovery-store.js";
 import { mountWorkbench } from "./workbench.js";
+import { createRangeUpload } from "./range-upload.js";
+
+const fileTransfers = new Map();
+const pendingFileTransfers = new Map();
 
 const workbench = mountWorkbench({
   command: (id) => executeCommand(id),
@@ -15442,6 +15446,8 @@ function stopLargeReadChecks() {
 }
 
 function beginDocumentActivation(target = "") {
+  for (const transfer of pendingFileTransfers.values()) void transfer.close();
+  pendingFileTransfers.clear();
   documentActivationTarget = target;
   stopLargeReadChecks();
   largeReadControl = null;
@@ -15835,20 +15841,43 @@ async function uploadAndOpen(file) {
   captureActiveOpenFileTabState();
   saveCurrentScrollPosition();
   status.textContent = tf("file.status.opening", { path: file.name });
-  const formData = new FormData();
-  formData.append("file", file);
-  const payload = await requestDocumentActivation("/api/upload-open", {
-    method: "POST",
-    body: formData,
-  }, activation);
+  let transfer;
+  let payload;
+  try {
+    if (file.size > 10_000_000 && !file.name.toLowerCase().endsWith(".xlsx")) {
+      transfer = await createRangeUpload(file, error => {
+        if (fileTransfers.get(documentId)?.id === transfer?.id) status.textContent = error.message;
+      });
+      if (activation !== documentActivationVersion) { await transfer.close(); return; }
+      pendingFileTransfers.set(activation, transfer);
+      payload = await requestDocumentActivation(transfer.openURL, { method: "POST", signal: transfer.signal }, activation);
+      if (!payload) { await transfer.close(); return; }
+      if (payload.sourceId !== transfer.id) throw new Error("file source identity changed");
+      if (transfer.failure) throw transfer.failure;
+      fileTransfers.set(payload.documentId, transfer);
+    } else {
+      const formData = new FormData();
+      formData.append("file", file);
+      payload = await requestDocumentActivation("/api/upload-open", { method: "POST", body: formData }, activation);
+    }
+  } catch (error) {
+    if (payload?.documentId) {
+      await fetch("/api/close", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ documentId: payload.documentId, force: true }) }).catch(() => {});
+    }
+    await transfer?.close();
+    throw transfer?.failure || error;
+  } finally {
+    pendingFileTransfers.delete(activation);
+  }
   if (!payload) return;
 
   documentId = payload.documentId;
   metadata = payload.document.metadata;
-  readOnly = false;
+  readOnly = Boolean(payload.readOnly);
   externalFileChanged = false;
   clearStructureClipboard();
-  loadDocument(payload.document);
+  loadDocument(payload.document, payload.largeRead);
   pathInput.value = file.name;
   updateFormatRulePlaceholder(file.name);
   updateFileList(file.name, "temporary upload", totalRows, {
@@ -17810,6 +17839,9 @@ async function closeOpenFileTab(targetDocumentId, options = {}) {
     return false;
   }
 
+  const transfer = fileTransfers.get(targetDocumentId);
+  fileTransfers.delete(targetDocumentId);
+  await transfer?.close();
   const closedName = target?.name || payload.displayName || "tab";
   const closedGroup = tabGroup(target);
   const targetDraftID = target?.detail && target.detail !== "temporary upload"
@@ -26321,6 +26353,14 @@ replaceInput.addEventListener("input", clearReplacePreview);
 window.addEventListener("resize", resize);
 window.addEventListener("pagehide", saveWindowGeometryNow);
 window.addEventListener("pagehide", () => {
+  for (const transfer of pendingFileTransfers.values()) void transfer.close();
+  for (const [id, transfer] of fileTransfers) {
+    void transfer.close();
+    void fetch("/api/close", { method: "POST", keepalive: true, headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ documentId: id, force: true }) }).catch(() => {});
+  }
+  pendingFileTransfers.clear();
+  fileTransfers.clear();
   stopLargeReadChecks();
   largeCopyController?.abort();
   windowRequestController?.abort();

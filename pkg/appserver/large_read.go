@@ -45,9 +45,17 @@ func sessionForBrowser(session *docstore.Session) browserSession {
 }
 
 func writeSessionJSON(w http.ResponseWriter, r *http.Request, session *docstore.Session, value any) error {
+	limit := 0
+	if session.LargeRead != nil {
+		limit = maxLargeSessionResponseBytes
+	}
+	return writeJSONDelivery(w, r, value, limit)
+}
+
+func writeJSONDelivery(w http.ResponseWriter, r *http.Request, value any, limit int) error {
 	data, err := json.Marshal(value)
-	if err == nil && session.LargeRead != nil && len(data)+1 > maxLargeSessionResponseBytes {
-		err = errors.New("large-file session response exceeds 1 MiB")
+	if err == nil && limit > 0 && len(data)+1 > limit {
+		err = errors.New("response exceeds its byte budget")
 	}
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err)

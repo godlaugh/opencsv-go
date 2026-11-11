@@ -1,6 +1,6 @@
 # Large-File Workflow Verification
 
-Status: active, checkpoint 1 and the paged-index slice of checkpoint 2 in progress,
+Status: active, checkpoint 1 and the paged-index/browser-CSV slices of checkpoint 2 in progress,
 2026-11-11. No LQ/LQP case accepted yet.
 Scope: [next-goal-large-file-workflows.md](next-goal-large-file-workflows.md).
 Baseline: `bbac755`. The user authorized this goal and progressive commits.
@@ -10,16 +10,83 @@ Baseline: `bbac755`. The user authorized this goal and progressive commits.
 | Checkpoint | Status | Remaining |
 | --- | --- | --- |
 | 1. Contracts, fixtures, feasibility | In progress | C1/C10 frozen; DuckDB foundation integrated; expand remaining XLSX/edge fixtures and oracles |
-| 2. Unified fast opening | In progress | Paged CSV offsets integrated into path sessions; source/range transport, automatic routing, wider CSV formats and XLSX integration remain |
+| 2. Unified fast opening | In progress | Paged path sessions and browser CSV range opening integrated; wider CSV formats, legacy import routes and XLSX integration remain |
 | 3. Search/filter | Not started | Progressive jobs, disk-backed view maps, UI and complete-result oracles |
 | 4. Global sort/composition | Not started | Chosen engine, complete ordered mappings and both-format UI workflow |
 | 5. Reliability/regression | Not started | Source/job lifecycle, failure matrix and applicable legacy acceptance |
 | 6. Formal acceptance/handoff | Not started | Every LQ/LQP gate, approved desktop interval, final trial guide and cleanup |
 
 The [contract](large-file-workflows-contract.md) freezes source/view ownership,
-query states and typed/stable ordering. Path sessions now use disk-paged offsets,
-but the running preview and product's opening/query restrictions are not yet
-replaced. No complete user-facing workflow is claimed fixed by these tests.
+query states and typed/stable ordering. Path sessions use disk-paged offsets, and
+ordinary browser CSV selection now routes large files through bounded ranges.
+The existing user preview server was not restarted. Query restrictions and XLSX
+whole-file preparation are not yet replaced, and no complete workflow is accepted.
+
+## Browser Range Opening
+
+The ordinary file input now selects a range-backed source for CSV/TSV above the
+internal small-editing threshold, without asking the user to choose a mode.
+The browser sends `File.slice()` bodies of at most 4 MiB, up to four concurrent
+requests. It does not build a whole-file array buffer or multipart body for this
+route. The server creates an opaque source ID and owns its sparse staging file,
+availability bitmap, small bounded bitmap cache and ownership manifest. Missing
+blocks wait for delivery rather than reading sparse holes as zeroes or EOF.
+Only exact-length, fully written blocks become visible; delivered blocks cannot
+be overwritten. Source sealing requires every declared byte range.
+
+The existing preview, paged-index and window readers now consume these sources.
+Uploaded sessions have no guessed original/working path or save-back destination.
+Retries keep the same immutable source ID; closing a document joins index/window
+readers and block writers before deleting its staging/offset directories. Failed
+source/open response delivery also releases ownership. Unused source admissions
+expire after 30 seconds. The service handles SIGINT/SIGTERM by closing HTTP work
+and joining/releasing owned sessions and sources before returning.
+
+Headless Playwright diagnostics used the actual file chooser and visible Canvas
+pixels plus a cell click, without desktop input or clipboard permission:
+
+| Workload | First Screen + Selection | Complete Transfer + Index | Transferred Bytes / Requests |
+| --- | --- | --- | --- |
+| C1, 1,090,774,595 bytes | 133.000 ms | 5.925 s | 1,090,774,595 / 261 |
+| C1, final-code follow-up | 129.940 ms | 4.905 s | 1,090,774,595 / 261 |
+| C10, 11,307,744,299 bytes | 128.931 ms | 58.121 s | 11,307,744,299 / 2,696 |
+
+At both first-screen samples, only **4,194,304 bytes** had been delivered and the
+source was explicitly unsealed. Full indexing reached 5,000,001 / 50,000,001
+records including the header; tail values and source coordinates matched.
+All HTTP block bodies were <= 4 MiB; their exact summed lengths matched each
+file without repeated ranges. The browser test rejects large `arrayBuffer()`
+calls and use of the old multipart route, captures screenshots and checks Canvas
+occupancy. Closing through the UI removed each source. Separate API tests hash
+the entire staged fixture against its original bytes and exercise range retries.
+
+A shutdown diagnostic terminated the owned server after first-screen publication
+while its source/index were still active. Exit code was 0; its isolated scratch
+directory changed from one source plus one offset store to empty. No browser
+window, keyboard/mouse on the physical desktop, system clipboard or display
+setting was used. Existing user/preview servers were not touched.
+
+The first browser diagnostic completed the data path but its size assertion used
+Playwright's abbreviated request headers, which omitted Content-Length. It was
+corrected to `allHeaders()` before the successful runs; no body-size threshold was
+relaxed. That failed harness exit also exposed missing SIGTERM cleanup. The two
+identified task-owned directories were inspected and removed, signal handling
+was fixed, and the interrupted-source cleanup test now covers that case.
+
+Evidence: `.cache/large-workflows/range-upload.json`, `range-upload-final.json`, `range-upload-c10.json`,
+their `*-preview.png` screenshots, and `range-upload-shutdown.json`. These remain
+**diagnostics, not LQ/LQP passes**: two C1 diagnostics and one C10 run are recorded,
+without RSS sampling or the required small editable tab. Full query composition,
+non-UTF-8/long-record CSV paths, XLSX integration, transport-failure retained-view
+behavior, forced-crash recovery and the old multipart/import boundary remain open.
+The historical baseline script records the old behavior and is not a current
+expectation for the newly routed file chooser.
+
+```sh
+node tests/large-workflows/range-upload.mjs
+WORKFLOW_SOURCE=.cache/large-workflows/C10.csv WORKFLOW_RUN=range-upload-c10 node tests/large-workflows/range-upload.mjs
+WORKFLOW_RUN=range-upload-shutdown WORKFLOW_STOP_EARLY=1 node tests/large-workflows/range-upload.mjs
+```
 
 ## C10 Fixture and Paged Index
 
@@ -345,6 +412,11 @@ cell; previews alone stop after their requested row prefix.
   offsets, including concurrent prefix reads, partial-page growth, cache bounds,
   write/flush/read failure, cancellation, source preservation and retry/close
   cleanup. Three open/retry/close cycles left no owned offset directories.
+- `go test -race ./pkg/bytesource ./pkg/document ./pkg/appserver -count=1`:
+  passed with range-backed sources. Tests cover missing-byte blocking, tail before
+  prefix, short/oversized/unrequested writes, immutable publication, cancellation,
+  blocked-writer shutdown, first preview before transfer completion, full staged
+  byte hashing, retry identity and source/offset cleanup.
 - `go test ./internal/workflowprobe ./tests/large-workflows -count=1`: passed,
   including frozen manifests, generator equivalence and window-oracle checks.
 - `go -C experiments/duckdb test ./... -count=1`: passed.
@@ -363,8 +435,8 @@ cell; previews alone stop after their requested row prefix.
   dictionary cache, malformed inputs and cleanup. A deliberately unsupported
   compression method on an unused ZIP part proves it is not opened. Preview
   stops before an invalid sheet suffix; full iteration reports that error.
-- `git diff --check`: passed. Paged offsets are connected to existing large-path
-  sessions; native query and XLSX source/job/UI integration remain pending.
+- `git diff --check`: passed. Paged offsets and browser CSV ranges are connected
+  to sessions; native query and XLSX source/job/UI integration remain pending.
 
 ## Environment and Pending Acceptance
 

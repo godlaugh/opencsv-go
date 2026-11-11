@@ -8,9 +8,12 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
+	"syscall"
 	"time"
 
 	"github.com/opencsv/opencsv/pkg/commands"
@@ -22,9 +25,13 @@ import (
 )
 
 type Server struct {
-	mux       *http.ServeMux
-	webDir    string
-	documents *docstore.Manager
+	mux           *http.ServeMux
+	webDir        string
+	documents     *docstore.Manager
+	sourceMu      sync.Mutex
+	sources       map[string]*browserSource
+	sourcesClosed bool
+	sourceWorkers sync.WaitGroup
 }
 
 const (
@@ -38,6 +45,7 @@ func New(webDir string) *Server {
 		mux:       http.NewServeMux(),
 		webDir:    webDir,
 		documents: docstore.NewManager(),
+		sources:   make(map[string]*browserSource),
 	}
 	server.routes()
 	return server
@@ -49,6 +57,7 @@ func (server *Server) Handler() http.Handler {
 
 func (server *Server) Close() {
 	server.documents.CloseAll()
+	server.closeSources()
 }
 
 func (server *Server) routes() {
@@ -59,6 +68,12 @@ func (server *Server) routes() {
 	server.mux.HandleFunc("POST /api/file-sample", server.handleFileSample)
 	server.mux.HandleFunc("POST /api/new", server.handleNew)
 	server.mux.HandleFunc("POST /api/upload-open", server.handleUploadOpen)
+	server.mux.HandleFunc("POST /api/sources", server.handleCreateSource)
+	server.mux.HandleFunc("GET /api/sources/{source}", server.handleSourceStatus)
+	server.mux.HandleFunc("GET /api/sources/{source}/requests", server.handleSourceRequests)
+	server.mux.HandleFunc("PUT /api/sources/{source}/blocks/{block}", server.handleSourceBlock)
+	server.mux.HandleFunc("POST /api/sources/{source}/open", server.handleOpenSource)
+	server.mux.HandleFunc("DELETE /api/sources/{source}", server.handleDeleteSource)
 	server.mux.HandleFunc("GET /api/session", server.handleSession)
 	server.mux.HandleFunc("POST /api/close", server.handleClose)
 	server.mux.HandleFunc("GET /api/window", server.handleWindow)
@@ -163,6 +178,7 @@ type openResponse struct {
 	DocumentID  string                    `json:"documentId"`
 	Document    browserDocument           `json:"document"`
 	SourceKind  docstore.SourceKind       `json:"sourceKind,omitempty"`
+	SourceID    string                    `json:"sourceId,omitempty"`
 	DisplayName string                    `json:"displayName,omitempty"`
 	ReadOnly    bool                      `json:"readOnly"`
 	LargeRead   *docstore.LargeReadStatus `json:"largeRead,omitempty"`
@@ -300,6 +316,7 @@ func openResponseFromSession(session *docstore.Session) openResponse {
 		DocumentID:  session.ID,
 		Document:    documentForBrowser(session.Document),
 		SourceKind:  session.SourceKind,
+		SourceID:    session.SourceID,
 		DisplayName: session.DisplayName,
 		ReadOnly:    session.ReadOnly,
 		LargeRead:   session.LargeRead,
@@ -2166,5 +2183,24 @@ func listenAndServe(addr string, webDir string, diagnostics bool) error {
 		server.EnableDiagnostics()
 	}
 	fmt.Printf("opencsv listening on http://%s\n", addr)
-	return http.ListenAndServe(addr, server.Handler())
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	httpServer := &http.Server{Addr: addr, Handler: server.Handler()}
+	finished, stopped := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(stopped)
+		select {
+		case <-ctx.Done():
+			_ = httpServer.Close()
+			server.Close()
+		case <-finished:
+		}
+	}()
+	err := httpServer.ListenAndServe()
+	close(finished)
+	<-stopped
+	if errors.Is(err, http.ErrServerClosed) && ctx.Err() != nil {
+		return nil
+	}
+	return err
 }

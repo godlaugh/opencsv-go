@@ -4,7 +4,7 @@
 
 Status updated: 2026-11-11. Accepted reading implementation: `0954430`;
 current workbench implementation: `bbac755`. New workflow goal is active,
-checkpoint 1 and checkpoint 2's paged-index slice in progress; none of its
+checkpoint 1 and checkpoint 2's paged-index/browser-CSV slices in progress; none of its
 acceptance gates has passed yet.
 Keep the original M0-M7 numbering below; implementation has progressed across
 milestones rather than completing them strictly in order.
@@ -56,7 +56,9 @@ decoding are implemented. The user approved DuckDB integration; the native query
 foundation now lives in the Go package, but the source/job/UI workflow is not yet
 connected. Path sessions now use disk-paged row offsets; an 11.3 GB / 50-million-row
 CSV passed complete index/hash and sampled window-cell diagnostics with bounded
-memory. This is not full query or browser acceptance. See
+memory. Ordinary browser CSV selection now uses bounded byte ranges; C1 and C10
+passed first-preview/full-index/tail-window diagnostics, plus mid-transfer service
+shutdown cleanup. This is not full CSV/XLSX query or formal browser acceptance. See
 [the active verification ledger](large-file-workflows-verification.md).
 
 ## M0: Foundation
