@@ -16993,12 +16993,14 @@ window.__opencsvParseHTMLTable = parseHTMLTable;
 
 function updateFileList(name, detail, rowCount, options = {}) {
   const group = currentOpenTargetGroup(options);
+  const entryDocumentId = options.documentId || documentId;
+  const previousKind = activeFileEntry?.documentId === entryDocumentId ? activeFileEntry.sourceKind : "";
   activeFileEntry = {
     name,
     detail,
     rowCount,
-    documentId: options.documentId || documentId,
-    sourceKind: options.sourceKind || "",
+    documentId: entryDocumentId,
+    sourceKind: options.sourceKind || previousKind || "file",
     group,
     dirty,
     readOnly,
@@ -18337,7 +18339,7 @@ async function previewReplace(options = {}) {
     return;
   }
   const first = payload.changes?.[0];
-  if (first) {
+  if (first && !search.inSelection) {
     const displayRow = Math.max(0, first.row - dataStartRow);
     const visibleCol = Math.max(0, visibleColForSource(first.col));
     selected = { row: displayRow, col: visibleCol };
@@ -21372,6 +21374,10 @@ async function saveDocumentToPath(path = "", options = {}) {
   }
   const saveAction = options.saveAs ? t("file.saveAs") : t("file.save");
   if (!ensureEditable(saveAction)) return;
+  if (!path && activeFileEntry?.sourceKind && activeFileEntry.sourceKind !== "file") {
+    openSaveAsDialog();
+    return;
+  }
   const draftIDBeforeSave = dirtyDraftID();
   status.textContent = options.saveAs ? tf("saveAs.status.savingAs", { path }) : t("saveAs.status.saving");
   const response = await fetch("/api/save", {
@@ -21405,7 +21411,8 @@ async function saveDocumentToPath(path = "", options = {}) {
   if (payload.path) {
     metadata = metadata ? { ...metadata, path: payload.path } : metadata;
     pathInput.value = payload.path;
-    updateFileList(fileNameFromPath(payload.path), payload.path, totalRows, { remember: true, documentId });
+    updateFileList(fileNameFromPath(payload.path), payload.path, totalRows, { remember: true, documentId, sourceKind: "file" });
+    delete document.body.dataset.openSourceKind;
     updateFormatRulePlaceholder(payload.path);
     delete document.body.dataset.newFile;
   } else {

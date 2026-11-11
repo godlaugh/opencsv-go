@@ -1,4 +1,4 @@
-.PHONY: fmt test bench web serve
+.PHONY: fmt test test-ui test-perf bench web serve
 
 GO_BUILD_CACHE ?= $(CURDIR)/.cache/go-build
 
@@ -7,6 +7,12 @@ fmt:
 
 test:
 	GOCACHE=$(GO_BUILD_CACHE) go test ./...
+
+test-ui:
+	npx playwright test --project=workflows
+
+test-perf:
+	npx playwright test --project=performance
 
 bench:
 	GOCACHE=$(GO_BUILD_CACHE) go run ./cmd/opencsv bench -rows 100000 -cols 16 -out /tmp/opencsv-bench.csv

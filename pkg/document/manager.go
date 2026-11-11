@@ -1785,6 +1785,9 @@ func (manager *Manager) SaveWithOptions(id string, path string, createBackup boo
 	if session.ReadOnly {
 		return csvcore.SaveResult{}, errors.New("document is read-only")
 	}
+	if path == "" && session.SourceKind != SourceFile {
+		return csvcore.SaveResult{}, errors.New("temporary document requires an explicit save destination")
+	}
 	records, err := recordsForSession(session)
 	if err != nil {
 		return csvcore.SaveResult{}, err
@@ -1853,6 +1856,8 @@ func (manager *Manager) SaveWithOptions(id string, path string, createBackup boo
 			current.Document = refreshed
 			current.WorkingPath = refreshedWorkingPath
 			current.OriginalPath = outputPath
+			current.SourceKind = SourceFile
+			current.DisplayName = filepath.Base(outputPath)
 		}
 		current.recordKnownFileState()
 	}

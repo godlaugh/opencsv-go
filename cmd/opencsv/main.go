@@ -978,6 +978,11 @@ func bench(args []string) error {
 		return err
 	}
 	windowDuration := time.Since(windowStartTime)
+	var firstWindowRow, lastWindowRow []string
+	if len(window.Rows) > 0 {
+		firstWindowRow = window.Rows[0]
+		lastWindowRow = window.Rows[len(window.Rows)-1]
+	}
 
 	return printJSON(map[string]any{
 		"path":               *out,
@@ -987,6 +992,8 @@ func bench(args []string) error {
 		"windowStart":        fetchStart,
 		"windowRows":         *windowRows,
 		"windowRowsRead":     len(window.Rows),
+		"windowFirstRow":     firstWindowRow,
+		"windowLastRow":      lastWindowRow,
 		"sizeBytes":          document.Metadata.SizeBytes,
 		"encoding":           document.Metadata.Encoding,
 		"lineEnding":         document.Metadata.LineEnding,

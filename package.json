@@ -1,0 +1,11 @@
+{
+  "name": "opencsv-alpha-tests",
+  "private": true,
+  "scripts": {
+    "test:ui": "playwright test",
+    "test:perf": "playwright test --project=performance"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.0"
+  }
+}

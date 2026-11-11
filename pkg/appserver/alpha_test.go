@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -11,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/opencsv/opencsv/pkg/csvcore"
+	docstore "github.com/opencsv/opencsv/pkg/document"
 )
 
 func TestAlphaFormatMatrix(t *testing.T) {
@@ -134,6 +136,42 @@ func TestAlphaFormatMatrix(t *testing.T) {
 			afterCopy, err := os.ReadFile(path)
 			if err != nil || !bytes.Equal(beforeCopy, afterCopy) {
 				t.Fatalf("Save As changed the original: %v", err)
+			}
+		})
+	}
+}
+
+func TestAlphaTemporarySourcesRequireSaveDestination(t *testing.T) {
+	for _, kind := range []docstore.SourceKind{docstore.SourceUpload, docstore.SourceStdin, docstore.SourceSQLResult} {
+		t.Run(string(kind), func(t *testing.T) {
+			dir := t.TempDir()
+			path := filepath.Join(dir, "temporary.csv")
+			original := []byte("id,name\n1,Ada\n")
+			if err := os.WriteFile(path, original, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			server := New(dir)
+			session, err := server.documents.OpenPath(path, kind, "temporary.csv", csvcore.OpenOptions{IndexRows: -1})
+			if err != nil {
+				t.Fatal(err)
+			}
+			handler := server.Handler()
+			postJSON(t, handler, "/api/edit", map[string]any{"documentId": session.ID, "row": 1, "col": 1, "value": "Grace"})
+			response := postJSONResponse(t, handler, "/api/save", map[string]any{"documentId": session.ID})
+			if response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), "explicit save destination") {
+				t.Fatalf("implicit temporary save: %d %s", response.Code, response.Body)
+			}
+			untouched, err := os.ReadFile(path)
+			if err != nil || !bytes.Equal(untouched, original) {
+				t.Fatalf("temporary source overwritten: %v", err)
+			}
+			target := filepath.Join(dir, "saved.csv")
+			postJSON(t, handler, "/api/save", map[string]any{"documentId": session.ID, "path": target})
+			postJSON(t, handler, "/api/edit", map[string]any{"documentId": session.ID, "row": 1, "col": 1, "value": "Saved again"})
+			postJSON(t, handler, "/api/save", map[string]any{"documentId": session.ID})
+			got, err := os.ReadFile(target)
+			if err != nil || string(got) != "id,name\n1,Saved again\n" {
+				t.Fatalf("saved destination=%q err=%v", got, err)
 			}
 		})
 	}
