@@ -1,9 +1,9 @@
 # Progressive Read Contracts
 
 Core implementation: `pkg/csvcore/progressive.go`. Session implementation:
-`pkg/document/large_read.go`. HTTP routing now selects the bounded session path;
-browser integration is still pending. Existing `OpenDocument` and `BuildRowIndex`
-behavior remains compatible.
+`pkg/document/large_read.go`. HTTP routing and `web/src/app.js` now use the bounded
+session path. Browser behavior has headless evidence; formal acceptance remains
+in progress. Existing `OpenDocument` and `BuildRowIndex` behavior remains compatible.
 
 ## Index Ownership
 
@@ -124,8 +124,8 @@ whole-record materialization and streaming find/filter helpers are guarded.
 Legacy `Window` rejects these sessions so it cannot invoke a whole-file fallback;
 consumers must use the generation-aware method. HTTP selection, alternate-path
 SQL/profile/compare guards and response-delivery cleanup are implemented below.
-UI capability controls and lifecycle integration remain mandatory before the
-browser feature can be considered usable or accepted.
+The browser applies the matching capability controls and lifecycle rules below;
+this does not waive the complete LF/LP acceptance scope.
 
 ## HTTP Contract
 
@@ -166,8 +166,44 @@ and flush failures. An undelivered new session is closed and joined; an
 undelivered retry stops its new job without deleting the existing tab. Successful
 delivery transfers lifetime to the session, independent of the request context.
 `Server.Close` / `Manager.CloseAll` reject new admissions and join owned work,
-without deleting source files. Client-side late-response ownership and actual
-network-disconnect browser evidence remain pending.
+without deleting source files. Client-side late-response ownership is implemented
+below; actual network-disconnect browser evidence remains pending.
+
+## Browser Contract
+
+The grid paints the real bounded preview, then polls status every 250 ms while
+queued/indexing and every 1,500 ms in non-stale terminal states. Polling has one
+in-flight request per active document. Switching tabs aborts the old monitor;
+switching back retrieves the session's current generation/status. A provisional
+row count is labelled as a lower bound in the status, tab and split-view summaries.
+Only successful EOF changes it to an exact total. The compact progress strip
+provides cancel, retry and a one-based data-row jump input in English/Chinese.
+Unpublished row jumps report pending without silently clamping the selection.
+
+Grid windows carry the expected index generation and are bounded to 160 source
+records per request. The existing 4,096-row cache cap is unchanged. Activation
+versions and request ownership discard late open/session/progress/window results.
+A successful open superseded before activation is explicitly closed. Source
+invalidation clears rows and source mappings and aborts/invalidates outstanding
+progress, window and copy requests, so a delayed old response cannot restore data.
+Cancel preserves the valid prefix; retry loads a fresh preview and generation.
+Tab close uses the joined server close operation and removes its browser monitor.
+Page hide stops browser requests/timers; it is not yet evidence of server cleanup
+after an already-delivered open or a lost network connection.
+
+Large mode disables mutations, the read-only toggle, full export, find/replace,
+filter/sort, SQL, profiling and comparison through toolbar/command paths; direct
+API enforcement remains authoritative. Copying a selected range or full selected
+rows is bounded to 4,096 rows, 5,000 cells and 1 MiB selected/formatted UTF-8 text.
+The async copy action reads missing rows with generation-aware 160-row windows
+without expanding the grid cache, and rejects stale/partial/oversized data rather
+than truncating it. Native synchronous copy requires the range to be cached.
+Whole-column copy is unavailable. Switching documents or changing selection
+discards a pending async copy. Background tests use an in-memory clipboard sink;
+they do not certify OS clipboard integration.
+
+The progress-strip icons are vendored Lucide assets with their license in
+`web/src/icons/LICENSE`; the application makes no runtime icon-network request.
 
 ## Core Verification
 
@@ -184,8 +220,9 @@ make test
 make test-large-read
 ```
 
-`make test-large-read` currently runs core/session/API behavior tests. It will be
-extended with browser cases; passing it now does not close LF-01 through LF-08.
+`make test-large-read` runs core/session/API behavior tests. The separate
+`OPENCSV_TEST_MODE=background make test-large-read-ui` runs headless browser
+behavior tests; neither command alone closes LF-01 through LF-08.
 Session fixtures additionally test queued workers, small-tab editing,
 generation ownership, blocked/mid-scan cancellation, five cleanup cycles,
 source changes during reads, failed-index retry and bounded admission. Handler

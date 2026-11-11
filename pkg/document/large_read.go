@@ -280,6 +280,11 @@ func (manager *Manager) finishIndex(id string, large *largeReadSession, job *ind
 		status.State = "cancelled"
 	default:
 		status.State, status.ErrorCode = "failed", "index_failed"
+		if errors.Is(err, csvcore.ErrIndexRecordLimit) || errors.Is(err, csvcore.ErrIndexOffsetLimit) {
+			status.ErrorCode = "resource_limit"
+		} else if errors.Is(err, csvcore.ErrProgressiveFormat) {
+			status.ErrorCode = "format_unsupported"
+		}
 		if err != nil {
 			status.Error = err.Error()
 		}

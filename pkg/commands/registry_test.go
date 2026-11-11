@@ -1404,7 +1404,7 @@ func TestFormatPresetsPersistQuoteRules(t *testing.T) {
 		"quoteColumns: normalizeIntegerList(raw.quoteColumns)",
 		"quoteCells: normalizeQuoteRuleCells(raw.quoteCells)",
 		"noQuoteCells: normalizeQuoteRuleCells(raw.noQuoteCells)",
-		"const presetQuoteRulesApplied = preset ? await applyPresetQuoteSettings(preset) : false",
+		"const presetQuoteRulesApplied = preset && !largeRead ? await applyPresetQuoteSettings(preset) : false",
 		`fetch("/api/quote-settings"`,
 		`tf("settings.quotes.statusAppliedPreset"`,
 		"document.body.dataset.formatPresetQuoteRules = quoteRulesSignature(settings)",
@@ -2705,7 +2705,7 @@ func TestStartPageNewFileIsWired(t *testing.T) {
 	for _, snippet := range []string{
 		`case "file.new":`,
 		"async function createNewFile()",
-		`fetch("/api/new"`,
+		`requestDocumentActivation("/api/new"`,
 		`JSON.stringify({ name, rows: 1, columns: 2 })`,
 		`document.body.dataset.newFile`,
 		`t("start.newFile")`,

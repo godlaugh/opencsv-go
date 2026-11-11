@@ -467,6 +467,32 @@ button:disabled {
   background: var(--accent-quiet);
 }
 
+.large-read-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 7px 10px;
+  border-top: 1px solid var(--border);
+  background: var(--panel-subtle);
+  color: var(--muted);
+  font-size: 12px;
+  letter-spacing: 0;
+}
+
+.large-read-bar[hidden] { display: none; }
+.large-read-summary { display: flex; flex: 1 1 340px; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; }
+.large-read-summary strong { font-size: 12px; color: var(--text); }
+.large-read-summary progress { width: 100px; height: 6px; accent-color: var(--accent); }
+.large-read-actions { display: flex; flex: 0 1 auto; align-items: center; gap: 6px; min-width: 0; }
+.large-read-actions input { width: 105px; min-width: 60px; max-width: 28vw; height: 28px; box-sizing: border-box; }
+.large-read-actions .index-icon-button { width: 28px; height: 28px; padding: 5px; flex: 0 0 28px; }
+.index-icon { display: block; width: 16px; height: 16px; background: currentColor; mask: var(--index-icon) center / contain no-repeat; }
+.index-stop { --index-icon: url("./icons/square.svg"); }
+.index-retry { --index-icon: url("./icons/rotate-cw.svg"); }
+.index-go { --index-icon: url("./icons/arrow-right.svg"); }
+.large-read-message { flex-basis: 100%; color: var(--warning); overflow-wrap: anywhere; }
+
 .editor-groups {
   display: grid;
   min-width: 0;

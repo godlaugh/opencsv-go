@@ -10,25 +10,26 @@ Product baseline: `10e00a5`. No new gate is passed by prior Alpha evidence alone
   preview implemented and verified; end-to-end first screen remains pending.
 - Session lifecycle and API: bounded automatic routing, progress/control/window
   APIs, whole-document guards and delivery-failure cleanup implemented and
-  verified at core/session/handler level; browser integration remains pending.
-- Browser integration: not started.
+  verified at core/session/handler level; browser integration is recorded below.
+- Browser integration: implemented; nine headless behavior cases pass. Held-worker
+  first-screen proof and the full adversarial browser matrix remain pending.
 - Acceptance and handoff: not started.
 
 ## Acceptance Ledger
 
 | ID | Status | Evidence |
 | --- | --- | --- |
-| LF-01 | Core/session evidence only | Bounded I/O and preview returned with index reader held; grid-pixel proof pending |
-| LF-02 | Core/session/API evidence only | Correct pending/published/final windows; UI checks pending |
-| LF-03 | Session/API evidence only | Lifecycle/generation/monotonic progress checked; UI representation pending |
-| LF-04 | Session/API evidence only | Cancel/retry/close, stale controls and small-session edits checked; browser tab races pending |
-| LF-05 | Session/API evidence only | Identity/metadata changes, post-read invalidation and stale session output checked; end-to-end coverage pending |
-| LF-06 | Session/API evidence only | Read-only/materialization/raw-path/source-label guards and format failures checked; UI boundaries pending |
-| LF-07 | Core/session/API evidence only | Shared offsets, bounded jobs, compact transport and injected delivery-failure cleanup; real disconnect/browser timer checks pending |
-| LF-08 | Not rerun | Full Alpha regression |
+| LF-01 | Partial browser evidence | Natural populated/selectable grid checked; deterministic held-worker grid-pixel proof pending |
+| LF-02 | Partial browser evidence | Core/API oracle and ready-index far-row UI checks; partial-index browser fixture matrix pending |
+| LF-03 | Partial browser evidence | Provisional/final UI, ready/cancelled/stale and retry generations implemented; queued/failed lifecycle UI matrix pending |
+| LF-04 | Partial browser evidence | Natural cancel/close, retry, late open/session/progress/copy and pending-tab closure tested; outstanding-window cancel and full matrix pending |
+| LF-05 | Partial browser evidence | Browser overwrite/retry and delayed-old-window discard tested; all change types/timings end-to-end pending |
+| LF-06 | Partial browser evidence | API guards plus disabled UI, English/Chinese and bounded copy checked; full UI/error/hash matrix pending |
+| LF-07 | Partial browser evidence | Compact transport, bounded jobs and five natural 1 GB cancel/close cycles with FD/poller checks; real disconnect cleanup proof pending |
+| LF-08 | Partial rerun | 13 background Alpha workflow cases pass; three desktop cases and AP-01 through AP-04 still pending |
 | LP-01 | Not run | 100 MB / 1 GB interactive first screen |
 | LP-02 | Core diagnostic only | 1 GB core benchmark below; final session-path measurement pending |
-| LP-03 | Deterministic session evidence only | Three mid-scan/blocked-reader cancellations below one second; natural 1 GB/UI runs pending |
+| LP-03 | Partial behavior evidence | Deterministic sub-second cancellation and five natural 1 GB UI cancellations; formal natural latency measurement pending |
 | LP-04 | Partial API evidence only | Generated API responses fit budgets without offsets; 1 GB peak process memory/cache measurements pending |
 
 ## Environment and Data
@@ -200,6 +201,68 @@ Verification on 2026-11-11:
   `.cache/alpha/large-read-api-*`.
 - No visible browser, screen movement or system clipboard operation was used.
 
-All acceptance IDs remain open until their complete scope is proven. The next
-checkpoint is browser integration and headless large-file behavioral evidence;
-real-display/clipboard and performance acceptance require fresh coordination.
+All acceptance IDs remain open until their complete scope is proven. The following
+checkpoint adds browser behavior; real-display/clipboard and performance acceptance
+still require fresh coordination.
+
+## Browser Integration Checkpoint
+
+Implemented after `3889706`: truthful partial/final row labels, compact bilingual
+progress/control strip, generation-aware windows, explicit range availability,
+capability guards and bounded async copy. Activation ownership also covers new,
+uploaded, SQL-result and switched documents so abandoned opens cannot take over
+the active tab. Large sessions opened from the same path remain separate owned
+tabs. Terminal source invalidation clears cache/mapping and invalidates outstanding
+requests; valid cancelled prefixes remain readable.
+
+Nine headless cases in `tests/ui/large-read.spec.mjs` cover:
+
+- English/Chinese read-only controls, real selectable grid pixels, ready-index
+  far-row values/source coordinates, explicit out-of-range rejection, bounded copy
+  errors and 1440x900 / 390x844 layouts. Desktop and mobile screenshots were visually
+  inspected; no overlapping controls were observed in the new progress strip.
+- Whole-row copy headers and a 2,001-row / 4,002-cell selection spanning missing
+  cache rows. Actual copy actions fetch bounded windows; a test-only in-memory
+  clipboard receives the complete expected text. Neither this nor the synthetic
+  copy-event checks accesses or validates the system clipboard.
+- Source overwrite clears cache and retry increments the generation with new
+  values; a successful old window held in transit cannot restore stale data.
+- Held real open/session/progress/copy responses cannot replace a newer small
+  editable tab. Superseded new sessions are closed. Clicking the already-active
+  tab cancels a pending switch; closing a pending switch target resumes monitoring
+  the active large tab and still detects a subsequent source change.
+- Five natural open/cancel/close cycles on the existing **1,090,774,595-byte** file.
+  Each cycle reaches populated/selectable grid data and more than 1 MiB processed
+  before cancellation. After cancellation, `lsof` on the test server finds no
+  source-file descriptor; after close, the session is unavailable and browser
+  poll/control/copy ownership is empty. These are functional checks, not LP-01,
+  LP-03 latency, peak-memory or real-display frame measurements.
+
+The first smoke run (`large-ui-smoke`) had two incorrect select-all assertions and
+one real active-tab race. The race was fixed by invalidating pending activation
+when the active tab is clicked. `large-ui-smoke-fix` then exposed the test's wrong
+one-based expectation for zero-based serialized selection; the actual grid-corner
+gesture and expected `0:0-99999:1` now agree. Failed artifacts are retained. Review
+also found and fixed stale-window resurrection and monitor loss after closing a
+pending switch; both have focused regressions. Full Go regression initially found
+two obsolete literal wiring assertions for the guarded preset/new-file paths;
+those assertions now check the new entry points while retaining their other checks.
+
+Verification on 2026-11-11:
+
+- `make test`, `make test-large-read`: passed.
+- `GOCACHE="$PWD/.cache/go-build" go test -race ./pkg/csvcore ./pkg/document ./pkg/appserver -count=1`: passed.
+- Four Node desktop-policy checks and `node --check web/src/app.js`: passed.
+- `OPENCSV_TEST_MODE=background ALPHA_RUN=large-ui-checkpoint make test-large-read-ui`:
+  nine passed. Raw results/screenshots under `.cache/alpha/large-ui-checkpoint-*`.
+- Background Alpha workflow regression: 13 passed, three desktop-only cases
+  explicitly skipped; the final checkpoint artifact prefix is
+  `.cache/alpha/large-ui-checkpoint-alpha-*`.
+- No visible test browser, Yomado screen creation/window movement, physical
+  mouse/keyboard input or system clipboard operation was used.
+
+Next: deterministic held-reader browser fixtures and complete lifecycle/error
+matrix; actual socket/disconnected-client cleanup; natural performance and peak
+memory instrumentation; authorized Alpha desktop/60 Hz reacceptance. The final
+acceptance report and trial guide are not complete, and no full LF/LP gate is
+closed by this checkpoint.

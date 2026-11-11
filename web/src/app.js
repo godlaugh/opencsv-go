@@ -13,6 +13,17 @@ const quoteStatus = document.querySelector("#quoteStatus");
 const headerStatus = document.querySelector("#headerStatus");
 const workbookSheetSelect = document.querySelector("#workbookSheetSelect");
 const readOnlyStatus = document.querySelector("#readOnlyStatus");
+const largeReadBar = document.querySelector("#largeReadBar");
+const largeReadMode = document.querySelector("#largeReadMode");
+const largeReadState = document.querySelector("#largeReadState");
+const largeReadProgress = document.querySelector("#largeReadProgress");
+const largeReadCounts = document.querySelector("#largeReadCounts");
+const largeReadMessage = document.querySelector("#largeReadMessage");
+const cancelIndexButton = document.querySelector("#cancelIndexButton");
+const retryIndexButton = document.querySelector("#retryIndexButton");
+const largeReadRowLabel = document.querySelector("#largeReadRowLabel");
+const largeReadRowInput = document.querySelector("#largeReadRowInput");
+const largeReadGoButton = document.querySelector("#largeReadGoButton");
 const externalStatus = document.querySelector("#externalStatus");
 const aggregateStatusButton = document.querySelector("#aggregateStatusButton");
 const formatPresetSelect = document.querySelector("#formatPresetSelect");
@@ -1195,6 +1206,29 @@ const localeCatalog = {
     "diff.status.filterCleared": "Diff filter cleared; showing {{total}} rows.",
     "diff.status.active": "Diff {{current}} of {{total}}",
     "file.readOnly": "Read Only",
+    "large.mode": "Large file · Read only",
+    "large.queued": "Queued",
+    "large.indexing": "Indexing",
+    "large.ready": "Index ready",
+    "large.cancelled": "Index cancelled",
+    "large.failed": "Index failed",
+    "large.stale": "Source changed",
+    "large.cancel": "Cancel indexing",
+    "large.retry": "Retry indexing",
+    "large.row": "Row",
+    "large.go": "Go to row",
+    "large.counts": "{{done}} / {{size}} · {{rows}} indexed rows",
+    "large.rowsPartial": "{{rows}}+ rows (index incomplete)",
+    "large.pending": "Row {{row}} is not indexed yet. {{rows}} rows are available.",
+    "large.outOfRange": "Row {{row}} is outside the {{rows}} rows in this file.",
+    "large.changed": "The source changed. Cached rows were cleared; retry or reopen the file.",
+    "large.blocked": "Large-file mode is read-only. Whole-document operations are unavailable.",
+    "large.copyLimit": "Copy is limited to 4,096 rows, 5,000 cells and 1 MiB of selected text.",
+    "large.copyUnloaded": "Some selected rows are not loaded. Load a smaller range before copying.",
+    "large.requestFailed": "Index request failed: {{message}}",
+    "large.resourceLimit": "Index stopped at a resource limit. The valid indexed prefix remains readable.",
+    "large.formatError": "This large-file format is unsupported. Use UTF-8 CSV/TSV with standard double quotes.",
+    "large.indexError": "Indexing failed. Check the source format, then retry.",
     "file.new": "New",
     "file.export": "Export",
     "export.formatAria": "Export format",
@@ -2844,6 +2878,29 @@ const localeCatalog = {
     "diff.status.filterCleared": "差异筛选已清除，显示 {{total}} 行。",
     "diff.status.active": "差异 {{current}} / {{total}}",
     "file.readOnly": "只读",
+    "large.mode": "大文件 · 只读",
+    "large.queued": "等待索引",
+    "large.indexing": "正在索引",
+    "large.ready": "索引完成",
+    "large.cancelled": "索引已取消",
+    "large.failed": "索引失败",
+    "large.stale": "源文件已变化",
+    "large.cancel": "取消索引",
+    "large.retry": "重试索引",
+    "large.row": "行",
+    "large.go": "跳转到行",
+    "large.counts": "{{done}} / {{size}} · 已索引 {{rows}} 行",
+    "large.rowsPartial": "至少 {{rows}} 行（索引未完成）",
+    "large.pending": "第 {{row}} 行尚未索引，目前可读取 {{rows}} 行。",
+    "large.outOfRange": "第 {{row}} 行超出了文件的 {{rows}} 行范围。",
+    "large.changed": "源文件已变化，缓存行已清空。请重试索引或重新打开。",
+    "large.blocked": "大文件模式为只读，不支持整表操作。",
+    "large.copyLimit": "复制上限为 4,096 行、5,000 个单元格及 1 MiB 选中文本。",
+    "large.copyUnloaded": "部分选中行尚未加载，请先加载较小的范围再复制。",
+    "large.requestFailed": "索引请求失败：{{message}}",
+    "large.resourceLimit": "索引已达到资源上限，已完成的有效部分仍可读取。",
+    "large.formatError": "暂不支持此大文件格式，请使用 UTF-8 CSV/TSV 和标准双引号。",
+    "large.indexError": "索引失败，请检查源文件格式后重试。",
     "file.new": "新建",
     "file.export": "导出",
     "export.formatAria": "导出格式",
@@ -4508,6 +4565,15 @@ let editing = false;
 let editorCompositionActive = false;
 let structureClipboard = null;
 let documentId = "";
+let documentActivationVersion = 0;
+let documentActivationTarget = "";
+let largeRead = null;
+let largeReadTimer = 0;
+let largeReadController = null;
+let largeReadEpoch = 0;
+let largeReadControl = null;
+let largeCopyController = null;
+let largeReadNote = "";
 let activeFileEntry = null;
 let openFileTabs = [];
 let openTabVisibilitySequence = 0;
@@ -5112,6 +5178,7 @@ function setLocalePreference(locale, persist = true) {
   renderFileList();
   updateInspector();
   syncCellValueDialog();
+  syncLargeReadUI();
 }
 
 function localePreferenceModified() {
@@ -6231,7 +6298,7 @@ function draw() {
   const modeLabel = readOnly ? t("workbench.status.readOnlySuffix") : "";
   const externalLabel = externalFileChanged ? t("workbench.status.externalSuffix") : "";
   const aggregateLabel = aggregateRows.length ? tf("workbench.aggregateCount", { count: aggregateRows.length }) : "";
-  const rowsLabel = tf("workbench.rowCount", { rows: sourceRowCount.toLocaleString() });
+  const rowsLabel = largeReadRowsLabel();
   const columnsLabel = tf("workbench.columnCount", { columns: columns.length });
   const selectionLabel = tf("workbench.selectionCell", { row: selected.row + 1, column: selectedColumn });
   document.body.dataset.selectionRange = documentId ? selectionSummary() : "";
@@ -6403,9 +6470,11 @@ function editorGroupInfo(group) {
   const viewLabel = isCurrent
     ? viewModeLabel()
     : viewModeLabel(tab?.viewState?.viewMode || "grid");
-  const rowLabel = isCurrent
-    ? tf("workbench.rowsColumns", { rows: sourceRowCount.toLocaleString(), columns: columns.length })
-    : tf("workbench.rowCount", { rows: formatCount(tab?.rowCount || 0) });
+  const rowLabel = (isCurrent ? largeRead : tab?.largeRead)
+    ? largeReadRowsLabel(isCurrent ? sourceRowCount : tab.rowCount, isCurrent ? largeRead : tab.largeRead)
+    : isCurrent
+      ? tf("workbench.rowsColumns", { rows: sourceRowCount.toLocaleString(), columns: columns.length })
+      : tf("workbench.rowCount", { rows: formatCount(tab?.rowCount || 0) });
   const selectionLabel = isCurrent
     ? tf("workbench.selectionCell", { row: selected.row + 1, column: columns[selected.col]?.name || t("workbench.columnFallback") })
     : tabSelectionLabel(tab);
@@ -6766,6 +6835,7 @@ function openEditorTabContextMenu(event) {
 }
 
 function setViewMode(mode) {
+  if (largeRead && ["sql", "profile", "diff"].includes(mode) && !ensureWholeDocumentAccess()) return;
   closeColumnMenu();
   closeGridContextMenu();
   viewMode = mode;
@@ -6960,8 +7030,8 @@ function updateCommandState() {
   }
   readOnlyButton.classList.toggle("active", readOnly);
   readOnlyButton.setAttribute("aria-pressed", String(readOnly));
-  sqlTabButton.disabled = !hasDocument || commandsById.get("view.sql")?.implemented === false;
-  profileTabButton.disabled = !hasDocument || commandsById.get("view.profile")?.implemented === false;
+  sqlTabButton.disabled = Boolean(largeRead) || !hasDocument || commandsById.get("view.sql")?.implemented === false;
+  profileTabButton.disabled = Boolean(largeRead) || !hasDocument || commandsById.get("view.profile")?.implemented === false;
   if (!hasDocument) {
     findPrevButton.disabled = true;
     findNextButton.disabled = true;
@@ -6991,9 +7061,19 @@ function updateCommandState() {
   quoteBodyRuleToggle.disabled = !hasDocument || readOnly;
   quoteColumnRuleToggle.disabled = !hasDocument || readOnly || columns.length === 0;
   toggleCellQuoteButton.disabled = !hasDocument || readOnly || sourceRowCount <= 0;
+  if (largeRead) {
+    recentFilterSelect.disabled = true;
+    quoteModeSelect.disabled = true;
+    quoteCharSelect.disabled = true;
+    quoteEscapeSelect.disabled = true;
+  } else {
+    recentFilterSelect.disabled = !hasDocument;
+  }
+  syncLargeReadUI();
 }
 
 function isCommandDisabled(command) {
+  if (largeRead && largeReadCommandBlocked(command.id)) return true;
   const hasDocument = Boolean(documentId);
   const needsSQLResult = sqlResultCommandIDs.has(command.id);
   const needsSQLTarget = sqlResultTargetCommandIDs.has(command.id);
@@ -7249,7 +7329,7 @@ function updateFormatStatus() {
   document.body.dataset.quoteMapTruncated = metadata.dialect?.quoteMapTruncated ? "true" : "false";
   document.body.dataset.quoteMapDetected = metadata.dialect?.quoteMapDetected ? String(metadata.dialect.quoteMapDetected) : "";
   document.body.dataset.quoteMapLimit = metadata.dialect?.quoteMapLimit ? String(metadata.dialect.quoteMapLimit) : "";
-  readOnlyStatus.textContent = readOnly ? t("format.status.readOnly") : t("format.status.editable");
+  readOnlyStatus.textContent = largeRead ? t("large.mode") : readOnly ? t("format.status.readOnly") : t("format.status.editable");
   syncWorkbookSheetControls();
   syncExternalChangeControls();
   syncDelimiterControls();
@@ -13409,6 +13489,10 @@ async function playLastCommandMacro() {
 }
 
 async function executeCommand(commandID, options = {}) {
+  if (largeRead && (largeReadCommandBlocked(commandID) || isCommandDisabled(commandsById.get(commandID) || { id: commandID }))) {
+    ensureWholeDocumentAccess();
+    return;
+  }
   rememberCommand(commandID);
   if (options.recordMacro !== false) recordMacroCommand(commandID);
   const sqlResultCommand = sqlResultCommandFormats[commandID];
@@ -15025,6 +15109,11 @@ function renderColumnValuesLoading() {
 }
 
 async function loadColumnMenuValues(col) {
+  if (largeRead) {
+    columnMenuValues.textContent = t("large.blocked");
+    columnApplyValues.disabled = true;
+    return;
+  }
   if (!documentId || !columns[col]) return;
   const sourceCol = sourceColFor(col);
   try {
@@ -15316,7 +15405,234 @@ function displayRowForSourceRow(sourceRow) {
   return -1;
 }
 
+function stopLargeReadChecks() {
+  largeReadEpoch++;
+  if (largeReadTimer) clearTimeout(largeReadTimer);
+  largeReadTimer = 0;
+  largeReadController?.abort();
+  largeReadController = null;
+}
+
+function beginDocumentActivation(target = "") {
+  documentActivationTarget = target;
+  stopLargeReadChecks();
+  largeReadControl = null;
+  largeCopyController?.abort();
+  largeCopyController = null;
+  windowGeneration++;
+  windowRequestController?.abort();
+  windowRequestController = null;
+  loadingWindow = false;
+  return ++documentActivationVersion;
+}
+
+async function requestDocumentActivation(url, init, version, createsSession = true) {
+  try {
+    const response = await fetch(url, init);
+    const payload = await response.json();
+    if (version !== documentActivationVersion) {
+      if (createsSession && response.ok && payload.documentId) {
+        await fetch("/api/close", { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ documentId: payload.documentId, force: true }) });
+      }
+      return null;
+    }
+    if (!response.ok) throw new Error(payload.code === "large-format-unsupported" ? t("large.formatError") : payload.error ?? "open failed");
+    return payload;
+  } catch (error) {
+    if (version !== documentActivationVersion) return null;
+    startLargeReadChecks();
+    throw error;
+  }
+}
+
+function largeReadRowsLabel(count = sourceRowCount, state = largeRead) {
+  return tf(state && !state.totalRowsFinal ? "large.rowsPartial" : "workbench.rowCount", { rows: formatCount(count) });
+}
+
+function syncLargeReadUI() {
+  largeReadBar.hidden = !largeRead;
+  document.body.dataset.largeReadState = largeRead?.state || "";
+  document.body.dataset.largeReadGeneration = String(largeRead?.generation || "");
+  document.body.dataset.largeReadAvailableRows = String(largeRead?.availableRows ?? "");
+  document.body.dataset.largeReadTotalFinal = String(Boolean(largeRead?.totalRowsFinal));
+  if (!largeRead) return;
+  largeReadMode.textContent = t("large.mode");
+  largeReadBar.setAttribute("aria-label", t("large.mode"));
+  largeReadState.textContent = t(`large.${largeRead.state}`);
+  largeReadProgress.max = Math.max(1, largeRead.fileBytes);
+  largeReadProgress.value = largeRead.processedBytes;
+  largeReadProgress.setAttribute("aria-label", largeReadState.textContent);
+  largeReadCounts.textContent = tf("large.counts", {
+    done: `${(largeRead.processedBytes / 1_000_000).toFixed(1)} MB`,
+    size: `${(largeRead.fileBytes / 1_000_000).toFixed(1)} MB`,
+    rows: formatCount(Math.max(0, largeRead.indexedRows - dataStartRow)),
+  });
+  for (const [button, key] of [[cancelIndexButton, "large.cancel"], [retryIndexButton, "large.retry"], [largeReadGoButton, "large.go"]]) {
+    button.title = t(key);
+    button.setAttribute("aria-label", t(key));
+  }
+  const busy = Boolean(largeReadControl);
+  cancelIndexButton.disabled = busy || !["queued", "indexing"].includes(largeRead.state);
+  retryIndexButton.disabled = busy || ["queued", "indexing"].includes(largeRead.state);
+  largeReadRowLabel.textContent = t("large.row");
+  largeReadGoButton.disabled = busy || largeRead.state === "stale";
+  largeReadRowInput.disabled = largeReadGoButton.disabled;
+  const errorKey = { resource_limit: "large.resourceLimit", format_unsupported: "large.formatError" }[largeRead.errorCode] || "large.indexError";
+  const error = largeRead.state === "stale" ? t("large.changed")
+    : largeRead.state === "failed" ? t(errorKey) : "";
+  largeReadMessage.textContent = error || largeReadNote;
+  largeReadMessage.hidden = !largeReadMessage.textContent;
+}
+
+function applyLargeReadStatus(next) {
+  if (!largeRead || next.generation !== largeRead.generation) return;
+  const previousRows = sourceRowCount;
+  largeRead = { ...next };
+  readOnly = true;
+  if (next.state === "stale") {
+    stopLargeReadChecks();
+    windowGeneration++;
+    windowRequestController?.abort();
+    windowRequestController = null;
+    loadingWindow = false;
+    largeCopyController?.abort();
+    resetRowCache();
+    sourceRowCount = 0;
+    externalFileChanged = true;
+    selected = { row: 0, col: 0 };
+    selectionAnchor = { ...selected };
+    setSmartSelectionRanges([]);
+    scrollY = 0;
+  } else {
+    sourceRowCount = Math.max(sourceRowCount, Math.max(0, next.availableRows - dataStartRow));
+  }
+  syncTotalRows();
+  openFileTabs = openFileTabs.map(tab => tab.documentId === documentId
+    ? { ...tab, largeRead, rowCount: sourceRowCount, readOnly: true } : tab);
+  if (activeFileEntry?.documentId === documentId) activeFileEntry = { ...activeFileEntry, largeRead, rowCount: sourceRowCount, readOnly: true };
+  syncLargeReadUI();
+  renderFileList();
+  draw();
+  if (sourceRowCount > previousRows) void maybeLoadWindow(Math.floor(scrollY / rowHeight));
+}
+
+async function pollLargeRead(epoch = largeReadEpoch) {
+  if (!largeRead || largeReadController || largeReadControl || epoch !== largeReadEpoch) return;
+  const id = documentId;
+  const generation = largeRead.generation;
+  const controller = new AbortController();
+  largeReadController = controller;
+  try {
+    const response = await fetch(`/api/index-status?id=${encodeURIComponent(id)}`, { signal: controller.signal });
+    const payload = await response.json();
+    if (epoch !== largeReadEpoch || id !== documentId || generation !== largeRead?.generation) return;
+    if (!response.ok) throw new Error(payload.error ?? "status failed");
+    applyLargeReadStatus(payload);
+  } catch (error) {
+    if (error.name !== "AbortError" && epoch === largeReadEpoch && id === documentId) {
+      largeReadNote = tf("large.requestFailed", { message: error.message });
+      syncLargeReadUI();
+    }
+  } finally {
+    if (controller === largeReadController) largeReadController = null;
+    if (epoch === largeReadEpoch && id === documentId && largeRead && largeRead.state !== "stale") {
+      const delay = ["queued", "indexing"].includes(largeRead.state) ? 250 : 1500;
+      largeReadTimer = setTimeout(() => { largeReadTimer = 0; void pollLargeRead(epoch); }, delay);
+    }
+  }
+}
+
+function startLargeReadChecks() {
+  stopLargeReadChecks();
+  if (largeRead) void pollLargeRead();
+}
+
+async function controlLargeRead(action) {
+  if (!largeRead || largeReadControl) return;
+  const target = { id: documentId, generation: largeRead.generation, version: documentActivationVersion };
+  largeReadControl = target;
+  largeCopyController?.abort();
+  stopLargeReadChecks();
+  windowGeneration++;
+  windowRequestController?.abort();
+  windowRequestController = null;
+  loadingWindow = false;
+  largeReadNote = "";
+  syncLargeReadUI();
+  try {
+    const response = await fetch(`/api/index-${action}`, { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ documentId: target.id, generation: target.generation }) });
+    const payload = await response.json();
+    if (target !== largeReadControl || target.id !== documentId || target.version !== documentActivationVersion) return;
+    if (!response.ok) throw new Error(payload.error ?? "index control failed");
+    if (action === "retry") {
+      const selection = { ...selected };
+      metadata = payload.document.metadata;
+      loadDocument(payload.document, payload.largeRead);
+      selected = { row: Math.min(selection.row, Math.max(0, sourceRowCount - 1)), col: Math.min(selection.col, Math.max(0, columns.length - 1)) };
+      selectionAnchor = { ...selected };
+      externalFileChanged = false;
+      updateFileList(activeFileEntry.name, activeFileEntry.detail, sourceRowCount, { sourceKind: activeFileEntry.sourceKind });
+      draw();
+    } else {
+      applyLargeReadStatus(payload);
+    }
+  } catch (error) {
+    if (target.id === documentId && target.version === documentActivationVersion) {
+      largeReadNote = tf("large.requestFailed", { message: error.message });
+    }
+  } finally {
+    if (target.id === documentId && target.version === documentActivationVersion) {
+      largeReadControl = null;
+      syncLargeReadUI();
+      startLargeReadChecks();
+    }
+  }
+}
+
+function largeReadRangeAvailable(row) {
+  if (!largeRead) return true;
+  if (largeRead.state === "stale") { largeReadNote = t("large.changed"); syncLargeReadUI(); return false; }
+  if (!Number.isSafeInteger(row) || row < 0 || row >= sourceRowCount) {
+    largeReadNote = tf(largeRead.totalRowsFinal ? "large.outOfRange" : "large.pending", { row: formatCount(row + 1), rows: formatCount(sourceRowCount) });
+    syncLargeReadUI();
+    return false;
+  }
+  return true;
+}
+
+async function goToLargeReadRow() {
+  const row = Number(largeReadRowInput.value) - 1;
+  if (!largeRead || !largeReadRangeAvailable(row)) return;
+  largeReadNote = "";
+  selected = { row, col: Math.max(0, selected.col) };
+  selectionAnchor = { ...selected };
+  setSmartSelectionRanges([]);
+  scrollRangeIntoView({ startRow: row, startCol: selected.col });
+  await maybeLoadWindow(row);
+  syncLargeReadUI();
+  draw();
+  canvas.focus();
+}
+
+function ensureWholeDocumentAccess() {
+  if (!largeRead) return true;
+  status.textContent = t("large.blocked");
+  return false;
+}
+
+function largeReadCommandBlocked(id) {
+  return id === "file.toggleReadOnly" || id === "file.refresh" || id.startsWith("file.export") ||
+    id.startsWith("edit.find") || id.startsWith("edit.replace") || id.startsWith("diff.") ||
+    id.startsWith("sql.") || id.startsWith("profile.") || id.startsWith("condition.") ||
+    (id.startsWith("view.") && !["view.exportSavedSets", "view.importSavedSets"].includes(id)) || id === "row.showAll" ||
+    id.startsWith("column.sort") || id.startsWith("column.addSort") || id.startsWith("column.filter") ||
+    id.startsWith("edit.copyColumn") || id.startsWith("selection.insert");
+}
+
 async function openPath(path, options = {}) {
+  const activation = beginDocumentActivation();
   captureActiveOpenFileTabState();
   saveCurrentScrollPosition();
   if (options.showOpeningStatus !== false) {
@@ -15336,6 +15652,7 @@ async function openPath(path, options = {}) {
       document.body.dataset.formatRulePreview = `${formatRuleTarget(matchedRule.pattern)}:${formatRulePattern(matchedRule.pattern)}`;
     }
   }
+  if (activation !== documentActivationVersion) return;
   const body = { path, previewRows: windowSize, indexRows: -1 };
   if (options.sourceKind) body.sourceKind = options.sourceKind;
   if (options.displayName) body.displayName = options.displayName;
@@ -15351,20 +15668,19 @@ async function openPath(path, options = {}) {
     body.quoteEscape = normalizeQuoteEscapeValue(preset.quoteEscape);
   }
   applyFormatOverride(body, formatOverride);
-  const response = await fetch("/api/open", {
+  const payload = await requestDocumentActivation("/api/open", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
-  });
-  const payload = await response.json();
-  if (!response.ok) throw new Error(payload.error ?? "open failed");
+  }, activation);
+  if (!payload) return;
 
   documentId = payload.documentId;
   metadata = payload.document.metadata;
-  readOnly = false;
+  readOnly = Boolean(payload.readOnly);
   externalFileChanged = false;
   clearStructureClipboard();
-  loadDocument(payload.document);
+  loadDocument(payload.document, payload.largeRead);
   updateFileList(displayName, options.detail || metadata.path, totalRows, {
     remember,
     documentId,
@@ -15381,8 +15697,11 @@ async function openPath(path, options = {}) {
   draw();
   startFileStatusChecks();
   await checkFileStatus(false);
-  const presetQuoteRulesApplied = preset ? await applyPresetQuoteSettings(preset) : false;
+  if (activation !== documentActivationVersion) return;
+  const presetQuoteRulesApplied = preset && !largeRead ? await applyPresetQuoteSettings(preset) : false;
+  if (activation !== documentActivationVersion) return;
   const locationApplied = await applyURLLocation(urlLocation);
+  if (activation !== documentActivationVersion) return;
   const statusMessages = [];
   if (hasFormatOverride(formatOverride)) {
     statusMessages.push(tf("file.status.appliedUrlFormat", { summary: documentFormatSummary() }));
@@ -15422,12 +15741,15 @@ async function applyPresetQuoteSettings(preset) {
     document.body.dataset.formatPresetQuoteRules = ruleCount === 0 ? "none" : "";
     return false;
   }
+  const targetDocumentId = documentId;
+  const activation = documentActivationVersion;
   const response = await fetch("/api/quote-settings", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ documentId, ...settings }),
   });
   const payload = await response.json();
+  if (targetDocumentId !== documentId || activation !== documentActivationVersion) return false;
   if (!response.ok) throw new Error(payload.error ?? "quote settings failed");
   applyMutationPayload(payload, tf("settings.quotes.statusAppliedPreset", { summary: quoteRulesSummary(settings) }));
   document.body.dataset.formatPresetQuoteRules = quoteRulesSignature(settings);
@@ -15462,6 +15784,7 @@ function normalizeURLLocation(location) {
   const startCol = toIndex(location.startCol, 0);
   const endRow = toIndex(location.endRow, startRow);
   const endCol = toIndex(location.endCol, startCol);
+  if (largeRead && !largeReadRangeAvailable(Math.max(startRow, endRow))) return null;
   return normalizeRange({
     startRow: Math.max(0, Math.min(startRow, endRow)),
     endRow: Math.min(sourceRowCount - 1, Math.max(startRow, endRow)),
@@ -15480,17 +15803,17 @@ function scrollRangeIntoView(range) {
 }
 
 async function uploadAndOpen(file) {
+  const activation = beginDocumentActivation();
   captureActiveOpenFileTabState();
   saveCurrentScrollPosition();
   status.textContent = tf("file.status.opening", { path: file.name });
   const formData = new FormData();
   formData.append("file", file);
-  const response = await fetch("/api/upload-open", {
+  const payload = await requestDocumentActivation("/api/upload-open", {
     method: "POST",
     body: formData,
-  });
-  const payload = await response.json();
-  if (!response.ok) throw new Error(payload.error ?? "upload failed");
+  }, activation);
+  if (!payload) return;
 
   documentId = payload.documentId;
   metadata = payload.document.metadata;
@@ -15511,22 +15834,23 @@ async function uploadAndOpen(file) {
   draw();
   startFileStatusChecks();
   await checkFileStatus(false);
+  if (activation !== documentActivationVersion) return;
   canvas.focus();
 }
 
 async function createNewFile() {
+  const activation = beginDocumentActivation();
   captureActiveOpenFileTabState();
   saveCurrentScrollPosition();
   const name = "Untitled.csv";
   status.textContent = t("file.status.creatingNew");
   try {
-    const response = await fetch("/api/new", {
+    const payload = await requestDocumentActivation("/api/new", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name, rows: 1, columns: 2 }),
-    });
-    const payload = await response.json();
-    if (!response.ok) throw new Error(payload.error ?? "new file failed");
+    }, activation);
+    if (!payload) return;
 
     documentId = payload.documentId;
     metadata = payload.document.metadata;
@@ -15547,6 +15871,7 @@ async function createNewFile() {
     draw();
     startFileStatusChecks();
     await checkFileStatus(false);
+    if (activation !== documentActivationVersion) return;
     status.textContent = tf("file.status.newReady", { name });
     canvas.focus();
   } catch (error) {
@@ -15554,7 +15879,14 @@ async function createNewFile() {
   }
 }
 
-function loadDocument(document) {
+function loadDocument(document, indexStatus = null) {
+  stopLargeReadChecks();
+  largeRead = indexStatus ? { ...indexStatus } : null;
+  largeReadControl = null;
+  largeReadNote = "";
+  if (largeRead) readOnly = true;
+  document = { ...document, preview: document.preview || [] };
+  syncLargeReadUI();
   windowGeneration++;
   resetRowCache();
   profileData = null;
@@ -15586,7 +15918,7 @@ function loadDocument(document) {
   });
   windowStart = 0;
   windowEnd = Math.max(0, document.preview.length - dataStartRow);
-  sourceRowCount = Math.max(0, (document.rowIndex?.rows || document.preview.length) - dataStartRow);
+  sourceRowCount = Math.max(0, (largeRead?.availableRows ?? (document.rowIndex?.rows || document.preview.length)) - dataStartRow);
   aggregateRows = [];
   syncTotalRows();
   allColumns = buildColumns(document);
@@ -15606,6 +15938,7 @@ function loadDocument(document) {
   lineEndingDraftDirty = false;
   dirty = false;
   clearSortViewHistory();
+  if (largeRead && viewMode !== "grid") setViewMode("grid");
 }
 
 function applyMutationPayload(payload, message) {
@@ -15911,14 +16244,96 @@ async function copyUsingSelectedFormat() {
   await copySelection(format, { includeHeaders: includeHeadersInSelection });
 }
 
+function largeCopyAllowed(ranges, cachedOnly = false) {
+  if (!largeRead) return true;
+  const rowCount = ranges.reduce((sum, range) => sum + range.endRow - range.startRow + 1, 0);
+  const cells = ranges.reduce((sum, range) => sum + (range.endRow - range.startRow + 1) * (range.endCol - range.startCol + 1), 0);
+  let message = "";
+  if (rowCount > 4096 || cells > 5000) message = t("large.copyLimit");
+  else if (largeRead.state === "stale") message = t("large.changed");
+  else if (ranges.some(range => range.endRow >= sourceRowCount)) message = t("large.copyUnloaded");
+  if (!message && cachedOnly) {
+    let bytes = 0;
+    for (const range of ranges) {
+      for (let row = range.startRow; row <= range.endRow; row++) {
+        if (!rows.has(row)) { message = t("large.copyUnloaded"); break; }
+        for (let col = range.startCol; col <= range.endCol; col++) bytes += new TextEncoder().encode(valueAt(row, col)).length;
+        if (bytes > 1 << 20) { message = t("large.copyLimit"); break; }
+      }
+      if (message) break;
+    }
+  }
+  if (!message) return true;
+  largeReadNote = message;
+  status.textContent = message;
+  syncLargeReadUI();
+  return false;
+}
+
+async function largeCopyMatrix(ranges) {
+  if (!largeCopyAllowed(ranges)) return null;
+  const id = documentId;
+  const generation = largeRead.generation;
+  const activation = documentActivationVersion;
+  const selection = selectionSummary();
+  const current = () => id === documentId && generation === largeRead?.generation && activation === documentActivationVersion && selection === selectionSummary();
+  largeCopyController?.abort();
+  const controller = new AbortController();
+  largeCopyController = controller;
+  const matrix = [];
+  let bytes = 0;
+  try {
+    for (const range of ranges) {
+      for (let row = range.startRow; row <= range.endRow;) {
+        let records;
+        if (rows.has(row)) records = [rows.get(row)];
+        else {
+          const count = Math.min(windowSize, range.endRow - row + 1);
+          const response = await fetch(`/api/window?id=${encodeURIComponent(id)}&generation=${generation}&start=${row + dataStartRow}&count=${count}`, { signal: controller.signal });
+          const payload = await response.json();
+          if (!current()) return null;
+          if (!response.ok || payload.generation !== generation || payload.pending || payload.rows.length !== count) {
+            if (payload.code === "source-stale") applyLargeReadStatus({ ...largeRead, state: "stale", availableRows: 0, totalRowsFinal: false });
+            throw new Error(payload.error || t("large.copyUnloaded"));
+          }
+          records = payload.rows;
+        }
+        for (const record of records) {
+          const values = columns.slice(range.startCol, range.endCol + 1).map(column => record[column.sourceCol] ?? "");
+          for (const value of values) bytes += new TextEncoder().encode(value).length;
+          if (bytes > 1 << 20) throw new Error(t("large.copyLimit"));
+          matrix.push(values);
+          row++;
+        }
+      }
+    }
+    return current() ? matrix : null;
+  } catch (error) {
+    if (current() && error.name !== "AbortError") {
+      largeReadNote = error.message;
+      syncLargeReadUI();
+    }
+    return null;
+  } finally {
+    if (largeCopyController === controller) largeCopyController = null;
+  }
+}
+
 async function copySelection(format = "tsv", options = {}) {
   if (!documentId) return;
-  const matrix = selectedMatrix();
+  const ranges = options.ranges || activeSelectionRanges();
+  const matrix = largeRead ? await largeCopyMatrix(ranges) : selectedMatrix();
+  if (!matrix) return;
   const includeHeaders = options.includeHeaders ?? includeHeadersInSelection;
   const copyMatrix = includeHeaders
-    ? [selectedHeaders(), ...matrix]
+    ? [options.headers || selectedHeaders(), ...matrix]
     : matrix;
   const text = formatMatrix(copyMatrix, format);
+  if (largeRead && new TextEncoder().encode(text).length > 1 << 20) {
+    largeReadNote = t("large.copyLimit");
+    syncLargeReadUI();
+    return;
+  }
   if (!text) {
     status.textContent = localizedCopyStatus("noCells");
     return;
@@ -15932,7 +16347,7 @@ async function copySelection(format = "tsv", options = {}) {
     await writeClipboardText(text, { html });
     const headerLabel = includeHeaders ? localizedCopyStatus("withHeaders") : "";
     status.textContent = localizedCopyStatus("copiedSelection", {
-      cells: localizedCopyCellUnit(selectionCellCount()),
+      cells: localizedCopyCellUnit(matrix.reduce((count, row) => count + row.length, 0)),
       headers: headerLabel,
       format: format.toUpperCase(),
     });
@@ -15944,6 +16359,11 @@ async function copySelection(format = "tsv", options = {}) {
 async function copyActiveRow(options = {}) {
   if (!documentId) return;
   const format = normalizeCopyFormat(options.format || "tsv");
+  if (largeRead) {
+    const ranges = activeSelectionRanges().map(range => ({ ...range, startCol: 0, endCol: columns.length - 1 }));
+    await copySelection(format, { includeHeaders: Boolean(options.includeHeaders), headers: columns.map(column => column.name), ranges });
+    return;
+  }
   if (selected.row >= sourceRowCount) {
     await copySelection(format, { includeHeaders: Boolean(options.includeHeaders) });
     return;
@@ -15971,6 +16391,7 @@ async function copyActiveRow(options = {}) {
 }
 
 async function copyActiveColumn(options = {}) {
+  if (!ensureWholeDocumentAccess()) return;
   if (!documentId || !columns[selected.col]) return;
   const format = normalizeCopyFormat(options.format || "tsv");
   const includeHeaders = Boolean(options.includeHeaders);
@@ -16049,6 +16470,7 @@ async function copyExportViewSlice({ label, body, cellCount, format = "tsv", onC
 }
 
 async function exportCurrentView(format = "") {
+  if (!ensureWholeDocumentAccess()) return;
   if (!documentId) return;
   format = format || exportFormatSelect?.value || "csv";
   document.body.dataset.exportFormat = format;
@@ -16225,17 +16647,17 @@ async function openSQLResultAsDocument() {
   const name = sqlResultFilename("csv");
   const bodyRows = rows.length;
   const colCount = columns.length;
+  const activation = beginDocumentActivation();
   captureActiveOpenFileTabState();
   saveCurrentScrollPosition();
   status.textContent = t("sql.status.openingResult");
   try {
-    const response = await fetch("/api/sql-result/open", {
+    const payload = await requestDocumentActivation("/api/sql-result/open", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name, columns, rows }),
-    });
-    const payload = await response.json();
-    if (!response.ok) throw new Error(payload.error ?? "open SQL result failed");
+    }, activation);
+    if (!payload) return;
 
     documentId = payload.documentId;
     metadata = payload.document.metadata;
@@ -16260,6 +16682,7 @@ async function openSQLResultAsDocument() {
     draw();
     startFileStatusChecks();
     await checkFileStatus(false);
+    if (activation !== documentActivationVersion) return;
     status.textContent = tf("sql.status.openedResult", {
       name: displayName,
       rows: formatCount(bodyRows),
@@ -17025,6 +17448,7 @@ function updateFileList(name, detail, rowCount, options = {}) {
     group,
     dirty,
     readOnly,
+    largeRead,
   };
   currentEditorTabGroup = group;
   if (activeFileEntry.documentId) editorGroupActiveTabs[group] = activeFileEntry.documentId;
@@ -17085,7 +17509,7 @@ function upsertOpenFileTab(entry) {
   const key = openFileTabKey(entry);
   if (!key) return;
   const existing = openFileTabs.find((item) => (
-    openFileTabKey(item) === key || (entry.detail && item.detail === entry.detail)
+    openFileTabKey(item) === key || (entry.detail && item.detail === entry.detail && !entry.largeRead && !item.largeRead)
   ));
   const group = normalizeEditorGroup(entry.group || existing?.group || currentEditorTabGroup || activeEditorGroup);
   const next = {
@@ -17101,7 +17525,7 @@ function upsertOpenFileTab(entry) {
   }
   let updated = false;
   openFileTabs = openFileTabs.map((item) => {
-    const matches = openFileTabKey(item) === key || (entry.detail && item.detail === entry.detail);
+    const matches = openFileTabKey(item) === key || (entry.detail && item.detail === entry.detail && !entry.largeRead && !item.largeRead);
     if (!matches) return item;
     updated = true;
     return next;
@@ -17263,6 +17687,7 @@ function restoreSQLConsoleState(state) {
 async function switchOpenFileTab(targetDocumentId, options = {}) {
   const tab = openFileTabs.find((item) => item.documentId === targetDocumentId);
   if (!tab?.documentId) return;
+  const activation = beginDocumentActivation(targetDocumentId);
   captureActiveOpenFileTabState();
   const targetGroup = normalizeEditorGroup(options.group || tab.group || activeEditorGroup);
   currentEditorTabGroup = targetGroup;
@@ -17270,14 +17695,14 @@ async function switchOpenFileTab(targetDocumentId, options = {}) {
   editorGroupActiveTabs[targetGroup] = tab.documentId;
   setOpenFileTabGroup(tab.documentId, targetGroup);
   status.textContent = tf("file.status.switchingTab", { name: tab.name });
-  const response = await fetch(`/api/session?id=${encodeURIComponent(tab.documentId)}`);
-  const payload = await response.json();
-  if (!response.ok) {
-    openFileTabs = openFileTabs.filter((item) => item.documentId !== tab.documentId);
-    renderFileList();
-    status.textContent = tf("file.status.openTabUnavailable", { message: payload.error ?? t("common.unknownError") });
+  let payload;
+  try {
+    payload = await requestDocumentActivation(`/api/session?id=${encodeURIComponent(tab.documentId)}`, {}, activation, false);
+  } catch (error) {
+    status.textContent = tf("file.status.openTabUnavailable", { message: error.message });
     return;
   }
+  if (!payload || !openFileTabs.some(item => item.documentId === targetDocumentId)) return;
   const session = payload.session;
   documentId = session.id;
   readOnly = Boolean(session.readOnly);
@@ -17291,13 +17716,14 @@ async function switchOpenFileTab(targetDocumentId, options = {}) {
   };
   metadata = document.metadata;
   clearStructureClipboard();
-  loadDocument(document);
+  loadDocument(document, session.largeRead);
   dirty = Boolean(session.dirty);
   restoreOpenFileTabState(tab);
   resetRowCache();
   windowStart = 0;
   windowEnd = 0;
   await maybeLoadWindow(selected.row);
+  if (activation !== documentActivationVersion) return;
   updateFileList(session.displayName || tab.name || fileNameFromPath(detail), detail, totalRows, {
     documentId,
     sourceKind: session.sourceKind,
@@ -17308,6 +17734,7 @@ async function switchOpenFileTab(targetDocumentId, options = {}) {
   draw();
   startFileStatusChecks();
   await checkFileStatus(false);
+  if (activation !== documentActivationVersion) return;
   status.textContent = tf("file.status.switchedTab", { name: activeFileEntry.name });
 }
 
@@ -17325,6 +17752,9 @@ async function closeActiveOpenFileTab() {
 
 async function closeOpenFileTab(targetDocumentId, options = {}) {
   if (!targetDocumentId) return false;
+  const invalidatedActivation = documentActivationTarget === targetDocumentId || documentId === targetDocumentId;
+  if (invalidatedActivation) beginDocumentActivation();
+  const activation = documentActivationVersion;
   const target = openFileTabs.find((item) => item.documentId === targetDocumentId)
     || (activeFileEntry?.documentId === targetDocumentId ? activeFileEntry : null);
   const response = await fetch("/api/close", {
@@ -17337,6 +17767,7 @@ async function closeOpenFileTab(targetDocumentId, options = {}) {
   });
   const payload = await response.json();
   if (!response.ok) {
+    if (invalidatedActivation && activation === documentActivationVersion) startFileStatusChecks();
     const message = payload.error ?? "close failed";
     document.body.dataset.closeTabBlocked = `${targetDocumentId}:${message}`;
     if (message === "document has unsaved changes" && !options.force) {
@@ -17376,6 +17807,7 @@ async function closeOpenFileTab(targetDocumentId, options = {}) {
   syncEditorGroupActiveTabs();
   renderEditorGroups();
   renderFileList();
+  if (invalidatedActivation && activation === documentActivationVersion) startFileStatusChecks();
   status.textContent = tf("dirtyClose.status.closed", { name: closedName });
   return true;
 }
@@ -17421,6 +17853,10 @@ async function confirmDirtyCloseDiscard() {
 }
 
 function clearCurrentDocumentState(closedName = "") {
+  beginDocumentActivation();
+  largeRead = null;
+  largeReadNote = "";
+  syncLargeReadUI();
   if (fileStatusTimer) clearInterval(fileStatusTimer);
   fileStatusTimer = 0;
   windowGeneration++;
@@ -17546,6 +17982,8 @@ function fileTabItem(tab, isActive) {
     active: isActive,
     onClick: () => {
       if (isActive) {
+        beginDocumentActivation(tab.documentId);
+        startFileStatusChecks();
         void focusEditorGroup(tabGroup(tab), { activateTab: false });
         draw();
         return;
@@ -17641,7 +18079,7 @@ function fileText(name, metaText) {
 }
 
 function fileMeta(entry) {
-  const rowsText = Number.isFinite(entry.rowCount)
+  const rowsText = entry.largeRead ? largeReadRowsLabel(entry.rowCount, entry.largeRead) : Number.isFinite(entry.rowCount)
     ? tf(entry.rowCount === 1 ? "file.row" : "file.rows", { count: entry.rowCount.toLocaleString() })
     : t("file.recentFile");
   const flags = [];
@@ -17969,6 +18407,7 @@ function trimRowCache() {
 
 async function maybeLoadWindow(row) {
   if (!documentId || loadingWindow) return;
+  if (largeRead?.state === "stale") return;
   if (row >= sourceRowCount) return;
   if (row >= windowStart && row < windowEnd) {
     const nearWindowEnd = row >= windowEnd - 20;
@@ -17977,16 +18416,22 @@ async function maybeLoadWindow(row) {
   loadingWindow = true;
   const generation = windowGeneration;
   const requestedDocumentId = documentId;
+  const indexGeneration = largeRead?.generation;
   const controller = new AbortController();
   windowRequestController = controller;
   let loaded = false;
   const displayStart = Math.max(0, row - 20);
   const sourceStart = viewMapped ? displayStart : displayStart + dataStartRow;
   try {
-    const response = await fetch(`/api/window?id=${encodeURIComponent(requestedDocumentId)}&start=${sourceStart}&count=${windowSize}`, { signal: controller.signal });
+    const indexQuery = indexGeneration ? `&generation=${indexGeneration}` : "";
+    const response = await fetch(`/api/window?id=${encodeURIComponent(requestedDocumentId)}&start=${sourceStart}&count=${windowSize}${indexQuery}`, { signal: controller.signal });
     const payload = await response.json();
-    if (!response.ok) throw new Error(payload.error ?? "window load failed");
     if (generation !== windowGeneration || requestedDocumentId !== documentId || controller !== windowRequestController) return;
+    if (!response.ok) {
+      if (payload.code === "source-stale" && largeRead) applyLargeReadStatus({ ...largeRead, state: "stale", availableRows: 0, totalRowsFinal: false });
+      throw new Error(payload.error ?? "window load failed");
+    }
+    if (indexGeneration && (indexGeneration !== largeRead?.generation || payload.generation !== indexGeneration)) return;
     payload.rows.forEach((record, index) => {
       const sourceRow = payload.sourceRows?.[index] ?? payload.start + index;
       const displayRow = viewMapped ? payload.start + index : sourceRow - dataStartRow;
@@ -17997,7 +18442,12 @@ async function maybeLoadWindow(row) {
     windowStart = displayStart;
     windowEnd = displayStart + payload.rows.length;
     trimRowCache();
-    sourceRowCount = viewMapped ? payload.totalRows : Math.max(0, payload.totalRows - dataStartRow);
+    const nextRowCount = viewMapped ? payload.totalRows : Math.max(0, payload.totalRows - dataStartRow);
+    sourceRowCount = largeRead ? Math.max(sourceRowCount, nextRowCount) : nextRowCount;
+    if (largeRead && payload.pending && row >= nextRowCount) {
+      largeReadNote = tf("large.pending", { row: formatCount(row + 1), rows: formatCount(nextRowCount) });
+      syncLargeReadUI();
+    }
     syncTotalRows();
     loaded = true;
   } catch (error) {
@@ -18157,6 +18607,7 @@ async function findNextMatch(direction) {
 }
 
 async function runFind(direction, forceRefresh) {
+  if (!ensureWholeDocumentAccess()) return;
   if (!documentId) return;
   const search = parseSearchQuery(commandInput.value);
   const query = search.query;
@@ -19525,6 +19976,7 @@ async function filterCurrentQuery() {
 }
 
 async function applyFilterRequest(body, label, preserveCol = selected.col, statusKeys = {}, descriptorOptions = {}) {
+  if (!ensureWholeDocumentAccess()) return false;
   const response = await fetch("/api/filter", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -19653,6 +20105,7 @@ async function resetViewMappingForReplay(selectedSourceCol = selected.col) {
 }
 
 async function applySortKeys(nextKeys, selectedColumn, successMessage = "", options = {}) {
+  if (!ensureWholeDocumentAccess()) return false;
   if (!documentId || columns.length === 0 || nextKeys.length === 0) return false;
   const primaryKey = nextKeys[0];
   const stable = options.stable ?? sortStable;
@@ -19838,6 +20291,7 @@ async function filterColumnBlank(showBlank, column = activeCommandColumn()) {
 }
 
 async function applyColumnValueChecklist() {
+  if (!ensureWholeDocumentAccess()) return;
   const column = columnMenuColumn;
   if (!documentId || !columns[column]) return;
   const checked = Array.from(columnMenuValues.querySelectorAll("input:checked"));
@@ -19892,6 +20346,7 @@ async function applyColumnValueChecklist() {
 }
 
 async function clearView() {
+  if (!ensureWholeDocumentAccess()) return;
   if (!documentId) return;
   const response = await fetch("/api/view-clear", {
     method: "POST",
@@ -21533,6 +21988,7 @@ async function saveDocumentToPath(path = "", options = {}) {
 }
 
 async function toggleReadOnly() {
+  if (!ensureWholeDocumentAccess()) return;
   if (!documentId) return;
   const next = !readOnly;
   const response = await fetch("/api/read-only", {
@@ -21556,9 +22012,13 @@ async function toggleReadOnly() {
 
 async function checkFileStatus(autoRefresh = true) {
   if (!documentId) return;
+  if (largeRead) { await pollLargeRead(); return; }
+  const requestedDocumentId = documentId;
+  const activation = documentActivationVersion;
   try {
-    const response = await fetch(`/api/file-status?id=${encodeURIComponent(documentId)}`);
+    const response = await fetch(`/api/file-status?id=${encodeURIComponent(requestedDocumentId)}`);
     const payload = await response.json();
+    if (requestedDocumentId !== documentId || activation !== documentActivationVersion) return;
     if (!response.ok) throw new Error(payload.error ?? "status failed");
     readOnly = Boolean(payload.readOnly);
     const wasChanged = externalFileChanged;
@@ -21584,6 +22044,7 @@ async function checkFileStatus(autoRefresh = true) {
     updateFormatStatus();
     updateCommandState();
   } catch (error) {
+    if (requestedDocumentId !== documentId || activation !== documentActivationVersion) return;
     externalStatus.textContent = t("externalChange.status.failed");
   }
 }
@@ -21593,6 +22054,7 @@ function canAutoRefreshCleanExternalChange() {
 }
 
 async function refreshCurrentDocument(options = {}) {
+  if (!ensureWholeDocumentAccess()) return false;
   if (!documentId) return;
   const viewSnapshot = options.discardDirty || options.preserveView === false ? null : captureViewSnapshot();
   const response = await fetch("/api/refresh", {
@@ -21768,6 +22230,9 @@ async function restoreViewSnapshot(snapshot) {
 
 function startFileStatusChecks() {
   if (fileStatusTimer) clearInterval(fileStatusTimer);
+  fileStatusTimer = 0;
+  startLargeReadChecks();
+  if (largeRead) return;
   fileStatusTimer = window.setInterval(() => checkFileStatus(true), 5000);
 }
 
@@ -21908,6 +22373,7 @@ async function readSQLResponse(response) {
 }
 
 async function runSQLQuery() {
+  if (!ensureWholeDocumentAccess()) return;
   if (!documentId) return;
   const query = sqlInput.value.trim();
   if (!query) {
@@ -23159,6 +23625,7 @@ async function readProfileResponse(response) {
 }
 
 async function loadProfile(force = false) {
+  if (!ensureWholeDocumentAccess()) return;
   if (!documentId || profileLoading) return;
   if (profileData && !force) {
     renderProfile(profileData);
@@ -23556,6 +24023,7 @@ async function applyProfileMissingColumnQuickFix(issue, fix) {
 }
 
 function openDiffPanel() {
+  if (!ensureWholeDocumentAccess()) return;
   if (metadata?.path && !leftDiffPath.value) {
     leftDiffPath.value = metadata.path;
   }
@@ -23566,6 +24034,7 @@ function openDiffPanel() {
 }
 
 async function runDiffCompare() {
+  if (!ensureWholeDocumentAccess()) return;
   const leftPath = leftDiffPath.value.trim();
   const rightPath = rightDiffPath.value.trim();
   const rightText = diffRightTextMode.checked ? diffRightText.value : "";
@@ -24568,10 +25037,16 @@ canvas.addEventListener("dblclick", (event) => {
 window.addEventListener("copy", (event) => {
   if (!documentId || isTypingTarget(event.target) || !defaultShortcutActive("edit.copy")) return;
   event.preventDefault();
+  if (!largeCopyAllowed(activeSelectionRanges(), true)) return;
   const matrix = includeHeadersInSelection
     ? [selectedHeaders(), ...selectedMatrix()]
     : selectedMatrix();
   const text = formatMatrix(matrix, "tsv");
+  if (largeRead && new TextEncoder().encode(text).length > 1 << 20) {
+    largeReadNote = t("large.copyLimit");
+    syncLargeReadUI();
+    return;
+  }
   event.clipboardData.setData("text/plain", text);
   window.__opencsvLastCopiedText = text;
   document.body.dataset.copyPreview = text.slice(0, 500);
@@ -25212,6 +25687,12 @@ for (const group of [primaryEditorGroup, secondaryEditorGroup]) {
 exportButton.addEventListener("click", () => exportCurrentView(exportFormatSelect?.value || "csv"));
 exportXlsxButton.addEventListener("click", () => exportCurrentView("xlsx"));
 readOnlyButton.addEventListener("click", toggleReadOnly);
+cancelIndexButton.addEventListener("click", () => void controlLargeRead("cancel"));
+retryIndexButton.addEventListener("click", () => void controlLargeRead("retry"));
+largeReadGoButton.addEventListener("click", () => void goToLargeReadRow());
+largeReadRowInput.addEventListener("keydown", event => {
+  if (event.key === "Enter") { event.preventDefault(); void goToLargeReadRow(); }
+});
 gridTabButton.addEventListener("click", () => setViewMode("grid"));
 sqlTabButton.addEventListener("click", () => {
   if (!sqlTabButton.disabled) setViewMode("sql");
@@ -25796,6 +26277,13 @@ commandInput.addEventListener("input", invalidateFindState);
 replaceInput.addEventListener("input", clearReplacePreview);
 window.addEventListener("resize", resize);
 window.addEventListener("pagehide", saveWindowGeometryNow);
+window.addEventListener("pagehide", () => {
+  stopLargeReadChecks();
+  largeCopyController?.abort();
+  windowRequestController?.abort();
+  if (fileStatusTimer) clearInterval(fileStatusTimer);
+  fileStatusTimer = 0;
+});
 if ("ResizeObserver" in window) {
   const gridResizeObserver = new ResizeObserver(resize);
   gridResizeObserver.observe(gridFrame);

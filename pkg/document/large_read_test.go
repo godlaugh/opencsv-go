@@ -484,6 +484,51 @@ func TestLargeReadSourceChangeDuringWindowDiscardsResult(t *testing.T) {
 	}
 }
 
+type failingIndexFile struct {
+	*os.File
+	failure error
+}
+
+func (f failingIndexFile) Read([]byte) (int, error) { return 0, f.failure }
+
+func TestLargeReadIndexFailureCodesPreservePreview(t *testing.T) {
+	path := largeTestFixture(t)
+	for _, test := range []struct {
+		name string
+		err  error
+		code string
+	}{
+		{"record limit", csvcore.ErrIndexRecordLimit, "resource_limit"},
+		{"offset limit", csvcore.ErrIndexOffsetLimit, "resource_limit"},
+		{"unsupported format", csvcore.ErrProgressiveFormat, "format_unsupported"},
+		{"read failure", io.ErrUnexpectedEOF, "index_failed"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			manager := largeTestManager(t)
+			opened := make(chan *os.File, 1)
+			manager.indexSource = func(file *os.File) io.ReadCloser {
+				opened <- file
+				return failingIndexFile{File: file, failure: test.err}
+			}
+			session, err := manager.OpenLargePathContext(context.Background(), path, "", csvcore.OpenOptions{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			failed := waitIndexState(t, manager, session.ID, "failed")
+			if failed.ErrorCode != test.code || failed.TotalRowsFinal || failed.AvailableRows != len(session.Document.Preview) {
+				t.Fatalf("failed=%+v", failed)
+			}
+			if _, err := (<-opened).Stat(); !errors.Is(err, os.ErrClosed) {
+				t.Fatal("failed index leaked its descriptor")
+			}
+			window, err := manager.ReadLargeWindow(context.Background(), session.ID, 1, 1, 1)
+			if err != nil || window.Rows[0][1] != largeTestValue {
+				t.Fatalf("failure lost valid preview: window=%+v err=%v", window, err)
+			}
+		})
+	}
+}
+
 func TestLargeReadFailedIndexCanRetryNewGeneration(t *testing.T) {
 	path := largeTestFixture(t)
 	file, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND, 0)

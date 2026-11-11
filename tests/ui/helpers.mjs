@@ -55,6 +55,9 @@ export const test = base.extend({
       await route.fulfill({ response, body: body + `\n
 globalThis.__alphaRead = (indices = []) => ({
   documentId, dirty, readOnly, viewMode, sourceRowCount, totalRows,
+  largeRead: largeRead ? {...largeRead} : null,
+  largeReadPolling: Boolean(largeReadTimer || largeReadController),
+  largeReadBusy: Boolean(largeReadControl), largeReadCopying: Boolean(largeCopyController),
   selected: {...selected}, selection: selectionSummary(), scrollY, scrollX,
   rowHeight, rowNumberWidth, headerHeight, loadingWindow, windowStart, windowEnd,
   cacheRows: rows.size, mappingRows: rowSource.size,
