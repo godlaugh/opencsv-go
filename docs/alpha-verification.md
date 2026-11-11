@@ -1,6 +1,15 @@
 # Local Alpha Verification
 
-Status: in progress. Started 2026-11-11. Scope: [next-goal-alpha.md](next-goal-alpha.md).
+Status: handoff candidate, **not fully accepted**. Updated 2026-11-11.
+Scope: [next-goal-alpha.md](next-goal-alpha.md).
+
+AL-01 through AL-10 and AP-01 through AP-03 pass: 13 of 14 acceptance IDs.
+AP-04 remains unverified on its required 60 Hz reference configuration. The
+observed browser cadence is approximately 120 Hz. Do not mark the goal complete
+or substitute these measurements for the required reference run.
+
+User instructions: [Local Alpha Trial](alpha-trial.md). Implementation stops at
+this bounded handoff; no MyGo, desktop shell, full M6 or M7 work is included.
 
 ## Baseline
 
@@ -13,7 +22,7 @@ Status: in progress. Started 2026-11-11. Scope: [next-goal-alpha.md](next-goal-a
 
 | ID | Status | Evidence |
 | --- | --- | --- |
-| AL-01 | Passed | Browser CSV/TSV, upload destination dialog, two-tab selection restoration; API temporary-save guard |
+| AL-01 | Passed | CSV/TSV, upload destination dialog, tab selection, delayed-window regression; 1440/1024/390px canvas and toolbar checks |
 | AL-02 | Passed | Browser Chinese multiline edit, clipboard rectangle, fill, row/column insert/delete, undo/redo with API value assertions |
 | AL-03 | Passed | Nine-combination API matrix plus browser save/reopen, exact backup, restore/undo and Save As |
 | AL-04 | Passed | Browser case/whole/regex, next/previous, unchanged preview and selection-scoped replace/undo |
@@ -23,14 +32,78 @@ Status: in progress. Started 2026-11-11. Scope: [next-goal-alpha.md](next-goal-a
 | AL-08 | Passed | Key alignment across reordered records, next/previous changes, both merge directions, exact target file contents |
 | AL-09 | Passed | Read-only UI/API, dirty-close dialog, overwrite rejection, server restart recovery, delayed cross-tab export, 9.3 MB draft, legacy migration |
 | AL-10 | Passed | Headed Chromium: native copy, `pbpaste` equality, native paste/undo, palette and focus in en/zh-cn |
-| AP-01 | Baseline passed; final rerun pending | First 1070.5 ms; subsequent 1046.5/1047.5 ms; fresh contexts, populated pixels and usable selection |
-| AP-02 | Baseline passed; final rerun pending | 112,857,510 bytes; index 401.038/395.663/396.233 ms; window 0.147/0.197/0.139 ms; first/last values asserted |
-| AP-03 | Candidate passed; final rerun pending | Baseline 16,159 rows; fixed cap 4,096 after 100 windows; revisited source mapping and edits survive eviction |
-| AP-04 | Reference configuration pending | Current headed browser measured 120 Hz, not the required 60 Hz; do not count as acceptance |
+| AP-01 | Passed | First 1052.3 ms; subsequent 1045.7/1046.8 ms; fresh contexts, populated pixels and usable selection |
+| AP-02 | Passed | 112,857,510 bytes; index 397.178/394.339/397.491 ms; window 0.178/0.146/0.218 ms; first/last values asserted |
+| AP-03 | Passed | Baseline 16,159 rows; final cap 4,096 after 100 windows; revisited source mapping and edits survive eviction |
+| AP-04 | Unverified; environment check failed | All three final runs have P50 8.3 ms, not a 60 Hz reference; traces retained, no gate relaxation |
+
+## Final Run
+
+Tested code and harness: `c05a2de08ed290ff4c2809d308599e8008bf54ff`, clean worktree.
+Subsequent handoff changes are documentation only. Measurement time:
+2026-11-11 09:10-09:12 Asia/Shanghai.
+
+- `make test`: passed, including the format and temporary-source matrices.
+- `ALPHA_RUN=final npx playwright test`: 22 passed, 3 failed. All three failures
+  are the AP-04 reference-cadence assertion; all 16 workflow tests pass.
+- `git diff --check`: passed.
+- `make serve`: actual headed-browser smoke at `http://127.0.0.1:43255/` passed
+  with a generated 1,000-row CSV, populated Canvas and no page errors.
+- All owned browser/server validation processes were stopped. The URL above is
+  a tested launch destination, not a currently running preview.
+
+### Performance Evidence
+
+| Measurement | Baseline | Final |
+| --- | --- | --- |
+| AP-01 first run, ms | 1070.5 | 1052.3 |
+| AP-01 runs 2/3, ms | 1046.5 / 1047.5 | 1045.7 / 1046.8 |
+| AP-02 index, ms | 401.038 / 395.663 / 396.233 | 397.178 / 394.339 / 397.491 |
+| AP-02 far window, ms | 0.147 / 0.197 / 0.139 | 0.178 / 0.146 / 0.218 |
+| AP-03 maximum cached rows | 16,159 | 4,096 |
+| AP-03 edited fixture cache | 6,400 | 4,096; edited value survives |
+
+The first-screen timings include the UI open action, API/index waits, actual
+grid text paint and two animation frames. This is not the CLI preview timing.
+Both versions were already below the AP-01/AP-02 limits; these measurements do
+not establish a major opening-speed improvement. The demonstrated performance
+fix is bounded retention and correct asynchronous request ownership.
+
+AP-03 uses a 211,774,597-byte, 1,000,000-data-row, 16-column UTF-8/LF CSV.
+After 100 nonadjacent windows, JS heap changed from 8,186,800 to 7,918,092 bytes.
+Renderer RSS (KiB), matched by PID: 62,544 to 62,528; 189,488 to 238,896;
+115,280 to 115,280. GC was not forced; process RSS still grows, and this is **not**
+a full memory-budget or leak certification. The separate 12,000-row, 2-column
+edit fixture is 181,792 bytes. Its changed value and dirty state survive eviction.
+
+| AP-04 supplemental run | P50, ms | P95, ms | Frames | Tasks over 100 ms |
+| --- | --- | --- | --- | --- |
+| 1 | 8.3 | 9.3 | 1203 | 0 |
+| 2 | 8.3 | 9.7 | 1200 | 0 |
+| 3 | 8.3 | 9.7 | 1201 | 0 |
+
+Each run covers 10 seconds of steady scrolling after load. These are useful
+120 Hz observations, **not AP-04 passes**. A real 60 Hz reference run is still
+required; no browser timer emulation or altered threshold is used.
+
+### Retained Artifacts
+
+Generated data and large evidence remain ignored under `.cache/alpha/`:
+
+- `final-ui-results.json`: per-test results and console-error attachments.
+- `final-ui-results/`: upload, locale, viewport and first-screen screenshots;
+  AP-04 failure screenshots. Workflow traces are retained on failure only.
+- `final-AP-01-{1,2,3}.json`, `final-AP-02.json`, `final-AP-03-{cache,edits}.json`:
+  timing/cache/memory evidence, exact commit, clean-tree status and environment.
+- `final-AP-04-{1,2,3}.json` and matching `-trace.json`: raw frame intervals and
+  Chromium tracing streams, suitable for local trace inspection.
+- `launch-smoke.json`, `launch-preview.png`, `trial.csv`: standard launch smoke.
+- `baseline-AP-*.json` and `candidate-AP-*.json`: earlier measurements. The final
+  clean-commit files above are authoritative for this handoff.
 
 ## Known Baseline Risks
 
-- The frontend's window-row map currently has no eviction.
+- The baseline frontend's window-row map had no eviction; fixed in this goal.
 - Wheel events synchronously redraw and update surrounding panels.
 - Opening requests synchronous full indexing; measure before changing it.
 
@@ -43,16 +116,42 @@ belong under ignored `.cache/`, not in version control.
 ```sh
 npm ci
 npx playwright install chromium
-make test-ui
-make test-perf
+make test
+ALPHA_RUN=workflows make test-ui
+ALPHA_RUN=performance make test-perf
 ```
+
+To rerun only the unresolved gate after switching the reference display to
+60 Hz, keep the browser foreground and avoid interacting with it during the run:
+
+```sh
+ALPHA_RUN=60hz npx playwright test --project=performance --grep AP-04
+```
+
+All three reference checks and performance limits must pass. `make test-perf`
+currently exits nonzero at 120 Hz; that is intentional, not an ignored failure.
+Use a distinct `ALPHA_RUN` label to preserve earlier artifacts.
+
+Fixture generation is deterministic and invoked by the test suite:
+
+```sh
+.cache/alpha/opencsv generate -rows 720000 -cols 12 .cache/alpha/100mb.csv
+.cache/alpha/opencsv generate -rows 1000000 -cols 16 .cache/alpha/million.csv
+.cache/alpha/opencsv bench -rows 720000 -cols 12 -window-start 700000 -window-rows 120 -out .cache/alpha/100mb.csv
+```
+
+The indexed window contains IDs 700000 through 700119; its first segment value
+is `segment_3`. Workflow fixtures and expected arrays live in
+`tests/ui/workflows.spec.mjs`; the nine-format matrix is in
+`pkg/appserver/alpha_test.go`. These tests use generated files only, never the
+user's original data. They do mutate the system clipboard with fixture text.
 
 The suite builds the Go binary, starts a loopback-only server on an unused port,
 uses generated fixtures, and stops its owned server/browser on completion.
 Tests are sequential. Chromium is headed; clipboard tests use the real macOS
 clipboard and leave generated fixture text there. Do not use the clipboard during
 those tests. Browser traces/screenshots and JSON results are under `.cache/alpha/`.
-The server-restart test retains the browser's local storage on the same origin.
+The server-restart tests retain browser storage on the same origin.
 
 The test route appends a read-only state getter to the served module for cache,
 selection and source-row assertions. It does not change application functions.
@@ -64,9 +163,9 @@ and waits two animation frames, then checks populated pixels and selection.
 
 Reference baseline: Apple M2 Max, 64 GiB RAM, macOS 26.6.2 (25G83),
 Chromium 158.0.8127.18, 1440x900 viewport. OS cache is **not** flushed.
-All ten workflow IDs passed in fifteen browser tests after the fixes below,
-including delayed-window, delayed recovery, large draft and migration regressions.
-Final performance runs remain required; this is not a completion claim.
+All ten workflow IDs passed in sixteen browser tests after the fixes below,
+including delayed-window, delayed recovery, large draft, migration and viewport
+regressions. Narrow-screen checks establish layout only, not mobile/touch support.
 
 ## Fixes and Regression Evidence
 
@@ -115,6 +214,11 @@ explicit `CAST(... AS REAL)` in the SQL handoff; the grid filter and stored
 Builder representation retain their existing semantics. This is not automatic
 typed-schema support.
 
+Additional 1024px and 390px checks exposed toolbar clipping and overlapping
+status text. The existing toolbar now wraps at narrow widths, the checkbox keeps
+its native size, and status items scroll horizontally without compressing into
+one another. Screenshots were inspected at all three viewport sizes.
+
 ### Bounded Cache and Request Ownership
 
 Baseline AP-03 retained 16,159 rows. The browser now evicts old row data and its
@@ -141,3 +245,42 @@ browser suite restores a 9,338,902-byte source after a real server restart and
 asserts the changed first row, unchanged last row and unchanged original bytes.
 Recovery remains a debounced safety aid, not synchronous crash-proof saving or
 the full M6 recovery design. Use the same browser profile and exact origin.
+
+## Limits and Remaining Work
+
+- AP-04 is the only unresolved acceptance ID. No data-loss/corruption, crash or
+  core-workflow-blocking defect remains observed in the tested small-file paths;
+  this is not proof for every possible CSV, browser or operation sequence.
+- Edit/SQL/profile/compare acceptance is limited to generated CSV/TSV fixtures
+  up to 10 MB. The 100 MB and million-row fixtures certify reading/scrolling only.
+  Large edits, structure changes and queries can still materialize full data or
+  undo snapshots. Use copies, and do not treat this as a 1 GB editing guarantee.
+- Recovery stores the latest five UTF-8 CSV snapshots, each at most 10 MB, in
+  browser IndexedDB. It is debounced after acknowledged edits and can lose the
+  most recent unpersisted change on abrupt termination. Clearing browser data,
+  changing host/port/profile or opening an incognito profile loses access to it.
+  Restored snapshots require Save As and do not overwrite the original file.
+- CSV CR-only correctness is covered, but its materialized-reader fallback has
+  no large-file performance claim. Workbook preservation and broader format /
+  CSVLint / SQL dialect compatibility remain outside scope.
+- SQL numeric/date examples use explicit expressions. Automatic typed schemas,
+  schema overrides and saved snippets remain open. Builder-to-SQL coverage is the
+  tested nested numeric/list workflow, not all possible dialect expressions.
+- Desktop dialogs, packaging, signing/updating, cross-platform guarantees,
+  operation-log undo, column pinning and full M6 memory/recovery hardening remain
+  under the original M1-M6 milestones. M7 is not started. No MyGo was added.
+- Only en/zh-cn scoped command/clipboard smoke is certified. No other browser,
+  mobile editing or complete localization certification is implied.
+
+## Incremental Commits
+
+| Commit | Result |
+| --- | --- |
+| `de8133a` | CR parsing/indexing and multiline save fidelity, format matrix |
+| `d6754de` | Browser harness, explicit temporary Save As, scoped replace preview |
+| `38dcd65` | 4,096-row cache, request ownership, filter SQL handoff |
+| `2761c80` | Per-document recovery queue, bounded IndexedDB, migration/restart tests |
+| `c05a2de` | Narrow-viewport checks/fixes and versioned final evidence |
+
+The following documentation-only handoff commit records this report and trial
+instructions. No automatic next milestone is authorized by this checkpoint.
