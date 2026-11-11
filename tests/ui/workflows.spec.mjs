@@ -464,7 +464,7 @@ test.describe('AL-10 focused system clipboard and both locales', () => {
       await page.keyboard.press('Meta+z');
       await expect.poll(async () => (await apiRows(page, request))[4][1]).toBe('Dana');
       await command(page, 'file.toggleReadOnly');
-      expect((await snapshot(page)).readOnly).toBe(true);
+      await expect.poll(async () => (await snapshot(page)).readOnly).toBe(true);
       await expect(page.locator('#grid')).toBeFocused();
       await page.screenshot({ path: info.outputPath(`locale-${locale}.png`) });
     });

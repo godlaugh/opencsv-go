@@ -39,18 +39,31 @@ this bounded handoff; no MyGo, desktop shell, full M6 or M7 work is included.
 
 ## Final Run
 
-Tested code and harness: `c05a2de08ed290ff4c2809d308599e8008bf54ff`, clean worktree.
-Subsequent handoff changes are documentation only. Measurement time:
+Performance-tested product and harness:
+`c05a2de08ed290ff4c2809d308599e8008bf54ff`, clean worktree.
+Subsequent changes are documentation and an AL-10 test-only asynchronous wait;
+production code and the performance harness are unchanged. Measurement time:
 2026-11-11 09:10-09:12 Asia/Shanghai.
 
 - `make test`: passed, including the format and temporary-source matrices.
 - `ALPHA_RUN=final npx playwright test`: 22 passed, 3 failed. All three failures
   are the AP-04 reference-cadence assertion; all 16 workflow tests pass.
+- `ALPHA_RUN=handoff-final make test-ui`: 16 passed after synchronizing the
+  asynchronous command assertion described below.
 - `git diff --check`: passed.
 - `make serve`: actual headed-browser smoke at `http://127.0.0.1:43255/` passed
   with a generated 1,000-row CSV, populated Canvas and no page errors.
 - All owned browser/server validation processes were stopped. The URL above is
   a tested launch destination, not a currently running preview.
+
+A later `ALPHA_RUN=handoff make test-ui` exposed one flaky AL-10 assertion:
+closing the command palette precedes completion of its asynchronous read-only
+request. The trace records a successful HTTP 200 response, while the immediate
+state assertion could run too early. The test now polls the same expected state
+instead of assuming palette closure means command completion. Both locales then
+passed five repetitions each (`ALPHA_RUN=clipboard-repeat`, `--repeat-each=5`),
+followed by the complete 16-test `handoff-final` pass. No product behavior or
+acceptance threshold changed.
 
 ### Performance Evidence
 
@@ -93,6 +106,9 @@ Generated data and large evidence remain ignored under `.cache/alpha/`:
 - `final-ui-results.json`: per-test results and console-error attachments.
 - `final-ui-results/`: upload, locale, viewport and first-screen screenshots;
   AP-04 failure screenshots. Workflow traces are retained on failure only.
+- `handoff-ui-results/`: retained AL-10 timing failure trace;
+  `clipboard-repeat-ui-results.json` and `handoff-final-ui-results.json`: the
+  successful repeat and complete workflow reruns after test synchronization.
 - `final-AP-01-{1,2,3}.json`, `final-AP-02.json`, `final-AP-03-{cache,edits}.json`:
   timing/cache/memory evidence, exact commit, clean-tree status and environment.
 - `final-AP-04-{1,2,3}.json` and matching `-trace.json`: raw frame intervals and
@@ -281,6 +297,7 @@ the full M6 recovery design. Use the same browser profile and exact origin.
 | `38dcd65` | 4,096-row cache, request ownership, filter SQL handoff |
 | `2761c80` | Per-document recovery queue, bounded IndexedDB, migration/restart tests |
 | `c05a2de` | Narrow-viewport checks/fixes and versioned final evidence |
+| `7510f18` | Acceptance report, Chinese trial guide and README entry |
 
-The following documentation-only handoff commit records this report and trial
-instructions. No automatic next milestone is authorized by this checkpoint.
+The final follow-up synchronizes the AL-10 test and records its rerun evidence.
+No automatic next milestone is authorized by this checkpoint.
