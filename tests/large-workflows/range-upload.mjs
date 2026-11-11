@@ -15,7 +15,7 @@ const scratch = await mkdtemp(resolve(root, 'range-upload-run-'));
 const binary = resolve(root, 'opencsv-range-upload');
 const sourceHashes = {};
 for (const path of execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '-z', '--',
-  'pkg/bytesource', 'pkg/csvcore', 'pkg/document', 'pkg/appserver', 'pkg/xlsx', 'web/src/app.js', 'web/src/range-upload.js',
+  'pkg/bytesource', 'pkg/csvcore', 'pkg/document', 'pkg/appserver', 'pkg/xlsx', 'pkg/queryview', 'web/src/app.js', 'web/src/range-upload.js',
   'tests/large-workflows/range-upload.mjs'], { encoding: 'utf8' }).split('\0').filter(Boolean)) {
   sourceHashes[path] = createHash('sha256').update(await readFile(path)).digest('hex');
 }
@@ -81,6 +81,22 @@ try {
   await page.locator('#grid').click({ position: { x: 200, y: 70 } });
   report.firstScreenAndSelectionMs = performance.now() - started;
   await page.screenshot({ path: resolve(root, `${runName}-preview.png`) });
+  let searchStarted;
+  if (process.env.WORKFLOW_SEARCH === '1') {
+    if (![1090774595, 11307744299].includes(sourceSize)) throw new Error('search diagnostic requires a frozen C1/C10 fixture');
+    searchStarted = performance.now();
+    await page.keyboard.press('ControlOrMeta+f');
+    await page.locator('#commandInput').fill('segment_0');
+    const searchResponse = page.waitForResponse(response => response.url().endsWith('/api/search/start')
+      && response.request().postDataJSON()?.options?.query === 'segment_0');
+    await page.locator('#commandInput').press('Enter');
+    const query = await (await searchResponse).json();
+    if (!query.jobId) throw new Error(JSON.stringify(query));
+    report.search = { identity: { documentId: query.documentId, generation: query.generation, worksheet: query.worksheet,
+      viewVersion: query.viewVersion, jobId: query.jobId } };
+    await page.waitForFunction(() => Number(document.body.dataset.largeFindMatches) > 0);
+    report.search.firstMatchesMs = performance.now() - searchStarted;
+  }
   if (process.env.WORKFLOW_STOP_EARLY === '1') {
     const before = await readdir(scratch);
     if (!before.some(name => name.startsWith('opencsv-source-'))) throw new Error('no live owned source to test shutdown');
@@ -97,6 +113,20 @@ try {
   report.source = await (await fetch(`${url}/api/sources/${opened.sourceId}`)).json();
   const status = await (await fetch(`${url}/api/index-status?id=${opened.documentId}`)).json();
   report.index = status;
+  if (report.search) {
+    await page.waitForFunction(() => document.body.dataset.largeFindState === 'ready', null, { timeout: 180000 });
+    report.search.completeMs = performance.now() - searchStarted;
+    const dataRows = sourceSize === 1090774595 ? 5000000 : 50000000;
+    const expected = Math.ceil(dataRows / 12) * 4;
+    if (await page.locator('body').getAttribute('data-large-find-matches') !== String(expected)) throw new Error('incorrect search count');
+    const tailPage = await (await fetch(`${url}/api/search/page`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...report.search.identity, offset: expected - 1, limit: 1 }) })).json();
+    if (tailPage.matches?.[0]?.row !== Math.floor((dataRows - 1) / 12) * 12 + 1 || tailPage.matches[0].col !== 13 || !tailPage.status.totalFinal) throw new Error('incorrect final search location');
+    report.search.final = tailPage.status;
+    await page.locator('#findPrevButton').click();
+    await page.waitForFunction(expected => document.querySelector('#findMatchCount').textContent === `${expected.toLocaleString()}/${expected.toLocaleString()}`, expected);
+    await page.screenshot({ path: resolve(root, `${runName}-search-tail.png`) });
+  }
   const expectedRows = sourceSize === 1090774595 ? 5000001 : sourceSize === 11307744299 ? 50000001 : sourceSize === 71424731 ? 250001 : null;
   if (!expectedRows || status.indexedRows !== expectedRows || !status.totalRowsFinal || !report.source.sealed) throw new Error('source/index completion differs');
   const tail = await (await fetch(`${url}/api/window?id=${opened.documentId}&generation=1&start=${expectedRows - 1}&count=1`)).json();

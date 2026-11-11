@@ -26,6 +26,16 @@ test('large XLSX upload switches sheets without reopening a guessed path', async
   expect(opened.sourceKind).toBe('upload');
   await expect.poll(async () => (await snapshot(page)).largeRead?.state).toBe('ready');
   await expect.poll(async () => (await snapshot(page)).columns.length).toBe(9);
+  await page.keyboard.press('ControlOrMeta+f');
+  await page.locator('#commandInput').fill('value');
+  await page.locator('#commandInput').press('Enter');
+  await expect(page.locator('body')).toHaveAttribute('data-large-find-state', 'ready');
+  await expect(page.locator('body')).toHaveAttribute('data-large-find-matches', '300');
+  await page.locator('#findPrevButton').click();
+  await expect.poll(async () => (await snapshot(page)).selected.row).toBe(299);
+  await expect(page.locator('#findMatchCount')).toHaveText('300/300');
+  await page.locator('#findNextButton').click();
+  await expect.poll(async () => (await snapshot(page)).selected.row).toBe(0);
   await page.locator('#largeReadRowInput').fill('300');
   await page.locator('#largeReadGoButton').click();
   await expect.poll(async () => (await snapshot(page, [299])).records[0].values?.[8]).toBe('late-column');

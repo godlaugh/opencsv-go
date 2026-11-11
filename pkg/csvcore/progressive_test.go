@@ -140,6 +140,45 @@ func assertProgressiveWindows(t *testing.T, data string, metadata FileMetadata, 
 		if window.TotalRows != index.Rows || window.TotalRowsFinal != index.Complete || window.Pending != (!index.Complete && start+2 > index.Rows) {
 			t.Fatalf("window=%+v index=%+v", window, index)
 		}
+		var scanned [][]string
+		n, err := ScanProgressiveWindow(context.Background(), reader, metadata, index, start, 2, func(row int, record []string) error {
+			if row != start+len(scanned) {
+				t.Fatalf("scan source row %d", row)
+			}
+			scanned = append(scanned, append([]string(nil), record...))
+			return nil
+		})
+		if err != nil || n != len(window.Rows) || (n > 0 && !reflect.DeepEqual(scanned, window.Rows)) {
+			t.Fatalf("scan=%v rows=%d window=%v error=%v", scanned, n, window.Rows, err)
+		}
+	}
+}
+
+func TestProgressiveScanStopsAtCallbackErrorAndCancellation(t *testing.T) {
+	data := "id,value\n1,first\n2,last\n"
+	metadata := progressiveMetadata(data, ',')
+	index, err := BuildProgressiveIndex(context.Background(), io.NopCloser(strings.NewReader(data)), metadata, ProgressiveIndexOptions{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := errors.New("stop visitor")
+	n, err := ScanProgressiveWindow(context.Background(), strings.NewReader(data), metadata, index, 0, 3, func(row int, record []string) error {
+		if row == 1 {
+			return want
+		}
+		return nil
+	})
+	if n != 1 || !errors.Is(err, want) {
+		t.Fatal(n, err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	n, err = ScanProgressiveWindow(ctx, strings.NewReader(data), metadata, index, 0, 3, func(int, []string) error {
+		cancel()
+		return nil
+	})
+	if n != 1 || !errors.Is(err, context.Canceled) {
+		t.Fatal(n, err)
 	}
 }
 

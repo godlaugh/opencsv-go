@@ -1,6 +1,7 @@
 package csvcore
 
 import (
+	"bufio"
 	"context"
 	"encoding/csv"
 	"errors"
@@ -314,6 +315,27 @@ type ProgressiveWindow struct {
 // ReadProgressiveWindow never falls back to materialization. The caller owns
 // source and must verify its file identity before and after this read.
 func ReadProgressiveWindow(ctx context.Context, source io.ReaderAt, metadata FileMetadata, index ProgressiveIndex, start, count int) (ProgressiveWindow, error) {
+	return readProgressiveWindow(ctx, source, metadata, index, start, count, nil)
+}
+
+// ScanProgressiveWindow visits a bounded published prefix without retaining its
+// rows. The record slice is reused; callers must copy it if they retain it.
+func ScanProgressiveWindow(ctx context.Context, source io.ReaderAt, metadata FileMetadata, index ProgressiveIndex, start, count int, handle func(int, []string) error) (int, error) {
+	if handle == nil {
+		return 0, errors.New("row visitor is required")
+	}
+	processed := 0
+	_, err := readProgressiveWindow(ctx, source, metadata, index, start, count, func(row int, record []string) error {
+		if err := handle(row, record); err != nil {
+			return err
+		}
+		processed++
+		return nil
+	})
+	return processed, err
+}
+
+func readProgressiveWindow(ctx context.Context, source io.ReaderAt, metadata FileMetadata, index ProgressiveIndex, start, count int, handle func(int, []string) error) (ProgressiveWindow, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -337,9 +359,12 @@ func ReadProgressiveWindow(ctx context.Context, source io.ReaderAt, metadata Fil
 	}
 	available := max(0, min(count, index.Rows-start))
 	window := ProgressiveWindow{
-		RecordWindow:   RecordWindow{Start: start, TotalRows: index.Rows, Rows: make([][]string, 0, available), SourceRows: make([]int, 0, available)},
+		RecordWindow:   RecordWindow{Start: start, TotalRows: index.Rows},
 		TotalRowsFinal: index.Complete,
 		Pending:        !index.Complete && available < count,
+	}
+	if handle == nil {
+		window.Rows, window.SourceRows = make([][]string, 0, available), make([]int, 0, available)
 	}
 	if available == 0 {
 		return window, nil
@@ -367,10 +392,15 @@ func ReadProgressiveWindow(ctx context.Context, source io.ReaderAt, metadata Fil
 			return window, err
 		}
 	}
-	reader := csv.NewReader(input)
+	var buffered io.Reader = input
+	if handle != nil {
+		buffered = bufio.NewReaderSize(input, 64<<10)
+	}
+	reader := csv.NewReader(buffered)
 	reader.Comma = metadata.Dialect.Delimiter
 	reader.FieldsPerRecord = -1
-	for len(window.Rows) < available {
+	reader.ReuseRecord = handle != nil
+	for row := 0; row < available; row++ {
 		if err := ctx.Err(); err != nil {
 			return window, err
 		}
@@ -384,8 +414,14 @@ func ReadProgressiveWindow(ctx context.Context, source io.ReaderAt, metadata Fil
 		if err := validateProgressiveRecord(record); err != nil {
 			return window, err
 		}
-		window.SourceRows = append(window.SourceRows, start+len(window.Rows))
-		window.Rows = append(window.Rows, record)
+		if handle != nil {
+			if err := handle(start+row, record); err != nil {
+				return window, err
+			}
+		} else {
+			window.SourceRows = append(window.SourceRows, start+row)
+			window.Rows = append(window.Rows, record)
+		}
 	}
 	return window, ctx.Err()
 }

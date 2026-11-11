@@ -1,6 +1,7 @@
 # Large-File Workflow Contract
 
-Status: checkpoint 1 contract, 2026-11-11; not a claim of implementation or acceptance.
+Status: contract with incremental implementation notes, 2026-11-12;
+not a claim of complete implementation or acceptance.
 Scope: [accepted goal](next-goal-large-file-workflows.md).
 
 ## Source and Ownership
@@ -117,3 +118,32 @@ cannot certify actual-display timing or system clipboard behavior.
 When query support is integrated, only the old query-disabled guards are replaced.
 Mutation/save/read-only and source-version protections remain. Record old-to-new
 test mapping, especially LF-06, before changing those assertions.
+
+### Progressive Search Slice
+
+The first connected search slice uses POST `/api/search/start`, `/status`, `/page`
+and `/cancel`. Wire identity fields are `documentId`, `generation`, `worksheet`,
+`viewVersion`, `jobId`; this maps the source-generation/sheet tuple above without
+including a whole session. Start parameters are immutable. The current unfiltered
+source view is version 1; actual filtered/sorted view versions and explicit
+current-view versus whole-source scope still need to be connected.
+
+CSV and XLSX scans consume published source prefixes and wait for preparation to
+advance. Only verified EOF produces `totalFinal: true`. Cancelled/failed input
+does not turn a provisional zero into a final no-match result. A disk-backed
+fixed-width log contains row/column coordinates, published only after flushing.
+Search pages contain at most 200 matches and bounded highlight ranges, not cell
+values or the complete match list. The browser retains one 100-match page.
+
+Query replacement, source close/retry and worksheet changes join the worker and
+readers before releasing its owned log. Cancellation retains the already-published
+prefix for navigation. Switching browser tabs preserves the job, with identity and
+activation guards on all late results. In-flight starts are serialized per document;
+an abandoned start response is consumed so its identified worker can be cancelled.
+
+LF-06's UI find-disabled assertion is replaced by progressive CSV/XLSX search
+regressions. Its mutation/save/source-version protections remain, as do filter/sort
+guards pending their implementation. Legacy `/api/find` still rejects large
+sessions; the ordinary find UI routes them to the new bounded job endpoints.
+LQ-03 is not accepted by this slice: filtered-view scope, the full format/edge
+matrix, sparse implicit-empty matching and formal workload/resource gates remain.

@@ -22,9 +22,10 @@ for (const locale of ['en', 'zh-cn']) {
     expect(JSON.stringify(opened)).not.toContain('"offsets"');
     await expect(page.locator('#largeReadBar')).toBeVisible();
     await expect(page.locator('#largeReadMode')).toHaveText(locale === 'en' ? 'Large file · Read only' : '\u5927\u6587\u4ef6 · \u53ea\u8bfb');
-    for (const id of ['readOnlyButton', 'saveButton', 'saveAsButton', 'filterButton', 'sortButton', 'findButton', 'sqlTabButton', 'profileTabButton', 'diffButton', 'exportButton']) {
+    for (const id of ['readOnlyButton', 'saveButton', 'saveAsButton', 'filterButton', 'sortButton', 'sqlTabButton', 'profileTabButton', 'diffButton', 'exportButton']) {
       await expect(page.locator(`#${id}`)).toBeDisabled();
     }
+    await expect(page.locator('#findButton')).toBeEnabled();
     expect((await snapshot(page, [0])).records[0].values).toEqual(['1', note]);
     await cell(page, 0, 0);
     expect(await populatedPixels(page)).toBeGreaterThan(10);
@@ -69,6 +70,105 @@ for (const locale of ['en', 'zh-cn']) {
     }
   });
 }
+
+test('large CSV search pages beyond 10000 and keeps its job on another editable tab', async ({ page, request }, info) => {
+  const path = await fixture(info, 'search-large.csv', largeData());
+  const smallPath = await fixture(info, 'search-small.csv', 'id,note\n1,small\n');
+  await page.goto('/');
+  const large = await openFile(page, path);
+  const held = deferred(), release = deferred();
+  let identity;
+  await page.route('**/api/search/start', async route => {
+    const response = await route.fetch();
+    const started = await response.json();
+    identity = { documentId: started.documentId, generation: started.generation, worksheet: started.worksheet,
+      viewVersion: started.viewVersion, jobId: started.jobId };
+    held.resolve();
+    await release.promise;
+    await route.fulfill({ response });
+  });
+  await page.keyboard.press('ControlOrMeta+f');
+  await page.locator('#commandInput').fill('large-read-value');
+  await page.locator('#commandInput').press('Enter');
+  await held.promise;
+  const small = await openFile(page, smallPath);
+  release.resolve();
+  await editCell(page, 0, 1, 'edited while searching');
+  await expect.poll(async () => {
+    const result = await request.post('/api/search/status', { data: identity });
+    expect(result.ok()).toBe(true);
+    return (await result.json()).state;
+  }).toBe('ready');
+  expect((await snapshot(page)).documentId).toBe(small.documentId);
+  expect((await snapshot(page, [0])).records[0].values[1]).toBe('edited while searching');
+  const pageReply = await request.post('/api/search/page', { data: { ...identity, offset: 10001, limit: 2 } });
+  expect((await pageReply.json()).matches.map(match => match.row)).toEqual([10002, 10003]);
+  await tab(page, large.documentId).locator('.file-button').click();
+  await expect(page.locator('body')).toHaveAttribute('data-large-find-state', 'ready');
+  await expect(page.locator('body')).toHaveAttribute('data-large-find-matches', '100000');
+  await page.locator('#findPrevButton').click();
+  await expect.poll(async () => (await snapshot(page)).selected.row).toBe(99999);
+  await expect(page.locator('#findMatchCount')).toHaveText('100,000/100,000');
+  expect((await snapshot(page)).cacheRows).toBeLessThanOrEqual(4096);
+  await page.screenshot({ path: info.outputPath('search-tail.png') });
+  await page.unroute('**/api/search/start');
+  await page.locator('#commandInput').fill('not present in any row');
+  await page.locator('#commandInput').press('Enter');
+  await expect(page.locator('body')).toHaveAttribute('data-large-find-state', 'ready');
+  await expect(page.locator('body')).toHaveAttribute('data-large-find-matches', '0');
+  await expect(page.locator('body')).toHaveAttribute('data-large-find-final', 'true');
+});
+
+test('large search serializes superseded starts and reveals off-screen matches', async ({ page, request }, info) => {
+  const path = await fixture(info, 'wide-search.csv', 'id,a,b,c,d,e,f,g,h,i,j,note\n' +
+    Array.from({ length: rowCount }, (_, i) => `${i + 1}${','.repeat(11)}${note}\n`).join(''));
+  await page.goto('/');
+  await openFile(page, path);
+  await page.keyboard.press('ControlOrMeta+f');
+  const held = deferred(), release = deferred(), retired = deferred();
+  let obsolete;
+  page.on('request', request => {
+    if (request.url().endsWith('/api/search/cancel') && request.postDataJSON().jobId === obsolete?.jobId) retired.resolve();
+  });
+  await page.route('**/api/search/start', async route => {
+    if (route.request().postDataJSON().options.query !== 'obsolete query') return route.continue();
+    const response = await route.fetch();
+    obsolete = await response.json();
+    held.resolve();
+    await release.promise;
+    await route.fulfill({ response });
+  });
+  await page.locator('#commandInput').fill('obsolete query');
+  await page.locator('#commandInput').press('Enter');
+  await held.promise;
+  await page.locator('#commandInput').fill('large-read-value');
+  await page.locator('#commandInput').press('Enter');
+  release.resolve();
+  await retired.promise;
+  await expect(page.locator('body')).toHaveAttribute('data-large-find-matches', '100000');
+  await expect(page.locator('body')).toHaveAttribute('data-large-find-state', 'ready');
+  const oldStatus = await request.post('/api/search/status', { data: { documentId: obsolete.documentId,
+    generation: obsolete.generation, worksheet: obsolete.worksheet, viewVersion: obsolete.viewVersion, jobId: obsolete.jobId } });
+  expect(oldStatus.status()).toBe(400);
+  const elapsed = await page.locator('body').getAttribute('data-find-elapsed-ms');
+  expect(Number(elapsed)).toBeGreaterThan(0);
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.locator('#findNextButton').click();
+    await expect.poll(async () => (await snapshot(page)).selected.col).toBe(11);
+    await expect.poll(async () => {
+      const state = await snapshot(page);
+      return state.rowNumberWidth + state.columns.slice(0, 11).reduce((sum, col) => sum + col.width, 0) - state.scrollX;
+    }).toBeLessThan(width - 20);
+    const state = await snapshot(page);
+    const left = state.rowNumberWidth + state.columns.slice(0, 11).reduce((sum, col) => sum + col.width, 0) - state.scrollX;
+    expect(left).toBeGreaterThanOrEqual(state.rowNumberWidth);
+    expect(left).toBeLessThan(width - 20);
+    if (width === 390) expect(state.scrollX).toBeGreaterThan(0);
+    await expect(page.locator('body')).toHaveAttribute('data-find-elapsed-ms', elapsed);
+    await page.screenshot({ path: info.outputPath(`search-visible-${width}.png`) });
+  }
+});
 
 test('large-read bounded copy fetches missing rows and discards late results without the system clipboard', async ({ page }, info) => {
   const path = await fixture(info, 'copy-large.csv', largeData());

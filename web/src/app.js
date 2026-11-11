@@ -4,6 +4,8 @@ import { createRangeUpload } from "./range-upload.js";
 
 const fileTransfers = new Map();
 const pendingFileTransfers = new Map();
+const largeFindJobs = new Map();
+const largeFindStarts = new Map();
 
 const workbench = mountWorkbench({
   command: (id) => executeCommand(id),
@@ -435,7 +437,7 @@ const columnClearView = document.querySelector("#columnClearView");
 
 let rowHeight = 28;
 const headerHeight = cssPixelValue("--grid-header-height", 48);
-const rowNumberWidth = 58;
+let rowNumberWidth = 58;
 const windowSize = 160;
 const rowCacheLimit = 4096;
 const minColumnWidth = 92;
@@ -977,6 +979,7 @@ const localeCatalog = {
     "find.status.enterQuery": "Type text to find.",
     "find.status.running": "Finding {{query}}...",
     "find.status.runningElapsed": "Finding {{query}}... {{seconds}}s",
+    "find.status.partial": "Finding {{query}}... {{matches}} matches, {{rows}} rows scanned",
     "find.status.canceled": "Find canceled.",
     "find.status.canceledElapsed": "Find canceled after {{seconds}}s.",
     "find.status.noMatches": "No matches for {{query}}",
@@ -2650,6 +2653,7 @@ const localeCatalog = {
     "find.status.enterQuery": "请输入要查找的文本。",
     "find.status.running": "正在查找 {{query}}...",
     "find.status.runningElapsed": "正在查找 {{query}}... {{seconds}} 秒",
+    "find.status.partial": "正在查找 {{query}}：已匹配 {{matches}} 项，已扫描 {{rows}} 行",
     "find.status.canceled": "查找已取消。",
     "find.status.canceledElapsed": "查找已在 {{seconds}} 秒后取消。",
     "find.status.noMatches": "没有找到 {{query}} 的匹配项",
@@ -6302,6 +6306,8 @@ function draw() {
     return;
   }
   const { width, height } = syncCanvasSize();
+  ctx.font = gridBodyFont();
+  rowNumberWidth = Math.max(58, Math.ceil(ctx.measureText(String(Math.max(1, totalRows))).width) + 24);
   ctx.clearRect(0, 0, width, height);
   headerCtx.clearRect(0, 0, width, headerHeight);
 
@@ -15591,6 +15597,7 @@ function startLargeReadChecks() {
 
 async function controlLargeRead(action, parameters = {}) {
   if (!largeRead || largeReadControl) return;
+  stopLargeFindJob(documentId);
   const target = { id: documentId, generation: largeRead.generation, version: documentActivationVersion };
   largeReadControl = target;
   largeCopyController?.abort();
@@ -15669,7 +15676,7 @@ function ensureWholeDocumentAccess() {
 
 function largeReadCommandBlocked(id) {
   return id === "file.toggleReadOnly" || id === "file.refresh" || id.startsWith("file.export") ||
-    id.startsWith("edit.find") || id.startsWith("edit.replace") || id.startsWith("diff.") ||
+    id.startsWith("edit.replace") || id.startsWith("diff.") ||
     id.startsWith("sql.") || id.startsWith("profile.") || id.startsWith("condition.") ||
     (id.startsWith("view.") && !["view.exportSavedSets", "view.importSavedSets"].includes(id)) || id === "row.showAll" ||
     id.startsWith("column.sort") || id.startsWith("column.addSort") || id.startsWith("column.filter") ||
@@ -15977,7 +15984,7 @@ function loadDocument(document, indexStatus = null) {
   viewMapped = false;
   clearSortState();
   clearActiveFilter();
-  invalidateFindState();
+  invalidateFindState({ keepLargeJob: true });
   document.preview.forEach((record, index) => {
     if (index < dataStartRow) return;
     const displayRow = index - dataStartRow;
@@ -16007,6 +16014,12 @@ function loadDocument(document, indexStatus = null) {
   dirty = false;
   clearSortViewHistory();
   if (largeRead && viewMode !== "grid") setViewMode("grid");
+  const searchJob = largeFindJobs.get(documentId);
+  if (searchJob && searchJob.generation === largeRead?.generation) {
+    findState = searchJob.findState;
+    commandInput.value = searchJob.input;
+    if (searchJob.status) applyLargeFindStatus(searchJob, searchJob.status);
+  } else if (searchJob) stopLargeFindJob(documentId);
 }
 
 function applyMutationPayload(payload, message) {
@@ -17852,6 +17865,7 @@ async function closeOpenFileTab(targetDocumentId, options = {}) {
 
   const transfer = fileTransfers.get(targetDocumentId);
   fileTransfers.delete(targetDocumentId);
+  stopLargeFindJob(targetDocumentId, false);
   await transfer?.close();
   const closedName = target?.name || payload.displayName || "tab";
   const closedGroup = tabGroup(target);
@@ -18541,6 +18555,178 @@ async function maybeLoadWindow(row) {
   }
 }
 
+function currentLargeFind(job) {
+  return largeFindJobs.get(job.id) === job && job.id === documentId && job.generation === largeRead?.generation;
+}
+
+function stopLargeFindJob(id, cancel = true) {
+  const job = largeFindJobs.get(id);
+  if (!job) return;
+  largeFindJobs.delete(id);
+  clearTimeout(job.timer);
+  job.controller.abort();
+  if (cancel && job.identity) {
+    void fetch("/api/search/cancel", { method: "POST", keepalive: true, headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(job.identity) }).catch(() => {});
+  }
+  if (id === documentId) { cancelFindButton.hidden = true; cancelFindButton.disabled = true; }
+}
+
+async function requestLargeFind(job, operation, body) {
+  const response = await fetch(`/api/search/${operation}`, { method: "POST", headers: { "Content-Type": "application/json" },
+    signal: operation === "start" ? undefined : job.controller.signal, body: JSON.stringify(body) });
+  const payload = await response.json();
+  if (!response.ok) throw new Error(payload.error || "search request failed");
+  const identity = payload.status || payload;
+  if (job.identity && ["documentId", "generation", "worksheet", "viewVersion", "jobId"].some(key => (identity[key] ?? "") !== (job.identity[key] ?? ""))) {
+    throw new Error("search identity changed");
+  }
+  return payload;
+}
+
+async function startLargeFind(job, options) {
+  const previous = largeFindStarts.get(job.id);
+  const pending = (async () => {
+    await previous?.catch(() => {});
+    if (largeFindJobs.get(job.id) !== job) throw new DOMException("Search superseded", "AbortError");
+    const started = await requestLargeFind(job, "start", { documentId: job.id, generation: job.generation, options });
+    job.identity = { documentId: started.documentId, generation: started.generation, worksheet: started.worksheet,
+      viewVersion: started.viewVersion, jobId: started.jobId };
+    if (largeFindJobs.get(job.id) !== job) {
+      // Keep the start response long enough to retire a job abandoned in flight.
+      await fetch("/api/search/cancel", { method: "POST", keepalive: true, headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(job.identity) });
+      throw new DOMException("Search superseded", "AbortError");
+    }
+    return started;
+  })();
+  largeFindStarts.set(job.id, pending);
+  try { return await pending; }
+  finally { if (largeFindStarts.get(job.id) === pending) largeFindStarts.delete(job.id); }
+}
+
+function applyLargeFindStatus(job, next) {
+  if (job.status && job.status.state !== "running" && next.state === "running") return;
+  if (job.status && (next.matches < job.status.matches || next.processedRows < job.status.processedRows)) return;
+  if (!job.status || job.status.state === "running") job.findState.elapsedMs = performance.now() - job.started;
+  job.status = next;
+  job.findState.total = next.matches;
+  job.findState.totalFinal = next.totalFinal;
+  job.findState.truncated = next.matches > job.findState.offset + job.findState.matches.length;
+  if (!currentLargeFind(job)) return;
+  findState = job.findState;
+  document.body.dataset.largeFindState = next.state;
+  document.body.dataset.largeFindMatches = String(next.matches);
+  document.body.dataset.largeFindFinal = String(next.totalFinal);
+  document.body.dataset.findStreamed = "true";
+  document.body.dataset.findProgress = next.state;
+  document.body.dataset.findElapsedMs = String(Math.round(job.findState.elapsedMs));
+  cancelFindButton.hidden = next.state !== "running";
+  cancelFindButton.disabled = job.cancelRequested || next.state !== "running";
+  updateFindMatchCount();
+  if (next.state === "running") {
+    status.textContent = tf("find.status.partial", { query: job.search.query, matches: formatCount(next.matches), rows: formatCount(next.processedRows) });
+  } else if (next.state === "failed" || next.state === "stale") {
+    status.textContent = tf("find.status.failed", { message: next.error || next.state });
+  } else if (next.state === "cancelled") {
+    status.textContent = tf("find.status.canceledElapsed", { seconds: formatElapsedSeconds(job.findState.elapsedMs) });
+  } else if (!next.matches) {
+    status.textContent = tf("find.status.noMatchesTimed", { query: job.search.query, seconds: formatElapsedSeconds(job.findState.elapsedMs) });
+  }
+}
+
+async function loadLargeFindPage(job, ordinal, select = true) {
+  const version = job.pageVersion = (job.pageVersion || 0) + 1;
+  const offset = Math.floor(Math.max(0, ordinal) / findPageSize) * findPageSize;
+  const activation = documentActivationVersion;
+  const payload = await requestLargeFind(job, "page", { ...job.identity, offset, limit: findPageSize });
+  if (largeFindJobs.get(job.id) !== job || job.pageVersion !== version) return;
+  job.findState.matches = payload.matches;
+  job.findState.offset = payload.offset;
+  job.findState.index = Math.max(0, Math.min(payload.matches.length - 1, ordinal - offset));
+  applyLargeFindStatus(job, payload.status);
+  if (currentLargeFind(job) && activation === documentActivationVersion && select && payload.matches.length) {
+    await selectFindMatch(payload.matches[job.findState.index], job.search.query);
+  }
+}
+
+async function pollLargeFind(job) {
+  if (largeFindJobs.get(job.id) !== job || job.polling) return;
+  job.polling = true;
+  try {
+    const next = await requestLargeFind(job, "status", job.identity);
+    if (largeFindJobs.get(job.id) !== job) return;
+    applyLargeFindStatus(job, next);
+    if (!job.findState.matches.length && next.matches > 0) await loadLargeFindPage(job, 0);
+  } catch (error) {
+    if (error.name !== "AbortError" && largeFindJobs.get(job.id) === job) {
+      applyLargeFindStatus(job, { ...job.status, state: "failed", totalFinal: false, error: error.message });
+      void requestLargeFind(job, "cancel", job.identity).catch(() => {});
+    }
+  } finally {
+    job.polling = false;
+    if (largeFindJobs.get(job.id) === job && job.status?.state === "running" && !job.cancelRequested) {
+      job.timer = setTimeout(() => void pollLargeFind(job), 200);
+    }
+  }
+}
+
+async function cancelLargeFindJob(job) {
+  job.cancelRequested = true;
+  clearTimeout(job.timer);
+  if (currentLargeFind(job)) cancelFindButton.disabled = true;
+  if (!job.identity) return;
+  try {
+    const cancelled = await requestLargeFind(job, "cancel", job.identity);
+    if (largeFindJobs.get(job.id) === job) applyLargeFindStatus(job, cancelled);
+  } catch (error) {
+    if (currentLargeFind(job) && error.name !== "AbortError") status.textContent = tf("find.status.failed", { message: error.message });
+  }
+}
+
+async function runLargeFind(direction, forceRefresh) {
+  const search = parseSearchQuery(commandInput.value);
+  if (!search.query) { invalidateFindState(); status.textContent = t("find.status.enterQuery"); return; }
+  const key = findCriteriaKey(search);
+  let job = largeFindJobs.get(documentId);
+  if (!job || forceRefresh || job.key !== key || job.generation !== largeRead.generation) {
+    const ranges = search.inSelection ? activeSelectionRanges() : [];
+    const fullColumn = ranges.length === 1 && ranges[0].startCol === ranges[0].endCol &&
+      ranges[0].startRow === 0 && ranges[0].endRow >= sourceRowCount - 1;
+    const column = fullColumn ? sourceColFor(ranges[0].startCol) : undefined;
+    const cells = search.inSelection && !fullColumn ? selectedCellsForSearch() : [];
+    if (cells == null) return;
+    stopLargeFindJob(documentId);
+    const state = { ...emptyFindState(), key, criteriaKey: key, search: findCriteriaKeyObject(search), scopeCells: cells, streamed: true, totalFinal: false };
+    job = { id: documentId, generation: largeRead.generation, key, search, input: commandInput.value, findState: state,
+      controller: new AbortController(), timer: 0, started: performance.now(), identity: null, status: null, polling: false, cancelRequested: false };
+    largeFindJobs.set(documentId, job);
+    findState = state;
+    applyLargeFindStatus(job, { state: "running", processedRows: 0, matches: 0, totalFinal: false });
+    try {
+      const started = await startLargeFind(job,
+        { query: search.query, regex: search.regex, caseSensitive: search.caseSensitive, wholeCell: search.wholeCell, column, cells });
+      if (largeFindJobs.get(job.id) !== job) return;
+      applyLargeFindStatus(job, started);
+      if (job.cancelRequested) { await cancelLargeFindJob(job); return; }
+      await pollLargeFind(job);
+    } catch (error) {
+      if (largeFindJobs.get(job.id) === job && error.name !== "AbortError") {
+        applyLargeFindStatus(job, { state: "failed", matches: 0, totalFinal: false, error: error.message });
+      }
+    }
+    return;
+  }
+  if (!job.identity || !job.status?.matches) return;
+  let ordinal = job.findState.offset + job.findState.index + direction;
+  if (ordinal < 0 || ordinal >= job.status.matches) {
+    if (!job.status.totalFinal) { applyLargeFindStatus(job, job.status); return; }
+    ordinal = ordinal < 0 ? job.status.matches - 1 : 0;
+  }
+  try { await loadLargeFindPage(job, ordinal); }
+  catch (error) { if (currentLargeFind(job) && error.name !== "AbortError") status.textContent = tf("find.status.failed", { message: error.message }); }
+}
+
 async function findCurrentQuery() {
   await runFind(0, true);
 }
@@ -18601,6 +18787,7 @@ function finishFindProgress(controller) {
 }
 
 function cancelFindRequest() {
+  if (largeRead && largeFindJobs.has(documentId)) { void cancelLargeFindJob(largeFindJobs.get(documentId)); return; }
   if (!activeFindController) return;
   activeFindController.abort();
   const elapsed = stopFindProgressTimer();
@@ -18616,7 +18803,6 @@ function cancelFindRequest() {
 
 async function focusFindInput(options = {}) {
   if (!documentId) return;
-  if (largeRead) { ensureWholeDocumentAccess(); return; }
   const seeded = applyFindSeed(options.target ?? document.activeElement);
   workbench.showFind();
   commandInput.focus();
@@ -18688,6 +18874,7 @@ async function findNextMatch(direction) {
 }
 
 async function runFind(direction, forceRefresh) {
+  if (largeRead) return runLargeFind(direction, forceRefresh);
   if (!ensureWholeDocumentAccess()) return;
   if (!documentId) return;
   const search = parseSearchQuery(commandInput.value);
@@ -18825,13 +19012,16 @@ async function refreshFindState(search, key, options = {}) {
 }
 
 async function selectFindMatch(match, query) {
+  const activation = documentActivationVersion;
+  const targetId = documentId;
   if (viewMapped) await clearView();
   const displayRow = Math.max(0, match.row - dataStartRow);
   selected = { row: displayRow, col: match.col };
   selectionAnchor = { ...selected };
-  scrollY = Math.max(0, displayRow * rowHeight - rowHeight * 2);
+  scrollRangeIntoView({ startRow: displayRow, startCol: match.col });
   wheelRemainderY = 0;
   await maybeLoadWindow(displayRow);
+  if (activation !== documentActivationVersion || targetId !== documentId) return;
   draw();
   updateFindMatchCount();
   updateFindHighlightDataset();
@@ -18844,7 +19034,7 @@ async function selectFindMatch(match, query) {
     : "";
   status.textContent = tf("find.status.foundTimed", {
     current: formatCount(ordinal),
-    total: formatCount(total),
+    total: formatCount(total) + (findState.totalFinal === false ? "+" : ""),
     query,
     row: formatCount(displayRow + 1),
     column: formatCount(match.col + 1),
@@ -19098,7 +19288,8 @@ function emptyFindState() {
   return { key: "", criteriaKey: "", search: null, matches: [], total: 0, offset: 0, limit: findPageSize, truncated: false, index: 0, scopeCells: [], elapsedMs: 0, streamed: false };
 }
 
-function invalidateFindState() {
+function invalidateFindState(options = {}) {
+  if (!options.keepLargeJob) stopLargeFindJob(documentId);
   findState = emptyFindState();
   clearReplacePreview();
   updateFindMatchCount();
@@ -19108,7 +19299,7 @@ function invalidateFindState() {
 function updateFindMatchCount() {
   const current = findState.matches.length ? findState.offset + findState.index + 1 : 0;
   const total = findState.total || 0;
-  findMatchCount.textContent = `${current.toLocaleString()}/${total.toLocaleString()}`;
+  findMatchCount.textContent = `${current.toLocaleString()}/${total.toLocaleString()}${findState.totalFinal === false ? "+" : ""}`;
   const enabled = Boolean(documentId && total > 0);
   findPrevButton.disabled = !enabled;
   findNextButton.disabled = !enabled;
@@ -26369,6 +26560,7 @@ replaceInput.addEventListener("input", clearReplacePreview);
 window.addEventListener("resize", resize);
 window.addEventListener("pagehide", saveWindowGeometryNow);
 window.addEventListener("pagehide", () => {
+  for (const id of largeFindJobs.keys()) stopLargeFindJob(id);
   for (const transfer of pendingFileTransfers.values()) void transfer.close();
   for (const [id, transfer] of fileTransfers) {
     void transfer.close();

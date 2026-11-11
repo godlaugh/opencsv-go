@@ -3,11 +3,46 @@ package csvcore
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 )
+
+func BenchmarkProgressiveScanVersusWindow(b *testing.B) {
+	data := strings.Repeat(strings.Repeat("value,", 15)+"last\n", 1024)
+	metadata := progressiveMetadata(data, ',')
+	index, err := BuildProgressiveIndex(context.Background(), io.NopCloser(strings.NewReader(data)), metadata, ProgressiveIndexOptions{}, nil)
+	if err != nil {
+		b.Fatal(err)
+	}
+	for _, scan := range []bool{false, true} {
+		b.Run(fmt.Sprintf("scan=%t", scan), func(b *testing.B) {
+			b.SetBytes(int64(len(data)))
+			b.ReportAllocs()
+			for n := 0; n < b.N; n++ {
+				cells := 0
+				if scan {
+					_, err = ScanProgressiveWindow(context.Background(), strings.NewReader(data), metadata, index, 0, 1024, func(_ int, record []string) error {
+						cells += len(record)
+						return nil
+					})
+				} else {
+					var window ProgressiveWindow
+					window, err = ReadProgressiveWindow(context.Background(), strings.NewReader(data), metadata, index, 0, 1024)
+					for _, record := range window.Rows {
+						cells += len(record)
+					}
+				}
+				if err != nil || cells != 1024*16 {
+					b.Fatal(cells, err)
+				}
+			}
+		})
+	}
+}
 
 // This opt-in core measurement is not browser performance acceptance.
 func BenchmarkProgressiveIndex1GB(b *testing.B) {

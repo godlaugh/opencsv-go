@@ -1,6 +1,6 @@
 # Large-File Workflow Verification
 
-Status: active, checkpoint 1 and the paged-index/browser-CSV/streamed-XLSX slices of checkpoint 2 in progress,
+Status: active, checkpoints 1/2 and the progressive-search slice of checkpoint 3 in progress,
 2026-11-12. No LQ/LQP case accepted yet.
 Scope: [next-goal-large-file-workflows.md](next-goal-large-file-workflows.md).
 Baseline: `bbac755`. The user authorized this goal and progressive commits.
@@ -11,7 +11,7 @@ Baseline: `bbac755`. The user authorized this goal and progressive commits.
 | --- | --- | --- |
 | 1. Contracts, fixtures, feasibility | In progress | C1/C10 frozen; DuckDB foundation integrated; expand remaining XLSX/edge fixtures and oracles |
 | 2. Unified fast opening | In progress | CSV ranges and XLSX path/range/worksheet cache connected; wider CSV formats, legacy import routes and the full XLSX matrix remain |
-| 3. Search/filter | Not started | Progressive jobs, disk-backed view maps, UI and complete-result oracles |
+| 3. Search/filter | In progress | CSV/XLSX source-order search connected; filter maps, view-scoped search, checklist paging and complete workload oracles remain |
 | 4. Global sort/composition | Not started | Connect the integrated engine to complete ordered views and both-format UI workflows |
 | 5. Reliability/regression | Not started | Source/job lifecycle, failure matrix and applicable legacy acceptance |
 | 6. Formal acceptance/handoff | Not started | Every LQ/LQP gate, approved desktop interval, final trial guide and cleanup |
@@ -21,7 +21,8 @@ query states and typed/stable ordering. Path sessions use disk-paged offsets, an
 ordinary browser CSV selection now routes large files through bounded ranges.
 The existing user preview server was not restarted. XLSX now uses bounded
 worksheet storage when compressed or expanded ZIP input exceeds the small-editing
-budget. Query restrictions are not yet replaced, and no complete workflow is accepted.
+budget. Large-file find now uses bounded progressive jobs; filter/sort restrictions
+remain, and no complete workflow is accepted.
 
 ## Browser Range Opening
 
@@ -149,7 +150,107 @@ OPENCSV_TEST_MODE=background ALPHA_RUN=workbook-streaming npx playwright test --
 Shared strings currently get prepared again for background continuation and sheet
 switches. Reusing their cache safely across cancellable readers, expanding the
 XLSX fixture/oracle matrix, full resource accounting, missing-formula-cache UI and
-the actual search/filter/sort connection remain open. Browsing is not completion.
+filter/sort composition and full search acceptance remain open. Browsing is not completion.
+
+## Progressive Source Search
+
+The ordinary find controls now start generation/sheet/job-bound scans on CSV and
+XLSX. Scans follow published prefixes through EOF while preparation continues;
+they do not stop at the initial 160 rows. Row/column identifiers are appended to
+an owned disk log, and API pages return bounded locators/highlight ranges. Neither
+the backend nor browser builds a complete match slice. Status stays compact.
+Partial counts have a `+` suffix; a failed/cancelled source cannot report final
+zero hits. The existing matcher supplies literal, case-sensitive, whole-cell and
+regex behavior with column/cell selection scopes. Implicit missing-cell regex
+matches and current filtered-view/explicit whole-source scope still need work.
+
+Search cancellation joins the worker and retains its published prefix. Replacement,
+worksheet change, retry and close join both worker and page readers before owned
+log cleanup. A query can continue while another small tab is edited. Late status,
+page and start responses cannot restore the previous tab/query. Per-document start
+serialization consumes abandoned responses and cancels their identified jobs.
+Navigation reveals off-screen columns on desktop and narrow viewports.
+
+Focused tests hold indexing after the preview, observe 159 provisional matches,
+then release it and validate all 100,000 row/column/highlight tuples through paged
+reads against the fixture formula. Tests also cover replacement, final no-match,
+cancelled-prefix paging, source deletion, worksheet generations, malformed XLSX
+suffixes, and failed HTTP start-response delivery. XLSX checks include multiline
+case-insensitive highlights, regex/whole-cell/column scope and source coordinates.
+
+Headless C1 browser diagnostics used ordinary file selection and the find controls
+while transfer/indexing was incomplete (before the later scan-allocation optimization):
+
+| Run | First Search Hits | Complete Search | Exact Final Matches |
+| --- | --- | --- | --- |
+| Initial diagnostic | 26.003 ms | 6.503 s | 1,666,668 |
+| Corrected timer/request capture | 33.219 ms | 6.316 s | 1,666,668 |
+| Final UI lifecycle/positioning code | 44.207 ms | 6.320 s | 1,666,668 |
+
+The first timer began after opening the find bar and omitted its automatic selected
+cell seed query; subsequent timers begin before opening it. An intervening run
+failed because the harness captured that cancelled seed request's response. Its
+failure JSON is retained. Capture now matches the actual requested query, and
+new UI jobs reset their progress/count observability before any results arrive.
+These are diagnostic comparisons, not three formal equivalent performance repeats.
+
+The final UI-lifecycle run opened and selected the populated grid in 135.277 ms, completed
+transfer/index in 4.392 s and checked the last search locator (source row 4,999,993,
+column 13, both zero-based). UI previous navigation reached match 1,666,668; its
+highlighted cell is visible after horizontal positioning. All 261 request bodies
+sum to the original 1,090,774,595 bytes. UI close and server shutdown left the
+owned scratch directory empty. Evidence lives under `.cache/large-workflows/`:
+`range-search-c1.json`, `range-search-c1-timed-failure.json`,
+`range-search-c1-timed-fixed.json`, `range-search-c1-final.json` and screenshots.
+Source hashes distinguish each implementation/harness revision.
+
+The first C10 search diagnostic completed **16,666,668** matches in **64.547 s**,
+exceeding the 60 s target; first hits were 233.356 ms. Its whole-result count and
+last locator (source row 49,999,993, column 13) were correct, but it is explicitly
+not a speed pass. Evidence: `range-search-c10.json` and screenshots.
+
+CSV query scanning then switched from materialized display windows to a shared
+bounded parser visitor. It reuses the record slice and a 64 KiB input buffer while
+preserving the same published-byte boundary, validation and cancellation checks.
+XLSX still uses bounded row-store windows. The scan/window microbenchmark over
+1,024 x 16 rows measured 384,817-384,820 versus 148,912 allocated bytes per batch,
+2,070 versus 1,045 allocations, and 635-637 versus 588-589 microseconds (three
+repeats). These are allocation/CPU measurements, not process RSS.
+
+The subsequent same-query C10 run measured **236.835 ms** to first hits and
+**57.833 s** through complete search, including remaining transfer/preparation.
+First screen plus selection was 115.947 ms; full transfer/index was 44.475 s.
+All 50,000,001 source records were processed, the exact match count/tail locator
+were checked, and UI navigation reached the last match. All 2,696 range bodies
+sum to the original 11,307,744,299 bytes; close/shutdown left owned scratch empty.
+The row-number gutter now expands for eight-digit coordinates, and the selected
+far-column match is visible in the inspected screenshot. Evidence:
+`range-search-c10-scan.json` and `range-search-c10-scan-search-tail.png`.
+This single optimized run falls within the latency target but is **not formal
+acceptance**: repeat stability, RSS/renderer memory, full match-ID oracle and the
+concurrent editable-tab workload remain to be measured. The slower run is retained.
+
+A subsequent C1 regression on the same scan implementation measured **44.267 ms**
+to first hits and **5.718 s** to full search. First screen/selection was 132.490 ms,
+transfer/index was 4.393 s, and the 1,666,668-match count, tail coordinate and
+close/shutdown cleanup passed again. Evidence: `range-search-c1-scan.json`.
+
+No RSS sampling, full C1 match-ID oracle, formal three natural runs or concurrent
+small editable tab is claimed for these diagnostics. A separate UI regression
+exercises the small editable tab and delayed start response on a smaller fixture.
+The full CSV/XLSX matrix, filtered/sorted view search and query resource budgets
+are still required; **LQ-03 and LQP search gates remain pending**.
+
+```sh
+WORKFLOW_SEARCH=1 WORKFLOW_RUN=range-search-c1-final node tests/large-workflows/range-upload.mjs
+WORKFLOW_SOURCE=.cache/large-workflows/C10.csv WORKFLOW_SEARCH=1 WORKFLOW_RUN=range-search-c10-scan node tests/large-workflows/range-upload.mjs
+OPENCSV_TEST_MODE=background ALPHA_RUN=large-search-final npx playwright test --project=workflows --project=large-read
+```
+
+Compatibility mapping: LF-06 find-disabled UI assertions now expect enabled find
+and are supplemented by the progressive-search cases. Mutation/save/source-change
+guards remain. The legacy full-document `/api/find` guard is retained; large find
+uses `/api/search/*`. Filter/sort disabled assertions are not removed prematurely.
 
 ## C10 Fixture and Paged Index
 
@@ -509,8 +610,27 @@ cell; previews alone stop after their requested row prefix.
   new multi-sheet upload UI regression. This does not rerun or pass system
   clipboard/physical-display acceptance. `node --check` passed for the changed
   app module and range-upload diagnostic.
+- `make test` and `go test -race ./pkg/csvcore ./pkg/queryview ./pkg/document
+  ./pkg/appserver -count=1`: passed after the progressive search and visitor changes.
+  The same native race-binary linker warning remains; C++ is not race-instrumented.
+- `OPENCSV_TEST_MODE=background ALPHA_RUN=large-search-scan-final npx playwright
+  test --project=workbench --project=workflows --project=large-read`: **32 passed,
+  3 desktop-only skipped**. This includes light/dark system-theme changes, narrow
+  layouts, CSV/XLSX searches, more-than-10,000 result navigation, superseded starts,
+  editing another tab, visible far-column selection and legacy source protections.
+  An earlier new-test assertion incorrectly required horizontal scrolling even
+  when all columns fit on desktop; it was corrected to assert visibility on both
+  viewports and actual scrolling on the narrow viewport. No product threshold
+  or desktop policy was relaxed.
+- A final presentation-only fix freezes elapsed search time at terminal status
+  rather than adding later navigation/tab-idle time. The two focused CSV query
+  lifecycle/navigation tests passed again (`large-search-timing-final`), including
+  identical elapsed time after desktop and narrow-view page navigation. Earlier
+  screenshots show the old elapsed label; diagnostic wall-clock JSON is separate
+  and unchanged. `node --check` and `git diff --check` passed on the final edits.
 - `git diff --check`: passed. Paged offsets, browser ranges and streamed XLSX
-  sessions are connected; the native query workflow/UI integration remains pending.
+  sessions and source-order search are connected; filter/global-sort composition
+  and formal query acceptance remain pending.
 
 ## Environment and Pending Acceptance
 

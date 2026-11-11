@@ -54,6 +54,9 @@ type largeReadSession struct {
 	restarting    bool
 	restartCancel context.CancelFunc
 	closing       bool
+	changed       chan struct{}
+	nextQuery     uint64
+	search        *largeSearch
 }
 
 type indexJob struct {
@@ -232,6 +235,7 @@ func (manager *Manager) admitLarge(ctx context.Context, path, displayName string
 	}
 	session.recordKnownFileState()
 	manager.sessions[id] = session
+	manager.notifyLargeLocked(large)
 	manager.startIndexLocked(session)
 	return cloneSession(session), nil
 }
@@ -331,6 +335,7 @@ func (manager *Manager) runIndex(id string, large *largeReadSession, job *indexJ
 }
 
 func (manager *Manager) publishIndexLocked(session *Session, index csvcore.ProgressiveIndex) {
+	defer manager.notifyLargeLocked(session.large)
 	status := session.LargeRead
 	if index.IndexedBytes >= session.large.index.IndexedBytes {
 		published := index
@@ -354,6 +359,7 @@ func (manager *Manager) finishIndex(id string, large *largeReadSession, job *ind
 	if session == nil || session.large != large || large.job != job {
 		return
 	}
+	defer manager.notifyLargeLocked(large)
 	if session.LargeRead.State == "stale" {
 		return
 	}
@@ -391,6 +397,7 @@ func (manager *Manager) finishIndex(id string, large *largeReadSession, job *ind
 }
 
 func (manager *Manager) invalidateLargeLocked(session *Session) {
+	defer manager.notifyLargeLocked(session.large)
 	status := session.LargeRead
 	status.State, status.ErrorCode, status.Error = "stale", "source_changed", ErrLargeSourceStale.Error()
 	status.TotalRowsFinal, status.AvailableRows = false, 0
@@ -667,6 +674,7 @@ func (manager *Manager) restartLargeContext(ctx context.Context, id string, gene
 	manager.startIndexLocked(session)
 	snapshot := cloneSession(session)
 	manager.mu.Unlock()
+	manager.retireSearch(large)
 	// The new generation is already committed. Cache cleanup cannot undo it.
 	if oldOffsets != nil {
 		_ = oldOffsets.Close()
@@ -698,6 +706,7 @@ func (manager *Manager) closeLarge(id string, large *largeReadSession) (*Session
 	delete(manager.sessions, id)
 	manager.mu.Unlock()
 	manager.stopLargeWork(large, false)
+	manager.retireSearch(large)
 	var sourceErr error
 	if large.ranges != nil {
 		sourceErr = large.ranges.Close()
