@@ -238,7 +238,7 @@ test('AL-05 checklist, nested Builder, two-key sort, saved view and SQL handoff'
   await cell(page, 0, 3);
   await command(page, 'column.addSortDescending');
   await expect.poll(async () => (await apiRows(page, request)).map(row => row[0])).toEqual(['2', '3', '1']);
-  expect((await snapshot(page, [0, 1, 2])).records.map(r => r.source)).toEqual([2, 3, 1]);
+  await expect.poll(async () => (await snapshot(page, [0, 1, 2])).records.map(r => r.source)).toEqual([2, 3, 1]);
   await command(page, 'view.saveFilter');
   await page.locator('.active-sort-chip button').first().click();
   await command(page, 'view.clear');

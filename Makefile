@@ -1,4 +1,4 @@
-.PHONY: fmt test test-ui test-perf test-large-read test-large-read-ui test-large-read-perf bench web serve
+.PHONY: fmt test test-ui test-perf test-large-read test-large-read-ui test-large-read-lifecycle-ui test-large-read-perf bench web serve
 
 GO_BUILD_CACHE ?= $(CURDIR)/.cache/go-build
 
@@ -22,6 +22,9 @@ test-large-read:
 
 test-large-read-ui:
 	npx playwright test --project=large-read
+
+test-large-read-lifecycle-ui:
+	npx playwright test --project=large-read-lifecycle
 
 bench:
 	GOCACHE=$(GO_BUILD_CACHE) go run ./cmd/opencsv bench -rows 100000 -cols 16 -out /tmp/opencsv-bench.csv

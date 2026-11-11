@@ -24,6 +24,7 @@ export default defineConfig({
   projects: [
     { name: 'workflows', testMatch: /workflows\.spec\.mjs/ },
     { name: 'large-read', testMatch: /large-read\.spec\.mjs/ },
+    { name: 'large-read-lifecycle', testMatch: /large-read-lifecycle\.spec\.mjs/, timeout: 120_000 },
     { name: 'performance', testMatch: /performance\.spec\.mjs/, use: { trace: 'off' } },
     { name: 'large-read-perf', testMatch: /large-read-perf\.spec\.mjs/, use: { trace: 'off' } },
   ],

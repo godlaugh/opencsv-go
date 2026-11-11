@@ -89,7 +89,7 @@ func closeFileOnCancel(ctx context.Context, file *os.File) func() {
 	return func() { stop(); closeFile() }
 }
 
-func prepareLargePreview(ctx context.Context, path string, options csvcore.OpenOptions) (csvcore.Document, csvcore.ProgressiveIndex, os.FileInfo, error) {
+func (manager *Manager) prepareLargePreview(ctx context.Context, path string, options csvcore.OpenOptions) (csvcore.Document, csvcore.ProgressiveIndex, os.FileInfo, error) {
 	file, err := os.Open(path)
 	if err != nil {
 		return csvcore.Document{}, csvcore.ProgressiveIndex{}, nil, err
@@ -102,7 +102,11 @@ func prepareLargePreview(ctx context.Context, path string, options csvcore.OpenO
 	if !info.Mode().IsRegular() || info.Size() <= LargeFileThreshold {
 		return csvcore.Document{}, csvcore.ProgressiveIndex{}, nil, errors.New("large-file mode requires a regular file over 10 MB; reopen smaller files normally")
 	}
-	doc, index, err := csvcore.ReadProgressivePreview(ctx, file, path, info.Size(), options)
+	var source io.ReaderAt = file
+	if manager.previewSource != nil {
+		source = manager.previewSource(file)
+	}
+	doc, index, err := csvcore.ReadProgressivePreview(ctx, source, path, info.Size(), options)
 	if err == nil {
 		err = checkLargeVersion(path, file, info)
 	}
@@ -127,7 +131,7 @@ func (manager *Manager) OpenLargePathContext(ctx context.Context, path, displayN
 	options.HeaderColumns = cloneOpenOption(options.HeaderColumns)
 	options.Encoding = cloneOpenOption(options.Encoding)
 	options.LineEnding = cloneOpenOption(options.LineEnding)
-	doc, index, base, err := prepareLargePreview(ctx, path, options)
+	doc, index, base, err := manager.prepareLargePreview(ctx, path, options)
 	if err != nil {
 		return nil, err
 	}
@@ -336,6 +340,20 @@ type LargeWindow struct {
 	Generation uint64 `json:"generation"`
 }
 
+func (manager *Manager) largeWindowContextError(ctx context.Context, id string, large *largeReadSession) error {
+	err := ctx.Err()
+	if err == nil {
+		return nil
+	}
+	manager.mu.Lock()
+	defer manager.mu.Unlock()
+	// Source invalidation cancels its window epoch; preserve that actionable cause.
+	if session := manager.sessions[id]; session != nil && session.large == large && session.LargeRead.State == "stale" {
+		return ErrLargeSourceStale
+	}
+	return err
+}
+
 func (manager *Manager) ReadLargeWindow(ctx context.Context, id string, generation uint64, start, count int) (LargeWindow, error) {
 	if ctx == nil {
 		ctx = context.Background()
@@ -366,7 +384,7 @@ func (manager *Manager) ReadLargeWindow(ctx context.Context, id string, generati
 	ctx, cancel := context.WithCancel(ctx)
 	stop := context.AfterFunc(epoch.ctx, cancel)
 	defer func() { stop(); cancel() }()
-	if err := ctx.Err(); err != nil {
+	if err := manager.largeWindowContextError(ctx, id, large); err != nil {
 		return LargeWindow{}, err
 	}
 	file, err := os.Open(path)
@@ -376,8 +394,8 @@ func (manager *Manager) ReadLargeWindow(ctx context.Context, id string, generati
 	}
 	defer closeFileOnCancel(ctx, file)()
 	versionErr := checkLargeVersion(path, file, base)
-	if ctx.Err() != nil {
-		return LargeWindow{}, ctx.Err()
+	if err := manager.largeWindowContextError(ctx, id, large); err != nil {
+		return LargeWindow{}, err
 	}
 	if versionErr != nil {
 		manager.markLargeStale(id, large, generation)
@@ -388,12 +406,12 @@ func (manager *Manager) ReadLargeWindow(ctx context.Context, id string, generati
 		source = manager.windowSource(ctx, file)
 	}
 	window, err := csvcore.ReadProgressiveWindow(ctx, source, metadata, index, start, count)
-	if ctx.Err() != nil {
-		return LargeWindow{}, ctx.Err()
+	if err := manager.largeWindowContextError(ctx, id, large); err != nil {
+		return LargeWindow{}, err
 	}
 	versionErr = checkLargeVersion(path, file, base)
-	if ctx.Err() != nil {
-		return LargeWindow{}, ctx.Err()
+	if err := manager.largeWindowContextError(ctx, id, large); err != nil {
+		return LargeWindow{}, err
 	}
 	if versionErr != nil {
 		manager.markLargeStale(id, large, generation)
@@ -486,7 +504,7 @@ func (manager *Manager) RetryIndexContext(ctx context.Context, id string, genera
 	manager.mu.Lock()
 	path, options := manager.sessions[id].WorkingPath, large.options
 	manager.mu.Unlock()
-	doc, index, base, err := prepareLargePreview(ctx, path, options)
+	doc, index, base, err := manager.prepareLargePreview(ctx, path, options)
 	if err != nil {
 		return nil, err
 	}

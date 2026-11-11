@@ -108,6 +108,8 @@ size and modification time both before and after I/O. A changed source never
 returns a mixed-version window. A late window from an old generation or a
 cancelled window epoch is discarded. Terminal `ready` is published only after
 the index reader has closed, not from the core's EOF callback.
+If source invalidation cancels an outstanding window, the error remains
+`source-stale` instead of losing its cause as a generic cancelled request.
 
 `CancelIndex` waits for the job and outstanding windows to stop and their owned
 files to close. It then permits new reads of the valid published prefix.
@@ -229,6 +231,25 @@ source changes during reads, failed-index retry and bounded admission. Handler
 tests verify compact transport, generation controls, first/middle/last window
 values, raw-path/source-label guards, unchanged source hashes and injected
 delivery failures. Race tests also cover manager shutdown and API lifecycle.
+
+`OPENCSV_TEST_MODE=background make test-large-read-lifecycle-ui` adds deterministic
+browser behavior tests with real-file barriers. It compiles a separate race-enabled
+Go test executable using the `opencsv_browser_test` build tag. Only this executable
+installs the barrier-control routes; normal `New`/CLI builds do not register them.
+The production manager's reader-wrapper fields are nil by default. The added
+preview wrapper counts real reads and does not change preview data or scheduling.
+The Go test server starts only with its explicit harness environment flag and
+shuts down on the runner's termination signal; nonzero exit or race diagnostics
+fail the worker teardown.
+
+The harness can stop an index before its first read or after a bounded byte
+prefix, split sequential reads, and hold a window before or after its actual
+`ReadAt`. Progress and row values still come from the production parser/session/
+HTTP handlers. Read-only probes report bytes, maximum source offset and actual
+descriptor closure. These controls are never used by natural/performance projects.
+They prove preview/grid independence, partial windows and EOF values, all lifecycle
+states, queued/small-tab interactions, cancellation, source changes and error/mode
+boundaries. See the verification ledger for commands, artifacts and remaining gates.
 
 An opt-in 1 GB benchmark validates 5,000,001 source records and all values/source
 coordinates in three 160-row windows. It is a core diagnostic, not browser or

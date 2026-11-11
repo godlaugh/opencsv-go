@@ -1,0 +1,318 @@
+import { test as base, expect, fixture, openFile, cell, editCell, snapshot, populatedPixels, alphaDir } from './helpers.mjs';
+import { execFileSync } from 'node:child_process';
+import { join, resolve } from 'node:path';
+import { open, readFile, rename, truncate, unlink, utimes, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+
+const test = base.extend({
+  serverLaunch: [async ({}, use) => {
+    const executable = join(alphaDir, 'opencsv-browser.test');
+    execFileSync('go', ['test', '-c', '-race', '-tags=opencsv_browser_test', '-o', executable, './pkg/appserver'], {
+      stdio: 'inherit', env: { ...process.env, GOCACHE: resolve('.cache/go-build') },
+    });
+    await use({ executable, args: ['-test.run=^TestLargeReadBrowserHarness$', '-test.timeout=10m'],
+      addrFlag: '-browser-addr', webFlag: '-browser-web', env: { OPENCSV_BROWSER_TEST_HARNESS: '1' }, verifyCleanExit: true });
+  }, { scope: 'worker', timeout: 120_000 }],
+});
+
+const count = 100000;
+const oracle = i => [String(i + 1), `\u4e2d\u6587,\t"quoted"\nline-${i + 1}-${'x'.repeat(100)}`, ...(i % 97 === 96 ? [] : [`tag-${i % 7}`])];
+function dataset({ delimiter = ',', crlf = false, header = true, bom = false, trailing = true } = {}) {
+  const rows = [...(header ? [['id', 'note', 'tag']] : []), ...Array.from({ length: count }, (_, i) => oracle(i))];
+  const escape = value => /[",\t\r\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value;
+  let text = rows.map(row => row.map(escape).join(delimiter)).join('\n') + (trailing ? '\n' : '');
+  if (crlf) text = text.replaceAll('\n', '\r\n');
+  return (bom ? '\ufeff' : '') + text;
+}
+const tabs = (page, id) => page.locator(`.file-tab-row[data-document-id="${id}"]`);
+async function plan(request, path, kind = 'index', options = {}) {
+  const response = await request.post('/__test/read-plan', { data: { path, kind, ...options } });
+  expect(response.ok()).toBe(true);
+  return (await response.json()).id;
+}
+const probes = async request => (await request.get('/__test/reads')).json();
+const probe = async (request, id) => (await probes(request)).find(item => item.id === id);
+async function release(request, id) {
+  expect((await request.post(`/__test/read-release/${id}`)).ok()).toBe(true);
+}
+async function windowRows(request, id, generation, start, size) {
+  const response = await request.get(`/api/window?id=${id}&generation=${generation}&start=${start}&count=${size}`);
+  expect(response.ok()).toBe(true);
+  return response.json();
+}
+async function jump(page, row) {
+  await page.locator('#largeReadRowInput').fill(String(row));
+  await page.locator('#largeReadRowInput').press('Enter');
+}
+async function locale(page, value) {
+  await page.goto('/');
+  await page.locator('#settingsTabButton').click();
+  await page.locator('#localeSelect').selectOption(value);
+  await page.locator('#gridTabButton').click();
+}
+
+for (const shape of [
+  { locale: 'en', delimiter: ',', header: true, trailing: true },
+  { locale: 'zh-cn', delimiter: '\t', header: false, crlf: true, bom: true, trailing: false },
+]) {
+  test(`LF-01/02 held index paints preview, partial windows and EOF oracle (${shape.locale})`, async ({ page, request }, info) => {
+    const statusReads = [];
+    page.on('response', response => {
+      if (response.url().includes('/api/index-status?') && response.ok()) statusReads.push(response.json().catch(() => null));
+    });
+    const path = await fixture(info, 'oracle.csv', dataset(shape));
+    const gate = await plan(request, path);
+    await locale(page, shape.locale);
+    const openedResponse = page.waitForResponse(response => response.url().endsWith('/api/open'));
+    await page.goto('/?' + new URLSearchParams({ open: path, header: String(shape.header), delimiter: shape.delimiter }));
+    const opened = await (await openedResponse).json();
+    expect(opened.error).toBeUndefined();
+    await expect.poll(async () => (await snapshot(page)).documentId).toBe(opened.documentId);
+    await expect.poll(async () => (await probe(request, gate)).blocked).toBe(true);
+    await expect(page.locator('#grid')).toBeFocused();
+    expect(await populatedPixels(page)).toBeGreaterThan(10);
+    await cell(page, 0, 1);
+    expect((await snapshot(page, [0])).records[0].values).toEqual(oracle(0));
+    expect((await snapshot(page)).selected).toEqual({ row: 0, col: 1 });
+    const header = Number(shape.header);
+    const prefix = opened.largeRead.availableRows - header;
+    expect((await snapshot(page, [prefix - 1])).records[0].values).toEqual(oracle(prefix - 1));
+    expect(opened.largeRead.totalRowsFinal).toBe(false);
+    expect(Buffer.byteLength(JSON.stringify(opened))).toBeLessThanOrEqual(1 << 20);
+    expect(JSON.stringify(opened)).not.toMatch(/"(?:offsets|blocks)"/i);
+    const reads = (await probes(request)).filter(item => item.path === path);
+    const preview = reads.filter(item => item.kind === 'preview');
+    expect(preview).toHaveLength(1);
+    expect(preview[0].closed).toBe(true);
+    expect(preview[0].bytes).toBeLessThanOrEqual(2 * (128 << 10));
+    expect(preview[0].maxEnd).toBeLessThanOrEqual(128 << 10);
+    expect((await probe(request, gate)).bytes).toBe(0);
+    await expect(tabs(page, opened.documentId).locator('.file-meta')).toContainText(shape.locale === 'en' ? 'index incomplete' : '\u7d22\u5f15\u672a\u5b8c\u6210');
+    await jump(page, 90000);
+    expect((await snapshot(page)).selected).toEqual({ row: 0, col: 1 });
+    await expect(page.locator('#largeReadMessage')).toContainText(shape.locale === 'en' ? 'not indexed yet' : '\u5c1a\u672a\u7d22\u5f15');
+    await page.screenshot({ path: info.outputPath(`held-preview-${shape.locale}.png`) });
+    await info.attach('held-preview-read-probes', { body: JSON.stringify(reads, null, 2), contentType: 'application/json' });
+
+    await page.locator('#cancelIndexButton').click();
+    await expect.poll(async () => (await snapshot(page)).largeRead.state).toBe('cancelled');
+    await expect(page.locator('#largeReadState')).toHaveText(shape.locale === 'en' ? 'Index cancelled' : '\u7d22\u5f15\u5df2\u53d6\u6d88');
+    expect((await probe(request, gate)).closed).toBe(true);
+    expect((await probe(request, gate)).bytes).toBe(0);
+    const partialGate = await plan(request, path, 'index', { afterBytes: 1 << 20, chunkBytes: 257 });
+    await page.locator('#retryIndexButton').click();
+    await expect.poll(async () => (await snapshot(page)).largeRead.generation).toBe(2);
+    await expect.poll(async () => (await probe(request, partialGate)).blocked).toBe(true);
+    await expect.poll(async () => (await snapshot(page)).largeRead.processedBytes).toBeGreaterThan(256 << 10);
+    const partial = (await snapshot(page)).largeRead;
+    expect(partial.state).toBe('indexing');
+    expect(partial.totalRowsFinal).toBe(false);
+    expect(partial.availableRows).toBeGreaterThan(1000);
+    expect(partial.availableRows).toBeLessThan(count);
+    expect((await probe(request, partialGate)).bytes).toBe(1 << 20);
+    for (const start of [header, Math.floor(partial.availableRows / 2), partial.availableRows - 2]) {
+      const window = await windowRows(request, opened.documentId, 2, start, 4);
+      const length = Math.min(4, partial.availableRows - start);
+      expect(window.rows).toEqual(Array.from({ length }, (_, i) => oracle(start + i - header)));
+      expect(window.sourceRows).toEqual(Array.from({ length }, (_, i) => start + i));
+      expect(window.pending).toBe(length < 4);
+      expect(window.totalRowsFinal).toBe(false);
+    }
+    const priorReads = (await probes(request)).filter(item => item.path === path && item.kind === 'window').reduce((sum, item) => sum + item.bytes, 0);
+    const pending = await windowRows(request, opened.documentId, 2, partial.availableRows + 10, 160);
+    expect(pending.rows).toEqual([]);
+    expect(pending.pending).toBe(true);
+    expect(pending.totalRowsFinal).toBe(false);
+    expect((await probes(request)).filter(item => item.path === path && item.kind === 'window').reduce((sum, item) => sum + item.bytes, 0)).toBe(priorReads);
+    const middle = Math.floor((partial.availableRows - header) / 2);
+    await jump(page, middle + 1);
+    await expect.poll(async () => (await snapshot(page, [middle])).records[0].values).toEqual(oracle(middle));
+    expect((await snapshot(page, [middle])).records[0].source).toBe(middle + header);
+    expect((await probe(request, partialGate)).blocked).toBe(true);
+    await release(request, partialGate);
+    await expect.poll(async () => (await snapshot(page)).largeRead.state).toBe('ready');
+    expect((await snapshot(page)).sourceRowCount).toBe(count);
+    expect((await snapshot(page)).largeRead.totalRowsFinal).toBe(true);
+    expect((await probe(request, partialGate)).closed).toBe(true);
+    await jump(page, count);
+    await expect.poll(async () => (await snapshot(page, [count - 1])).records[0].values).toEqual(oracle(count - 1));
+    const last = await windowRows(request, opened.documentId, 2, count + header - 1, 2);
+    expect(last.rows).toEqual([oracle(count - 1)]);
+    expect(last.totalRows).toBe(count + header);
+    expect(last.pending).toBe(false);
+    expect(last.totalRowsFinal).toBe(true);
+    const history = (await Promise.all(statusReads)).filter(Boolean);
+    const previous = new Map();
+    for (const state of history) {
+      const before = previous.get(state.generation);
+      if (before) {
+        expect(state.processedBytes).toBeGreaterThanOrEqual(before.processedBytes);
+        expect(state.indexedRows).toBeGreaterThanOrEqual(before.indexedRows);
+      }
+      previous.set(state.generation, state);
+    }
+    expect([...previous.keys()]).toEqual([1, 2]);
+    await info.attach('progress-history', { body: JSON.stringify(history, null, 2), contentType: 'application/json' });
+    await tabs(page, opened.documentId).locator('.file-tab-close').click();
+  });
+}
+
+test('LF-03/04 queued tabs, small edits and blocked-window cancellation own their readers', async ({ page, request }, info) => {
+  const path = await fixture(info, 'lifecycle.csv', dataset());
+  const smallPath = await fixture(info, 'small.csv', 'id,note\n1,small\n');
+  const firstGate = await plan(request, path);
+  const secondGate = await plan(request, path, 'index', { afterBytes: 1 << 20 });
+  await page.goto('/');
+  const first = await openFile(page, path);
+  await expect.poll(async () => (await probe(request, firstGate)).blocked).toBe(true);
+  const second = await openFile(page, path);
+  expect(second.documentId).not.toBe(first.documentId);
+  await expect(page.locator('#largeReadState')).toHaveText('Queued');
+  expect((await probe(request, secondGate)).started).toBe(false);
+  const small = await openFile(page, smallPath);
+  await editCell(page, 0, 1, 'editable while indexing');
+  await tabs(page, first.documentId).locator('.file-tab-close').click();
+  expect((await probe(request, firstGate)).closed).toBe(true);
+  await expect.poll(async () => (await probe(request, secondGate)).blocked).toBe(true);
+  expect((await snapshot(page)).documentId).toBe(small.documentId);
+  await tabs(page, second.documentId).locator('.file-button').click();
+  await expect.poll(async () => (await snapshot(page)).documentId).toBe(second.documentId);
+  await expect.poll(async () => (await snapshot(page)).largeRead.processedBytes).toBeGreaterThan(256 << 10);
+  const windowGate = await plan(request, path, 'window');
+  await jump(page, 2000);
+  await expect.poll(async () => (await probe(request, windowGate)).blocked).toBe(true);
+  await page.locator('#cancelIndexButton').click();
+  await expect.poll(async () => (await snapshot(page)).largeRead.state).toBe('cancelled');
+  expect((await probe(request, secondGate)).closed).toBe(true);
+  expect((await probe(request, windowGate)).closed).toBe(true);
+  expect((await probe(request, windowGate)).bytes).toBe(0);
+  await jump(page, 2000);
+  await expect.poll(async () => (await snapshot(page, [1999])).records[0].values).toEqual(oracle(1999));
+  const switchedWindow = await plan(request, path, 'window', { afterRead: true });
+  await jump(page, 4000);
+  await expect.poll(async () => (await probe(request, switchedWindow)).blocked).toBe(true);
+  await tabs(page, small.documentId).locator('.file-button').click();
+  await expect.poll(async () => (await snapshot(page)).documentId).toBe(small.documentId);
+  await expect.poll(async () => (await probe(request, switchedWindow)).closed).toBe(true);
+  expect((await probe(request, switchedWindow)).released).toBe(false);
+  expect((await snapshot(page)).largeRead).toBeNull();
+  expect((await snapshot(page, [0])).records[0].values).toEqual(['1', 'editable while indexing']);
+  await tabs(page, second.documentId).locator('.file-button').click();
+  await expect.poll(async () => (await snapshot(page)).documentId).toBe(second.documentId);
+  const retryGate = await plan(request, path);
+  await page.locator('#retryIndexButton').click();
+  await expect.poll(async () => (await snapshot(page)).largeRead.generation).toBe(2);
+  await expect.poll(async () => (await probe(request, retryGate)).blocked).toBe(true);
+  expect((await request.post('/api/index-cancel', { data: { documentId: second.documentId, generation: 1 } })).status()).toBe(400);
+  expect((await probe(request, retryGate)).closed).toBe(false);
+  await tabs(page, second.documentId).locator('.file-tab-close').click();
+  expect((await probe(request, retryGate)).closed).toBe(true);
+  await expect.poll(async () => (await snapshot(page)).documentId).toBe(small.documentId);
+  expect((await snapshot(page, [0])).records[0].values).toEqual(['1', 'editable while indexing']);
+  await info.attach('lifecycle-read-probes', { body: JSON.stringify(await probes(request), null, 2), contentType: 'application/json' });
+});
+
+for (const language of ['en', 'zh-cn']) {
+  test(`LF-03/06 failed states, guarded writes and unsupported format (${language})`, async ({ page, request }, info) => {
+    await locale(page, language);
+    const valid = dataset();
+    const hash = buffer => createHash('sha256').update(buffer).digest('hex');
+    for (const [name, suffix, code] of [
+      ['resource', `100001,${'z'.repeat((1 << 20) + 1)}\n`, 'resource_limit'],
+      ['malformed', '100001,"unfinished', 'index_failed'],
+    ]) {
+      const path = await fixture(info, `${name}.csv`, valid + suffix);
+      const before = hash(await readFile(path));
+      const opened = await openFile(page, path);
+      await expect.poll(async () => (await snapshot(page)).largeRead.state).toBe('failed');
+      expect((await snapshot(page)).largeRead.errorCode).toBe(code);
+      expect((await snapshot(page)).largeRead.totalRowsFinal).toBe(false);
+      await expect(page.locator('#largeReadState')).toHaveText(language === 'en' ? 'Index failed' : '\u7d22\u5f15\u5931\u8d25');
+      await expect(page.locator('#largeReadMessage')).toContainText(language === 'en'
+        ? name === 'resource' ? 'resource limit' : 'source format'
+        : name === 'resource' ? '\u8d44\u6e90\u4e0a\u9650' : '\u6e90\u6587\u4ef6\u683c\u5f0f');
+      await expect(page.locator('#cancelIndexButton')).toBeDisabled();
+      await expect(page.locator('#retryIndexButton')).toBeEnabled();
+      await jump(page, 2000);
+      await expect.poll(async () => (await snapshot(page, [1999])).records[0].values).toEqual(oracle(1999));
+      const mutations = [];
+      const onRequest = req => { if (req.method() === 'POST') mutations.push(req.url()); };
+      page.on('request', onRequest);
+      await expect(page.locator('#cellValueInput')).toBeDisabled();
+      await page.locator('#grid').press('x');
+      for (const id of ['applyCellValueButton', 'readOnlyButton', 'saveButton', 'saveAsButton', 'filterButton', 'sortButton', 'exportButton', 'diffButton']) {
+        await expect(page.locator(`#${id}`)).toBeDisabled();
+        await page.locator(`#${id}`).dispatchEvent('click');
+      }
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)));
+      page.off('request', onRequest);
+      expect(mutations).toEqual([]);
+      expect(hash(await readFile(path))).toBe(before);
+      expect((await snapshot(page)).readOnly).toBe(true);
+      await writeFile(path, valid);
+      await page.locator('#retryIndexButton').click();
+      await expect.poll(async () => (await snapshot(page)).largeRead.generation).toBe(2);
+      await expect.poll(async () => (await snapshot(page)).largeRead.state).toBe('ready');
+      expect((await snapshot(page)).sourceRowCount).toBe(count);
+      await tabs(page, opened.documentId).locator('.file-tab-close').click();
+    }
+    const unsupported = await fixture(info, 'unsupported.csv', dataset({ delimiter: ';' }));
+    const before = hash(await readFile(unsupported));
+    await page.locator('#pathInput').fill(unsupported);
+    const response = page.waitForResponse(item => item.url().endsWith('/api/open'));
+    await page.locator('#pathInput').press('Enter');
+    expect((await (await response).json()).code).toBe('large-format-unsupported');
+    await expect(page.locator('#status')).toContainText(language === 'en' ? 'unsupported' : '\u6682\u4e0d\u652f\u6301');
+    expect((await snapshot(page)).documentId).toBe('');
+    expect((await probes(request)).filter(item => item.path === unsupported && item.kind === 'index')).toEqual([]);
+    expect(hash(await readFile(unsupported))).toBe(before);
+  });
+}
+
+const changes = {
+  replace: async path => { await writeFile(path + '.replacement', dataset()); await rename(path + '.replacement', path); },
+  truncate: path => truncate(path, 1024),
+  delete: path => unlink(path),
+  sameSize: async path => {
+    const file = await open(path, 'r+');
+    try { await file.write(Buffer.from('ID'), 0, 2, 0); } finally { await file.close(); }
+    const changed = new Date(Date.now() + 1000);
+    await utimes(path, changed, changed);
+  },
+};
+for (const phase of ['indexing', 'window']) {
+  for (const [change, mutate] of Object.entries(changes)) {
+    test(`LF-05 ${change} during ${phase} invalidates source data and closes readers`, async ({ page, request }, info) => {
+      const path = await fixture(info, `${change}.csv`, dataset());
+      const indexGate = await plan(request, path, 'index', { afterBytes: 1 << 20 });
+      await page.goto('/');
+      const opened = await openFile(page, path);
+      await expect.poll(async () => (await probe(request, indexGate)).blocked).toBe(true);
+      await expect.poll(async () => (await snapshot(page)).largeRead.processedBytes).toBeGreaterThan(256 << 10);
+      let windowGate;
+      if (phase === 'window') {
+        windowGate = await plan(request, path, 'window', { afterRead: true });
+        await jump(page, 2000);
+        await expect.poll(async () => (await probe(request, windowGate)).blocked).toBe(true);
+        expect((await probe(request, windowGate)).bytes).toBeGreaterThan(0);
+      }
+      await mutate(path);
+      await expect.poll(async () => (await snapshot(page)).largeRead.state).toBe('stale');
+      const state = await snapshot(page, [0, 1999]);
+      expect(state.cacheRows).toBe(0);
+      expect(state.mappingRows).toBe(0);
+      expect(state.sourceRowCount).toBe(0);
+      expect(state.largeRead.totalRowsFinal).toBe(false);
+      expect(state.records.every(row => row.values === undefined)).toBe(true);
+      await expect.poll(async () => (await probe(request, indexGate)).closed).toBe(true);
+      if (windowGate) {
+        await expect.poll(async () => (await probe(request, windowGate)).closed).toBe(true);
+        expect((await probe(request, windowGate)).released).toBe(false);
+      }
+      await expect(page.locator('#largeReadGoButton')).toBeDisabled();
+      await info.attach('stale-read-probes', { body: JSON.stringify((await probes(request)).filter(item => item.path === path), null, 2), contentType: 'application/json' });
+      await tabs(page, opened.documentId).locator('.file-tab-close').click();
+      expect((await request.get(`/api/index-status?id=${opened.documentId}`)).status()).toBe(400);
+    });
+  }
+}

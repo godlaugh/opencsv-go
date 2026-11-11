@@ -431,56 +431,74 @@ func TestLargeReadGuardsCompactSnapshotsAndFiveCleanupCycles(t *testing.T) {
 }
 
 func TestLargeReadSourceChangeDuringWindowDiscardsResult(t *testing.T) {
-	manager := largeTestManager(t)
-	path := largeTestFixture(t)
-	created := holdIndexFiles(manager)
-	windowCreated := make(chan *heldWindowReader, 1)
-	manager.windowSource = func(ctx context.Context, file *os.File) io.ReaderAt {
-		reader := &heldWindowReader{file: file, ctx: ctx, entered: make(chan struct{}), release: make(chan struct{})}
-		windowCreated <- reader
-		return reader
-	}
-	session, err := manager.OpenLargePathContext(context.Background(), path, "", csvcore.OpenOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = nextHeldFile(t, created)
-	done := make(chan error, 1)
-	go func() {
-		window, err := manager.ReadLargeWindow(context.Background(), session.ID, 1, 1, 1)
-		if len(window.Rows) != 0 {
-			done <- errors.New("changed-source rows escaped the version check")
-			return
-		}
-		done <- err
-	}()
-	var reader *heldWindowReader
-	select {
-	case reader = <-windowCreated:
-	case <-time.After(time.Second):
-		t.Fatal("window did not start")
-	}
-	select {
-	case <-reader.entered:
-	case <-time.After(time.Second):
-		t.Fatal("window did not block")
-	}
-	changed := time.Now().Add(time.Second)
-	if err := os.Chtimes(path, changed, changed); err != nil {
-		t.Fatal(err)
-	}
-	close(reader.release)
-	select {
-	case err := <-done:
-		if !errors.Is(err, ErrLargeSourceStale) {
-			t.Fatal(err)
-		}
-	case <-time.After(time.Second):
-		t.Fatal("window did not finish")
-	}
-	status, err := manager.IndexStatus(session.ID)
-	if err != nil || status.State != "stale" {
-		t.Fatalf("status=%+v err=%v", status, err)
+	for _, test := range []struct {
+		name string
+		poll bool
+	}{{"window version check", false}, {"concurrent status invalidation", true}} {
+		t.Run(test.name, func(t *testing.T) {
+			manager := largeTestManager(t)
+			path := largeTestFixture(t)
+			created := holdIndexFiles(manager)
+			windowCreated := make(chan *heldWindowReader, 1)
+			manager.windowSource = func(ctx context.Context, file *os.File) io.ReaderAt {
+				reader := &heldWindowReader{file: file, ctx: ctx, entered: make(chan struct{}), release: make(chan struct{})}
+				windowCreated <- reader
+				return reader
+			}
+			session, err := manager.OpenLargePathContext(context.Background(), path, "", csvcore.OpenOptions{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			_ = nextHeldFile(t, created)
+			done := make(chan error, 1)
+			go func() {
+				window, err := manager.ReadLargeWindow(context.Background(), session.ID, 1, 1, 1)
+				if len(window.Rows) != 0 {
+					done <- errors.New("changed-source rows escaped the version check")
+					return
+				}
+				done <- err
+			}()
+			var reader *heldWindowReader
+			select {
+			case reader = <-windowCreated:
+			case <-time.After(time.Second):
+				t.Fatal("window did not start")
+			}
+			select {
+			case <-reader.entered:
+			case <-time.After(time.Second):
+				t.Fatal("window did not block")
+			}
+			changed := time.Now().Add(time.Second)
+			if err := os.Chtimes(path, changed, changed); err != nil {
+				t.Fatal(err)
+			}
+			if test.poll {
+				status, err := manager.IndexStatus(session.ID)
+				if err != nil || status.State != "stale" {
+					t.Fatalf("status=%+v err=%v", status, err)
+				}
+				select {
+				case <-reader.ctx.Done():
+				case <-time.After(time.Second):
+					t.Fatal("stale session did not cancel its window context")
+				}
+			}
+			close(reader.release)
+			select {
+			case err := <-done:
+				if !errors.Is(err, ErrLargeSourceStale) {
+					t.Fatal(err)
+				}
+			case <-time.After(time.Second):
+				t.Fatal("window did not finish")
+			}
+			status, err := manager.IndexStatus(session.ID)
+			if err != nil || status.State != "stale" {
+				t.Fatalf("status=%+v err=%v", status, err)
+			}
+		})
 	}
 }
 

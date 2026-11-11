@@ -123,13 +123,14 @@ type BackupInfo struct {
 }
 
 type Manager struct {
-	mu           sync.Mutex
-	nextID       int
-	sessions     map[string]*Session
-	closed       bool
-	indexSlots   chan struct{}
-	indexSource  func(*os.File) io.ReadCloser
-	windowSource func(context.Context, *os.File) io.ReaderAt
+	mu            sync.Mutex
+	nextID        int
+	sessions      map[string]*Session
+	closed        bool
+	indexSlots    chan struct{}
+	indexSource   func(*os.File) io.ReadCloser
+	windowSource  func(context.Context, *os.File) io.ReaderAt
+	previewSource func(*os.File) io.ReaderAt
 }
 
 const defaultTransposeCellLimit = 1_000_000

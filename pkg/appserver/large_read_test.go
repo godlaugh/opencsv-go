@@ -116,6 +116,21 @@ func waitAPIReady(t *testing.T, handler http.Handler, id string, generation uint
 	return docstore.LargeReadStatus{}
 }
 
+func TestLargeReadBrowserControlsAreNotProductionRoutes(t *testing.T) {
+	server := New(t.TempDir())
+	defer server.Close()
+	for _, route := range []struct{ method, path string }{
+		{"GET", "/__test/reads"},
+		{"POST", "/__test/read-plan"},
+		{"POST", "/__test/read-release/1"},
+	} {
+		_, pattern := server.mux.Handler(httptest.NewRequest(route.method, route.path, nil))
+		if pattern != "/" {
+			t.Fatalf("test control registered by production New: %s %s", route.method, route.path)
+		}
+	}
+}
+
 func TestLargeReadAPITransportAndLifecycle(t *testing.T) {
 	path := largeAPIFixture(t)
 	server := largeAPIServer(t)

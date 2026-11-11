@@ -11,20 +11,21 @@ Product baseline: `10e00a5`. No new gate is passed by prior Alpha evidence alone
 - Session lifecycle and API: bounded automatic routing, progress/control/window
   APIs, whole-document guards and delivery-failure cleanup implemented and
   verified at core/session/handler level; browser integration is recorded below.
-- Browser integration: implemented; nine headless behavior cases pass. Held-worker
-  first-screen proof and the full adversarial browser matrix remain pending.
-- Acceptance and handoff: not started.
+- Browser integration: implemented; nine natural/headless behavior cases and
+  thirteen deterministic lifecycle cases pass, including held-reader grid proof.
+- Acceptance and handoff: behavioral evidence gathered below; real disconnect,
+  natural performance, desktop Alpha and final handoff remain pending.
 
 ## Acceptance Ledger
 
 | ID | Status | Evidence |
 | --- | --- | --- |
-| LF-01 | Partial browser evidence | Natural populated/selectable grid checked; deterministic held-worker grid-pixel proof pending |
-| LF-02 | Partial browser evidence | Core/API oracle and ready-index far-row UI checks; partial-index browser fixture matrix pending |
-| LF-03 | Partial browser evidence | Provisional/final UI, ready/cancelled/stale and retry generations implemented; queued/failed lifecycle UI matrix pending |
-| LF-04 | Partial browser evidence | Natural cancel/close, retry, late open/session/progress/copy and pending-tab closure tested; outstanding-window cancel and full matrix pending |
-| LF-05 | Partial browser evidence | Browser overwrite/retry and delayed-old-window discard tested; all change types/timings end-to-end pending |
-| LF-06 | Partial browser evidence | API guards plus disabled UI, English/Chinese and bounded copy checked; full UI/error/hash matrix pending |
+| LF-01 | Independence proven; natural timing pending | Held-zero-byte index with real populated/selectable grid, bounded preview I/O and compact JSON; LP-01 natural timing still required |
+| LF-02 | Behavioral checks passed | Core chunk oracle plus browser-linked partial first/middle/boundary windows, pending-without-I/O, header/no-header and LF/CRLF EOF cases |
+| LF-03 | Behavioral checks passed | All six states, two generations, monotonic status history, partial labels and final EOF count checked |
+| LF-04 | Behavioral checks passed | Natural and held cancel/close, blocked-window cancellation, retry, old-generation rejection and late open/session/progress/window/copy isolation |
+| LF-05 | Behavioral checks passed | Replace/truncate/delete/same-size metadata changes during indexing and after window I/O, plus delayed-response discard; cache cleared and readers closed |
+| LF-06 | Behavioral checks passed | Direct API guards, disabled UI and forced action attempts, unchanged hashes, bilingual failure/cancel/error and unsupported-format checks |
 | LF-07 | Partial browser evidence | Compact transport, bounded jobs and five natural 1 GB cancel/close cycles with FD/poller checks; real disconnect cleanup proof pending |
 | LF-08 | Partial rerun | 13 background Alpha workflow cases pass; three desktop cases and AP-01 through AP-04 still pending |
 | LP-01 | Not run | 100 MB / 1 GB interactive first screen |
@@ -261,8 +262,92 @@ Verification on 2026-11-11:
 - No visible test browser, Yomado screen creation/window movement, physical
   mouse/keyboard input or system clipboard operation was used.
 
-Next: deterministic held-reader browser fixtures and complete lifecycle/error
-matrix; actual socket/disconnected-client cleanup; natural performance and peak
-memory instrumentation; authorized Alpha desktop/60 Hz reacceptance. The final
-acceptance report and trial guide are not complete, and no full LF/LP gate is
-closed by this checkpoint.
+At that checkpoint the held-reader browser matrix, actual disconnected-client
+cleanup, natural performance and authorized desktop reacceptance remained next.
+The following checkpoint adds the deterministic behavioral matrix. The final
+acceptance report and trial guide are still incomplete.
+
+## Deterministic Browser Checkpoint
+
+Implemented after `3bb3f96`: a separate `opencsv_browser_test` Go test executable
+with real-file index/window barriers and read-only I/O probes. The normal Go
+source lists exclude its adapter/harness; a regression verifies that production
+`New` registers none of the three test-control routes. The harness is built with
+`-race`, and its clean shutdown/exit and absence of race diagnostics are checked.
+It cannot contribute performance acceptance measurements.
+
+Thirteen cases in `tests/ui/large-read-lifecycle.spec.mjs` passed on 2026-11-11:
+
+| Scenario | Evidence |
+| --- | --- |
+| Held preview, English | Comma/LF/header/trailing newline, 100,000 data rows, 14,471,622 bytes; selected real cell while index reads remained exactly zero |
+| Held preview, Simplified Chinese | BOM/tab/CRLF/no header/no trailing newline, 100,000 rows, 14,671,611 bytes; same zero-index-read grid proof |
+| Partial-index oracle, both fixtures | Index held at 1,048,576 real input bytes with 257-byte read chunks; first/middle/published-boundary values and source coordinates match independently generated records; unpublished range performs zero data reads and remains pending |
+| Lifecycle and ownership | Queued second large tab, small-tab edits while first reader is held, close releasing the worker slot, cancellation of a held window, valid-prefix read after cancel, retry generation and late-window/tab isolation |
+| Failure/mode boundaries, both locales | Real oversized record and malformed EOF fail without final totals; valid prefix remains readable, repair/retry reaches ready; disabled controls and dispatched actions issue no mutation requests; source SHA-256 remains unchanged before explicit fixture repair |
+| Unsupported input, both locales | Semicolon large input is rejected with localized error before any index source opens; source hash remains unchanged |
+| Eight source-change cases | Replacement, truncation, deletion and in-place same-size modification with changed metadata, each during held indexing and after a real window read; all clear cache/mapping and close affected readers without releasing the test barriers |
+
+Both oracle fixtures contain quoted delimiters, embedded newlines, doubled quotes,
+Chinese text and ragged records. Final windows assert the last record and exact
+100,000 data-row total (100,001 source records with the header). Actual status
+responses are retained and checked for nondecreasing processed bytes/indexed rows
+within each generation. Cancellation labels, pending messages and error messages
+are checked in both languages. Screenshot/pixel/selection assertions use the real
+Canvas grid, not a placeholder or copied screenshot.
+
+Before either index was released, preview I/O was:
+
+| Fixture | Cumulative Read Bytes | Maximum Source Offset | Preview FD |
+| --- | --- | --- | --- |
+| English/header | 177,636 | 131,072 | Closed |
+| Chinese/no-header | 178,227 | 131,072 | Closed |
+
+Sampling, preview indexing and window extraction can reread the bounded prefix,
+so cumulative bytes are intentionally distinct from maximum offset. Open output
+is checked against 1 MiB and has no offset/block fields. Together with the core
+record-boundary/budget tests and production routing, this proves bounded preview
+work without waiting for full indexing. It does not replace the natural first-
+screen timing still required by LF-01/LP-01.
+
+The matrix found a real error-classification race: status polling invalidated the
+source and cancelled a window epoch, but the window could return generic HTTP 499
+instead of `source-stale`. A focused Go test now waits for that exact cancellation
+ordering; it failed with `context canceled` before the fix. Window cancellation
+now preserves source-stale when its owning session has already been invalidated.
+The focused test passed ten repetitions, and the complete matrix passed without
+loosening console-error checks. Ordinary user/request cancellation stays cancelled.
+
+Failure history remains under `.cache/alpha/`:
+
+- `large-lifecycle-first`: initial three scenarios passed.
+- `large-lifecycle-matrix`: two tests wrongly tried to fill an already-disabled
+  editor, timed out, and the run was explicitly interrupted after six passes.
+  The assertion now verifies disablement and rejects keyboard/dispatched actions.
+- `large-lifecycle-corrected`: eleven passed; two reported the source-invalidation
+  HTTP 499 race above. Those errors were not added to an ignore list.
+- `large-lifecycle-regression`: 21 passed, one AL-05 failure and three desktop
+  skips. The two-key sort assertion read UI source mapping before its window
+  arrived. It now polls the unchanged expected `[2, 3, 1]` mapping, just as the
+  existing checklist assertion does; no product behavior or threshold changed.
+
+Final checkpoint verification:
+
+- `make test` and focused large-read tests: passed.
+- `GOCACHE="$PWD/.cache/go-build" go test -race -tags=opencsv_browser_test ./pkg/csvcore ./pkg/document ./pkg/appserver -count=1`: passed.
+- `OPENCSV_TEST_MODE=background ALPHA_RUN=large-lifecycle-final make test-large-read-lifecycle-ui`:
+  13 passed; read probes, progress history and screenshots are in the JSON/artifact
+  results. The harness log contains `PASS` and exited cleanly.
+- `OPENCSV_TEST_MODE=background ALPHA_RUN=large-lifecycle-repeat npx playwright test --project=large-read-lifecycle --repeat-each=2`:
+  26 passed with both race-enabled harness workers exiting cleanly.
+- `OPENCSV_TEST_MODE=background ALPHA_RUN=large-lifecycle-regression-final npx playwright test --project=large-read --project=workflows`:
+  22 passed, three desktop cases skipped.
+- Four desktop-policy checks and `git diff --check`: passed. Installed Playwright
+  is 1.65.0; its used headless-shell revision 1254 is Chromium 158.0.8127.18.
+- No visible browser, display changes, physical input or system clipboard use.
+
+LF-02 through LF-06 now have combined core/session/API/browser behavioral evidence.
+Goal completion is still unproven: real disconnected-open cleanup, LP-01 through
+LP-04 production-path measurements, the remaining Alpha desktop/performance cases,
+final report/trial guide and milestone scope update remain required. Do not use
+the race-enabled/throttled harness timings as natural performance results.

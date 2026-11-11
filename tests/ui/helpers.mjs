@@ -10,7 +10,8 @@ export const alphaDir = resolve('.cache/alpha');
 export const binary = join(alphaDir, 'opencsv');
 
 export const test = base.extend({
-  server: [async ({}, use, workerInfo) => {
+  serverLaunch: [{ executable: binary, args: ['serve'], addrFlag: '-addr', webFlag: '-web', env: {} }, { scope: 'worker' }],
+  server: [async ({ serverLaunch }, use, workerInfo) => {
     if (workerInfo.project.name === 'performance' || workerInfo.project.name === 'large-read-perf') {
       requireDesktopTests();
     }
@@ -23,13 +24,23 @@ export const test = base.extend({
     let child;
     let output = '';
     const stop = async () => {
-      if (!child || child.exitCode !== null) return;
-      const exited = once(child, 'exit');
-      child.kill('SIGTERM');
-      await exited;
+      if (!child) return;
+      if (child.exitCode === null && child.signalCode === null) {
+        const exited = once(child, 'exit');
+        child.kill('SIGTERM');
+        await exited;
+      }
+      if (serverLaunch.verifyCleanExit) {
+        const run = (process.env.ALPHA_RUN || 'baseline').replace(/[^a-zA-Z0-9_-]/g, '_');
+        await writeFile(join(alphaDir, `${run}-${workerInfo.project.name}-worker-${workerInfo.workerIndex}.log`), output);
+        expect(child.exitCode, output).toBe(0);
+        expect(output).not.toContain('WARNING: DATA RACE');
+      }
     };
     const start = async () => {
-      child = spawn(binary, ['serve', '-addr', `127.0.0.1:${port}`, '-web', resolve('web')]);
+      child = spawn(serverLaunch.executable, [...serverLaunch.args, serverLaunch.addrFlag, `127.0.0.1:${port}`, serverLaunch.webFlag, resolve('web')], {
+        env: { ...process.env, ...serverLaunch.env },
+      });
       child.stdout.on('data', (data) => { output += data; });
       child.stderr.on('data', (data) => { output += data; });
       await expect.poll(async () => {
