@@ -1,6 +1,6 @@
 # Large-File Workflow Verification
 
-Status: active, checkpoints 1/2 and the progressive-search slice of checkpoint 3 in progress,
+Status: active, checkpoints 1/2 and the progressive-search/filter-map slices of checkpoint 3 in progress,
 2026-11-12. No LQ/LQP case accepted yet.
 Scope: [next-goal-large-file-workflows.md](next-goal-large-file-workflows.md).
 Baseline: `bbac755`. The user authorized this goal and progressive commits.
@@ -11,7 +11,7 @@ Baseline: `bbac755`. The user authorized this goal and progressive commits.
 | --- | --- | --- |
 | 1. Contracts, fixtures, feasibility | In progress | C1/C10 frozen; DuckDB foundation integrated; expand remaining XLSX/edge fixtures and oracles |
 | 2. Unified fast opening | In progress | CSV ranges and XLSX path/range/worksheet cache connected; wider CSV formats, legacy import routes and the full XLSX matrix remain |
-| 3. Search/filter | In progress | CSV/XLSX source-order search connected; filter maps, view-scoped search, checklist paging and complete workload oracles remain |
+| 3. Search/filter | In progress | CSV/XLSX search and backend filter maps/current-view search connected; filter UI, checklist paging, explicit whole-source scope and full workload oracles remain |
 | 4. Global sort/composition | Not started | Connect the integrated engine to complete ordered views and both-format UI workflows |
 | 5. Reliability/regression | Not started | Source/job lifecycle, failure matrix and applicable legacy acceptance |
 | 6. Formal acceptance/handoff | Not started | Every LQ/LQP gate, approved desktop interval, final trial guide and cleanup |
@@ -251,6 +251,70 @@ Compatibility mapping: LF-06 find-disabled UI assertions now expect enabled find
 and are supplemented by the progressive-search cases. Mutation/save/source-change
 guards remain. The legacy full-document `/api/find` guard is retained; large find
 uses `/api/search/*`. Filter/sort disabled assertions are not removed prematurely.
+
+## Backend Filter Mapping
+
+This checkpoint connects contains, selected values/blanks and the existing nested
+SQL-predicate evaluator to progressive, disk-backed filter views. Each published
+snapshot consists of a compact status plus an append-only source-row ID count.
+No full membership slice appears in Go sessions or browser JSON. Validating a
+new expression precedes replacement, so a malformed condition preserves the old
+view. Partial zero, final zero and failed/cancelled prefixes remain distinct.
+
+New API routes are `/api/filter/start`, `/api/filter/cancel`, `/api/view`,
+`/api/view/status`, `/api/view/window`, and `/api/view/clear`. Read/control requests
+are bounded to 4 KiB, filter-start requests to 256 KiB, status responses to 16 KiB
+and windows to 4 MiB/4,096 rows. Session/open metadata includes only `largeView`
+status, not mapped IDs. Each filter or clear advances the view version. Old
+generation, worksheet, view and job identities cannot be used to fetch new rows.
+
+View windows carry filtered ordinals and original source rows. Contiguous source
+runs share a read. Search within a filter merges paged membership IDs with a
+sequential source scan, avoiding a file-open/read cycle for every sparse match.
+Its locators preserve original coordinates and add the filtered ordinal. View
+replacement, sheet changes, retry and source close retire the associated search
+and join filter workers/page readers before removing their owned disk logs.
+
+Verification on generated fixtures:
+
+- A 100,000-row CSV is held after its 160-record preview. A nested OR/AND numeric
+  predicate first publishes 72 non-final rows, then reaches 49,992 after release.
+  Every resulting source-row ID and all returned cell values are checked through
+  bounded view pages against an independent fixture formula.
+- Search starts inside that partial filter, progresses with it and finishes with
+  49,992 matches. The last locator is source row 99,999 and filtered ordinal 49,991.
+  A later filter invalidates the old search; clearing restores all 100,000 source
+  rows and rejects the old mapped-page identity.
+- Contains/all, exact-value no-match, malformed SQL preservation, cancelled-prefix
+  paging and failed-source non-final zero are covered. An empty completed view is
+  rejected after its source is removed, rather than bypassing source validation.
+- XLSX blank filtering explicitly enables the header and checks 299 missing/empty
+  cells at their sparse source coordinates; switching worksheets invalidates the
+  map. The fixture's deliberately empty second row means header inference is not
+  used as the test oracle.
+- HTTP tests exercise the full filter/status/window/search/clear API chain,
+  compact snapshots, stale identities and failed start-response delivery. Clear
+  and close each interrupt a deliberately blocked view-window reader and join it
+  within one second before releasing the map.
+- An initial cancellation test exposed a search waiting on source-index progress
+  after its filter had already stopped. The membership-page boundary now publishes
+  its search prefix and waits on the filter's own completion/change signal, so
+  cancellation/failure cannot be mistaken for pending source work or final zero.
+- `go test -race ./pkg/document ./pkg/appserver -count=1` passed with the complete
+  filter-map changes. The known native linker warning remains; native C++ is not
+  race-instrumented. No physical desktop or system clipboard was used.
+- `make test` passed. Background `workflows` and `large-read` regression passed
+  **25 tests**, with **3 desktop-only tests skipped** (`large-filter-backend`).
+  These verify the pre-existing user flows; they do not claim a filtering UI test.
+- Final review caught worksheet-restart response cloning before the old view was
+  retired. Cloning now follows retirement, so the response cannot pair new sheet
+  metadata with an old filtered-view identity; the worksheet regression asserts it.
+
+**Integration is not finished:** normal UI filtering remains guarded until the
+existing controls, cancellation, tab restoration and mapped-copy/navigation flow
+are wired. High-cardinality value-list pagination/search, explicit whole-source
+search, sort composition, saved-view replay, the full CSV/XLSX matrix and formal
+memory/latency measurements remain required. No LQ/LQP gate is accepted here.
 
 ## C10 Fixture and Paged Index
 

@@ -1,0 +1,105 @@
+package appserver
+
+import (
+	"errors"
+	"net/http"
+	"strconv"
+
+	docstore "github.com/opencsv/opencsv/pkg/document"
+)
+
+func (server *Server) handleLargeFilterStart(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 256<<10)
+	var request struct {
+		indexControlRequest
+		Options docstore.LargeFilterOptions `json:"options"`
+	}
+	if err := readJSON(r, &request); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	status, err := server.documents.StartLargeFilter(r.Context(), request.DocumentID, request.Generation, request.Options)
+	if err != nil {
+		writeError(w, requestContextStatus(err, http.StatusBadRequest), err)
+		return
+	}
+	if err := writeJSONDelivery(w, r, status, 16<<10); err != nil {
+		_, _ = server.documents.CancelLargeFilter(status.QueryIdentity)
+	}
+}
+
+func (server *Server) handleCurrentLargeView(w http.ResponseWriter, r *http.Request) {
+	generation, err := strconv.ParseUint(r.URL.Query().Get("generation"), 10, 64)
+	if err != nil || generation == 0 {
+		writeError(w, http.StatusBadRequest, errors.New("a positive source generation is required"))
+		return
+	}
+	status, err := server.documents.CurrentLargeView(r.URL.Query().Get("id"), generation)
+	if err != nil {
+		writeError(w, requestContextStatus(err, http.StatusBadRequest), err)
+		return
+	}
+	_ = writeJSONDelivery(w, r, status, 16<<10)
+}
+
+func (server *Server) handleLargeViewStatus(w http.ResponseWriter, r *http.Request) {
+	identity, err := readQueryIdentity(w, r)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	status, err := server.documents.LargeViewStatus(identity)
+	if err != nil {
+		writeError(w, requestContextStatus(err, http.StatusBadRequest), err)
+		return
+	}
+	_ = writeJSONDelivery(w, r, status, 16<<10)
+}
+
+func (server *Server) handleLargeFilterCancel(w http.ResponseWriter, r *http.Request) {
+	identity, err := readQueryIdentity(w, r)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	status, err := server.documents.CancelLargeFilter(identity)
+	if err != nil {
+		writeError(w, requestContextStatus(err, http.StatusBadRequest), err)
+		return
+	}
+	_ = writeJSONDelivery(w, r, status, 16<<10)
+}
+
+func (server *Server) handleLargeViewClear(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 4096)
+	request, err := readIndexControl(r)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	status, err := server.documents.ClearLargeView(request.DocumentID, request.Generation)
+	if err != nil {
+		writeError(w, requestContextStatus(err, http.StatusBadRequest), err)
+		return
+	}
+	_ = writeJSONDelivery(w, r, status, 16<<10)
+}
+
+func (server *Server) handleLargeViewWindow(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 4096)
+	var request struct {
+		docstore.QueryIdentity
+		Start int `json:"start"`
+		Count int `json:"count"`
+	}
+	if err := readJSON(r, &request); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	window, err := server.documents.ReadLargeViewWindow(r.Context(), request.QueryIdentity, request.Start, request.Count)
+	if err != nil {
+		writeError(w, requestContextStatus(err, http.StatusBadRequest), err)
+		return
+	}
+	_ = writeJSONDelivery(w, r, window, 4<<20)
+}

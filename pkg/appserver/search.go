@@ -26,7 +26,7 @@ func (server *Server) handleSearchStart(w http.ResponseWriter, r *http.Request) 
 	}
 }
 
-func readSearchIdentity(w http.ResponseWriter, r *http.Request) (docstore.QueryIdentity, error) {
+func readQueryIdentity(w http.ResponseWriter, r *http.Request) (docstore.QueryIdentity, error) {
 	r.Body = http.MaxBytesReader(w, r.Body, 4096)
 	var identity docstore.QueryIdentity
 	err := readJSON(r, &identity)
@@ -34,7 +34,7 @@ func readSearchIdentity(w http.ResponseWriter, r *http.Request) (docstore.QueryI
 }
 
 func (server *Server) handleSearchStatus(w http.ResponseWriter, r *http.Request) {
-	identity, err := readSearchIdentity(w, r)
+	identity, err := readQueryIdentity(w, r)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err)
 		return
@@ -48,7 +48,7 @@ func (server *Server) handleSearchStatus(w http.ResponseWriter, r *http.Request)
 }
 
 func (server *Server) handleSearchCancel(w http.ResponseWriter, r *http.Request) {
-	identity, err := readSearchIdentity(w, r)
+	identity, err := readQueryIdentity(w, r)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err)
 		return

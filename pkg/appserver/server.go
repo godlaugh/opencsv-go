@@ -93,6 +93,12 @@ func (server *Server) routes() {
 	server.mux.HandleFunc("POST /api/search/status", server.handleSearchStatus)
 	server.mux.HandleFunc("POST /api/search/page", server.handleSearchPage)
 	server.mux.HandleFunc("POST /api/search/cancel", server.handleSearchCancel)
+	server.mux.HandleFunc("POST /api/filter/start", server.handleLargeFilterStart)
+	server.mux.HandleFunc("POST /api/filter/cancel", server.handleLargeFilterCancel)
+	server.mux.HandleFunc("GET /api/view", server.handleCurrentLargeView)
+	server.mux.HandleFunc("POST /api/view/status", server.handleLargeViewStatus)
+	server.mux.HandleFunc("POST /api/view/window", server.handleLargeViewWindow)
+	server.mux.HandleFunc("POST /api/view/clear", server.handleLargeViewClear)
 	server.mux.HandleFunc("POST /api/edit", server.handleEdit)
 	server.mux.HandleFunc("POST /api/edit-batch", server.handleEditBatch)
 	server.mux.HandleFunc("POST /api/undo", server.handleUndo)
@@ -195,6 +201,7 @@ type openResponse struct {
 	DisplayName string                    `json:"displayName,omitempty"`
 	ReadOnly    bool                      `json:"readOnly"`
 	LargeRead   *docstore.LargeReadStatus `json:"largeRead,omitempty"`
+	LargeView   *docstore.LargeViewStatus `json:"largeView,omitempty"`
 }
 
 type newDocumentRequest struct {
@@ -333,6 +340,7 @@ func openResponseFromSession(session *docstore.Session) openResponse {
 		DisplayName: session.DisplayName,
 		ReadOnly:    session.ReadOnly,
 		LargeRead:   session.LargeRead,
+		LargeView:   session.LargeView,
 	}
 }
 

@@ -88,6 +88,7 @@ type Session struct {
 	Dirty                    bool              `json:"dirty"`
 	ReadOnly                 bool              `json:"readOnly"`
 	LargeRead                *LargeReadStatus  `json:"largeRead,omitempty"`
+	LargeView                *LargeViewStatus  `json:"largeView,omitempty"`
 	large                    *largeReadSession
 	LastKnownPath            string `json:"-"`
 	LastKnownSizeBytes       int64  `json:"-"`
@@ -2068,11 +2069,12 @@ type FindOptions struct {
 }
 
 type Match struct {
-	Row    int         `json:"row"`
-	Col    int         `json:"col"`
-	Value  string      `json:"value"`
-	Range  *TextRange  `json:"range,omitempty"`
-	Ranges []TextRange `json:"ranges,omitempty"`
+	ViewRow *int        `json:"viewRow,omitempty"`
+	Row     int         `json:"row"`
+	Col     int         `json:"col"`
+	Value   string      `json:"value"`
+	Range   *TextRange  `json:"range,omitempty"`
+	Ranges  []TextRange `json:"ranges,omitempty"`
 }
 
 type TextRange struct {
@@ -3703,6 +3705,11 @@ func cloneSession(session *Session) *Session {
 		status := *session.LargeRead
 		copy.LargeRead = &status
 		copy.Document.RowIndex.Offsets = nil
+		view := sourceViewStatus(session)
+		if session.large.view != nil {
+			view = session.large.view.status
+		}
+		copy.LargeView = &view
 	}
 	copy.Edits = make(map[Cell]string, len(session.Edits))
 	for key, value := range session.Edits {

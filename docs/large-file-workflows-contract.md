@@ -125,8 +125,9 @@ The first connected search slice uses POST `/api/search/start`, `/status`, `/pag
 and `/cancel`. Wire identity fields are `documentId`, `generation`, `worksheet`,
 `viewVersion`, `jobId`; this maps the source-generation/sheet tuple above without
 including a whole session. Start parameters are immutable. The current unfiltered
-source view is version 1; actual filtered/sorted view versions and explicit
-current-view versus whole-source scope still need to be connected.
+source view begins at version 1. Filter and clear operations now advance it, and
+backend search follows the current filter mapping. Filter UI, sorted-view support
+and explicit current-view versus whole-source scope still need to be connected.
 
 CSV and XLSX scans consume published source prefixes and wait for preparation to
 advance. Only verified EOF produces `totalFinal: true`. Cancelled/failed input
@@ -145,5 +146,28 @@ LF-06's UI find-disabled assertion is replaced by progressive CSV/XLSX search
 regressions. Its mutation/save/source-version protections remain, as do filter/sort
 guards pending their implementation. Legacy `/api/find` still rejects large
 sessions; the ordinary find UI routes them to the new bounded job endpoints.
-LQ-03 is not accepted by this slice: filtered-view scope, the full format/edge
+LQ-03 is not accepted by this slice: filtered-view UI, the full format/edge
 matrix, sparse implicit-empty matching and formal workload/resource gates remain.
+
+### Filter Map Slice
+
+The backend now accepts contains, exact-value/blank and existing SQL-predicate
+filters through POST `/api/filter/start`. Predicates are compiled before retiring
+the previous view; invalid conditions leave it intact. Matching source-row IDs are
+appended to a one-column owned disk log. Progress publishes flushed snapshots,
+not a complete Go slice. Cancellation retains a non-final readable prefix; source
+failure cannot label an empty result final. This is not yet an ordinary-UI path.
+
+`/api/view/status` and `/api/view/window` require the complete query identity.
+`GET /api/view` and session snapshots expose the current compact identity/status,
+without transporting row maps. View window ordinals exclude the header and carry
+the original source rows beside cell values. Clearing the view retires its readers
+and jobs, advances the version, and restores source order. Windows are capped at
+4,096 rows and bounded bytes; contiguous source runs are fetched together.
+
+Current-filter search merges bounded source-order ID pages with one sequential
+source scan. It does not open a random source window per matching row. Search
+locators include both original row/column and filtered `viewRow`; cancellation,
+replacement and source/sheet changes invalidate obsolete identities. A cancelled
+filter cannot produce a final no-match search. This source-order merge must be
+extended for global sorted mappings; it is not a sorted-view implementation.

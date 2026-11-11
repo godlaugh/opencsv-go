@@ -57,6 +57,8 @@ type largeReadSession struct {
 	changed       chan struct{}
 	nextQuery     uint64
 	search        *largeSearch
+	viewVersion   uint64
+	view          *largeView
 }
 
 type indexJob struct {
@@ -235,6 +237,7 @@ func (manager *Manager) admitLarge(ctx context.Context, path, displayName string
 	}
 	session.recordKnownFileState()
 	manager.sessions[id] = session
+	large.viewVersion = 1
 	manager.notifyLargeLocked(large)
 	manager.startIndexLocked(session)
 	return cloneSession(session), nil
@@ -672,9 +675,9 @@ func (manager *Manager) restartLargeContext(ctx context.Context, id string, gene
 	}
 	session.recordKnownFileState()
 	manager.startIndexLocked(session)
-	snapshot := cloneSession(session)
 	manager.mu.Unlock()
 	manager.retireSearch(large)
+	manager.retireView(large)
 	// The new generation is already committed. Cache cleanup cannot undo it.
 	if oldOffsets != nil {
 		_ = oldOffsets.Close()
@@ -682,6 +685,9 @@ func (manager *Manager) restartLargeContext(ctx context.Context, id string, gene
 	if oldWorkbook != nil {
 		_ = oldWorkbook.store.Close()
 	}
+	manager.mu.Lock()
+	snapshot := cloneSession(session)
+	manager.mu.Unlock()
 	return snapshot, nil
 }
 
@@ -707,6 +713,7 @@ func (manager *Manager) closeLarge(id string, large *largeReadSession) (*Session
 	manager.mu.Unlock()
 	manager.stopLargeWork(large, false)
 	manager.retireSearch(large)
+	manager.retireView(large)
 	var sourceErr error
 	if large.ranges != nil {
 		sourceErr = large.ranges.Close()

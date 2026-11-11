@@ -44,6 +44,7 @@ type largeSearch struct {
 	log           *queryview.RowLog
 	matcher       matcher
 	options       FindOptions
+	view          *largeView
 	status        SearchStatus // manager.mu protects all status fields
 }
 
@@ -78,7 +79,14 @@ func (manager *Manager) StartLargeSearch(ctx context.Context, id string, generat
 	if err := ctx.Err(); err != nil {
 		return SearchStatus{}, err
 	}
-	log, err := queryview.NewRowLog("", 2)
+	manager.mu.Lock()
+	view := large.view
+	manager.mu.Unlock()
+	width := 2
+	if view != nil {
+		width = 3
+	}
+	log, err := queryview.NewRowLog("", width)
 	if err != nil {
 		return SearchStatus{}, err
 	}
@@ -93,12 +101,15 @@ func (manager *Manager) StartLargeSearch(ctx context.Context, id string, generat
 	jobContext, cancel := context.WithCancel(context.Background())
 	readContext, cancelReaders := context.WithCancel(context.Background())
 	options.Column, options.Cells = cloneOpenOption(options.Column), append([]Cell(nil), options.Cells...)
-	identity := QueryIdentity{DocumentID: id, Generation: generation, JobID: large.nextQuery, ViewVersion: 1}
+	identity := QueryIdentity{DocumentID: id, Generation: generation, JobID: large.nextQuery, ViewVersion: large.viewVersion}
 	if workbook := session.Document.Metadata.Workbook; workbook != nil {
 		identity.Worksheet = workbook.SelectedSheetPath
 	}
 	job := &largeSearch{ctx: jobContext, cancel: cancel, done: make(chan struct{}), readContext: readContext, cancelReaders: cancelReaders,
-		log: log, matcher: match, options: options, status: SearchStatus{QueryIdentity: identity, State: "running"}}
+		log: log, matcher: match, options: options, view: view, status: SearchStatus{QueryIdentity: identity, State: "running"}}
+	if view != nil {
+		view.readers.Add(1)
+	}
 	large.search = job
 	epoch := large.windows
 	epoch.running.Add(1)
@@ -126,10 +137,13 @@ func (manager *Manager) retireSearch(large *largeReadSession) {
 func (manager *Manager) runLargeSearch(large *largeReadSession, epoch *windowEpoch, job *largeSearch, header bool) {
 	defer epoch.running.Done()
 	defer close(job.done)
+	if job.view != nil {
+		defer job.view.readers.Done()
+	}
 	stopEpoch := context.AfterFunc(epoch.ctx, job.cancel)
 	stopWriter := context.AfterFunc(job.ctx, func() { _ = job.log.CloseWriter() })
 	scope := cellScope(job.options.Cells)
-	err := manager.scanLargeRows(job.ctx, job.status.DocumentID, job.status.Generation, func(row int, record []string) error {
+	handle := func(ordinal, row int, record []string) error {
 		if header && row == 0 {
 			return nil
 		}
@@ -141,13 +155,20 @@ func (manager *Manager) runLargeSearch(large *largeReadSession, epoch *windowEpo
 				continue
 			}
 			if job.matcher.matches(value) {
-				if err := job.log.Append(job.ctx, int64(row), int64(col)); err != nil {
+				var err error
+				if job.view == nil {
+					err = job.log.Append(job.ctx, int64(row), int64(col))
+				} else {
+					err = job.log.Append(job.ctx, int64(row), int64(col), int64(ordinal))
+				}
+				if err != nil {
 					return err
 				}
 			}
 		}
 		return nil
-	}, func(rows int) error {
+	}
+	progress := func(rows int) error {
 		count, err := job.log.Publish(job.ctx)
 		if err != nil {
 			return err
@@ -156,7 +177,14 @@ func (manager *Manager) runLargeSearch(large *largeReadSession, epoch *windowEpo
 		job.status.ProcessedRows, job.status.Matches = rows, count
 		manager.mu.Unlock()
 		return nil
-	})
+	}
+	var err error
+	if job.view != nil {
+		err = manager.scanFilteredRows(job.ctx, job.view, handle, progress)
+	} else {
+		err = manager.scanLargeRows(job.ctx, job.status.DocumentID, job.status.Generation,
+			func(row int, record []string) error { return handle(row, row, record) }, progress)
+	}
 	stopEpoch()
 	stopWriter()
 	err = errors.Join(err, job.log.CloseWriter())
@@ -186,7 +214,7 @@ func (manager *Manager) searchLocked(identity QueryIdentity) (*Session, *largeSe
 		return nil, nil, ErrQueryIdentity
 	}
 	job := session.large.search
-	if identity != job.status.QueryIdentity || session.LargeRead.Generation != identity.Generation {
+	if identity != job.status.QueryIdentity || session.LargeRead.Generation != identity.Generation || session.large.viewVersion != identity.ViewVersion {
 		return nil, nil, ErrQueryIdentity
 	}
 	if session.LargeRead.State == "stale" {
@@ -259,10 +287,14 @@ func (manager *Manager) LargeSearchPage(ctx context.Context, identity QueryIdent
 	if err != nil {
 		return SearchPage{}, err
 	}
-	page := SearchPage{Status: status, Offset: offset, Matches: make([]Match, 0, len(ids)/2)}
+	width := 2
+	if job.view != nil {
+		width = 3
+	}
+	page := SearchPage{Status: status, Offset: offset, Matches: make([]Match, 0, len(ids)/width)}
 	lastRow := -1
 	var record []string
-	for i := 0; i < len(ids); i += 2 {
+	for i := 0; i < len(ids); i += width {
 		row, col := int(ids[i]), int(ids[i+1])
 		if row != lastRow {
 			window, err := manager.ReadLargeWindow(ctx, identity.DocumentID, identity.Generation, row, 1)
@@ -279,7 +311,12 @@ func (manager *Manager) LargeSearchPage(ctx context.Context, identity QueryIdent
 			return SearchPage{}, ErrLargeSourceStale
 		}
 		// Values stay in source windows; match pages carry bounded locators/ranges.
-		page.Matches = append(page.Matches, newFindMatch(row, col, "", ranges))
+		match := newFindMatch(row, col, "", ranges)
+		if job.view != nil {
+			ordinal := int(ids[i+2])
+			match.ViewRow = &ordinal
+		}
+		page.Matches = append(page.Matches, match)
 	}
 	if err := ctx.Err(); err != nil {
 		return SearchPage{}, err
