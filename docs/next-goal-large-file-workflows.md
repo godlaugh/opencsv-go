@@ -6,6 +6,9 @@ No acceptance item has passed under this goal.
 Engine decision: after isolated C1/precision/spill/cancellation measurements,
 the user authorized internal DuckDB integration on 2026-11-11. See the verification
 ledger for timings, resource tradeoffs and still-pending product acceptance.
+An opt-in XML parser comparison now exists outside production; permission for a
+complete native-decoder prototype has been requested. This is not authorization
+to replace `encoding/xml` or adopt another production dependency.
 Planned: 2026-11-11 against `bbac755`.
 Product direction: the user's 2026-11-11 clarification makes fast large-file
 opening, search, filtering and sorting the core product, not optional follow-up

@@ -1473,6 +1473,99 @@ in worksheet preparation, not native sort publication; continue that work withou
 relaxing limits. Full format/query matrices, every XM sheet's UI workflow, resource
 and failure acceptance, formal desktop evidence and the final trial guide remain.
 
+## XLSX Allocation And Parser Isolation
+
+The next diagnostic added an optional sampled-allocation sidecar to the existing
+CPU profile flag. Profiling remains explicitly marked and excluded from natural
+timing evidence; no forced GC was added. The X250 profile reported about 4.93 GB
+of cumulative sampled allocations, dominated by standard XML token allocation.
+This is allocation traffic, **not live memory or peak RSS**.
+
+Isolated frozen-X250 microbenchmarks separated the suspected costs:
+
+| Diagnostic | Time | Allocated Bytes | Allocations |
+| --- | --- | --- | --- |
+| 1,250,000 shared-string lookups | 0.174 s | 82,778,488 | 2,509,168 |
+| Worksheet decode, no row store/query | 10.570 s | 4,418,065,328 | 108,542,809 |
+| Same decode with bounded row-width hint | 10.504 s | 4,262,071,232 | 107,292,829 |
+
+The retained production changes are deliberately small: independently owned row
+slices use the preceding row's width as an allocation hint, capped at 256, and
+row-store framing writes four-byte lengths into its existing buffer. Empty-row
+semantics, sparse maximum-width rows, framing boundaries, immutable returned
+rows and unpublished prefixes have explicit regression coverage. The hint saves
+about 156 MB of allocation traffic in this diagnostic, but not enough latency to
+meet the search gate. There is no parser replacement or new production dependency.
+
+A separate 4 MiB/100 ms publication-batch experiment and larger row-store buffer
+produced only 11.274 s for fresh X250 tail search. Both tuning changes were
+withdrawn; original publication cadence and 64 KiB buffer remain. Its artifact
+is retained as `x250-batched-search-1.json`, not passed acceptance.
+
+On the retained allocation-only implementation, fresh X250 tail search completed
+in **11.212 s**, with preview 0.324 s and peak diagnostic-process RSS 36.000 MiB.
+The exact tail coordinates, final EOF/count, frozen result digest and unchanged
+source were verified. This **still fails the 10 s gate** and is API evidence only.
+See `.cache/large-workflows/x250-allocation-tail-1.json`.
+
+The separate fresh open/preparation diagnostic completed in 11.295 s, preview
+0.326 s, peak RSS 32.953 MiB. After timing, every one of its 250,001 rows and
+6,000,024 cells matched the independent oracle; 200 nonadjacent windows had P95
+0.184 ms. This is one API diagnostic, not a complete LQP-01/05 pass. Evidence:
+`.cache/large-workflows/x250-allocation-open-1.json`.
+
+Retained-code regression checks all passed:
+
+- Full `go test ./... -count=1`: document 23.232 s, appserver 10.216 s,
+  XLSX 6.738 s, workflow fixtures/oracles 7.318 s.
+- Focused race tests: csvcore 1.490 s, XLSX 4.793 s, document 9.390 s,
+  appserver 4.057 s. The existing Darwin `LC_DYSYMTAB` warning remains;
+  Go race instrumentation does not validate native C/C++ code.
+- `xlsx-allocation-regression` headless Playwright: **6 passed**, zero skipped,
+  unexpected or flaky tests, 39.534 s. Upload, sheet switching, mapped filters,
+  whole-sheet search, sorting and saved/combined presets are covered with the
+  existing correctness fixtures, not the full-size performance matrix.
+- Opt-in native comparison tests passed separately (0.434 s). No normal app
+  build/test links the experimental libxml2 implementation.
+- Both new natural-run scratch directories and all `xmlstream-probe-*`
+  directories were empty/removed after completion. `git diff --check` passed.
+
+### Isolated Native Parser Comparison
+
+`experiments/xmlstream` is opt-in under `xmlstreambench`, excluded from the app
+and normal tests. It compares the same extracted 341,385,276-byte XML part using
+Go `encoding/xml`, libxml2 XMLReader and libxml2 SAX2. The source SHA-256 is checked
+before/after, and all parsers must agree on the complete token fingerprint and
+counts: 15,000,051 start/end elements, 13,000,025 attributes, 56,912,512 text bytes,
+250,001 rows and 6,000,024 cells. The fingerprint is noncryptographic and does not
+replace the independent decoded-cell oracle.
+
+Optimized C build, serial rotating-order runs on the same OS-cache-warm XML:
+
+| Parser | Run 1 | Run 2 | Run 3 |
+| --- | --- | --- | --- |
+| Go token scan + fingerprint | 13.049 s | 13.044 s | 13.175 s |
+| libxml2 XMLReader + fingerprint | 6.948 s | 6.935 s | 6.922 s |
+| libxml2 SAX2 + fingerprint | 4.292 s | 4.293 s | 4.294 s |
+
+This is **not full XLSX performance**: ZIP/SST preparation, cell semantics, Go/C
+transport, row storage, queries and UI are excluded. The first native experiment
+accidentally replaced default C optimization flags and measured about 10.9 s;
+that result is retained separately. Final evidence records explicit `-O2 -g`,
+Go/native versions and source-code hashes in
+`.cache/large-workflows/x250-xmlstream-sax-o2.json`. The library identifies as
+Apple SDK/system libxml2 2.9.13, not a recommendation to bundle this version.
+
+The standalone experiment blocks external resources and rejects DTDs, unknown
+entities, mismatched tags and truncated XML; namespace/escaped text/CDATA/empty
+element comparisons pass. These are narrow experiment tests, not a compatibility
+or security certification. See [experiment instructions](../experiments/xmlstream/README.md)
+and the primary [SAX2 API](https://gnome.pages.gitlab.gnome.org/libxml2/html/parser_8h.html).
+An explicit question requests permission for a **full independent native-decoder
+prototype**, not production adoption. Maintained-version/security review,
+reproducible builds, bounded bridge memory, cancellation, complete XLSX semantics
+and unchanged end-to-end gates remain required. No LQ/LQP gate is accepted here.
+
 ## Environment and Pending Acceptance
 
 Only generated data and ignored `.cache/large-workflows/` artifacts were used.
