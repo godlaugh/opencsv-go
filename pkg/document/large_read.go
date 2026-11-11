@@ -112,8 +112,8 @@ func prepareLargePreview(ctx context.Context, path string, options csvcore.OpenO
 	return doc, index, info, err
 }
 
-// OpenLargePathContext is the bounded session entry point. The HTTP routing
-// layer must select it using server-owned size policy, never client flags.
+// OpenLargePathContext is the bounded session entry point selected by
+// OpenPathContext's server-owned size policy, never by client flags.
 func (manager *Manager) OpenLargePathContext(ctx context.Context, path, displayName string, options csvcore.OpenOptions) (*Session, error) {
 	if ctx == nil {
 		ctx = context.Background()
@@ -133,6 +133,9 @@ func (manager *Manager) OpenLargePathContext(ctx context.Context, path, displayN
 	}
 	manager.mu.Lock()
 	defer manager.mu.Unlock()
+	if manager.closed {
+		return nil, ErrManagerClosed
+	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}

@@ -18,7 +18,7 @@ test-large-read-perf:
 	npx playwright test --project=large-read-perf
 
 test-large-read:
-	GOCACHE=$(GO_BUILD_CACHE) go test ./pkg/csvcore ./pkg/document -run 'Progressive|LargeRead' -count=1
+	GOCACHE=$(GO_BUILD_CACHE) go test ./pkg/csvcore ./pkg/document ./pkg/appserver -run 'Progressive|LargeRead' -count=1
 
 bench:
 	GOCACHE=$(GO_BUILD_CACHE) go run ./cmd/opencsv bench -rows 100000 -cols 16 -out /tmp/opencsv-bench.csv

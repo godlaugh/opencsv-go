@@ -1,9 +1,9 @@
 # Progressive Read Contracts
 
 Core implementation: `pkg/csvcore/progressive.go`. Session implementation:
-`pkg/document/large_read.go`. HTTP routing and browser integration are pending;
-the ordinary open route does not yet select this new session entry point.
-Existing `OpenDocument` and `BuildRowIndex` behavior remains compatible.
+`pkg/document/large_read.go`. HTTP routing now selects the bounded session path;
+browser integration is still pending. Existing `OpenDocument` and `BuildRowIndex`
+behavior remains compatible.
 
 ## Index Ownership
 
@@ -123,8 +123,51 @@ Large sessions are always read-only. The user toggle cannot remove this mode;
 whole-record materialization and streaming find/filter helpers are guarded.
 Legacy `Window` rejects these sessions so it cannot invoke a whole-file fallback;
 consumers must use the generation-aware method. HTTP selection, alternate-path
-SQL/profile/compare guards, disconnection cleanup and UI capability controls
-remain mandatory before exposing the new mode through the application.
+SQL/profile/compare guards and response-delivery cleanup are implemented below.
+UI capability controls and lifecycle integration remain mandatory before the
+browser feature can be considered usable or accepted.
+
+## HTTP Contract
+
+`Manager.OpenPathContext` applies the server-owned regular-file size policy.
+Local CSV paths over 10,000,000 bytes select large read-only mode regardless of
+the requested preview/index sizes. The exact 10 MB boundary remains editable.
+CSV imports labelled stdin/upload/SQL-result cannot bypass the boundary: above
+10 MB they fail with `large-import-unsupported` and direct the user to local
+read-only open. Multipart CSV upload stops after the limit plus one byte.
+Existing Alpha-sized imports and workbook decoding retain their existing paths;
+this does not certify large uploads, stdin or workbooks.
+
+| Route | Contract |
+| --- | --- |
+| `POST /api/open` | Returns bounded `document`, `readOnly: true` and `largeRead` status; no offset array |
+| `GET /api/session?id=...` | Checks source version, returns compact document/status, clears stale preview |
+| `GET /api/index-status?id=...` | Returns the current `LargeReadStatus`, with no cache |
+| `POST /api/index-cancel` | Requires `documentId` and positive `generation`; waits for owned work to stop |
+| `POST /api/index-retry` | Same request fields; returns fresh bounded preview and incremented generation |
+| `GET /api/window?id=...&generation=...&start=...&count=...` | Large sessions require matching positive generation; response includes generation, pending and final-total flags |
+
+Open/session output uses browser-specific row-index summaries for both small and
+large files, leaving the core/CLI JSON contract unchanged. Large open/session
+responses have an enforced 1 MiB envelope limit; preview documents already have
+a 256 KiB limit. Progress responses are checked against 16 KiB by API tests.
+
+Known read-only/resource/format/generation/stale failures have stable JSON
+`code` values alongside their error text. SQL/profile NDJSON responses retain
+their existing terminal error-event protocol. Writes, format mutations,
+whole-document export/find/filter/sort/SQL/profile are rejected for large
+sessions. Raw-path SQL and compare/merge/edit, backup restoration and Save As
+destinations also check size and active large-file identity/path, including
+aliases and sources that have shrunk. Small cached drafts can still Save As
+after their original source is deleted.
+
+Open delivery checks request cancellation, serialization, short writes, write
+and flush failures. An undelivered new session is closed and joined; an
+undelivered retry stops its new job without deleting the existing tab. Successful
+delivery transfers lifetime to the session, independent of the request context.
+`Server.Close` / `Manager.CloseAll` reject new admissions and join owned work,
+without deleting source files. Client-side late-response ownership and actual
+network-disconnect browser evidence remain pending.
 
 ## Core Verification
 
@@ -141,11 +184,14 @@ make test
 make test-large-read
 ```
 
-`make test-large-read` currently runs core/session behavior tests. It will be
-extended with API/browser cases; passing it now does not close LF-01 through
-LF-08. Session fixtures additionally test queued workers, small-tab editing,
+`make test-large-read` currently runs core/session/API behavior tests. It will be
+extended with browser cases; passing it now does not close LF-01 through LF-08.
+Session fixtures additionally test queued workers, small-tab editing,
 generation ownership, blocked/mid-scan cancellation, five cleanup cycles,
-source changes during reads, failed-index retry and bounded admission.
+source changes during reads, failed-index retry and bounded admission. Handler
+tests verify compact transport, generation controls, first/middle/last window
+values, raw-path/source-label guards, unchanged source hashes and injected
+delivery failures. Race tests also cover manager shutdown and API lifecycle.
 
 An opt-in 1 GB benchmark validates 5,000,001 source records and all values/source
 coordinates in three 160-row windows. It is a core diagnostic, not browser or

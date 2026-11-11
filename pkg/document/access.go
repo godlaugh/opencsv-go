@@ -1,0 +1,136 @@
+package document
+
+import (
+	"context"
+	"errors"
+	"os"
+
+	"github.com/opencsv/opencsv/pkg/csvcore"
+)
+
+var ErrManagerClosed = errors.New("document manager is closed")
+var ErrLargeImport = errors.New("CSV imports over 10 MB are unsupported; open a local file in large-file read-only mode")
+
+// OpenPathContext owns the size policy. Source labels cannot opt out of it.
+func (manager *Manager) OpenPathContext(ctx context.Context, path string, kind SourceKind, displayName string, options csvcore.OpenOptions) (*Session, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	manager.mu.Lock()
+	closed := manager.closed
+	manager.mu.Unlock()
+	if closed {
+		return nil, ErrManagerClosed
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, errors.New("open requires a regular file")
+	}
+	if !isXLSXPath(path) && info.Size() > LargeFileThreshold {
+		if kind != SourceFile {
+			return nil, ErrLargeImport
+		}
+		return manager.OpenLargePathContext(ctx, path, displayName, options)
+	}
+	doc, workingPath, err := openDocumentForPath(path, options)
+	if err != nil {
+		return nil, err
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if displayName == "" {
+		displayName = path
+	}
+	session := manager.Add(doc, kind, displayName, path, workingPath)
+	if session == nil {
+		manager.mu.Lock()
+		closed := manager.closed
+		manager.mu.Unlock()
+		if closed {
+			return nil, ErrManagerClosed
+		}
+		return nil, ErrLargeReadOnly
+	}
+	return session, nil
+}
+
+func sessionFullAccessError(session *Session) error {
+	if session.LargeRead != nil {
+		return ErrLargeReadOnly
+	}
+	if session.Document.Metadata.Workbook != nil {
+		return nil
+	}
+	if session.Document.Metadata.SizeBytes > LargeFileThreshold {
+		return ErrLargeReadOnly
+	}
+	info, err := os.Stat(session.WorkingPath)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() || info.Size() > LargeFileThreshold {
+		return ErrLargeReadOnly
+	}
+	return nil
+}
+
+func (manager *Manager) CheckFullDocumentAccess(id string) error {
+	session, ok := manager.Snapshot(id)
+	if !ok {
+		return errors.New("document not found")
+	}
+	return sessionFullAccessError(session)
+}
+
+// CheckMaterializationPaths also protects aliases and a large session whose
+// source was replaced by a smaller file. Missing output paths remain allowed.
+func (manager *Manager) CheckMaterializationPaths(paths ...string) error {
+	for _, path := range paths {
+		if path == "" {
+			continue
+		}
+		info, err := os.Stat(path)
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		manager.mu.Lock()
+		protected := false
+		for _, session := range manager.sessions {
+			if session.large != nil && (sameFilePath(path, session.WorkingPath) ||
+				(info != nil && os.SameFile(info, session.large.base))) {
+				protected = true
+				break
+			}
+		}
+		manager.mu.Unlock()
+		if protected || (info != nil && (!info.Mode().IsRegular() || info.Size() > LargeFileThreshold)) {
+			return ErrLargeReadOnly
+		}
+	}
+	return nil
+}
+
+// CloseAll rejects new admissions and waits for each owned index/window job.
+// It never removes source files, including temporary paths supplied by callers.
+func (manager *Manager) CloseAll() {
+	manager.mu.Lock()
+	manager.closed = true
+	ids := make([]string, 0, len(manager.sessions))
+	for id := range manager.sessions {
+		ids = append(ids, id)
+	}
+	manager.mu.Unlock()
+	for _, id := range ids {
+		_, _ = manager.Close(id, true)
+	}
+}

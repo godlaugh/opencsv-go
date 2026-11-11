@@ -1,0 +1,178 @@
+package appserver
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"strconv"
+
+	"github.com/opencsv/opencsv/pkg/csvcore"
+	docstore "github.com/opencsv/opencsv/pkg/document"
+)
+
+const maxLargeSessionResponseBytes = 1 << 20
+
+type browserRowIndex struct {
+	Path      string `json:"path"`
+	SizeBytes int64  `json:"sizeBytes"`
+	Rows      int    `json:"rows"`
+	Complete  bool   `json:"complete"`
+}
+
+// Keep core/CLI serialization unchanged while never transporting offset arrays.
+type browserDocument struct {
+	Metadata    csvcore.FileMetadata `json:"metadata"`
+	Preview     [][]string           `json:"preview"`
+	RowsScanned int                  `json:"rowsScanned"`
+	RowIndex    browserRowIndex      `json:"rowIndex"`
+}
+
+func documentForBrowser(doc csvcore.Document) browserDocument {
+	return browserDocument{Metadata: doc.Metadata, Preview: doc.Preview, RowsScanned: doc.RowsScanned,
+		RowIndex: browserRowIndex{Path: doc.RowIndex.Path, SizeBytes: doc.RowIndex.SizeBytes,
+			Rows: doc.RowIndex.Rows, Complete: doc.RowIndex.Complete}}
+}
+
+type browserSession struct {
+	*docstore.Session
+	Document browserDocument `json:"document"`
+}
+
+func sessionForBrowser(session *docstore.Session) browserSession {
+	return browserSession{Session: session, Document: documentForBrowser(session.Document)}
+}
+
+func writeSessionJSON(w http.ResponseWriter, r *http.Request, session *docstore.Session, value any) error {
+	data, err := json.Marshal(value)
+	if err == nil && session.LargeRead != nil && len(data)+1 > maxLargeSessionResponseBytes {
+		err = errors.New("large-file session response exceeds 1 MiB")
+	}
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return err
+	}
+	if err := r.Context().Err(); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusOK)
+	data = append(data, '\n')
+	n, err := w.Write(data)
+	if err == nil && n != len(data) {
+		err = io.ErrShortWrite
+	}
+	if err == nil {
+		flushErr := http.NewResponseController(w).Flush()
+		if flushErr != nil && !errors.Is(flushErr, http.ErrNotSupported) {
+			err = flushErr
+		}
+	}
+	if err == nil {
+		err = r.Context().Err()
+	}
+	return err
+}
+
+func (server *Server) deliverOpen(w http.ResponseWriter, r *http.Request, session *docstore.Session) bool {
+	if err := writeSessionJSON(w, r, session, openResponseFromSession(session)); err != nil {
+		_, _ = server.documents.Close(session.ID, true)
+		return false
+	}
+	return true
+}
+
+type indexControlRequest struct {
+	DocumentID string `json:"documentId"`
+	Generation uint64 `json:"generation"`
+}
+
+func readIndexControl(r *http.Request) (indexControlRequest, error) {
+	var request indexControlRequest
+	if err := readJSON(r, &request); err != nil {
+		return request, err
+	}
+	if request.DocumentID == "" || request.Generation == 0 {
+		return request, errors.New("documentId and a positive generation are required")
+	}
+	return request, nil
+}
+
+func (server *Server) handleIndexStatus(w http.ResponseWriter, r *http.Request) {
+	status, err := server.documents.IndexStatus(r.URL.Query().Get("id"))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, status)
+}
+
+func (server *Server) handleIndexCancel(w http.ResponseWriter, r *http.Request) {
+	request, err := readIndexControl(r)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	status, err := server.documents.CancelIndex(request.DocumentID, request.Generation)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, status)
+}
+
+func (server *Server) handleIndexRetry(w http.ResponseWriter, r *http.Request) {
+	request, err := readIndexControl(r)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	session, err := server.documents.RetryIndexContext(r.Context(), request.DocumentID, request.Generation)
+	if err != nil {
+		writeError(w, requestContextStatus(err, http.StatusBadRequest), err)
+		return
+	}
+	if err := writeSessionJSON(w, r, session, openResponseFromSession(session)); err != nil {
+		// A retry belongs to an existing tab; stop new work without closing it.
+		_, _ = server.documents.CancelIndex(session.ID, session.LargeRead.Generation)
+	}
+}
+
+func (server *Server) handleLargeWindow(w http.ResponseWriter, r *http.Request, id string, start, count int) {
+	generation, err := strconv.ParseUint(r.URL.Query().Get("generation"), 10, 64)
+	if err != nil || generation == 0 {
+		writeError(w, http.StatusBadRequest, errors.New("a positive index generation is required"))
+		return
+	}
+	window, err := server.documents.ReadLargeWindow(r.Context(), id, generation, start, count)
+	if err != nil {
+		writeError(w, requestContextStatus(err, http.StatusBadRequest), err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, window)
+}
+
+func largeReadErrorCode(err error) string {
+	switch {
+	case errors.Is(err, docstore.ErrLargeReadOnly):
+		return "large-file-read-only"
+	case errors.Is(err, docstore.ErrLargeImport):
+		return "large-import-unsupported"
+	case errors.Is(err, docstore.ErrLargeSourceStale):
+		return "source-stale"
+	case errors.Is(err, docstore.ErrIndexGeneration):
+		return "index-generation"
+	case errors.Is(err, csvcore.ErrProgressiveFormat):
+		return "large-format-unsupported"
+	case errors.Is(err, csvcore.ErrIndexRecordLimit), errors.Is(err, csvcore.ErrIndexWindowLimit),
+		errors.Is(err, csvcore.ErrIndexOffsetLimit), errors.Is(err, csvcore.ErrProgressivePreviewLimit):
+		return "large-resource-limit"
+	case errors.Is(err, context.Canceled):
+		return "cancelled"
+	}
+	return ""
+}

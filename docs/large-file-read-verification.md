@@ -8,8 +8,9 @@ Product baseline: `10e00a5`. No new gate is passed by prior Alpha evidence alone
 
 - Baseline and incremental core: index/window contract and bounded complete-record
   preview implemented and verified; end-to-end first screen remains pending.
-- Session lifecycle and API: session entry point/lifecycle implemented and
-  verified; automatic HTTP routing and API-wide guards remain pending.
+- Session lifecycle and API: bounded automatic routing, progress/control/window
+  APIs, whole-document guards and delivery-failure cleanup implemented and
+  verified at core/session/handler level; browser integration remains pending.
 - Browser integration: not started.
 - Acceptance and handoff: not started.
 
@@ -18,17 +19,17 @@ Product baseline: `10e00a5`. No new gate is passed by prior Alpha evidence alone
 | ID | Status | Evidence |
 | --- | --- | --- |
 | LF-01 | Core/session evidence only | Bounded I/O and preview returned with index reader held; grid-pixel proof pending |
-| LF-02 | Core/session evidence only | Correct pending/published windows; API/UI checks pending |
-| LF-03 | Session evidence only | Lifecycle/generation/monotonic progress checked; HTTP/UI representation pending |
-| LF-04 | Session evidence only | Cancel/retry/close and small-session edits checked; browser tab races pending |
-| LF-05 | Session evidence only | Identity/metadata changes and post-read invalidation checked; end-to-end coverage pending |
-| LF-06 | Partial session evidence | Read-only toggle/materialization guards and format failures checked; API/UI boundaries pending |
-| LF-07 | Core/session evidence only | Shared offsets, one reader/eight sessions, five cleanup cycles; HTTP disconnect and browser timer checks pending |
+| LF-02 | Core/session/API evidence only | Correct pending/published/final windows; UI checks pending |
+| LF-03 | Session/API evidence only | Lifecycle/generation/monotonic progress checked; UI representation pending |
+| LF-04 | Session/API evidence only | Cancel/retry/close, stale controls and small-session edits checked; browser tab races pending |
+| LF-05 | Session/API evidence only | Identity/metadata changes, post-read invalidation and stale session output checked; end-to-end coverage pending |
+| LF-06 | Session/API evidence only | Read-only/materialization/raw-path/source-label guards and format failures checked; UI boundaries pending |
+| LF-07 | Core/session/API evidence only | Shared offsets, bounded jobs, compact transport and injected delivery-failure cleanup; real disconnect/browser timer checks pending |
 | LF-08 | Not rerun | Full Alpha regression |
 | LP-01 | Not run | 100 MB / 1 GB interactive first screen |
 | LP-02 | Core diagnostic only | 1 GB core benchmark below; final session-path measurement pending |
 | LP-03 | Deterministic session evidence only | Three mid-scan/blocked-reader cancellations below one second; natural 1 GB/UI runs pending |
-| LP-04 | Not run | Peak process memory, cache and response budgets |
+| LP-04 | Partial API evidence only | Generated API responses fit budgets without offsets; 1 GB peak process memory/cache measurements pending |
 
 ## Environment and Data
 
@@ -158,3 +159,47 @@ remaining Alpha desktop cases are still pending.
 passed 13 workflow cases with the three desktop-only cases explicitly skipped.
 Artifacts are under `.cache/alpha/large-session-core-*`. This protects the shared
 metadata-helper refactor but is not full Alpha reacceptance.
+
+## HTTP Integration Checkpoint
+
+Implemented after `079bc6a`: server-owned size routing, compact browser document
+DTOs, generation-aware windows, status/cancel/retry routes and explicit mode
+guards on whole-document and raw-path operations. Open-response failure closes
+the new session and waits for owned work; retry-response failure stops new work
+but retains the existing tab. Server shutdown now drains sessions/jobs. Ordinary
+CLI/core serialization remains unchanged.
+
+This is an API checkpoint, not a usable large-file UI release. The existing
+browser still needs status polling, generation-aware window calls, capability
+controls, pending-range presentation and multi-tab ownership handling.
+
+Generated handler fixtures contain 100,000 data records, approximately 11.9 MB.
+Tests verify bounded real preview despite oversized client preview/index
+requests; no offset fields in open/session/progress; envelope budgets; monotonic
+progress; cancel/retry/old-generation rejection; exact source coordinates and
+all values in first/middle/last 160-row windows. They also cover unsupported
+formats, source-label bypass attempts, large upload rejection, source changes,
+SQL/profile stream errors, mutation/materialization APIs and raw-path aliases.
+Source SHA-256 is unchanged after attempted writes. Fault-injected response
+writers cover write errors, short writes, flush errors and request cancellation;
+these are handler-level evidence, not real socket-disconnect browser evidence.
+
+The new explicit CSV import boundary is 10,000,000 bytes: larger upload/stdin/
+SQL-result imports fail before CSV materialization and point to local read-only
+open. Tests preserve exact-10-MB editability, the existing near-10-MB Alpha draft
+workflow, workbook paths and Save As recovery of a small cached draft whose
+source was deleted. No large-import support is claimed.
+
+Verification on 2026-11-11:
+
+- `make test` and `make test-large-read`: passed.
+- `GOCACHE="$PWD/.cache/go-build" go test -race ./pkg/csvcore ./pkg/document ./pkg/appserver -count=1`: passed.
+- Four Node desktop-policy tests: passed.
+- `OPENCSV_TEST_MODE=background ALPHA_RUN=large-read-api make test-ui`: 13 passed,
+  three desktop-only cases explicitly skipped; artifacts under
+  `.cache/alpha/large-read-api-*`.
+- No visible browser, screen movement or system clipboard operation was used.
+
+All acceptance IDs remain open until their complete scope is proven. The next
+checkpoint is browser integration and headless large-file behavioral evidence;
+real-display/clipboard and performance acceptance require fresh coordination.

@@ -126,6 +126,7 @@ type Manager struct {
 	mu           sync.Mutex
 	nextID       int
 	sessions     map[string]*Session
+	closed       bool
 	indexSlots   chan struct{}
 	indexSource  func(*os.File) io.ReadCloser
 	windowSource func(context.Context, *os.File) io.ReaderAt
@@ -138,14 +139,7 @@ func NewManager() *Manager {
 }
 
 func (manager *Manager) OpenPath(path string, kind SourceKind, displayName string, options csvcore.OpenOptions) (*Session, error) {
-	document, workingPath, err := openDocumentForPath(path, options)
-	if err != nil {
-		return nil, err
-	}
-	if displayName == "" {
-		displayName = path
-	}
-	return manager.Add(document, kind, displayName, path, workingPath), nil
+	return manager.OpenPathContext(context.Background(), path, kind, displayName, options)
 }
 
 func openDocumentForPath(path string, options csvcore.OpenOptions) (csvcore.Document, string, error) {
@@ -228,9 +222,19 @@ func writeImportedXLSXWorkingCopy(sourcePath string, records [][]string) (string
 	return workingPath, nil
 }
 
+// Add admits legacy documents only; nil means closed or requiring bounded open.
 func (manager *Manager) Add(doc csvcore.Document, kind SourceKind, displayName string, originalPath string, workingPath string) *Session {
 	manager.mu.Lock()
 	defer manager.mu.Unlock()
+	if manager.closed {
+		return nil
+	}
+	if doc.Metadata.Workbook == nil {
+		info, err := os.Stat(workingPath)
+		if doc.Metadata.SizeBytes > LargeFileThreshold || (err == nil && info.Size() > LargeFileThreshold) {
+			return nil
+		}
+	}
 	manager.nextID++
 	id := strconv.Itoa(manager.nextID)
 	session := &Session{
@@ -254,6 +258,9 @@ func (manager *Manager) Window(id string, start int, count int) (csvcore.RecordW
 	}
 	if session.LargeRead != nil {
 		return csvcore.RecordWindow{}, errors.New("large-file windows require a generation-aware read")
+	}
+	if err := sessionFullAccessError(session); err != nil {
+		return csvcore.RecordWindow{}, err
 	}
 	if start < 0 {
 		start = 0
@@ -1808,6 +1815,11 @@ func (manager *Manager) SaveWithOptions(id string, path string, createBackup boo
 	if outputPath == "" {
 		outputPath = session.WorkingPath
 	}
+	if session.Document.Metadata.Workbook == nil || !isXLSXPath(outputPath) {
+		if err := manager.CheckMaterializationPaths(outputPath); err != nil {
+			return csvcore.SaveResult{}, err
+		}
+	}
 	if !options.AllowExternalOverwrite && session.outputPathChangedExternally(outputPath) {
 		return csvcore.SaveResult{}, errors.New("file changed on disk; confirm overwrite or save as a new path")
 	}
@@ -1944,6 +1956,11 @@ func (manager *Manager) ListBackups(id string) ([]BackupInfo, error) {
 	if path == "" {
 		return nil, errors.New("document has no file path")
 	}
+	if session.Document.Metadata.Workbook == nil {
+		if err := manager.CheckMaterializationPaths(path); err != nil {
+			return nil, err
+		}
+	}
 	dir := filepath.Dir(path)
 	pattern := backupNamePattern(path)
 	entries, err := os.ReadDir(dir)
@@ -2016,6 +2033,9 @@ func (manager *Manager) RestoreBackup(id string, backupPath string) (MutationRes
 			SheetIndex: selectedWorkbookSheetIndex(session.Document.Metadata),
 		})
 	} else {
+		if err := manager.CheckMaterializationPaths(cleanBackupPath); err != nil {
+			return MutationResult{}, err
+		}
 		records, err = csvcore.ReadAllRecords(cleanBackupPath, session.Document.Metadata)
 	}
 	if err != nil {
@@ -2144,7 +2164,7 @@ func (manager *Manager) FindDetailedContext(ctx context.Context, id string, opti
 }
 
 func canStreamFind(session *Session) bool {
-	return session.LargeRead == nil && session.EditBaseRecords == nil &&
+	return sessionFullAccessError(session) == nil && session.EditBaseRecords == nil &&
 		!session.ViewActive &&
 		len(session.Edits) == 0 &&
 		csvcore.CanStreamRecords(session.Document.Metadata)
@@ -2395,7 +2415,7 @@ func canStreamContainsFilter(session *Session) bool {
 }
 
 func canStreamCleanSession(session *Session) bool {
-	return session.LargeRead == nil && session.EditBaseRecords == nil &&
+	return sessionFullAccessError(session) == nil && session.EditBaseRecords == nil &&
 		len(session.Edits) == 0 &&
 		csvcore.CanStreamRecords(session.Document.Metadata)
 }
@@ -3233,6 +3253,9 @@ func upperFirst(value string) string {
 }
 
 func (manager *Manager) ClearView(id string) (int, error) {
+	if err := manager.CheckFullDocumentAccess(id); err != nil {
+		return 0, err
+	}
 	manager.mu.Lock()
 	defer manager.mu.Unlock()
 	session, ok := manager.sessions[id]
@@ -3254,6 +3277,11 @@ func (manager *Manager) SetReadOnly(id string, readOnly bool) (*Session, error) 
 	if session.LargeRead != nil && !readOnly {
 		return nil, ErrLargeReadOnly
 	}
+	if !readOnly {
+		if err := sessionFullAccessError(session); err != nil {
+			return nil, err
+		}
+	}
 	session.ReadOnly = readOnly
 	return cloneSession(session), nil
 }
@@ -3262,6 +3290,14 @@ func (manager *Manager) FileStatus(id string) (FileStatus, error) {
 	session, ok := manager.snapshot(id)
 	if !ok {
 		return FileStatus{}, errors.New("document not found")
+	}
+	largeStale := false
+	if session.LargeRead != nil {
+		indexStatus, err := manager.IndexStatus(id)
+		if err != nil {
+			return FileStatus{}, err
+		}
+		largeStale = indexStatus.State == "stale"
 	}
 	status := FileStatus{
 		Path:                 session.trackedPath(),
@@ -3286,7 +3322,7 @@ func (manager *Manager) FileStatus(id string) (FileStatus, error) {
 	status.SizeBytes = info.Size()
 	status.ModTimeUnixNano = info.ModTime().UnixNano()
 	status.ChangedExternally =
-		status.SizeBytes != session.LastKnownSizeBytes ||
+		largeStale || status.SizeBytes != session.LastKnownSizeBytes ||
 			status.ModTimeUnixNano != session.LastKnownModTimeUnixNano
 	return status, nil
 }
@@ -3298,6 +3334,9 @@ func (manager *Manager) Refresh(id string, discardDirty bool) (*Session, error) 
 	}
 	if session.LargeRead != nil {
 		return nil, errors.New("large-file sessions require explicit index retry or reopen")
+	}
+	if err := sessionFullAccessError(session); err != nil {
+		return nil, err
 	}
 	if session.Dirty && !discardDirty {
 		return nil, errors.New("document has unsaved edits")
@@ -3597,6 +3636,9 @@ func (manager *Manager) ensureWritable(id string) error {
 	if !ok {
 		return errors.New("document not found")
 	}
+	if err := sessionFullAccessError(session); err != nil {
+		return err
+	}
 	if session.ReadOnly {
 		return errors.New("document is read-only")
 	}
@@ -3671,8 +3713,8 @@ func cloneSession(session *Session) *Session {
 }
 
 func recordsForSession(session *Session) ([][]string, error) {
-	if session.LargeRead != nil {
-		return nil, ErrLargeReadOnly
+	if err := sessionFullAccessError(session); err != nil {
+		return nil, err
 	}
 	if session.EditBaseRecords != nil {
 		records := cloneRecords(session.EditBaseRecords)

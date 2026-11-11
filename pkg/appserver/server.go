@@ -47,6 +47,10 @@ func (server *Server) Handler() http.Handler {
 	return server.mux
 }
 
+func (server *Server) Close() {
+	server.documents.CloseAll()
+}
+
 func (server *Server) routes() {
 	server.mux.HandleFunc("GET /api/health", server.handleHealth)
 	server.mux.HandleFunc("GET /api/commands", server.handleCommands)
@@ -58,6 +62,9 @@ func (server *Server) routes() {
 	server.mux.HandleFunc("GET /api/session", server.handleSession)
 	server.mux.HandleFunc("POST /api/close", server.handleClose)
 	server.mux.HandleFunc("GET /api/window", server.handleWindow)
+	server.mux.HandleFunc("GET /api/index-status", server.handleIndexStatus)
+	server.mux.HandleFunc("POST /api/index-cancel", server.handleIndexCancel)
+	server.mux.HandleFunc("POST /api/index-retry", server.handleIndexRetry)
 	server.mux.HandleFunc("POST /api/edit", server.handleEdit)
 	server.mux.HandleFunc("POST /api/edit-batch", server.handleEditBatch)
 	server.mux.HandleFunc("POST /api/undo", server.handleUndo)
@@ -153,10 +160,12 @@ type openRequest struct {
 }
 
 type openResponse struct {
-	DocumentID  string              `json:"documentId"`
-	Document    csvcore.Document    `json:"document"`
-	SourceKind  docstore.SourceKind `json:"sourceKind,omitempty"`
-	DisplayName string              `json:"displayName,omitempty"`
+	DocumentID  string                    `json:"documentId"`
+	Document    browserDocument           `json:"document"`
+	SourceKind  docstore.SourceKind       `json:"sourceKind,omitempty"`
+	DisplayName string                    `json:"displayName,omitempty"`
+	ReadOnly    bool                      `json:"readOnly"`
+	LargeRead   *docstore.LargeReadStatus `json:"largeRead,omitempty"`
 }
 
 type newDocumentRequest struct {
@@ -277,21 +286,23 @@ func (server *Server) handleOpen(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	session, err := server.documents.OpenPath(request.Path, sourceKind, displayName, options)
+	session, err := server.documents.OpenPathContext(r.Context(), request.Path, sourceKind, displayName, options)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
 
-	writeJSON(w, http.StatusOK, openResponseFromSession(session))
+	server.deliverOpen(w, r, session)
 }
 
 func openResponseFromSession(session *docstore.Session) openResponse {
 	return openResponse{
 		DocumentID:  session.ID,
-		Document:    session.Document,
+		Document:    documentForBrowser(session.Document),
 		SourceKind:  session.SourceKind,
 		DisplayName: session.DisplayName,
+		ReadOnly:    session.ReadOnly,
+		LargeRead:   session.LargeRead,
 	}
 }
 
@@ -325,14 +336,26 @@ func (server *Server) handleSession(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, errors.New("document not found"))
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
-		"session":     session,
+	if session.LargeRead != nil {
+		if _, err := server.documents.IndexStatus(id); err != nil {
+			writeError(w, http.StatusBadRequest, err)
+			return
+		}
+		session, ok = server.documents.Snapshot(id)
+		if !ok {
+			writeError(w, http.StatusBadRequest, errors.New("document not found"))
+			return
+		}
+	}
+	_ = writeSessionJSON(w, r, session, map[string]any{
+		"session":     sessionForBrowser(session),
 		"documentId":  session.ID,
-		"document":    session.Document,
+		"document":    documentForBrowser(session.Document),
 		"sourceKind":  session.SourceKind,
 		"displayName": session.DisplayName,
 		"dirty":       session.Dirty,
 		"readOnly":    session.ReadOnly,
+		"largeRead":   session.LargeRead,
 	})
 }
 
@@ -444,36 +467,51 @@ func (server *Server) handleUploadOpen(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, errors.New("file is required"))
 		return
 	}
-	defer sourceCloser.Close()
+	defer func() { _ = r.Body.Close(); _ = sourceCloser.Close() }()
 
 	uploadDir, err := os.MkdirTemp("", "opencsv-upload-*")
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
+	delivered := false
+	defer func() {
+		if !delivered {
+			_ = os.RemoveAll(uploadDir)
+		}
+	}()
 	targetPath := filepath.Join(uploadDir, filepath.Base(filename))
 	target, err := os.OpenFile(targetPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	if _, err := io.Copy(target, source); err != nil {
+	isWorkbook := strings.EqualFold(filepath.Ext(filename), ".xlsx")
+	if !isWorkbook {
+		source = io.LimitReader(source, docstore.LargeFileThreshold+1)
+	}
+	n, copyErr := io.Copy(target, source)
+	if copyErr != nil {
 		_ = target.Close()
-		writeError(w, http.StatusBadRequest, err)
+		writeError(w, http.StatusBadRequest, copyErr)
 		return
 	}
 	if err := target.Close(); err != nil {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
+	if !isWorkbook && n > docstore.LargeFileThreshold {
+		writeError(w, http.StatusBadRequest, docstore.ErrLargeImport)
+		return
+	}
 
-	session, err := server.documents.OpenPath(targetPath, docstore.SourceUpload, filepath.Base(filename), csvcore.OpenOptions{PreviewRows: 160, IndexRows: -1})
+	session, err := server.documents.OpenPathContext(r.Context(), targetPath, docstore.SourceUpload, filepath.Base(filename), csvcore.OpenOptions{PreviewRows: 160, IndexRows: -1})
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
 
-	writeJSON(w, http.StatusOK, openResponse{DocumentID: session.ID, Document: session.Document})
+	delivered = server.deliverOpen(w, r, session)
 }
 
 func (server *Server) handleNew(w http.ResponseWriter, r *http.Request) {
@@ -493,6 +531,12 @@ func (server *Server) handleNew(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
+	delivered := false
+	defer func() {
+		if !delivered {
+			_ = os.RemoveAll(tempDir)
+		}
+	}()
 	targetPath := filepath.Join(tempDir, filename)
 	metadata := csvcore.FileMetadata{
 		Path:       targetPath,
@@ -511,13 +555,13 @@ func (server *Server) handleNew(w http.ResponseWriter, r *http.Request) {
 	}
 
 	hasHeader := true
-	session, err := server.documents.OpenPath(targetPath, docstore.SourceUpload, filename, csvcore.OpenOptions{PreviewRows: 160, IndexRows: -1, HasHeader: &hasHeader})
+	session, err := server.documents.OpenPathContext(r.Context(), targetPath, docstore.SourceUpload, filename, csvcore.OpenOptions{PreviewRows: 160, IndexRows: -1, HasHeader: &hasHeader})
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
 
-	writeJSON(w, http.StatusOK, openResponse{DocumentID: session.ID, Document: session.Document})
+	delivered = server.deliverOpen(w, r, session)
 }
 
 func (server *Server) handleOpenSQLResult(w http.ResponseWriter, r *http.Request) {
@@ -538,6 +582,12 @@ func (server *Server) handleOpenSQLResult(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
+	delivered := false
+	defer func() {
+		if !delivered {
+			_ = os.RemoveAll(tempDir)
+		}
+	}()
 	targetPath := filepath.Join(tempDir, filename)
 	metadata := csvcore.FileMetadata{
 		Path:       targetPath,
@@ -556,12 +606,12 @@ func (server *Server) handleOpenSQLResult(w http.ResponseWriter, r *http.Request
 	}
 
 	hasHeader := true
-	session, err := server.documents.OpenPath(targetPath, docstore.SourceSQLResult, filename, csvcore.OpenOptions{PreviewRows: 160, IndexRows: -1, HasHeader: &hasHeader})
+	session, err := server.documents.OpenPathContext(r.Context(), targetPath, docstore.SourceSQLResult, filename, csvcore.OpenOptions{PreviewRows: 160, IndexRows: -1, HasHeader: &hasHeader})
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, openResponseFromSession(session))
+	delivered = server.deliverOpen(w, r, session)
 }
 
 func newDocumentFilename(raw string) string {
@@ -642,6 +692,10 @@ func (server *Server) handleWindow(w http.ResponseWriter, r *http.Request) {
 	id := r.URL.Query().Get("id")
 	start := queryInt(r, "start", 0)
 	count := queryInt(r, "count", 80)
+	if session, ok := server.documents.Snapshot(id); ok && session.LargeRead != nil {
+		server.handleLargeWindow(w, r, id, start, count)
+		return
+	}
 
 	window, err := server.documents.Window(id, start, count)
 	if err != nil {
@@ -1628,6 +1682,10 @@ func (server *Server) handleDiff(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, errors.New("diff does not support stdin"))
 		return
 	}
+	if err := server.documents.CheckMaterializationPaths(request.LeftPath, request.RightPath); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
 	if request.MaxRows <= 0 {
 		request.MaxRows = 500
 	}
@@ -1670,6 +1728,10 @@ func (server *Server) handleDiffEditCell(w http.ResponseWriter, r *http.Request)
 	}
 	if request.Row < 1 || request.Col < 1 {
 		writeError(w, http.StatusBadRequest, errors.New("row and col must be 1-based positive numbers"))
+		return
+	}
+	if err := server.documents.CheckMaterializationPaths(request.Path); err != nil {
+		writeError(w, http.StatusBadRequest, err)
 		return
 	}
 
@@ -1719,6 +1781,10 @@ func (server *Server) handleDiffMerge(w http.ResponseWriter, r *http.Request) {
 	}
 	if request.LeftPath == "-" || request.RightPath == "-" {
 		writeError(w, http.StatusBadRequest, errors.New("diff merge does not support stdin"))
+		return
+	}
+	if err := server.documents.CheckMaterializationPaths(request.LeftPath, request.RightPath); err != nil {
+		writeError(w, http.StatusBadRequest, err)
 		return
 	}
 	options := csvdiff.MergeOptions{
@@ -1834,6 +1900,11 @@ func (server *Server) handleSQLProgressStream(w http.ResponseWriter, r *http.Req
 }
 
 func (server *Server) sqlResult(ctx context.Context, request sqlRequest, options sqlconsole.Options) (sqlconsole.Result, error) {
+	if request.DocumentID != "" {
+		if err := server.documents.CheckFullDocumentAccess(request.DocumentID); err != nil {
+			return sqlconsole.Result{}, err
+		}
+	}
 	options.DefaultLimit = max(1, request.Limit)
 	options.MaxLimit = 5000
 	return sqlconsole.ExecuteContext(ctx, request.Query, server.sqlResolver(request.DocumentID), options)
@@ -1910,6 +1981,9 @@ func (server *Server) handleProfileProgressStream(w http.ResponseWriter, r *http
 }
 
 func (server *Server) profileResult(ctx context.Context, request profileRequest, options dataprofile.StreamOptions) (dataprofile.Result, error) {
+	if err := server.documents.CheckFullDocumentAccess(request.DocumentID); err != nil {
+		return dataprofile.Result{}, err
+	}
 	if session, ok := server.documents.Snapshot(request.DocumentID); ok && canStreamDocumentSource(session) {
 		return dataprofile.AnalyzeStreamContextWithOptions(
 			ctx,
@@ -1943,6 +2017,9 @@ func (server *Server) sqlResolver(documentID string) sqlconsole.Resolver {
 				return server.sqlSourceFromSession(documentID, session)
 			}
 		}
+		if err := server.documents.CheckMaterializationPaths(ref); err != nil {
+			return sqlconsole.Source{}, err
+		}
 		doc, err := csvcore.OpenDocument(ref, csvcore.OpenOptions{PreviewRows: 50, IndexRows: 0})
 		if err != nil {
 			return sqlconsole.Source{}, err
@@ -1967,6 +2044,9 @@ func (server *Server) sqlSourceFromDocument(documentID string) (sqlconsole.Sourc
 }
 
 func (server *Server) sqlSourceFromSession(documentID string, session *docstore.Session) (sqlconsole.Source, error) {
+	if err := server.documents.CheckFullDocumentAccess(documentID); err != nil {
+		return sqlconsole.Source{}, err
+	}
 	if canStreamDocumentSource(session) {
 		return sqlSourceFromCleanDocument(session.WorkingPath, session.Document), nil
 	}
@@ -1978,7 +2058,7 @@ func (server *Server) sqlSourceFromSession(documentID string, session *docstore.
 }
 
 func canStreamDocumentSource(session *docstore.Session) bool {
-	return session.EditBaseRecords == nil &&
+	return session.LargeRead == nil && session.EditBaseRecords == nil &&
 		len(session.Edits) == 0 &&
 		csvcore.CanStreamRecords(session.Document.Metadata)
 }
@@ -2029,6 +2109,9 @@ func writeJSON(w http.ResponseWriter, status int, value any) {
 
 func writeError(w http.ResponseWriter, status int, err error) {
 	payload := map[string]any{"error": err.Error()}
+	if code := largeReadErrorCode(err); code != "" {
+		payload["code"] = code
+	}
 	var queryErr *sqlconsole.QueryError
 	if errors.As(err, &queryErr) {
 		payload["sqlError"] = queryErr.Detail
@@ -2070,6 +2153,7 @@ func ListenAndServe(addr string, webDir string) error {
 		addr = "127.0.0.1:43255"
 	}
 	server := New(ResolveWebDir(webDir))
+	defer server.Close()
 	fmt.Printf("opencsv listening on http://%s\n", addr)
 	return http.ListenAndServe(addr, server.Handler())
 }
