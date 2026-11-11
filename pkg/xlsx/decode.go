@@ -601,16 +601,23 @@ func normalizedFormatCode(code string) string {
 }
 
 func formatExcelDateSerial(raw string, style cellStyle) (string, bool) {
+	return formatExcelDateSerialEpoch(raw, style, false)
+}
+
+func formatExcelDateSerialEpoch(raw string, style cellStyle, date1904 bool) (string, bool) {
 	serial, err := strconv.ParseFloat(raw, 64)
-	if err != nil || serial < 0 {
+	if err != nil || math.IsNaN(serial) || math.IsInf(serial, 0) || serial < 0 || serial > 2958465 {
 		return "", false
 	}
 	wholeDays := int(math.Floor(serial))
 	fraction := serial - float64(wholeDays)
-	if wholeDays >= 60 {
+	if wholeDays >= 60 && !date1904 {
 		wholeDays--
 	}
 	base := time.Date(1899, 12, 31, 0, 0, 0, 0, time.UTC)
+	if date1904 {
+		base = time.Date(1904, 1, 1, 0, 0, 0, 0, time.UTC)
+	}
 	seconds := int(math.Round(fraction * 86400))
 	if seconds >= 86400 {
 		wholeDays++

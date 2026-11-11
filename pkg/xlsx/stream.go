@@ -1,0 +1,453 @@
+package xlsx
+
+import (
+	"archive/zip"
+	"bufio"
+	"container/list"
+	"context"
+	"encoding/binary"
+	"encoding/xml"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+)
+
+const maxWorkbookMetadata = 8 << 20
+const maxSharedStringBytes = 1 << 20
+const sharedStringCacheBytes = 4 << 20
+
+// StreamWorkbook borrows its ReaderAt. Close releases only its private shared-string cache.
+// One caller owns decoding and Close; it must join decoding before closing.
+type StreamWorkbook struct {
+	Sheets   []WorksheetInfo
+	parts    map[string]*zip.File
+	shared   *sharedStringStore
+	styles   []cellStyle
+	date1904 bool
+	closed   bool
+}
+
+type StreamRow struct {
+	Index               int
+	Values              []string
+	MissingFormulaCache []int
+}
+
+type SharedStringStats struct {
+	Count       int64 `json:"count"`
+	DiskBytes   int64 `json:"diskBytes"`
+	CachedBytes int   `json:"cachedBytes"`
+}
+
+var ErrStopRows = errors.New("stop worksheet iteration")
+
+func OpenStream(ctx context.Context, source io.ReaderAt, size int64, cacheRoot string) (_ *StreamWorkbook, err error) {
+	if err = ctx.Err(); err != nil {
+		return nil, err
+	}
+	reader, err := zip.NewReader(source, size)
+	if err != nil {
+		return nil, err
+	}
+	book := &StreamWorkbook{parts: make(map[string]*zip.File, len(reader.File))}
+	defer func() {
+		if err != nil {
+			_ = book.Close()
+		}
+	}()
+	for _, part := range reader.File {
+		if _, exists := book.parts[part.Name]; exists {
+			return nil, fmt.Errorf("duplicate XLSX part %q", part.Name)
+		}
+		book.parts[part.Name] = part
+	}
+	metadata := make(map[string][]byte)
+	for _, name := range []string{"xl/workbook.xml", "xl/_rels/workbook.xml.rels", "xl/styles.xml"} {
+		if part := book.parts[name]; part != nil {
+			metadata[name], err = readStreamMetadata(ctx, part)
+			if err != nil {
+				return nil, err
+			}
+		}
+	}
+	if book.parts["xl/worksheets/sheet1.xml"] != nil {
+		metadata["xl/worksheets/sheet1.xml"] = nil
+	}
+	book.Sheets, err = workbookSheets(metadata)
+	if err != nil {
+		return nil, err
+	}
+	book.styles, err = parseStyles(metadata["xl/styles.xml"])
+	if err != nil {
+		return nil, err
+	}
+	if data := metadata["xl/workbook.xml"]; len(data) > 0 {
+		var properties struct {
+			Properties struct {
+				Date1904 bool `xml:"date1904,attr"`
+			} `xml:"workbookPr"`
+		}
+		if err = xml.Unmarshal(data, &properties); err != nil {
+			return nil, err
+		}
+		book.date1904 = properties.Properties.Date1904
+	}
+	if part := book.parts["xl/sharedStrings.xml"]; part != nil {
+		book.shared, err = buildSharedStrings(ctx, part, cacheRoot)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return book, nil
+}
+
+func readStreamMetadata(ctx context.Context, part *zip.File) ([]byte, error) {
+	if part.UncompressedSize64 > maxWorkbookMetadata {
+		return nil, fmt.Errorf("XLSX metadata part %s exceeds its decode budget", part.Name)
+	}
+	reader, err := part.Open()
+	if err != nil {
+		return nil, err
+	}
+	defer reader.Close()
+	data, err := io.ReadAll(io.LimitReader(contextInput{ctx, reader}, maxWorkbookMetadata+1))
+	if len(data) > maxWorkbookMetadata {
+		return nil, fmt.Errorf("XLSX metadata part %s exceeds its decode budget", part.Name)
+	}
+	return data, err
+}
+
+type contextInput struct {
+	ctx    context.Context
+	reader io.Reader
+}
+
+func (input contextInput) Read(p []byte) (int, error) {
+	if err := input.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return input.reader.Read(p)
+}
+
+func (book *StreamWorkbook) SelectSheet(options DecodeOptions) (WorksheetInfo, error) {
+	if book.closed {
+		return WorksheetInfo{}, errors.New("workbook is closed")
+	}
+	return selectWorksheet(book.Sheets, options)
+}
+
+// WalkSheet emits stored worksheet rows with their actual zero-based coordinates.
+// Missing sparse rows are not allocated; callers retain the coordinate gaps.
+func (book *StreamWorkbook) WalkSheet(ctx context.Context, options DecodeOptions, visit func(StreamRow) error) error {
+	selected, err := book.SelectSheet(options)
+	if err != nil {
+		return err
+	}
+	part := book.parts[selected.Path]
+	if part == nil {
+		return fmt.Errorf("worksheet %q not found", selected.Path)
+	}
+	reader, err := part.Open()
+	if err != nil {
+		return err
+	}
+	defer reader.Close()
+	decoder := xml.NewDecoder(contextInput{ctx, reader})
+	var row StreamRow
+	inRow, nextRow := false, 0
+	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		token, err := decoder.Token()
+		if errors.Is(err, io.EOF) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		switch value := token.(type) {
+		case xml.StartElement:
+			switch value.Name.Local {
+			case "row":
+				if inRow {
+					return errors.New("nested XLSX row")
+				}
+				index := rowIndexFromStart(value, nextRow)
+				if index < nextRow || index >= 1048576 {
+					return errors.New("invalid XLSX row order or coordinate")
+				}
+				row, inRow, nextRow = StreamRow{Index: index}, true, index+1
+			case "c":
+				if !inRow {
+					return errors.New("XLSX cell outside row")
+				}
+				column := columnIndexFromStart(value, len(row.Values))
+				if column < len(row.Values) || column >= 16384 {
+					return errors.New("invalid XLSX column order or coordinate")
+				}
+				text, missing, err := book.readCell(decoder, value)
+				if err != nil {
+					return err
+				}
+				row.Values = setCell(row.Values, column, text)
+				if missing {
+					row.MissingFormulaCache = append(row.MissingFormulaCache, column)
+				}
+			}
+		case xml.EndElement:
+			if value.Name.Local == "row" {
+				if err := visit(row); err != nil {
+					if errors.Is(err, ErrStopRows) {
+						return nil
+					}
+					return err
+				}
+				inRow = false
+			}
+		}
+	}
+}
+
+func (book *StreamWorkbook) readCell(decoder *xml.Decoder, start xml.StartElement) (string, bool, error) {
+	typeName, style := "", -1
+	for _, attr := range start.Attr {
+		if attr.Name.Local == "t" {
+			typeName = attr.Value
+		}
+		if attr.Name.Local == "s" {
+			style, _ = strconv.Atoi(attr.Value)
+		}
+	}
+	var raw, inline strings.Builder
+	inValue, inText, hasValue, hasFormula, phonetic := false, false, false, false, false
+	for {
+		token, err := decoder.Token()
+		if err != nil {
+			return "", false, err
+		}
+		switch value := token.(type) {
+		case xml.StartElement:
+			switch value.Name.Local {
+			case "v":
+				inValue, hasValue = true, true
+			case "t":
+				inText = !phonetic
+			case "f":
+				hasFormula = true
+			case "rPh":
+				phonetic = true
+			}
+		case xml.CharData:
+			if inValue {
+				raw.Write(value)
+			}
+			if inText {
+				inline.Write(value)
+			}
+			if raw.Len()+inline.Len() > maxSharedStringBytes {
+				return "", false, errors.New("XLSX cell exceeds decode budget")
+			}
+		case xml.EndElement:
+			switch value.Name.Local {
+			case "v":
+				inValue = false
+			case "t":
+				inText = false
+			case "rPh":
+				phonetic = false
+			case "c":
+				if hasFormula && !hasValue {
+					return "", true, nil
+				}
+				if typeName == "s" {
+					index, err := strconv.ParseInt(strings.TrimSpace(raw.String()), 10, 64)
+					if err != nil || book.shared == nil {
+						return "", false, errors.New("invalid XLSX shared-string reference")
+					}
+					text, err := book.shared.get(index)
+					return text, false, err
+				}
+				if book.date1904 && dateLikeStyle(book.styles, style) && typeName != "str" && typeName != "inlineStr" && typeName != "b" && typeName != "e" {
+					if text, ok := formatExcelDateSerialEpoch(raw.String(), book.styles[style], true); ok {
+						return text, false, nil
+					}
+				}
+				return cellValue(typeName, raw.String(), inline.String(), nil, book.styles, style), false, nil
+			}
+		}
+	}
+}
+
+func (book *StreamWorkbook) SharedStrings() SharedStringStats {
+	if book.shared == nil {
+		return SharedStringStats{}
+	}
+	return SharedStringStats{book.shared.count, book.shared.bytes + book.shared.count*16, book.shared.cachedBytes}
+}
+
+func (book *StreamWorkbook) Close() error {
+	book.closed = true
+	if book.shared == nil {
+		return nil
+	}
+	err := book.shared.close()
+	book.shared = nil
+	return err
+}
+
+type sharedCacheEntry struct {
+	index int64
+	value string
+}
+type sharedStringStore struct {
+	dir           string
+	data, offsets *os.File
+	count, bytes  int64
+	cache         map[int64]*list.Element
+	lru           *list.List
+	cachedBytes   int
+}
+
+func buildSharedStrings(ctx context.Context, part *zip.File, root string) (_ *sharedStringStore, err error) {
+	dir, err := os.MkdirTemp(root, "opencsv-strings-*")
+	if err != nil {
+		return nil, err
+	}
+	store := &sharedStringStore{dir: dir, cache: make(map[int64]*list.Element), lru: list.New()}
+	defer func() {
+		if err != nil {
+			_ = store.close()
+		}
+	}()
+	store.data, err = os.OpenFile(filepath.Join(dir, "strings.bin"), os.O_CREATE|os.O_EXCL|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	store.offsets, err = os.OpenFile(filepath.Join(dir, "offsets.bin"), os.O_CREATE|os.O_EXCL|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	reader, err := part.Open()
+	if err != nil {
+		return nil, err
+	}
+	defer reader.Close()
+	data := bufio.NewWriterSize(store.data, 256<<10)
+	offsets := bufio.NewWriterSize(store.offsets, 256<<10)
+	decoder := xml.NewDecoder(contextInput{ctx, reader})
+	var builder strings.Builder
+	var encoded [16]byte
+	inString, inText, phonetic := false, false, false
+	for {
+		if err = ctx.Err(); err != nil {
+			return nil, err
+		}
+		token, tokenErr := decoder.Token()
+		if errors.Is(tokenErr, io.EOF) {
+			break
+		}
+		if tokenErr != nil {
+			return nil, tokenErr
+		}
+		switch value := token.(type) {
+		case xml.StartElement:
+			switch value.Name.Local {
+			case "si":
+				inString = true
+				builder.Reset()
+			case "rPh":
+				phonetic = true
+			case "t":
+				inText = inString && !phonetic
+			}
+		case xml.CharData:
+			if inText {
+				if builder.Len()+len(value) > maxSharedStringBytes {
+					return nil, errors.New("XLSX shared string exceeds decode budget")
+				}
+				builder.Write(value)
+			}
+		case xml.EndElement:
+			switch value.Name.Local {
+			case "t":
+				inText = false
+			case "rPh":
+				phonetic = false
+			case "si":
+				inString = false
+				binary.LittleEndian.PutUint64(encoded[:8], uint64(store.bytes))
+				binary.LittleEndian.PutUint64(encoded[8:], uint64(builder.Len()))
+				if _, err = offsets.Write(encoded[:]); err != nil {
+					return nil, err
+				}
+				if _, err = data.WriteString(builder.String()); err != nil {
+					return nil, err
+				}
+				store.count++
+				store.bytes += int64(builder.Len())
+			}
+		}
+	}
+	if err = data.Flush(); err != nil {
+		return nil, err
+	}
+	if err = offsets.Flush(); err != nil {
+		return nil, err
+	}
+	return store, nil
+}
+
+func (store *sharedStringStore) get(index int64) (string, error) {
+	if index < 0 || index >= store.count {
+		return "", errors.New("XLSX shared-string index out of range")
+	}
+	if element := store.cache[index]; element != nil {
+		store.lru.MoveToFront(element)
+		return element.Value.(sharedCacheEntry).value, nil
+	}
+	var encoded [16]byte
+	if _, err := store.offsets.ReadAt(encoded[:], index*16); err != nil {
+		return "", err
+	}
+	offset, size := binary.LittleEndian.Uint64(encoded[:8]), binary.LittleEndian.Uint64(encoded[8:])
+	if size > maxSharedStringBytes || offset > uint64(store.bytes) || size > uint64(store.bytes)-offset {
+		return "", errors.New("invalid shared-string cache entry")
+	}
+	value := make([]byte, int(size))
+	if _, err := store.data.ReadAt(value, int64(offset)); err != nil {
+		return "", err
+	}
+	text := string(value)
+	for store.cachedBytes+len(text) > sharedStringCacheBytes || store.lru.Len() >= 1024 {
+		oldest := store.lru.Back()
+		if oldest == nil {
+			break
+		}
+		entry := oldest.Value.(sharedCacheEntry)
+		delete(store.cache, entry.index)
+		store.cachedBytes -= len(entry.value)
+		store.lru.Remove(oldest)
+	}
+	store.cache[index] = store.lru.PushFront(sharedCacheEntry{index, text})
+	store.cachedBytes += len(text)
+	return text, nil
+}
+
+func (store *sharedStringStore) close() error {
+	var errs []error
+	if store.data != nil {
+		errs = append(errs, store.data.Close())
+		store.data = nil
+	}
+	if store.offsets != nil {
+		errs = append(errs, store.offsets.Close())
+		store.offsets = nil
+	}
+	errs = append(errs, os.RemoveAll(store.dir))
+	return errors.Join(errs...)
+}
