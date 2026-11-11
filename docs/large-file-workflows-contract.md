@@ -51,7 +51,12 @@ keys and restores source order. Persist query definitions, never stale row-ID ma
 
 ## Ordering Version 1
 
-The same contract applies to small and large query paths when integrated.
+Both small-file sorting and the large-file native query path now project the same
+`queryview.Key` encoding once per requested cell. Small files retain their editable
+in-memory view path; they do not create a native query store. The stable-default
+small-file API keeps its existing explicit unstable option; large sorting is always
+stable. Both paths validate one to 64 keys and reject unsupported modes before
+replacing an accepted view.
 
 - Text uses case-sensitive UTF-8 lexical ordering, preserving original cell values.
 - Number normalizes full-width ASCII numeric characters, surrounding whitespace
@@ -60,6 +65,11 @@ The same contract applies to small and large query paths when integrated.
   such as `001`, `1.0` and `1e0` tie; they are not rewritten in the document.
 - Date uses the application's documented supported date formats, normalized to a
   deterministic instant; timezone-free dates use UTC, never local process timezone.
+  Supported formats are RFC3339 (including fractional seconds/offsets),
+  `YYYY-MM-DD`, `YYYY/MM/DD` and `MM/DD/YYYY`; each date-only form also accepts
+  ` HH:MM` or ` HH:MM:SS`. Slash dates beginning with a month retain the existing
+  month/day/year interpretation. This preserves the old small-file date formats
+  while adding them to the large path; no locale-dependent parsing is used.
 - Length compares Unicode code-point counts, not UTF-8 bytes.
 - Auto uses a fixed category order: numbers, dates, then text. Within a category,
   use its typed comparator. It does not change type based on the other operand,
@@ -69,6 +79,8 @@ The same contract applies to small and large query paths when integrated.
   whitespace-only text is not silently dropped. Blank/invalid category placement
   is the same for ascending and descending; direction reverses values within
   each category. Auto category placement is likewise fixed in both directions.
+  Empty/missing values also remain last in Text and Length modes; their nonempty
+  values use their declared lexical/code-point comparison.
 - Equal keys retain input-view ordinal, including numerically equal text. The
   ordinal is the final stable key after every requested column key.
 - NaN and infinities are invalid numeric values, not sortable finite numbers.

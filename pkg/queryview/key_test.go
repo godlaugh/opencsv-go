@@ -141,3 +141,21 @@ func TestDateFastPathMatchesGeneralParsing(t *testing.T) {
 		}
 	}
 }
+
+func TestDateModesPreserveSupportedFormats(t *testing.T) {
+	for _, value := range []string{
+		"2026-11-12 03:04", "2026/11/12 03:04", "11/12/2026 03:04", "11/12/2026 03:04:00",
+		"2026-11-12 03:04:00", "2026/11/12 03:04:00", "2026-11-12T11:04:00+08:00",
+	} {
+		for _, mode := range []Mode{Date, Auto} {
+			for _, descending := range []bool{false, true} {
+				if !bytes.Equal(Key(value, mode, descending), Key("2026-11-12T03:04:00Z", mode, descending)) {
+					t.Fatalf("%s mode lost supported date %q, descending=%t", mode, value, descending)
+				}
+			}
+		}
+	}
+	if !bytes.Equal(Key("11/12/2026", Date, false), Key("2026-11-12", Date, false)) {
+		t.Fatal("month/day/year date must retain its established interpretation")
+	}
+}

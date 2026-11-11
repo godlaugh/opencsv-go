@@ -12,7 +12,7 @@ Baseline: `bbac755`. The user authorized this goal and progressive commits.
 | 1. Contracts, fixtures, feasibility | In progress | C1/C10 frozen; DuckDB foundation integrated; expand remaining XLSX/edge fixtures and oracles |
 | 2. Unified fast opening | In progress | CSV ranges and XLSX path/range/worksheet cache connected; wider CSV formats, legacy import routes and the full XLSX matrix remain |
 | 3. Search/filter | In progress | CSV/XLSX search, contains/SQL/Builder filters and paged checklists connected; explicit whole-source scope and full workload/resource oracles remain |
-| 4. Global sort/composition | In progress | Native views and ordinary sort/filter/search/copy controls connected; combined saved views, explicit modes, small-file comparator parity and large sorted-scan optimization remain |
+| 4. Global sort/composition | In progress | Native views and ordinary sort/filter/search/copy controls connected; small/large exact ordering aligned; combined saved views, explicit modes and large sorted-scan optimization remain |
 | 5. Reliability/regression | Not started | Source/job lifecycle, failure matrix and applicable legacy acceptance |
 | 6. Formal acceptance/handoff | Not started | Every LQ/LQP gate, approved desktop interval, final trial guide and cleanup |
 
@@ -597,8 +597,49 @@ These are background correctness tests with small, deliberately padded fixtures
 and a race-instrumented Go harness, not natural performance runs. They do not
 satisfy the C1/C10/X1/XM UI workflow gates or certify XLSX throughput. Combined
 saved-view persistence, saved-filter semantic parity, explicit ordering modes,
-small-file comparator alignment and fast arbitrary sorted scans remain open.
+small-file comparator alignment and fast arbitrary sorted scans remained open at
+that slice; ordering alignment is covered next.
 No LQ/LQP item is accepted by this integration slice.
+
+## Small/Large Ordering Alignment
+
+The small-file manager now projects the same exact, direction-aware keys used by
+the native large-file sorter. It no longer converts numeric values to `float64`
+or changes comparison type per pair. Valid/invalid/blank categories remain fixed
+in both directions; decimal/integer distinctions beyond binary floating-point
+precision and original leading-zero text are retained. Stable ties use the current
+input-view order. Existing small-file editing and explicit unstable sorting remain
+available; no native query store is created for small files.
+
+The initial shared-oracle regression failed eight of the ten mode/direction
+combinations on the old small path. A separate date regression also showed the
+large key encoder lacked several date layouts already supported by small files.
+Both issues were corrected without changing the frozen category/precision policy.
+The shared encoder now also accepts the established minute-only timestamps and
+month/day/year forms, with deterministic UTC for timezone-free values.
+
+The complete 6,000-row oracle now checks both automatic routes for all five modes
+in both directions. Its independent finite ranks include >2^53 integers, decimal
+distinctions, equivalent leading-zero/full-width values, valid/invalid grouped
+numbers, NaN/Inf, overflowing exponents, whitespace, blanks, date formats,
+timezone-equivalent instants and nanoseconds. Every small-file output cell and
+source coordinate is checked, as is the entire large-file row permutation; source
+hashes remain unchanged. Additional manager tests cover missing fields/no header,
+stable ties from a prior sort, multi-key order, filtered edited values and rejected
+parameters preserving the accepted view. The small/large validation boundary is
+now shared, including the existing 64-key limit and invalid-mode rejection.
+
+`make test` passed. Focused race tests passed for document (17.726 s), queryview
+(17.404 s) and appserver (9.355 s), with the already recorded Darwin linker warning;
+native C++ is not race-instrumented. The full six-project background browser run
+passed **59 tests**, with the same **3 desktop-only skips**, in 4.8 minutes. This
+includes the new small-file exact-sort/save/reapply/source-coordinate case and all
+large-sort/filter/sheet/lifecycle cases. The populated small-file screenshot was
+visually checked; test-owned race servers exited cleanly. Evidence is
+`.cache/alpha/checkpoint4-ordering-parity-ui-results.json` and its corresponding
+screenshots and clean-exit/race logs. No visible browser, physical input or system
+clipboard was used. These checks are not C10/XLSX performance acceptance. No LQ/LQP
+gate is passed.
 
 ## C10 Fixture and Paged Index
 

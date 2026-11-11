@@ -2,6 +2,7 @@ package document
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -14,12 +15,11 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"time"
 	"unicode"
-	"unicode/utf8"
 
 	"github.com/opencsv/opencsv/pkg/clipboard"
 	"github.com/opencsv/opencsv/pkg/csvcore"
+	"github.com/opencsv/opencsv/pkg/queryview"
 	"github.com/opencsv/opencsv/pkg/sqlexpr"
 	"github.com/opencsv/opencsv/pkg/xlsx"
 	"golang.org/x/text/unicode/norm"
@@ -2913,13 +2913,34 @@ func (manager *Manager) Sort(id string, options SortOptions) (int, error) {
 			viewRows = append(viewRows, row)
 		}
 	}
+	// Project once using the same exact, direction-aware keys as the disk engine.
+	keyStorage := make([][]byte, len(viewRows)*len(keys))
+	keyedRows := make([]struct {
+		source int
+		keys   [][]byte
+	}, len(viewRows))
+	for index, row := range viewRows {
+		keyedRows[index].source = row
+		keyedRows[index].keys = keyStorage[index*len(keys) : (index+1)*len(keys)]
+		for k, key := range keys {
+			keyedRows[index].keys[k] = queryview.Key(cellValue(records[row], key.Column), queryview.Mode(key.Mode), key.Descending)
+		}
+	}
 	less := func(i, j int) bool {
-		return compareSortRecords(records[viewRows[i]], records[viewRows[j]], keys) < 0
+		for k := range keys {
+			if order := bytes.Compare(keyedRows[i].keys[k], keyedRows[j].keys[k]); order != 0 {
+				return order < 0
+			}
+		}
+		return false
 	}
 	if sortStable(options.Stable) {
-		sort.SliceStable(viewRows, less)
+		sort.SliceStable(keyedRows, less)
 	} else {
-		sort.Slice(viewRows, less)
+		sort.Slice(keyedRows, less)
+	}
+	for index, row := range keyedRows {
+		viewRows[index] = row.source
 	}
 
 	manager.mu.Lock()
@@ -2938,7 +2959,7 @@ func sortStable(stable *bool) bool {
 }
 
 func normalizeSortKeys(options SortOptions) ([]SortKey, error) {
-	keys := append([]SortKey(nil), options.Keys...)
+	keys := options.Keys
 	if len(keys) == 0 {
 		keys = []SortKey{{
 			Column:     options.Column,
@@ -2947,29 +2968,26 @@ func normalizeSortKeys(options SortOptions) ([]SortKey, error) {
 			Mode:       options.Mode,
 		}}
 	}
+	return normalizeSortKeyList(keys)
+}
+
+func normalizeSortKeyList(input []SortKey) ([]SortKey, error) {
+	if len(input) == 0 || len(input) > 64 {
+		return nil, errors.New("sort requires 1 to 64 keys")
+	}
+	keys := append([]SortKey(nil), input...)
 	for index, key := range keys {
 		if key.Column < 0 {
 			return nil, errors.New("column must be non-negative")
 		}
-		keys[index].Mode = normalizeSortMode(key.Mode, key.Numeric)
+		switch key.Mode {
+		case "", SortAuto, SortText, SortNumber, SortDate, SortLength:
+			keys[index].Mode = normalizeSortMode(key.Mode, key.Numeric)
+		default:
+			return nil, fmt.Errorf("unsupported sort mode %q", key.Mode)
+		}
 	}
 	return keys, nil
-}
-
-func compareSortRecords(leftRecord []string, rightRecord []string, keys []SortKey) int {
-	for _, key := range keys {
-		left := cellValue(leftRecord, key.Column)
-		right := cellValue(rightRecord, key.Column)
-		result := compareSortValues(left, right, key.Mode)
-		if result == 0 {
-			continue
-		}
-		if key.Descending {
-			return -result
-		}
-		return result
-	}
-	return 0
 }
 
 func normalizeSortMode(mode SortMode, numeric bool) SortMode {
@@ -2984,129 +3002,6 @@ func normalizeSortMode(mode SortMode, numeric bool) SortMode {
 		return mode
 	default:
 		return SortAuto
-	}
-}
-
-func compareSortValues(left string, right string, mode SortMode) int {
-	switch mode {
-	case SortNumber:
-		if result, ok := compareNumbers(left, right); ok {
-			return result
-		}
-	case SortDate:
-		if result, ok := compareDates(left, right); ok {
-			return result
-		}
-	case SortLength:
-		return compareInts(utf8.RuneCountInString(left), utf8.RuneCountInString(right))
-	case SortAuto:
-		if result, ok := compareNumbers(left, right); ok {
-			return result
-		}
-		if result, ok := compareDates(left, right); ok {
-			return result
-		}
-	}
-	return strings.Compare(left, right)
-}
-
-func compareNumbers(left string, right string) (int, bool) {
-	leftNum, leftErr := parseSortNumber(left)
-	rightNum, rightErr := parseSortNumber(right)
-	if leftErr == nil && rightErr == nil {
-		return compareFloats(leftNum, rightNum), true
-	}
-	return 0, false
-}
-
-func parseSortNumber(value string) (float64, error) {
-	normalized := strings.TrimSpace(normalizeFullWidthNumeric(value))
-	normalized = strings.ReplaceAll(normalized, ",", "")
-	if normalized == "" {
-		return 0, strconv.ErrSyntax
-	}
-	return strconv.ParseFloat(normalized, 64)
-}
-
-func compareDates(left string, right string) (int, bool) {
-	leftTime, leftErr := parseSortDate(left)
-	rightTime, rightErr := parseSortDate(right)
-	if leftErr == nil && rightErr == nil {
-		return compareTimes(leftTime, rightTime), true
-	}
-	return 0, false
-}
-
-func parseSortDate(value string) (time.Time, error) {
-	normalized := strings.TrimSpace(normalizeFullWidthNumeric(value))
-	for _, layout := range []string{
-		time.RFC3339,
-		"2006-01-02",
-		"2006/01/02",
-		"2006-01-02 15:04",
-		"2006-01-02 15:04:05",
-		"2006/01/02 15:04",
-		"2006/01/02 15:04:05",
-		"01/02/2006",
-		"01/02/2006 15:04",
-		"01/02/2006 15:04:05",
-	} {
-		if parsed, err := time.Parse(layout, normalized); err == nil {
-			return parsed, nil
-		}
-	}
-	return time.Time{}, fmt.Errorf("not a supported date")
-}
-
-func normalizeFullWidthNumeric(value string) string {
-	return strings.Map(func(r rune) rune {
-		switch {
-		case r >= '０' && r <= '９':
-			return '0' + (r - '０')
-		case r == '．':
-			return '.'
-		case r == '－':
-			return '-'
-		case r == '＋':
-			return '+'
-		case r == '，':
-			return ','
-		default:
-			return r
-		}
-	}, value)
-}
-
-func compareFloats(left float64, right float64) int {
-	switch {
-	case left < right:
-		return -1
-	case left > right:
-		return 1
-	default:
-		return 0
-	}
-}
-
-func compareTimes(left time.Time, right time.Time) int {
-	switch {
-	case left.Before(right):
-		return -1
-	case left.After(right):
-		return 1
-	default:
-		return 0
-	}
-}
-
-func compareInts(left int, right int) int {
-	switch {
-	case left < right:
-		return -1
-	case left > right:
-		return 1
-	default:
-		return 0
 	}
 }
 

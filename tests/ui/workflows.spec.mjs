@@ -255,6 +255,31 @@ test('AL-06 SQL unsaved edits, join, CAST/date, history, export and errors', asy
   await expect(page.locator('#sqlHistoryList')).toContainText(query);
 });
 
+test('small-file exact sorting keeps precision, categories and saved-key semantics', async ({ page, request }, info) => {
+  const data = 'id,amount\n1,9007199254740993\n2,9007199254740992\n3,001\n4,1.0\n5,1.0000000000000000002\n6,1.0000000000000000001\n7,\n8,NaN\n';
+  const path = await fixture(info, 'precise-sort.csv', data);
+  await page.goto('/');
+  await openFile(page, path);
+  expect((await snapshot(page)).largeRead).toBeNull();
+  await cell(page, 0, 1);
+  await command(page, 'column.sortAscending');
+  await expect.poll(async () => (await apiRows(page, request)).map(row => row[0])).toEqual(['3', '4', '6', '5', '2', '1', '8', '7']);
+  await command(page, 'column.sortDescending');
+  const descending = ['1', '2', '5', '6', '3', '4', '8', '7'];
+  await expect.poll(async () => (await apiRows(page, request)).map(row => row[0])).toEqual(descending);
+  await expect.poll(async () => (await snapshot(page, [0, 1, 2, 3, 4, 5, 6, 7])).records.map(row => row.source)).toEqual(descending.map(Number));
+  await command(page, 'view.saveSort');
+  await command(page, 'view.clear');
+  await page.locator('.saved-sort-chip button').first().click();
+  await expect.poll(async () => (await apiRows(page, request)).map(row => row[0])).toEqual(descending);
+  const values = (await apiRows(page, request)).map(row => row[1]);
+  expect(values).toEqual(['9007199254740993', '9007199254740992', '1.0000000000000000002', '1.0000000000000000001', '001', '1.0', 'NaN', '']);
+  expect((await snapshot(page)).dirty).toBe(false);
+  expect(await readFile(path, 'utf8')).toBe(data);
+  expect(await populatedPixels(page)).toBeGreaterThan(10);
+  await page.screenshot({ path: info.outputPath('small-exact-sort.png') });
+});
+
 test('AL-05 checklist, nested Builder, two-key sort, saved view and SQL handoff', async ({ page, request }, info) => {
   const path = await fixture(info, 'views.csv', sample);
   await page.goto('/');

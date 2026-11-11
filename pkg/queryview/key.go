@@ -180,7 +180,12 @@ func dateKey(value string) ([]byte, bool) {
 			return timestampKey(parsed), true
 		}
 	}
-	for _, layout := range []string{time.RFC3339Nano, "2006-01-02", "2006/01/02", "2006-01-02 15:04:05", "2006/01/02 15:04:05"} {
+	for _, layout := range []string{
+		time.RFC3339Nano, "2006-01-02", "2006/01/02",
+		"2006-01-02 15:04:05", "2006/01/02 15:04:05",
+		"2006-01-02 15:04", "2006/01/02 15:04",
+		"01/02/2006", "01/02/2006 15:04:05", "01/02/2006 15:04",
+	} {
 		if parsed, err := time.Parse(layout, value); err == nil {
 			return timestampKey(parsed), true
 		}

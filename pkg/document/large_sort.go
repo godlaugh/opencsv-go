@@ -3,7 +3,6 @@ package document
 import (
 	"context"
 	"errors"
-	"fmt"
 	"reflect"
 	"slices"
 
@@ -94,20 +93,9 @@ func (manager *Manager) startLargeSortLocked(ctx context.Context, id string, lar
 	if _, err := manager.IndexStatus(id); err != nil {
 		return LargeSortStatus{}, err
 	}
-	keys := append([]SortKey(nil), options.Keys...)
-	if len(keys) == 0 || len(keys) > 64 {
-		return LargeSortStatus{}, errors.New("sort requires 1 to 64 keys")
-	}
-	for index, key := range keys {
-		if key.Column < 0 {
-			return LargeSortStatus{}, errors.New("column must be non-negative")
-		}
-		switch key.Mode {
-		case "", SortAuto, SortText, SortNumber, SortDate, SortLength:
-			keys[index].Mode = normalizeSortMode(key.Mode, key.Numeric)
-		default:
-			return LargeSortStatus{}, fmt.Errorf("unsupported sort mode %q", key.Mode)
-		}
+	keys, err := normalizeSortKeyList(options.Keys)
+	if err != nil {
+		return LargeSortStatus{}, err
 	}
 	manager.mu.Lock()
 	session := manager.sessions[id]
@@ -125,7 +113,6 @@ func (manager *Manager) startLargeSortLocked(ctx context.Context, id string, lar
 	}
 	manager.mu.Unlock()
 	var match func([]string) (bool, error)
-	var err error
 	if filter != nil {
 		match, err = compileLargeFilter(*filter, headers)
 		if err != nil {

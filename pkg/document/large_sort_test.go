@@ -438,21 +438,37 @@ func TestLargeSortWorkbookAndBlockedOldReaderPublication(t *testing.T) {
 }
 
 func TestLargeSortTypedModesFullOracle(t *testing.T) {
-	values := []string{"9007199254740993", "9007199254740992", "001", "1.0", "-2", "bad", "", "  ", "2024-01-01", "2023/01/01", "z", "ä", "zz"}
+	values := []string{
+		"9007199254740993", "9007199254740992", "001", "1.0", "-2", "bad", "", "  ", "2024-01-01", "2023/01/01", "z", "ä", "zz",
+		"1.0000000000000000001", "1.0000000000000000002", "-0", "0e9", "1,234.50", "12,34", "NaN", "Inf", "1e9223372036854775808", "\uff11\uff0e\uff10",
+		"2024-01-01T08:00:00+08:00", "01/02/2024 03:04", "2024/01/02 03:04:00", "2024-01-02 03:04", "2024-01-02T03:04:00.000000001Z",
+	}
 	var data strings.Builder
+	var smallData strings.Builder
 	writer := csv.NewWriter(&data)
+	smallWriter := csv.NewWriter(&smallData)
 	_ = writer.Write([]string{"id", "value", "padding"})
+	_ = smallWriter.Write([]string{"id", "value"})
 	padding := strings.Repeat("x", 2048)
 	const count = 6000
 	for row := 1; row <= count; row++ {
 		_ = writer.Write([]string{strconv.Itoa(row), values[(row-1)%len(values)], padding})
+		_ = smallWriter.Write([]string{strconv.Itoa(row), values[(row-1)%len(values)]})
 	}
 	writer.Flush()
+	smallWriter.Flush()
 	if err := writer.Error(); err != nil {
+		t.Fatal(err)
+	}
+	if err := smallWriter.Error(); err != nil {
 		t.Fatal(err)
 	}
 	path := filepath.Join(t.TempDir(), "typed.csv")
 	if err := os.WriteFile(path, []byte(data.String()), 0600); err != nil {
+		t.Fatal(err)
+	}
+	smallPath := filepath.Join(t.TempDir(), "small-typed.csv")
+	if err := os.WriteFile(smallPath, []byte(smallData.String()), 0600); err != nil {
 		t.Fatal(err)
 	}
 	manager := largeTestManager(t)
@@ -460,9 +476,24 @@ func TestLargeSortTypedModesFullOracle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	smallSession, err := manager.OpenPath(smallPath, SourceFile, "", csvcore.OpenOptions{IndexRows: -1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if session.LargeRead == nil || smallSession.LargeRead != nil {
+		t.Fatal("fixture must cover both automatic source routes")
+	}
+	largeHash, smallHash := hashSortSource(t, path), hashSortSource(t, smallPath)
 	// Independent finite fixture ranks, not the production encoded-key comparator.
-	numbers := map[string]int{"-2": 0, "001": 1, "1.0": 1, "9007199254740992": 2, "9007199254740993": 3}
-	dates := map[string]int{"2023/01/01": 0, "2024-01-01": 1}
+	numbers := map[string]int{
+		"-2": 0, "-0": 1, "0e9": 1, "001": 2, "1.0": 2, "\uff11\uff0e\uff10": 2,
+		"1.0000000000000000001": 3, "1.0000000000000000002": 4, "1,234.50": 5,
+		"9007199254740992": 6, "9007199254740993": 7,
+	}
+	dates := map[string]int{
+		"2023/01/01": 0, "2024-01-01": 1, "2024-01-01T08:00:00+08:00": 1,
+		"01/02/2024 03:04": 2, "2024/01/02 03:04:00": 2, "2024-01-02 03:04": 2, "2024-01-02T03:04:00.000000001Z": 3,
+	}
 	for _, mode := range []SortMode{SortText, SortNumber, SortDate, SortLength, SortAuto} {
 		for _, descending := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/%t", mode, descending), func(t *testing.T) {
@@ -526,7 +557,29 @@ func TestLargeSortTypedModesFullOracle(t *testing.T) {
 				}
 				ready := waitSort(t, manager, job.QueryIdentity)
 				assertSortedMap(t, manager, *ready.Result, want)
+				if _, err := manager.ClearView(smallSession.ID); err != nil {
+					t.Fatal(err)
+				}
+				rows, err := manager.Sort(smallSession.ID, SortOptions{Column: 1, Mode: mode, Descending: descending, HasHeader: true})
+				if err != nil || rows != count {
+					t.Fatalf("small sort rows=%d, err=%v", rows, err)
+				}
+				for start := 0; start < count; start += 160 {
+					window, err := manager.Window(smallSession.ID, start, min(160, count-start))
+					if err != nil || len(window.Rows) != min(160, count-start) {
+						t.Fatalf("small sort window at %d: %v", start, err)
+					}
+					for offset, row := range window.Rows {
+						source := want[start+offset]
+						if int64(window.SourceRows[offset]) != source || len(row) != 2 || row[0] != strconv.FormatInt(source, 10) || row[1] != values[(source-1)%int64(len(values))] {
+							t.Fatalf("small sort differs at %d: got %q, want source %d", start+offset, row, source)
+						}
+					}
+				}
 			})
 		}
+	}
+	if hashSortSource(t, path) != largeHash || hashSortSource(t, smallPath) != smallHash {
+		t.Fatal("sorting changed a source file")
 	}
 }
