@@ -9,7 +9,7 @@ import { startRSSSampler } from '../ui/rss-sampler.mjs';
 const root = resolve('.cache/large-workflows');
 await mkdir(root, { recursive: true });
 const engine = process.env.WORKFLOW_ENGINE || 'sqlite';
-if (!['sqlite', 'duckdb'].includes(engine)) throw new Error(`Unknown probe engine: ${engine}`);
+if (!['sqlite', 'duckdb', 'native'].includes(engine)) throw new Error(`Unknown probe engine: ${engine}`);
 const binary = resolve(root, engine === 'duckdb' ? 'duckdb-probe' : 'workflow-probe');
 const buildArgs = engine === 'duckdb'
   ? ['-C', 'experiments/duckdb', 'build', '-o', binary, '.']
@@ -26,7 +26,7 @@ for (const path of [...new Set(sourcePaths)].sort()) {
 execFileSync('go', buildArgs, { stdio: 'inherit', env: { ...process.env, GOCACHE: resolve('.cache/go-build') } });
 const binaryBytes = (await stat(binary)).size;
 const buildInfo = execFileSync('go', ['version', '-m', binary], { encoding: 'utf8' });
-const child = spawn(binary, ['-cache', root, '-wait', ...process.argv.slice(2)], { stdio: ['pipe', 'pipe', 'inherit'] });
+const child = spawn(binary, ['-cache', root, '-wait', ...(engine === 'native' ? ['-engine', 'native'] : []), ...process.argv.slice(2)], { stdio: ['pipe', 'pipe', 'inherit'] });
 const exit = once(child, 'exit');
 let sampler;
 let result;

@@ -27,6 +27,12 @@ The current direction is `Go core + browser-grade Canvas UI`, with the desktop s
 
 ## Run
 
+Use Go 1.24 or newer. The approved large-file query engine uses DuckDB through
+CGO; its package/tests require `CGO_ENABLED=1` and a C/C++ toolchain (Xcode Command
+Line Tools on the macOS reference machine). The native query foundation is being
+integrated under the [large-file workflow goal](docs/next-goal-large-file-workflows.md);
+the existing UI restrictions are not claimed fixed by the engine package alone.
+
 Format and test:
 
 ```sh

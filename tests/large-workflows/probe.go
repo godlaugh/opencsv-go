@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"flag"
+	"fmt"
 	"os"
 	"os/signal"
 	"runtime"
@@ -19,6 +20,7 @@ func main() {
 	path := flag.String("csv", "", "existing deterministic C1 CSV fixture")
 	root := flag.String("cache", "", "existing scratch parent")
 	keys := flag.Int("keys", 1, "one or three sort keys")
+	engine := flag.String("engine", "sqlite", "sqlite baseline or integrated native sort")
 	xlsxPath := flag.String("xlsx", "", "XS workbook for streaming preview")
 	xlsxRows := flag.Int("xlsx-rows", 160, "XS rows to verify; zero scans the entire sheet")
 	generate := flag.String("generate-xs", "", "create deterministic XS fixture; refuses overwrite")
@@ -41,12 +43,27 @@ func main() {
 	case *xlsxPath != "":
 		result, err = previewXS(ctx, *xlsxPath, *root, *xlsxRows)
 	default:
+		var info queryview.EngineInfo
 		result, err = workflowprobe.SortCSV(ctx, *path, *root, *keys, func(ctx context.Context, root string, keys int) (workflowprobe.Store, error) {
-			return queryview.New(ctx, root, keys)
+			if *engine == "native" {
+				store, err := queryview.New(ctx, root, keys)
+				if err == nil {
+					info = store.Info()
+				}
+				return store, err
+			}
+			if *engine != "sqlite" {
+				return nil, fmt.Errorf("unknown probe engine %q", *engine)
+			}
+			return queryview.NewSQLite(ctx, root, keys)
 		}, emit)
 		if err == nil {
 			result["experiment"] = "sqlite-projected-key-sort"
 			result["cacheKiB"] = queryview.CacheKiB
+			if *engine == "native" {
+				delete(result, "cacheKiB")
+				result["experiment"], result["engine"] = "integrated-native-projected-key-sort", info
+			}
 		}
 	}
 	if err != nil {

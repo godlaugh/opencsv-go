@@ -86,13 +86,15 @@ WORKFLOW_RUN=checkpoint1-sort-three-covering node tests/large-workflows/run-prob
 
 Decision: the existing pure-Go SQLite candidate is not selected for production
 global sorting at these measured throughputs. The user explicitly authorized an
-isolated DuckDB comparison on 2026-11-11. Its dependencies are confined to
-`experiments/duckdb/go.mod`; the product's root `go.mod` remains unchanged.
+isolated DuckDB comparison on 2026-11-11. At comparison commit `25bf276`, its
+dependencies were confined to `experiments/duckdb/go.mod` and root `go.mod` was
+unchanged. The approved follow-up now adds the pinned driver to the root module.
 The [official Go client](https://duckdb.org/docs/current/clients/go/overview) and
 [memory/spill design](https://duckdb.org/2024/07/09/memory-management) identify it
 as a candidate, not evidence that it meets our correctness/resource/latency gates.
 The user authorized production integration after reviewing the comparison below.
-That integration is next; the comparison's positive results are not product acceptance.
+The query-package foundation is now integrated; source/job/UI integration remains
+unfinished. The comparison's positive results are not product acceptance.
 
 ## Authorized DuckDB Comparison
 
@@ -174,13 +176,63 @@ resolved only the dependencies needed for this Mac. Other native platforms are
 not certified by this experiment.
 
 The user explicitly authorized production integration on this evidence on
-2026-11-11, including CGO/native binary and RSS tradeoffs. This checkpoint commit
-still keeps DuckDB isolated; subsequent implementation will connect the approved
-engine at the internal query boundary. No LQ/LQP item is marked passed.
+2026-11-11, including CGO/native binary and RSS tradeoffs. Commit `25bf276` preserves
+that isolated comparison; the following package integration is described below.
+No LQ/LQP item is marked passed.
 
 ```sh
 GOCACHE="$PWD/.cache/go-build" go -C experiments/duckdb test ./... -count=1
 WORKFLOW_ENGINE=duckdb WORKFLOW_RUN=checkpoint1-duckdb-spill-64 node tests/large-workflows/run-probe.mjs -csv .cache/alpha/1gb.csv -keys 3 -memory 64MiB
+```
+
+## Native Query Foundation
+
+`pkg/queryview.New` now selects the approved DuckDB engine. `NewSQLite` preserves
+the original comparator baseline; no user-facing engine choice is added. Root
+dependencies pin the same driver/native versions, and the README records the
+CGO/toolchain requirement. The document manager and browser query controls are
+**not yet connected**, so existing size/query restrictions are not claimed fixed.
+
+The production package hardens the spike with input validation, failed-build
+poisoning, context-aware commits, immutable concurrent windows and owned cleanup.
+An initial test exposed native database-URI/WAL interpretation of `?` in cache
+paths. The implementation uses a disposable catalog plus an explicitly owned
+spill directory, with no filesystem path embedded in its DSN. Cache paths with
+spaces, apostrophes, `#` and `?` are tested through real spill and cleanup.
+
+A 100,000-row, 1 KiB-key test also exposed uncommitted appender accumulation:
+the 64 MiB buffer setting alone was insufficient to force table spill before a
+large row group completed. The builder now commits approximately every 2 MiB of
+projected input (a single larger key is not truncated or silently rejected).
+The test now observes spill before sorting, validates all output rows and checks
+that sealing frees native storage. A successful seal closes all native handles
+and retains only the 8-byte-per-row mapping. It does not retain the engine for
+every finished view. No partial map is readable after cancellation or I/O failure.
+
+Initial integrated three-key run before those final batch/release changes:
+14.818 s, peak observed RSS 207.17 MiB, retained scratch 757,979,648 bytes.
+After bounded batches and early release, three fresh-process repeats were:
+
+| Keys | Run 1 | Run 2 | Run 3 | Maximum Observed Backend RSS |
+| --- | --- | --- | --- | --- |
+| 1 | 8.438 s | 8.252 s | 8.550 s | 198.72 MiB |
+| 3 | 16.399 s | 16.272 s | 16.418 s | 199.03 MiB |
+
+All six complete permutation/order oracles and ordered-row-ID digests match the
+isolated experiment. Retained scratch is exactly **40,000,000 bytes** for each
+five-million-row result, not a claim about peak temporary usage. Native shutdown
+and key-store cleanup are included in seal timing. Evidence:
+`checkpoint1-integrated-native-three.json` and
+`checkpoint1-native-bounded-{1,3}-{1,2,3}.json` under `.cache/large-workflows/`.
+
+The last three-key run had an RSS sampling gap of **186.118 ms**; all other runs'
+gaps were <= 80.162 ms. These samples and the slower oracle phase are preserved.
+The observed peaks are not a formal resource pass across missing intervals.
+Production UI/performance acceptance and precise peak-scratch accounting remain
+pending, including C10 and the complete XLSX matrix.
+
+```sh
+WORKFLOW_ENGINE=native WORKFLOW_RUN=checkpoint1-native-bounded-3-1 node tests/large-workflows/run-probe.mjs -csv .cache/alpha/1gb.csv -keys 3
 ```
 
 ## XLSX Shared-String Feasibility
@@ -257,8 +309,29 @@ No visible browser, physical input, system clipboard, Yomado screen creation or
 display changes occurred. Natural probes run serially without concurrent test
 CPU workloads; later unit/race/baseline runs are separate.
 
-Disk availability is approximately 40 GiB after initial fixtures. C10 generation
-and full spill acceptance still require the space check in the accepted plan.
+### Capacity Correction
+
+The initial request to clear another 21 GiB relied on `df` alone and was premature.
+After the user reported Finder's >180 GB available figure, the same project volume
+was checked using `diskutil info` and Foundation volume resource values:
+
+| Metric | Observed Bytes | Meaning |
+| --- | --- | --- |
+| APFS container free (`diskutil`) | 41,869,004,800 | Immediately free at that sample |
+| Foundation available capacity | 41,865,564,160 | Approximately 39 GiB immediately free |
+| Available for important usage | 183,334,951,291 | Approximately 183.3 decimal GB |
+| Available for opportunistic usage | 161,826,924,679 | Approximately 161.8 decimal GB |
+
+The first restricted Foundation query returned zero for the last two metrics;
+the read-only authorized rerun returned the values above. Those zeroes were not
+treated as real capacity. Apple's [storage-capacity guidance](https://developer.apple.com/documentation/foundation/checking-volume-storage-capacity)
+and [available/purgeable space explanation](https://support.apple.com/en-ie/guide/disk-utility/dskutl1005/mac)
+support distinguishing immediately free space from system-reclaimable availability.
+The earlier cleanup request is withdrawn; C10 is **not currently blocked by
+storage**. Generation still needs a fresh capacity/peak-scratch estimate, 5 GiB
+reserve, runtime disk-full handling and owned-file cleanup. No snapshots, user
+files or unrelated caches were deleted, and no desktop was opened for this check.
+
 All LQ-01 through LQ-12 and LQP-01 through LQP-08 remain **pending**. The goal
 remains active; do not stop at these feasibility results or call browsing alone
 complete. Final acceptance and the user trial guide are not yet delivered.

@@ -97,6 +97,16 @@ contains projected encoded keys plus source/ordinal IDs, not the complete table.
 An ordered row-ID file is published only after the complete output is materialized.
 This is an experiment, not an engine-selection or performance-acceptance result.
 
+Following the comparison and explicit user approval on 2026-11-11, `queryview.New`
+now uses DuckDB; `NewSQLite` retains the baseline. The native sort builder uses a
+64 MiB buffer-manager budget, one worker, private spill storage and approximately
+2 MiB commit batches. The buffer setting is not a total RSS guarantee. Engine
+external access and extension loading are disabled after private spill setup.
+Failed builds cannot be reused or published. A successful seal joins/releases
+native handles and key storage, retaining only the immutable paged row-ID file.
+Readers must be joined before the owner closes a view. Session/job/UI integration
+and the complete resource/latency gates are still required.
+
 ## Evidence and Compatibility
 
 Checkpoint 1 gathers baseline behavior, 1 GB sort/spill metrics and XLSX shared-string

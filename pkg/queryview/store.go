@@ -2,99 +2,140 @@ package queryview
 
 import (
 	"bufio"
-	"bytes"
 	"context"
-	"database/sql"
+	"database/sql/driver"
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"io"
+	"io/fs"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
 
-	_ "modernc.org/sqlite"
+	duckdb "github.com/duckdb/duckdb-go/v2"
 )
 
-const CacheKiB = 8192
-const MaxWindowRows = 4096
-const insertBatchRows = 128
+const NativeMemoryLimitBytes = 64 << 20
+const nativeAppendBatchBytes = 2 << 20
 
-// Store has a single writer until Seal; after Seal, Window supports concurrent readers.
-// Close must follow joining all users. Only Store's private temporary directory is removed.
+type EngineInfo struct {
+	Name             string `json:"name"`
+	Version          string `json:"version"`
+	MemoryLimitBytes int64  `json:"memoryLimitBytes"`
+	Threads          int    `json:"threads"`
+}
+
+// Store owns disposable native sort storage. Append/Seal/Close have one owner;
+// sealed Window calls may run concurrently. The owner joins readers before Close.
 type Store struct {
 	dir          string
-	db           *sql.DB
-	tx           *sql.Tx
-	insert       *sql.Stmt
-	bulk         *sql.Stmt
-	pending      []any
-	pendingBytes int
+	connector    *duckdb.Connector
+	conn         *duckdb.Conn
+	appender     *duckdb.Appender
 	view         *os.File
+	values       []driver.Value
 	keys         int
 	rows         int64
+	pendingBytes int
+	version      string
+	inTx         bool
 	sealed       bool
 	closed       bool
 	failed       error
 }
 
-func New(ctx context.Context, root string, keys int) (*Store, error) {
+func New(ctx context.Context, root string, keys int) (_ *Store, err error) {
 	if keys < 1 || keys > 64 {
 		return nil, errors.New("sort requires 1 to 64 keys")
 	}
-	dir, err := os.MkdirTemp(root, "opencsv-view-*")
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if root == "" {
+		root = os.TempDir()
+	}
+	root, err = filepath.Abs(root)
 	if err != nil {
 		return nil, err
 	}
-	store := &Store{dir: dir, keys: keys}
+	dir, err := os.MkdirTemp(root, "opencsv-native-view-*")
+	if err != nil {
+		return nil, err
+	}
+	s := &Store{dir: dir, keys: keys, values: make([]driver.Value, keys+2)}
 	defer func() {
 		if err != nil {
-			_ = store.Close()
+			err = errors.Join(err, s.Close())
 		}
 	}()
-	store.db, err = sql.Open("sqlite", filepath.Join(dir, "keys.sqlite"))
+	options := url.Values{
+		"memory_limit": {"64MiB"}, "threads": {"1"},
+		"autoload_known_extensions":    {"false"},
+		"autoinstall_known_extensions": {"false"}, "preserve_insertion_order": {"false"},
+	}
+	// The catalog is disposable; table buffers spill to the owned directory.
+	// Keep filesystem names out of database URIs ('?' and '#' are valid path bytes).
+	s.connector, err = duckdb.NewConnector("?"+options.Encode(), nil)
 	if err != nil {
 		return nil, err
 	}
-	store.db.SetMaxOpenConns(1)
-	// This database is disposable scratch, not a user document or durable transaction log.
-	for _, statement := range []string{"PRAGMA journal_mode=OFF", "PRAGMA synchronous=OFF", "PRAGMA temp_store=FILE", "PRAGMA mmap_size=0", fmt.Sprintf("PRAGMA cache_size=-%d", CacheKiB)} {
-		if _, err = store.db.ExecContext(ctx, statement); err != nil {
+	raw, err := s.connector.Connect(ctx)
+	if err != nil {
+		return nil, err
+	}
+	s.conn = raw.(*duckdb.Conn)
+	literal := func(value string) string { return "'" + strings.ReplaceAll(value, "'", "''") + "'" }
+	for _, statement := range []string{
+		"SET temp_directory = " + literal(filepath.Join(dir, "spill")),
+		"SET enable_external_access = false",
+	} {
+		if _, err = s.conn.ExecContext(ctx, statement, nil); err != nil {
 			return nil, err
 		}
 	}
-	columns := []string{"ordinal INTEGER PRIMARY KEY", "source INTEGER NOT NULL"}
-	placeholders := []string{"?", "?"}
-	for index := 0; index < keys; index++ {
-		columns = append(columns, fmt.Sprintf("k%d BLOB NOT NULL", index))
-		placeholders = append(placeholders, "?")
-	}
-	if _, err = store.db.ExecContext(ctx, "CREATE TABLE keys ("+strings.Join(columns, ",")+")"); err != nil {
-		return nil, err
-	}
-	store.tx, err = store.db.BeginTx(ctx, nil)
+	metadata, err := s.conn.QueryContext(ctx, "SELECT version(), current_setting('temp_directory')", nil)
 	if err != nil {
 		return nil, err
 	}
-	store.insert, err = store.tx.PrepareContext(ctx, "INSERT INTO keys VALUES ("+strings.Join(placeholders, ",")+")")
+	values := make([]driver.Value, 2)
+	err = metadata.Next(values)
+	err = errors.Join(err, metadata.Close())
 	if err != nil {
 		return nil, err
 	}
-	groups := make([]string, insertBatchRows)
-	for index := range groups {
-		groups[index] = "(" + strings.Join(placeholders, ",") + ")"
+	s.version, _ = values[0].(string)
+	spill, ok := values[1].(string)
+	if !ok {
+		return nil, errors.New("native spill directory is unavailable")
 	}
-	store.bulk, err = store.tx.PrepareContext(ctx, "INSERT INTO keys VALUES "+strings.Join(groups, ","))
-	if err != nil {
+	relative, err := filepath.Rel(dir, spill)
+	if err != nil || relative == ".." || strings.HasPrefix(relative, ".."+string(os.PathSeparator)) {
+		return nil, errors.New("native spill directory is outside owned scratch")
+	}
+	columns := []string{"ordinal BIGINT NOT NULL", "source BIGINT NOT NULL"}
+	for key := range keys {
+		columns = append(columns, fmt.Sprintf("k%d BLOB NOT NULL", key))
+	}
+	if _, err = s.conn.ExecContext(ctx, "CREATE TABLE keys ("+strings.Join(columns, ",")+")", nil); err != nil {
 		return nil, err
 	}
-	return store, nil
+	if err = s.beginBatch(ctx); err != nil {
+		return nil, err
+	}
+	return s, nil
 }
 
-func (store *Store) Append(ctx context.Context, sourceRow int64, keys ...[]byte) error {
-	if store.closed || store.sealed || store.failed != nil {
+func (s *Store) Info() EngineInfo {
+	return EngineInfo{Name: "duckdb", Version: s.version, MemoryLimitBytes: NativeMemoryLimitBytes, Threads: 1}
+}
+
+func (s *Store) Append(ctx context.Context, source int64, keys ...[]byte) error {
+	if s.closed || s.sealed || s.failed != nil {
 		return errors.New("sort store is not writable")
 	}
-	if len(keys) != store.keys || sourceRow < 0 {
+	if source < 0 || len(keys) != s.keys {
 		return errors.New("invalid sort row")
 	}
 	for _, key := range keys {
@@ -105,178 +146,208 @@ func (store *Store) Append(ctx context.Context, sourceRow int64, keys ...[]byte)
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	store.pending = append(store.pending, store.rows, sourceRow)
+	s.values[0], s.values[1] = s.rows, source
+	for key, value := range keys {
+		s.values[key+2] = value
+	}
+	err := s.appender.AppendRow(s.values...)
+	clear(s.values)
+	if err != nil {
+		s.failed = err
+		return err
+	}
+	s.rows++
+	s.pendingBytes += 16
 	for _, key := range keys {
-		store.pending = append(store.pending, bytes.Clone(key))
-		store.pendingBytes += len(key)
+		s.pendingBytes += len(key)
 	}
-	store.rows++
-	if len(store.pending)/(store.keys+2) == insertBatchRows || store.pendingBytes >= 2<<20 {
-		return store.flush(ctx)
-	}
-	return nil
-}
-
-func (store *Store) flush(ctx context.Context) error {
-	if len(store.pending) == 0 {
-		return nil
-	}
-	width := store.keys + 2
-	var err error
-	if len(store.pending)/width == insertBatchRows {
-		_, err = store.bulk.ExecContext(ctx, store.pending...)
-	} else {
-		for start := 0; start < len(store.pending) && err == nil; start += width {
-			_, err = store.insert.ExecContext(ctx, store.pending[start:start+width]...)
+	if s.pendingBytes >= nativeAppendBatchBytes {
+		if err := s.finishBatch(ctx); err != nil {
+			s.failed = err
+			return err
+		}
+		if err := s.beginBatch(ctx); err != nil {
+			s.failed = err
+			return err
 		}
 	}
-	if err != nil {
-		store.failed = err
-		return err
-	}
-	clear(store.pending)
-	store.pending = store.pending[:0]
-	store.pendingBytes = 0
 	return nil
 }
 
-// Seal builds a complete, paged row-ID mapping. A failed build is never readable.
-func (store *Store) Seal(ctx context.Context) error {
-	if store.closed || store.sealed || store.failed != nil {
+func (s *Store) beginBatch(ctx context.Context) error {
+	if _, err := s.conn.ExecContext(ctx, "BEGIN TRANSACTION", nil); err != nil {
+		return err
+	}
+	s.inTx = true
+	var err error
+	s.appender, err = duckdb.NewAppenderFromConn(s.conn, "", "keys")
+	return err
+}
+
+// Bound uncommitted appender data as well as the engine's buffer-manager budget.
+func (s *Store) finishBatch(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	err := s.appender.Close()
+	s.appender = nil
+	if err != nil {
+		return err
+	}
+	if _, err := s.conn.ExecContext(ctx, "COMMIT", nil); err != nil {
+		return err
+	}
+	s.inTx = false
+	s.pendingBytes = 0
+	return nil
+}
+
+// Seal publishes only a complete, flushed row map. Any failure poisons the build.
+func (s *Store) Seal(ctx context.Context) error {
+	if s.closed || s.sealed || s.failed != nil {
 		return errors.New("sort store cannot be sealed")
 	}
-	if err := store.seal(ctx); err != nil {
-		store.failed = err
+	if err := s.seal(ctx); err != nil {
+		s.failed = err
 		return err
 	}
-	store.sealed = true
+	s.sealed = true
 	return nil
 }
 
-func (store *Store) seal(ctx context.Context) error {
-	if err := store.flush(ctx); err != nil {
+func (s *Store) seal(ctx context.Context) (err error) {
+	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if err := store.bulk.Close(); err != nil {
+	if err := s.finishBatch(ctx); err != nil {
 		return err
 	}
-	store.bulk = nil
-	if err := store.insert.Close(); err != nil {
-		return err
+	order := make([]string, s.keys)
+	for key := range s.keys {
+		order[key] = fmt.Sprintf("k%d", key)
 	}
-	store.insert = nil
-	if err := store.tx.Commit(); err != nil {
-		return err
-	}
-	store.tx = nil
-	keys := make([]string, 0, store.keys+1)
-	for index := 0; index < store.keys; index++ {
-		keys = append(keys, fmt.Sprintf("k%d", index))
-	}
-	keys = append(keys, "ordinal")
-	order := strings.Join(keys, ",")
-	if _, err := store.db.ExecContext(ctx, "CREATE INDEX ordered ON keys ("+order+",source)"); err != nil {
-		return err
-	}
-	rows, err := store.db.QueryContext(ctx, "SELECT source FROM keys ORDER BY "+order)
+	order = append(order, "ordinal")
+	rows, err := s.conn.QueryContext(ctx, "SELECT source FROM keys ORDER BY "+strings.Join(order, ","), nil)
 	if err != nil {
 		return err
 	}
-	defer rows.Close()
-	store.view, err = os.OpenFile(filepath.Join(store.dir, "rows.bin"), os.O_RDWR|os.O_CREATE|os.O_EXCL, 0o600)
+	defer func() {
+		if rows != nil {
+			err = errors.Join(err, rows.Close())
+		}
+	}()
+	s.view, err = os.OpenFile(filepath.Join(s.dir, "rows.bin"), os.O_CREATE|os.O_EXCL|os.O_RDWR, 0o600)
 	if err != nil {
 		return err
 	}
-	writer := bufio.NewWriterSize(store.view, 256<<10)
-	var raw [8]byte
-	var count int64
-	for rows.Next() {
+	writer := bufio.NewWriterSize(s.view, 256<<10)
+	values := make([]driver.Value, 1)
+	var encoded [8]byte
+	var written int64
+	for {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		var source int64
-		if err := rows.Scan(&source); err != nil {
+		if err := rows.Next(values); err != nil {
+			if err == io.EOF {
+				break
+			}
 			return err
 		}
-		binary.LittleEndian.PutUint64(raw[:], uint64(source))
-		if _, err := writer.Write(raw[:]); err != nil {
+		row, ok := values[0].(int64)
+		if !ok {
+			return errors.New("native sort returned a non-integer source ID")
+		}
+		binary.LittleEndian.PutUint64(encoded[:], uint64(row))
+		if _, err := writer.Write(encoded[:]); err != nil {
 			return err
 		}
-		count++
+		written++
 	}
-	if err := rows.Err(); err != nil {
-		return err
-	}
-	if count != store.rows {
+	if written != s.rows {
 		return errors.New("incomplete sort mapping")
 	}
-	return writer.Flush()
+	if err := writer.Flush(); err != nil {
+		return err
+	}
+	err = rows.Close()
+	rows = nil
+	if err = errors.Join(err, ctx.Err()); err != nil {
+		return err
+	}
+	// Immutable views only need the row map, not retained key tables or buffers.
+	return errors.Join(s.closeNative(), ctx.Err())
 }
 
-func (store *Store) Window(start int64, count int) ([]int64, error) {
-	if store.closed || !store.sealed || store.failed != nil {
+func (s *Store) Window(start int64, count int) ([]int64, error) {
+	if s.closed || !s.sealed || s.failed != nil {
 		return nil, errors.New("sort view is not ready")
 	}
 	if start < 0 || count < 0 || count > MaxWindowRows {
 		return nil, errors.New("invalid sort window")
 	}
-	if start >= store.rows {
+	if start >= s.rows {
 		return []int64{}, nil
 	}
-	count = int(min(int64(count), store.rows-start))
-	raw := make([]byte, count*8)
-	if _, err := store.view.ReadAt(raw, start*8); err != nil {
+	count = int(min(int64(count), s.rows-start))
+	data := make([]byte, count*8)
+	if _, err := s.view.ReadAt(data, start*8); err != nil {
 		return nil, err
 	}
-	result := make([]int64, count)
-	for index := range result {
-		result[index] = int64(binary.LittleEndian.Uint64(raw[index*8:]))
+	rows := make([]int64, count)
+	for index := range rows {
+		rows[index] = int64(binary.LittleEndian.Uint64(data[index*8:]))
 	}
-	return result, nil
+	return rows, nil
 }
 
-func (store *Store) Rows() int64 { return store.rows }
+func (s *Store) Rows() int64 { return s.rows }
 
-func (store *Store) DiskBytes() (int64, error) {
-	entries, err := os.ReadDir(store.dir)
-	if err != nil {
-		return 0, err
-	}
-	var total int64
-	for _, entry := range entries {
-		info, err := entry.Info()
-		if err != nil {
-			return 0, err
+func (s *Store) DiskBytes() (int64, error) {
+	var size int64
+	err := filepath.WalkDir(s.dir, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return err
 		}
-		total += info.Size()
-	}
-	return total, nil
+		info, err := entry.Info()
+		if err == nil {
+			size += info.Size()
+		}
+		return err
+	})
+	return size, err
 }
 
-func (store *Store) Close() error {
-	if store.closed {
+func (s *Store) Close() error {
+	if s.closed {
 		return nil
 	}
-	store.closed = true
-	var errs []error
-	if store.bulk != nil {
-		errs = append(errs, store.bulk.Close())
+	s.closed = true
+	err := s.closeNative()
+	if s.view != nil {
+		err = errors.Join(err, s.view.Close())
 	}
-	if store.insert != nil {
-		errs = append(errs, store.insert.Close())
+	return errors.Join(err, os.RemoveAll(s.dir))
+}
+
+func (s *Store) closeNative() error {
+	var err error
+	if s.appender != nil {
+		err = errors.Join(err, s.appender.Close())
+		s.appender = nil
 	}
-	if store.tx != nil {
-		err := store.tx.Rollback()
-		if !errors.Is(err, sql.ErrTxDone) {
-			errs = append(errs, err)
-		}
+	if s.inTx {
+		_, rollbackErr := s.conn.ExecContext(context.Background(), "ROLLBACK", nil)
+		err = errors.Join(err, rollbackErr)
+		s.inTx = false
 	}
-	if store.view != nil {
-		errs = append(errs, store.view.Close())
+	if s.conn != nil {
+		err = errors.Join(err, s.conn.Close())
+		s.conn = nil
 	}
-	if store.db != nil {
-		errs = append(errs, store.db.Close())
+	if s.connector != nil {
+		err = errors.Join(err, s.connector.Close())
+		s.connector = nil
 	}
-	errs = append(errs, os.RemoveAll(store.dir))
-	return errors.Join(errs...)
+	return err
 }

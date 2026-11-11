@@ -50,6 +50,10 @@ includes 100 MB/1 GB/10 GB CSV, million-row and multi-sheet/shared-string-heavy
 XLSX, correct complete results, first-use latency, cancellation and bounded RAM/disk.
 All LQ/LQP gates are pending. This plan advances M1/M4/M6 without renumbering or
 declaring them complete; no MyGo, desktop-shell or M7 work is started.
+Measured SQLite/DuckDB comparison, exact sort keys and bounded XLSX shared-string
+decoding are implemented. The user approved DuckDB integration; the native query
+foundation now lives in the Go package, but the source/job/UI workflow is not yet
+connected. See [the active verification ledger](large-file-workflows-verification.md).
 
 ## M0: Foundation
 

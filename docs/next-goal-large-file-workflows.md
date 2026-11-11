@@ -221,10 +221,18 @@ execution. Continuously sample server/page RSS at <= 100 ms intervals, record
 actual gaps, peak heap, temp bytes and process ownership; missed samples are not
 discarded to pass a memory gate. Include browser/network buffers for file input.
 
-Planning-time disk availability is approximately 41 GiB. Before generating C10,
-inventory existing task-owned fixtures and estimate source + peak scratch + oracle
-space with at least 5 GiB reserved. Plan for approximately 60 GiB free, or an
-explicitly chosen cache/test volume. Run large fixtures serially and reuse them.
+The initial `df` reading was approximately 39-41 GiB of immediately free space,
+not macOS's full available capacity. After the user reported Finder's larger
+value, read-only Foundation queries on the same volume returned 183.3 GB available
+for important usage and 161.8 GB for opportunistic usage (2026-11-11). The earlier
+request to clear another 21 GiB was withdrawn; storage is not currently blocked.
+Before generating C10, inventory existing task-owned fixtures and estimate
+source + peak scratch + oracle space with at least 5 GiB reserved. Plan for
+approximately 60 GiB of usable capacity, or an explicitly chosen cache/test
+volume. On APFS distinguish immediately free from system-reclaimable available
+capacity; zero/unavailable results from a restricted process are not proof of
+zero capacity. Retain runtime disk-full handling and never force-delete snapshots
+or other files to manufacture space. Run large fixtures serially and reuse them.
 Do not delete unrelated files or silently skip C10/XLSX for lack of disk space;
 record an environment blocker and request the needed space/volume.
 
