@@ -7,6 +7,11 @@ Prerequisite: the bounded [local Alpha](alpha-verification.md) is accepted.
 Execution evidence is tracked in [large-file-read-verification.md](large-file-read-verification.md).
 No new acceptance case is considered passed until its evidence is recorded.
 
+Historical scope only: the user's subsequent product clarification prioritizes
+large-file search/filter/sort on CSV and `.xlsx`, not browsing alone. The planned
+[next workflow goal](next-goal-large-file-workflows.md) replaces the query exclusions
+and product-size boundaries below for future execution; it is not yet implemented.
+
 ## Objective
 
 Make local-path CSV/TSV files around 1 GB useful before full indexing finishes:

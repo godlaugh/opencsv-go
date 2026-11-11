@@ -1,0 +1,109 @@
+# Large-File Workflow Contract
+
+Status: checkpoint 1 contract, 2026-11-11; not a claim of implementation or acceptance.
+Scope: [accepted goal](next-goal-large-file-workflows.md).
+
+## Source and Ownership
+
+- A source has an opaque ID, generation, display name, source kind and optional
+  original path. Only explicit local paths represent save-back destinations.
+  A browser File supplies immutable byte ranges through a bounded transport,
+  never a guessed absolute path. Ingestion/staging belongs to that source.
+- A local source generation includes file identity, size and modification metadata.
+  Uploaded ranges belong to a declared size/version and are sealed before being
+  treated as a complete source. Missing bytes are pending, not EOF. Closing the
+  source aborts range requests and joins its workers before owned storage removal.
+- An XLSX worksheet ID belongs to a source generation. Shared strings belong to
+  the workbook; sheet stores and views belong to the selected worksheet. Switching
+  sheets never relabels a previous sheet's rows. Original ZIP bytes are unchanged.
+- Temporary artifacts live in a task-owned directory with an ownership manifest.
+  Cleanup operates on owned paths only. Reusable caches need a verified source
+  fingerprint; a filename alone is not identity. Source paths are never cleanup targets.
+
+## Jobs and Views
+
+Every job carries `{documentId, sourceGeneration, sheetId, viewVersion, jobId}`.
+Its immutable parameters include query scope, predicates, sort keys and semantic
+version. A client must reject any response that does not match its active tuple.
+
+States: queued, preparing, running, ready, cancelled, failed, stale. Progress
+includes phase, processed bytes/rows, known totals and whether totals are final.
+Unknown totals remain unknown. A completed search with zero hits differs from
+an incomplete search whose current match count is zero.
+
+Search/filter publish append-only batches of completed records. Sort retains the
+previous view while building its complete ordered mapping; only an atomic ready
+publication replaces it. Cancelling/superseding a sort cannot replace the old
+view with a prefix. A job owns its readers, database statements and scratch files;
+terminal status follows worker termination, not merely cancellation acknowledgment.
+
+Source row IDs are unsigned logical record coordinates including the header where
+present. UI data ordinals exclude the header. Views map visible ordinals to source
+row IDs; they never copy all cell values into the browser. Mapping pages carry
+the source generation and view version. Missing sparse XLSX cells remain empty
+at their real coordinates; sheet gaps are not collapsed.
+
+Search defaults to the active view and has explicit whole-file scope. Filtering
+rebuilds membership from the source and reapplies active sort keys. Stable sort
+ties preserve the input view's ordinal. Clear View removes predicates and sort
+keys and restores source order. Persist query definitions, never stale row-ID maps.
+
+## Ordering Version 1
+
+The same contract applies to small and large query paths when integrated.
+
+- Text uses case-sensitive UTF-8 lexical ordering, preserving original cell values.
+- Number normalizes full-width ASCII numeric characters, surrounding whitespace
+  and valid grouped thousands separators. Signed decimals and decimal exponents
+  compare exactly, without float64 conversion. Numeric-equivalent representations
+  such as `001`, `1.0` and `1e0` tie; they are not rewritten in the document.
+- Date uses the application's documented supported date formats, normalized to a
+  deterministic instant; timezone-free dates use UTC, never local process timezone.
+- Length compares Unicode code-point counts, not UTF-8 bytes.
+- Auto uses a fixed category order: numbers, dates, then text. Within a category,
+  use its typed comparator. It does not change type based on the other operand,
+  avoiding non-transitive pairwise inference. The UI must expose this policy.
+- In typed Number/Date modes, valid values come first, then nonblank invalid
+  values in text order, then blank/missing values. Blank means absent or empty;
+  whitespace-only text is not silently dropped. Blank/invalid category placement
+  is the same for ascending and descending; direction reverses values within
+  each category. Auto category placement is likewise fixed in both directions.
+- Equal keys retain input-view ordinal, including numerically equal text. The
+  ordinal is the final stable key after every requested column key.
+- NaN and infinities are invalid numeric values, not sortable finite numbers.
+  Exponent arithmetic must be checked; malformed/overflowing syntax cannot
+  allocate an exponent-sized number or crash a comparator.
+
+Order-preserving key encoding may normalize values once and let a proven disk
+engine order keys. Property tests compare numeric keys with an independent exact
+rational oracle and verify antisymmetry/transitivity, reverse direction, null
+placement and ties. Disk output must match a separate small in-memory oracle.
+
+## Resource Boundaries
+
+Source, shared-string, row-offset, match and view stores grow on disk rather than
+as one giant Go slice. RAM holds bounded buffers/pages; browser clean rows stay
+within 4,096. Window/match APIs are paginated and carry compact summaries. No full
+offset, match or filtered-row array in open/session/status JSON.
+
+Per-cell/record work checks context and storage errors. Valid long records use
+bounded staging/chunking where required, not silent truncation. A source may be
+larger than RAM. Real disk exhaustion and invalid formats remain explicit failures
+with a retained valid view and safe cancellation/cleanup.
+
+The initial sort experiment uses the existing SQLite dependency with a disposable
+file-backed database, bounded cache, disk temporary storage and no mmap. Input
+contains projected encoded keys plus source/ordinal IDs, not the complete table.
+An ordered row-ID file is published only after the complete output is materialized.
+This is an experiment, not an engine-selection or performance-acceptance result.
+
+## Evidence and Compatibility
+
+Checkpoint 1 gathers baseline behavior, 1 GB sort/spill metrics and XLSX shared-string
+preview metrics. Formal LQ/LQP acceptance still requires production integration,
+both formats, whole-result oracles and browser workflows. Background experiments
+cannot certify actual-display timing or system clipboard behavior.
+
+When query support is integrated, only the old query-disabled guards are replaced.
+Mutation/save/read-only and source-version protections remain. Record old-to-new
+test mapping, especially LF-06, before changing those assertions.

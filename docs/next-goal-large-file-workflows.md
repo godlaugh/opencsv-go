@@ -1,0 +1,306 @@
+# Next Goal: Fast Large-File CSV and Excel Workflows
+
+Status: active, started by the user on 2026-11-11. Checkpoint 1 in progress.
+No acceptance item has passed under this goal.
+Planned: 2026-11-11 against `bbac755`.
+Product direction: the user's 2026-11-11 clarification makes fast large-file
+opening, search, filtering and sorting the core product, not optional follow-up
+features. This plan supersedes the previous reading-only goal's restrictions on
+those operations for future work; it does not rewrite its historical results.
+
+## Objective
+
+Make large CSV/TSV and Excel `.xlsx` files genuinely useful through the normal
+Open action: quickly display real data, search the whole dataset, compose
+filters, sort the complete result, and navigate matches without freezing the UI
+or loading the entire dataset into memory. Both formats must complete the same
+end-to-end workflow before this goal is complete.
+
+The 10 MB threshold may select an internal strategy, but must not reject an
+otherwise supported file, disable search/filter/sort, or ask the user to choose
+a special large-file mode. Benchmark sizes are test workloads, not product caps.
+Resource budgets constrain memory, concurrency and temporary storage, not which
+file sizes the product is allowed to attempt.
+
+This is a substantial engine/workflow goal with six implementation checkpoints,
+not an error-message fix or a framework replacement. It advances the original
+M1, M4 and M6; M0-M7 numbering remains unchanged. It does not declare all those
+milestones complete or start M7.
+
+## Baseline and Gaps
+
+| Area | Actual baseline | Required outcome |
+| --- | --- | --- |
+| CSV opening | Local-path progressive preview/index/window support; uploads over 10 MB rejected in `pkg/appserver/server.go` and `pkg/document/access.go` | Ordinary file selection and local paths both work; automatic bounded ingestion, no size-policy rejection |
+| Search | `FindDetailedContext` has a streaming clean-file branch, but `canStreamFind` excludes large sessions; the response waits for the full scan | Progressive results, complete-dataset semantics, pageable matches and navigation |
+| Filters | Contains/value/SQL-predicate scans exist, but large sessions are excluded and `ViewRows []int` retains all matching source rows | Disk-backed or paged view mapping and interactive full-dataset filters |
+| Sort | `Sort` calls `recordsForSession`, then sorts an in-memory row mapping against all decoded records | Bounded-memory, cancellable global sorting with correct typed/stable ordering |
+| Index/window | Large offsets are server-side, but the 128 MiB offset ceiling can stop dense or larger files | Paging/spilling/sparse indexing instead of a fixed row-count stop; correct far windows |
+| XLSX | `DecodeFileWithOptions` reads the whole ZIP; `zipEntries` inflates every entry; decoded records/shared strings are retained | Stream only needed package parts; bounded shared-string lookup and sheet storage |
+| SQL dependency | Existing `modernc.org/sqlite`; SQL Console currently uses `:memory:` and `temp_store=MEMORY` | Reuse a proven disk-capable execution component where appropriate, not the current in-memory console path |
+| Frontend | Canvas/windowed rendering and system/light/dark themes already exist | Keep them; enable core query workflows through explicit capabilities, not a blanket large-file lock |
+
+Historical reading evidence at `0954430`: a 1,090,774,595-byte CSV reached a
+selectable screen in 118.9-277.6 ms and completed indexing in 2.90-3.03 s on the
+recorded M2 Max/64 GiB machine. This is not search/filter/sort or Excel evidence,
+nor a fresh performance result for the current UI. See
+[large-file-read-verification.md](large-file-read-verification.md).
+
+## Scope and Semantics
+
+- Required formats: CSV/TSV and `.xlsx`, including multiple worksheets. The user
+  explicitly confirmed `.xlsx` first on 2026-11-11. Legacy `.xls`/`.xlsb` are not
+  in this goal and must not be implied by the word Excel.
+- CSV correctness includes existing supported encodings/dialects on representative
+  files above 10 MB: UTF-8/BOM, UTF-16 LE/BE, GBK, Shift-JIS, Windows-1252;
+  comma/tab, LF/CRLF/CR, embedded delimiters/newlines, escaped quotes, ragged rows,
+  header/no-header and missing trailing newline. Use streaming normalization
+  when direct byte indexing is inappropriate. Never silently skip bad records.
+- Query operations do not modify the original file. Read-only source protection
+  must not disable search, filtering or sorting. Preserve existing small-file
+  editing; general large-file mutation/save/undo is a separate goal.
+- Search defaults to the current visible view, with an explicit whole-file scope;
+  before filters this is the whole dataset. Support column scope, case sensitivity,
+  whole-cell matching, regex, Chinese text and previous/next navigation.
+  Results beyond a first page remain reachable. Partial counts are labelled;
+  only EOF permits a final count or a definitive no-match result.
+- Filtering includes contains, exact values, blanks, numeric/date ranges, nested
+  AND/OR Builder conditions, and the existing supported row-predicate subset.
+  Distinct-value lists need pagination/search and honest counts at high cardinality.
+  General SQL joins/aggregation/console expansion is not required by this goal.
+- Sorting includes ascending/descending, stable multi-key ordering, and text,
+  number, date, length and automatic modes. Declare one deterministic column-level
+  policy for blanks, missing/invalid values and mixed types. Do not select a
+  comparator separately for each pair. Preserve numeric precision beyond 2^53
+  and decimal distinctions; leading zeros remain intact in displayed/source values.
+  Freeze and test this contract in checkpoint 1 for both small and large paths.
+- A sort result is global, not a sorted loaded prefix or top-N masquerading as
+  a complete view. Stable ties preserve the input view order. Sorting a filtered
+  view sorts all matches; changing a filter reapplies active sort keys. Clearing
+  both restores source order. Search highlights, selection and copy use the same
+  source-row/column mapping after every operation.
+- XLSX supports shared/inline/rich strings, sparse rows/cells, booleans, errors,
+  number/date formats including 1900/1904 date systems, cached formula values and
+  sheet selection. No formula recalculation, macro execution or linked-data fetch.
+  A missing formula cache is reported as unavailable, not silently treated as zero.
+  Merged cells retain actual stored values, not invented fill-down values.
+- Broad UI redesign, MyGo, desktop shells, installers, extensions/AI/M7, general
+  large-file editing and arbitrary SQL console parity remain out of scope.
+  Neither Excel nor global search/filter/sort may be deferred to satisfy this goal.
+
+## Implementation Direction
+
+Keep the Go core, local server and Canvas UI. Introduce only the source, job and
+view boundaries required by these workflows, rather than a repository-wide rewrite.
+
+1. **Unified source ingestion.** Direct paths and browser-selected files must
+   expose the same dataset capabilities. Browsers cannot supply an absolute
+   filesystem path: do not guess one from a name or require manual path entry as
+   the large-file workaround. Use bounded chunk/range transport and owned disk
+   staging as needed. Prioritize CSV preview bytes and XLSX ZIP metadata/needed
+   parts; a full browser upload must not be hidden outside the open timing.
+   Distinguish transport progress, parsing and query progress. Source upload
+   completion/sealing, cancellation and source identity need explicit ownership.
+2. **Bounded parsing/storage.** Reuse the CSV parser/matchers/predicate evaluator
+   where their contracts hold. Page or spill offsets, result row IDs, sort keys
+   and shared strings. Stream XLSX XML from `archive/zip` entries with
+   `encoding/xml`; do not pre-inflate unrelated sheets, images or all shared
+   strings into RAM. Use a disk-backed normalized sheet/row store when needed.
+3. **Progressive query jobs.** Own each operation by document, source generation,
+   worksheet, view version and query parameters. Append verified search/filter
+   batches with provisional counts, retain a valid prior view during sorting,
+   and atomically publish the final ordered mapping. New parameters cancel or
+   supersede old work; late batches cannot overwrite the current view.
+4. **Proven out-of-core sort.** First evaluate the already installed SQLite in
+   file-backed, bounded-cache mode for projected sort keys and row identifiers.
+   Do not load every cell into the existing in-memory SQL Console or assume a
+   pragma proves bounded RSS. In checkpoint 1, verify actual spill, comparator
+   correctness, preparation cost, cancellation and 1 GB throughput. Keep the
+   backend replaceable at the narrow query boundary. If it cannot meet the fixed
+   gates, document measurements and propose a proven alternative engine before
+   introducing a major dependency; do not hand-roll a database or weaken gates.
+5. **Existing UI integration.** Open/search/filter/sort use normal menus, column
+   controls and shortcuts. Progress/cancel/retry and incomplete-result states are
+   visible; engine names and file-size modes are not choices the user must make.
+   Capability checks separate source mutations from non-mutating queries.
+
+The disk-backed and streaming directions are supported by
+[SQLite temporary-index behavior](https://www.sqlite.org/tempfiles.html),
+[SQLite temp-store configuration](https://www.sqlite.org/pragma.html#pragma_temp_store),
+[Microsoft's large-spreadsheet streaming guidance](https://learn.microsoft.com/en-us/office/open-xml/spreadsheet/how-to-parse-and-read-a-large-spreadsheet)
+and [shared-string structure](https://learn.microsoft.com/en-us/office/open-xml/spreadsheet/working-with-the-shared-string-table).
+These establish available mechanisms, not evidence that this implementation is
+fast. Verify the installed engine/build and actual workload before committing to it.
+
+## Required Fixture Matrix
+
+Freeze generator seeds, workload definitions and oracle manifests before optimizing.
+Record actual bytes, row/column counts and source hashes. Decimal MB/GB describe
+file sizes; MiB/GiB describe memory. Sizes below are not input limits.
+
+| Fixture | Required shape | Purpose |
+| --- | --- | --- |
+| C100 | Existing 112,857,510-byte, 720,000 x 12 CSV | Baseline and regression |
+| C1 | Existing 1,090,774,595-byte, 5,000,000 x 16 CSV | Core interactive/query workload |
+| C10 | Deterministic 10-12 GB CSV, approximately 50,000,000 x 16 | Required beyond-memory index/view/sort proof, not optional stress only |
+| X250 | `.xlsx`, 250,000 data rows x 24 columns | Ordinary large workbook |
+| X1 | `.xlsx`, 1,000,000 data rows x 32 columns | Required million-row sheet, mixed numeric/date/text and high-cardinality strings |
+| XM | Three sheets, each 500,000 data rows x 32 columns | Isolation, lazy sheet loading and switching; run all four operations on every sheet |
+| XS | 250,000 x 24 sheet plus >= 2,000,000 shared strings, including first visible cells referencing strings near the table's end | Prevent a tiny/repetitive-string workbook from hiding the shared-string bottleneck |
+| Edge | Dense narrow rows, 256-column rows, > 1 MiB valid CSV records, Unicode, format matrix, sparse XLSX/formula/date fixtures | Correctness and spill paths; cross the old offset/record assumptions without silently truncating |
+
+For XLSX, record compressed bytes, relevant uncompressed XML/shared-string bytes,
+decoded value bytes, cell count and unique-string count. Repeated identical cells
+in a tiny ZIP alone are insufficient. Generate deterministic varied data, and
+validate with an independent reader/oracle, not the production decoder itself.
+Do not generate oversized worksheets outside the format's valid dimensions.
+
+Search workloads place known matches near the beginning, middle and end, plus
+no-match and many-match cases; include results beyond 10,000 matches. Filters
+select 0%, approximately 1%, 50% and 100%. Sort workloads include shuffled unique
+keys, duplicate keys, reverse order, mixed types and 1/2/3 sort keys. Full source
+coverage and all row counts are verified, not just the first screen.
+
+## Behavioral Acceptance
+
+All IDs start pending. API-only success or a populated grid alone cannot pass them.
+
+| ID | Required result and evidence |
+| --- | --- |
+| LQ-01 | Normal Open/file chooser and direct paths open CSV/TSV/XLSX across the size boundary without a 10 MB rejection or mode choice. Verify below/at/above the old threshold, C1/C10 and X1. Correct source ownership; no giant browser `arrayBuffer` or server whole-file fallback. |
+| LQ-02 | Real populated/selectable preview precedes complete source preparation for CSV and XLSX. Held-worker/range-read tests prove it; natural runs separately measure it. Far windows are correct after index/cache spill and incomplete ranges are not false EOF. |
+| LQ-03 | Whole-dataset and current-view search support all declared options, progressive hits, previous/next and paginated navigation past 10,000 matches. Verify beginning/middle/last/no-match results, exact final counts, highlights and source coordinates on both formats. |
+| LQ-04 | Value checklist and nested Builder filters work on the entire dataset, including high cardinality, blanks, numeric/date predicates, 0%/100% matches and repeated replacement of conditions. Provisional/final counts and every final row ID agree with the oracle. |
+| LQ-05 | Global stable 1/2/3-key sorting passes both directions and all modes. Validate the complete output order, row multiset, tie order, numeric precision and source mapping. Exercise actual disk spill; sorting only cached rows fails. |
+| LQ-06 | From the UI on C1, C10, X1 and every XM sheet: open, filter, sort, search a match near the end, navigate/copy a bounded selection, change a condition, clear the view and recover original order. Save/reapply a view preserves query semantics, not stale row IDs. |
+| LQ-07 | XLSX sheet listing/selection, high shared-string cardinality, inline/rich strings, styles/dates, sparse cells and cached formulas are correct. Switching sheets cancels/isolates old work and never relabels old sheet values as new ones. No unrequested sheet/image inflation. |
+| LQ-08 | Open/prepare/search/filter/sort can be cancelled and retried; new queries supersede old ones. Tabs remain usable, progress is honest, cancelling a sort retains the previous valid view, and closing a tab stops owned work. Test blocked reads, queued jobs, real transport disconnects and late replies. |
+| LQ-09 | Replacement, truncation, deletion, same-size modification, cache invalidation and upload sealing cannot mix versions. Document/source/sheet/view generations guard results. Original hashes remain unchanged by every query workflow. |
+| LQ-10 | Memory/cache/transport remain bounded; index/result/shared-string growth spills instead of failing at the old in-memory cap. Simulated disk-full/permission errors fail recoverably with usable prior data. Five lifecycle cycles and server restart leave no owned readers/jobs or unbounded temporary accumulation. Never remove user sources or other tasks' caches. |
+| LQ-11 | Real UI flows pass in English/Chinese, system/light/dark, desktop and narrow layouts, with correct enabled controls, focus, progress and no unexpected console errors. Source read-only must not disable queries; edits remain protected. |
+| LQ-12 | Existing small-file Alpha, workbench, progressive-read correctness/lifecycle and performance contracts remain covered. Record the deliberate replacement of LF-06's query-disable assertions by LQ-03 through LQ-06; retain its mutation/source-safety checks. No blanket deletion/skipping of old guards to get green tests. |
+
+## Performance Gates
+
+These are proposed, fixed acceptance targets for the next execution, **not measured
+capabilities**. Record baseline failures first. Do not revise a target after a
+failure without an explicit user-approved plan change. All first-use timings
+include work required by that action, including ingestion, decoding, indexing,
+key preparation, disk I/O and publication. No unreported pre-scan or prebuilt index.
+
+| ID | Gate |
+| --- | --- |
+| LQP-01 | Interactive first screen: C100 < 1 s, C1 < 2 s, C10 < 3 s; X250 < 3 s, X1/XM selected sheet < 5 s, XS < 10 s. Run both direct paths and actual browser-file input. Start when the chosen file is available to the app, not after upload; end at correct pixels plus successful selection. |
+| LQP-02 | Search submitted immediately after first screen: first known prefix hit < 500 ms for CSV, < 1 s for XLSX. Complete scan and exact counts: C100 < 2 s, C1 < 8 s, C10 < 60 s; X250 < 10 s, X1/XS < 60 s, each XM sheet < 30 s. Test absent and tail-only hits against full-scan gates, never the prefix-hit gate. |
+| LQP-03 | Filter submitted immediately after first screen: first matching 160-row page < 500 ms CSV / < 1 s XLSX when matches exist in the prepared prefix. Exact final view: same full-scan limits as LQP-02 for every selectivity. Tail-only/empty results must scan fully and report honest progress. |
+| LQP-04 | Full global sort submitted immediately after first screen, including first-use key preparation: C100 < 5 s, C1 < 20 s, C10 < 180 s; X250 < 15 s, X1/XS < 90 s, each XM sheet < 45 s. Apply to one-key and three-key workloads; validate the entire final order. Cached sorted results are measured separately. |
+| LQP-05 | Prepared query-view windows: P95 < 100 ms over 200 nonadjacent 160-row requests, with asserted values and source coordinates. Same-generation identical-query reuse publishes its first page < 200 ms; different parameters/source versions must not reuse stale results. |
+| LQP-06 | Query cancellation through actual worker termination/closed owned descriptors < 1 s. During CSV sort and XLSX preparation/query, three real 10-second 60 Hz scrolling runs each have P95 frame interval <= 33.4 ms and no app-attributable main-thread task > 100 ms. Tab/selection interactions remain usable. |
+| LQP-07 | One active C10 or X1/XS workflow plus one small editable tab: Go-server peak RSS <= idle + 1 GiB, page-renderer <= idle + 256 MiB, clean row cache <= 4,096 rows. Query/status/session messages never serialize full offsets/match/view arrays; open/session <= 1 MiB and progress <= 16 KiB. Existing 1 GB reading-only LP-04's <= 512 MiB server budget remains unchanged. |
+| LQP-08 | Temporary high-water usage <= 3 x D + 1 GiB for the active workflow, where D is CSV source bytes or decoded tabular-value plus relevant shared-string bytes for the selected XLSX sheet, measured in the fixture manifest. No original-file changes; cancellation/close releases owned jobs/handles, and five cycles plus restart prove bounded/reclaimed owned storage. Record all engine sidecars and staging, not only the main cache file. |
+
+LQP-02/03/04 are separate fresh-session trials: each action is issued after its
+own first screen, without another query secretly preparing the source. Also report
+the complete combined LQ-06 elapsed time, cold application-cache versus repeated
+query timings, all source bytes read/transferred and preparation phases. Partial
+results cannot be labelled globally sorted or complete.
+
+Use three natural runs per timing workload and report every run plus the maximum;
+each must pass. The first run is separate from OS-cache-warm repeats. Do not claim
+cold filesystem caching unless actually controlled. No forced GC, throttled test
+readers, mocked values, fake animation clocks or race binaries in performance runs.
+Use an independent oracle and source/output digests for full results; random-row
+samples alone cannot prove ordering, completeness or absence of duplicates.
+
+Reference environment starts with M2 Max/64 GiB, macOS, Go and Chromium from the
+accepted report; record actual versions, power state, storage and changes at
+execution. Continuously sample server/page RSS at <= 100 ms intervals, record
+actual gaps, peak heap, temp bytes and process ownership; missed samples are not
+discarded to pass a memory gate. Include browser/network buffers for file input.
+
+Planning-time disk availability is approximately 41 GiB. Before generating C10,
+inventory existing task-owned fixtures and estimate source + peak scratch + oracle
+space with at least 5 GiB reserved. Plan for approximately 60 GiB free, or an
+explicitly chosen cache/test volume. Run large fixtures serially and reuse them.
+Do not delete unrelated files or silently skip C10/XLSX for lack of disk space;
+record an environment blocker and request the needed space/volume.
+
+## Execution Checkpoints
+
+Each checkpoint ends with focused tests and a small commit. Partial completion
+does not complete the goal. Execution was explicitly started by the user.
+
+1. **Contracts, fixtures and feasibility.** Record failing baseline for normal
+   selection and all four operations; freeze fixture manifests, typed ordering,
+   source/view/job DTOs and an independent oracle. Prove a minimal 1 GB disk-spill
+   sort and the XS shared-string/preview path, including preparation/RSS, before
+   scaling frontend work. Record dependency
+   decisions; an unsuccessful spike is evidence, not permission to drop sorting
+   or Excel. Deliver `docs/large-file-workflows-contract.md` and harness skeleton.
+2. **Unified fast opening for CSV and XLSX.** Implement owned bounded ingestion,
+   automatic routing, progressive parsing, paged indices/shared strings and
+   source-version identity. Remove size-based import rejection only when both
+   backend and frontend routes are actually bounded. Prove LQ-01/02/07/09 and
+   natural first-screen/memory measurements before proceeding.
+3. **Search and filtering on both formats.** Add cancellable query jobs, paginated
+   matches, disk-backed view maps, distinct-value browsing and Builder predicates.
+   Integrate controls and incomplete-result states. Pass LQ-03/04 and query
+   correctness/lifecycle tests, including complete counts beyond RAM-page bounds.
+4. **Global sorting and the composed workflow.** Implement the chosen out-of-core
+   engine, stable typed multi-key order, filter/sort composition and source mapping.
+   Run complete-output oracle checks and real C1/C10/X1/XM UI workflows. Pass
+   LQ-05/06; no prefix-only or top-N substitute.
+5. **Reliability and regressions.** Exercise cancellation/supersession, sheet/tab
+   isolation, disconnects, stale sources, disk-full, restart and cleanup; profile
+   all memory/transport/temp paths. Run changed-package race tests and small-file
+   Alpha/workbench suites. Complete LQ-08 through LQ-12 and fix in-scope failures.
+6. **Formal acceptance and handoff.** Run every LQ/LQP gate and unchanged applicable
+   AP/LP gates on the final implementation. Produce
+   `docs/large-file-workflows-verification.md` and
+   `docs/large-file-workflows-trial.md`, update milestones accurately, document a
+   working launch command, close owned test processes, and stop for user feedback.
+
+Add repeatable `make test-large-workflows`, `test-large-workflows-ui`,
+`test-large-workflows-lifecycle` and `test-large-workflows-perf` targets during
+execution; these are planned commands, not existing ones. Keep `make test` and
+the original Alpha/large-read targets. Adapt only explicitly superseded query
+guards, with old-to-new acceptance mapping in the report.
+
+## Testing and Completion Rules
+
+- Follow [browser-testing.md](browser-testing.md): headless tests by default,
+  no system clipboard permission and no takeover of the user's screen. Formal
+  60 Hz/real clipboard tests require a newly agreed interval and verified
+  task-owned Yomado screen. A past authorization is not reusable input isolation.
+- CLI/API/headless evidence may establish correctness and backend metrics, not
+  replace actual-display gates. Pending desktop access is reported honestly;
+  do not mark the goal complete with skipped required acceptance.
+- All LQ-01 through LQ-12 and LQP-01 through LQP-08 must pass, including CSV
+  **and** XLSX workflows. Preserve failures and remediation evidence. Record
+  commands, implementation commits, environment, fixture manifests, raw metrics,
+  oracle results and artifact paths; never infer a pass from implemented controls.
+- `make test`, changed-package race tests, relevant legacy/new suites and
+  `git diff --check` pass on the final implementation. No known in-scope corruption,
+  inaccurate result, runaway resource use, crash or primary workflow blocker remains.
+- A performance/dependency/scope obstacle requires an explicit decision and
+  evidence, not a weaker benchmark or a return to browsing-only acceptance.
+  No fake claim of unlimited physical resources: real disk/permission/format
+  failures stay actionable and non-destructive, without an arbitrary file-size cap.
+- Final handoff states the supported formats and measured workloads precisely.
+  Do not claim legacy `.xls`/`.xlsb`, formula calculation, arbitrary hardware
+  speed or complete M1-M6 certification without corresponding implementation/evidence.
+
+## Accepted Goal Text
+
+```text
+按 /Users/hoo/AIStudio/opencsv/docs/next-goal-large-file-workflows.md
+完成大文件 CSV/TSV 与 Excel .xlsx 的快速打开、全量搜索、过滤、全局排序闭环。
+普通打开入口自动处理大小文件，不设置 10 MB 产品门槛，不要求用户切换大文件模式。
+通过 LQ-01～LQ-12、LQP-01～LQP-08，包括 100 MB/1 GB/10 GB CSV、
+百万行及多工作表/高基数共享字符串 XLSX；首屏、首次查询、完整结果、内存和磁盘均验收。
+按六个检查点渐进测试并提交，保留适用的 Alpha/大文件读取回归门槛。
+不以“只能浏览”、只排序已加载行、只完成 CSV 或只测试预热查询作为完成。
+不引入 MyGo，不扩展到桌面壳、M7 或通用大文件编辑；重大引擎依赖变更先给出实测依据。
+默认后台测试，不抢用户屏幕；正式桌面验收另行协调。
+完成验收报告和体验指引后停止，等待用户反馈。
+```

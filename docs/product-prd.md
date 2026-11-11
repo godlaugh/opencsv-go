@@ -2,7 +2,8 @@
 
 Status: Active product specification for parity development
 
-Last updated: 2026-06-12
+Last product-priority update: 2026-11-11. Public-source snapshots below remain
+dated 2026-06-12; this update does not claim a new upstream parity review.
 
 ## 1. Source Baseline
 
@@ -76,6 +77,31 @@ The goal is not to clone SmoothCSV source code. The goal is to build an open, Go
 opencsv is a local-first desktop-grade CSV editor and tabular data workbench.
 
 It must let users open, inspect, edit, transform, query, compare, and save CSV-like files quickly without losing file fidelity. The product should feel like a spreadsheet for direct manipulation, like VS Code for command/search workflows, and like a lightweight database console for SQL-style analysis.
+
+### 2.1 Large-File Product Priority (2026-11-11)
+
+The user's primary product requirement is fast opening, searching, filtering and
+sorting of large CSV/TSV and Excel `.xlsx` files. These are a single core workflow,
+not a fast viewer followed by optional analysis features. Multi-sheet `.xlsx` is
+required; the user explicitly deferred legacy `.xls`/`.xlsb` for this next goal.
+
+File-size thresholds may choose internal execution strategies but must not become
+arbitrary product admission limits or disable these core operations. Use streaming,
+paged indices, disk-backed views and out-of-core execution to keep resources bounded.
+Actual format, disk-space and permission errors must remain explicit and safe.
+Source read-only protection is independent of permission to search/filter/sort.
+
+The next acceptance must measure first-use opening and queries, complete result
+correctness, global ordering, cancellation, memory and temporary disk usage on
+both formats. Preview-only, prefix-only, CSV-only or prewarmed-query evidence
+does not satisfy the product requirement. Large-file mutation/editing remains
+separate; preserve existing small-file workflows.
+
+Execution scope and pending gates are in
+[Fast Large-File CSV and Excel Workflows](next-goal-large-file-workflows.md).
+This priority supersedes the earlier reading checkpoint's query exclusions for
+future development, not its historical evidence. No implementation is claimed
+by this requirements update.
 
 ## 3. Target Users
 
