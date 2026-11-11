@@ -38,6 +38,9 @@ type ProgressiveIndex struct {
 	Complete       bool  `json:"complete"`
 	OffsetBytes    int64 `json:"offsetBytes"`
 	blocks         [][]int64
+	offsets        *PagedOffsets
+	publishedRows  int
+	publishedBytes int64
 }
 
 type ProgressiveIndexOptions struct {
@@ -45,6 +48,9 @@ type ProgressiveIndexOptions struct {
 	MaxOffsetBytes int64
 	MaxRecordBytes int64
 	PublishBytes   int64
+	// OffsetStore replaces in-memory blocks with disk pages. Build owns its
+	// writer; the caller owns the store until all snapshot readers have joined.
+	OffsetStore *PagedOffsets
 }
 
 func ValidateProgressiveMetadata(metadata FileMetadata) error {
@@ -63,7 +69,7 @@ func ValidateProgressiveMetadata(metadata FileMetadata) error {
 // cancellation. Close must unblock Read. A callback is synchronous and must
 // honor ctx if it waits; publishing a snapshot does not transfer ownership.
 // MaxRows permits a bounded preview index without a whole-file quote scan.
-func BuildProgressiveIndex(ctx context.Context, source io.ReadCloser, metadata FileMetadata, options ProgressiveIndexOptions, publish func(ProgressiveIndex) error) (ProgressiveIndex, error) {
+func BuildProgressiveIndex(ctx context.Context, source io.ReadCloser, metadata FileMetadata, options ProgressiveIndexOptions, publish func(ProgressiveIndex) error) (result ProgressiveIndex, resultErr error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -71,7 +77,35 @@ func BuildProgressiveIndex(ctx context.Context, source io.ReadCloser, metadata F
 	closeSource := func() { closeOnce.Do(func() { _ = source.Close() }) }
 	stopClose := context.AfterFunc(ctx, closeSource)
 	defer func() { stopClose(); closeSource() }()
-	index := ProgressiveIndex{SizeBytes: metadata.SizeBytes}
+	index := ProgressiveIndex{SizeBytes: metadata.SizeBytes, offsets: options.OffsetStore}
+	if index.offsets != nil {
+		stopWriter := context.AfterFunc(ctx, func() { _ = index.offsets.CloseWriter() })
+		defer func() {
+			// A parse failure may follow valid buffered rows. Preserve that prefix
+			// when storage is healthy; cancellation never waits to flush new rows.
+			if resultErr != nil && ctx.Err() == nil && !errors.Is(resultErr, ErrIndexStorage) && index.Rows > index.publishedRows {
+				if err := index.offsets.flush(); err != nil {
+					resultErr = errors.Join(resultErr, err)
+				} else {
+					index.publishedRows, index.publishedBytes = index.Rows, index.IndexedBytes
+					result = index.snapshot()
+				}
+			}
+			stopWriter()
+			if err := index.offsets.CloseWriter(); err != nil {
+				resultErr = errors.Join(resultErr, fmt.Errorf("%w: %w", ErrIndexStorage, err))
+			}
+			if err := ctx.Err(); err != nil {
+				resultErr = err
+			}
+			if resultErr != nil {
+				result.Complete = false
+			}
+		}()
+		if options.MaxOffsetBytes != 0 || index.offsets.rows != 0 {
+			return index, errors.New("paged index requires a fresh store without an in-memory offset limit")
+		}
+	}
 	if err := ctx.Err(); err != nil {
 		return index, err
 	}
@@ -96,6 +130,13 @@ func BuildProgressiveIndex(ctx context.Context, source io.ReadCloser, metadata F
 		if err := ctx.Err(); err != nil {
 			index.Complete = false
 			return err
+		}
+		if index.offsets != nil {
+			if err := index.offsets.flush(); err != nil {
+				index.Complete = false
+				return err
+			}
+			index.publishedRows, index.publishedBytes = index.Rows, index.IndexedBytes
 		}
 		if publish != nil {
 			if err := publish(index.snapshot()); err != nil {
@@ -173,10 +214,22 @@ func BuildProgressiveIndex(ctx context.Context, source io.ReadCloser, metadata F
 
 func (index ProgressiveIndex) snapshot() ProgressiveIndex {
 	index.blocks = index.blocks[:len(index.blocks):len(index.blocks)]
+	if index.offsets != nil {
+		index.Complete = index.Complete && index.Rows == index.publishedRows
+		index.Rows, index.IndexedBytes = index.publishedRows, index.publishedBytes
+		index.OffsetBytes = int64(index.Rows) * 8
+	}
 	return index
 }
 
 func (index *ProgressiveIndex) appendOffset(offset, budget int64) error {
+	if index.offsets != nil {
+		if err := index.offsets.append(offset); err != nil {
+			return err
+		}
+		index.Rows++
+		return nil
+	}
 	if int64(index.Rows) >= budget/8 {
 		return ErrIndexOffsetLimit
 	}
@@ -193,12 +246,15 @@ func (index *ProgressiveIndex) appendOffset(offset, budget int64) error {
 	return nil
 }
 
-func (index ProgressiveIndex) offset(row int) (int64, bool) {
+func (index ProgressiveIndex) offset(row int) (int64, error) {
+	if index.offsets != nil {
+		return index.offsets.offset(int64(row), int64(index.Rows))
+	}
 	block, slot := row/indexBlockRows, row%indexBlockRows
 	if row < 0 || row >= index.Rows || block >= len(index.blocks) || slot >= len(index.blocks[block]) {
-		return 0, false
+		return 0, errors.New("invalid published row offset")
 	}
-	return index.blocks[block][slot], true
+	return index.blocks[block][slot], nil
 }
 
 type recordLimitedReader struct {
@@ -288,15 +344,15 @@ func ReadProgressiveWindow(ctx context.Context, source io.ReaderAt, metadata Fil
 	if available == 0 {
 		return window, nil
 	}
-	begin, ok := index.offset(start)
-	if !ok {
-		return window, errors.New("invalid published row offset")
+	begin, err := index.offset(start)
+	if err != nil {
+		return window, err
 	}
 	end := index.IndexedBytes
 	if start+available < index.Rows {
-		end, ok = index.offset(start + available)
-		if !ok {
-			return window, errors.New("invalid published row offset")
+		end, err = index.offset(start + available)
+		if err != nil {
+			return window, err
 		}
 	}
 	if begin < 0 || end < begin || end > index.SizeBytes {

@@ -651,3 +651,74 @@ func TestLargeReadMidScanCancellationRetainsPublishedPrefix(t *testing.T) {
 		}
 	}
 }
+
+func TestLargeReadPagedIndexLifecycle(t *testing.T) {
+	path := largeTestFixture(t)
+	root := t.TempDir()
+	manager := largeTestManager(t)
+	manager.newOffsets = func() (*csvcore.PagedOffsets, error) { return csvcore.NewPagedOffsets(root) }
+	for cycle := 0; cycle < 3; cycle++ {
+		session, err := manager.OpenPath(path, SourceFile, "", csvcore.OpenOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		waitIndexState(t, manager, session.ID, "ready")
+		entries, err := os.ReadDir(root)
+		if err != nil || len(entries) != 1 {
+			t.Fatalf("entries=%v err=%v", entries, err)
+		}
+		oldDir := filepath.Join(root, entries[0].Name())
+		info, err := os.Stat(filepath.Join(oldDir, "offsets.bin"))
+		if err != nil || info.Size() != (largeTestRows+1)*8 {
+			t.Fatalf("offset size err=%v", err)
+		}
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		if _, err := manager.RetryIndexContext(ctx, session.ID, 1); !errors.Is(err, context.Canceled) {
+			t.Fatal("cancelled retry succeeded", err)
+		}
+		window, err := manager.ReadLargeWindow(context.Background(), session.ID, 1, largeTestRows, 1)
+		if err != nil || len(window.Rows) != 1 || window.Rows[0][1] != largeTestValue {
+			t.Fatalf("old prefix lost: %v", err)
+		}
+		if _, err := os.Stat(oldDir); err != nil {
+			t.Fatal("failed retry removed usable index", err)
+		}
+		retried, err := manager.RetryIndexContext(context.Background(), session.ID, 1)
+		if err != nil || retried.LargeRead.Generation != 2 {
+			t.Fatalf("retry=%+v err=%v", retried, err)
+		}
+		if _, err := os.Stat(oldDir); !os.IsNotExist(err) {
+			t.Fatal("successful retry retained old index", err)
+		}
+		waitIndexState(t, manager, session.ID, "ready")
+		if _, err := manager.Close(session.ID, true); err != nil {
+			t.Fatal(err)
+		}
+		entries, err = os.ReadDir(root)
+		if err != nil || len(entries) != 0 {
+			t.Fatalf("close left caches=%v err=%v", entries, err)
+		}
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Fatal("source removed", err)
+	}
+}
+
+func TestLargeReadPagedIndexCreationFailureRetainsPreview(t *testing.T) {
+	path := largeTestFixture(t)
+	manager := largeTestManager(t)
+	manager.newOffsets = func() (*csvcore.PagedOffsets, error) { return nil, csvcore.ErrIndexStorage }
+	session, err := manager.OpenPath(path, SourceFile, "", csvcore.OpenOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	status := waitIndexState(t, manager, session.ID, "failed")
+	if status.ErrorCode != "index_storage" {
+		t.Fatalf("status=%+v", status)
+	}
+	window, err := manager.ReadLargeWindow(context.Background(), session.ID, 1, 1, 1)
+	if err != nil || window.Rows[0][1] != largeTestValue {
+		t.Fatalf("preview lost: %v", err)
+	}
+}

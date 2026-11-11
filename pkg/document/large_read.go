@@ -40,6 +40,7 @@ type largeReadSession struct {
 	base       os.FileInfo
 	options    csvcore.OpenOptions
 	index      csvcore.ProgressiveIndex
+	offsets    *csvcore.PagedOffsets
 	job        *indexJob
 	windows    *windowEpoch
 	restarting bool
@@ -214,11 +215,32 @@ func (manager *Manager) runIndex(id string, large *largeReadSession, job *indexJ
 		failure = err
 		return
 	}
+	newOffsets := manager.newOffsets
+	if newOffsets == nil {
+		newOffsets = func() (*csvcore.PagedOffsets, error) { return csvcore.NewPagedOffsets("") }
+	}
+	offsets, err := newOffsets()
+	if err != nil {
+		_ = file.Close()
+		failure = err
+		return
+	}
+	manager.mu.Lock()
+	session = manager.sessions[id]
+	if session == nil || session.large != large || large.job != job || job.ctx.Err() != nil {
+		manager.mu.Unlock()
+		_ = file.Close()
+		_ = offsets.Close()
+		failure = context.Canceled
+		return
+	}
+	large.offsets = offsets
+	manager.mu.Unlock()
 	var source io.ReadCloser = file
 	if manager.indexSource != nil {
 		source = manager.indexSource(file)
 	}
-	result, failure = csvcore.BuildProgressiveIndex(job.ctx, source, metadata, csvcore.ProgressiveIndexOptions{}, func(index csvcore.ProgressiveIndex) error {
+	result, failure = csvcore.BuildProgressiveIndex(job.ctx, source, metadata, csvcore.ProgressiveIndexOptions{OffsetStore: offsets}, func(index csvcore.ProgressiveIndex) error {
 		if err := job.ctx.Err(); err != nil {
 			return err
 		}
@@ -288,6 +310,8 @@ func (manager *Manager) finishIndex(id string, large *largeReadSession, job *ind
 			status.ErrorCode = "resource_limit"
 		} else if errors.Is(err, csvcore.ErrProgressiveFormat) {
 			status.ErrorCode = "format_unsupported"
+		} else if errors.Is(err, csvcore.ErrIndexStorage) {
+			status.ErrorCode = "index_storage"
 		}
 		if err != nil {
 			status.Error = err.Error()
@@ -509,11 +533,13 @@ func (manager *Manager) RetryIndexContext(ctx context.Context, id string, genera
 		return nil, err
 	}
 	manager.mu.Lock()
-	defer manager.mu.Unlock()
 	if err := ctx.Err(); err != nil {
+		manager.mu.Unlock()
 		return nil, err
 	}
 	session := manager.sessions[id]
+	oldOffsets := large.offsets
+	large.offsets = nil
 	large.base, large.index = base, index
 	large.windows = newWindowEpoch()
 	session.Document = doc
@@ -521,7 +547,12 @@ func (manager *Manager) RetryIndexContext(ctx context.Context, id string, genera
 		ProcessedBytes: index.ProcessedBytes, FileBytes: base.Size(), IndexedRows: index.Rows, AvailableRows: index.Rows}
 	session.recordKnownFileState()
 	manager.startIndexLocked(session)
-	return cloneSession(session), nil
+	snapshot := cloneSession(session)
+	manager.mu.Unlock()
+	if oldOffsets != nil {
+		return snapshot, oldOffsets.Close()
+	}
+	return snapshot, nil
 }
 
 func (manager *Manager) closeLarge(id string, large *largeReadSession) (*Session, error) {
@@ -537,5 +568,8 @@ func (manager *Manager) closeLarge(id string, large *largeReadSession) (*Session
 	delete(manager.sessions, id)
 	manager.mu.Unlock()
 	manager.stopLargeWork(large, false)
+	if large.offsets != nil {
+		return snapshot, large.offsets.Close()
+	}
 	return snapshot, nil
 }

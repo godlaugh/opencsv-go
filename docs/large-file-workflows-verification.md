@@ -1,6 +1,7 @@
 # Large-File Workflow Verification
 
-Status: active, checkpoint 1 in progress, 2026-11-11. No LQ/LQP case accepted yet.
+Status: active, checkpoint 1 and the paged-index slice of checkpoint 2 in progress,
+2026-11-11. No LQ/LQP case accepted yet.
 Scope: [next-goal-large-file-workflows.md](next-goal-large-file-workflows.md).
 Baseline: `bbac755`. The user authorized this goal and progressive commits.
 
@@ -8,17 +9,73 @@ Baseline: `bbac755`. The user authorized this goal and progressive commits.
 
 | Checkpoint | Status | Remaining |
 | --- | --- | --- |
-| 1. Contracts, fixtures, feasibility | In progress | DuckDB integration authorized after measured comparison; expand fixture/oracle manifests and XLSX baseline |
-| 2. Unified fast opening | Not started | Production source/range transport, automatic routing, paged CSV index and XLSX integration |
+| 1. Contracts, fixtures, feasibility | In progress | C1/C10 frozen; DuckDB foundation integrated; expand remaining XLSX/edge fixtures and oracles |
+| 2. Unified fast opening | In progress | Paged CSV offsets integrated into path sessions; source/range transport, automatic routing, wider CSV formats and XLSX integration remain |
 | 3. Search/filter | Not started | Progressive jobs, disk-backed view maps, UI and complete-result oracles |
 | 4. Global sort/composition | Not started | Chosen engine, complete ordered mappings and both-format UI workflow |
 | 5. Reliability/regression | Not started | Source/job lifecycle, failure matrix and applicable legacy acceptance |
 | 6. Formal acceptance/handoff | Not started | Every LQ/LQP gate, approved desktop interval, final trial guide and cleanup |
 
 The [contract](large-file-workflows-contract.md) freezes source/view ownership,
-query states and typed/stable ordering. Current new packages are foundations and
-experiments; the running product still has its old restrictions. No user-facing
-workflow is claimed fixed by these standalone tests.
+query states and typed/stable ordering. Path sessions now use disk-paged offsets,
+but the running preview and product's opening/query restrictions are not yet
+replaced. No complete user-facing workflow is claimed fixed by these tests.
+
+## C10 Fixture and Paged Index
+
+The required C10 fixture is now generated and frozen: **11,307,744,299 bytes**,
+50,000,000 data rows x 16 columns, plus header. SHA-256:
+`2d4d79226edafc3888647d33e92c61017123ea023b76327b7e4ed0e1c7c2861a`.
+`internal/workflowprobe/manifest.go` freezes both C1 and C10; changed hashes,
+shape, size or generator versions are rejected. The optimized generator matches
+`csvcore.GenerateSynthetic` byte-for-byte in focused tests, and its complete
+5,000,000-row prefix matches the existing C1 size and SHA-256. Generation took
+68.849 s; observed peak RSS was 24.22 MiB (maximum sampling gap 39.289 ms).
+The source and thin manifest are ignored local artifacts, not Git blobs.
+
+`csvcore.PagedOffsets` stores all 8-byte row offsets on disk, with a 4 MiB read
+cache and a separate 64 KiB write buffer. Only fully flushed prefixes are
+published. Cancellation closes the writer while retaining readable prefixes;
+parse failures preserve valid buffered rows when storage is healthy. Disk errors
+remain explicit and do not silently publish unwritten offsets. Large path
+sessions own these stores, join readers before replacement/close, preserve the
+old prefix after a failed retry, and reclaim the old store on a successful retry.
+The bounded in-memory implementation remains for small preview indexes.
+
+One background C10 diagnostic ran the production CSV preview/index/window core:
+
+| Measurement | Result |
+| --- | --- |
+| Correct 160-row preview, before indexing | 27.922 ms |
+| Complete parse/index plus source SHA-256 | 39.152 s |
+| Indexed records, including header | 50,000,001 |
+| Disk offsets | 400,000,008 bytes |
+| Offset cache after 200 windows | 4,194,304 bytes |
+| 200 seeded 160-row windows, P95 / max | 0.410 / 0.516 ms |
+| Observed peak backend RSS | 27.094 MiB |
+| Maximum RSS sampling gap | 57.820 ms |
+
+The probe checks the whole source hash and record count, then every cell and
+source coordinate in 200 windows including the head and tail. The offset file
+exceeds the former 128 MiB in-memory ceiling without retaining it in RAM.
+The 400 MB task-owned offset directory is removed after the probe. Capacity
+before this run was approximately 22.5 decimal GB immediately free, sufficient
+for these offsets plus the 5 GiB reserve; this is not a Finder-availability claim.
+
+These are core diagnostics, **not** LQP-01/05/07 passes: there is no browser
+transfer/rendering, no small editable tab or query composition, and no three-run
+formal workload series yet. Full CSV format/long-record support and crash/restart
+cache recovery remain open, as do the broader XLSX and complete query gates.
+
+Evidence: `.cache/large-workflows/checkpoint1-c10-generator.json`,
+`C10.csv.manifest.json` and `checkpoint2-c10-paged-index-1.json`.
+
+```sh
+WORKFLOW_RUN=checkpoint1-c10-generator node tests/large-workflows/run-probe.mjs -generate-c10 .cache/large-workflows/C10.csv
+WORKFLOW_RUN=checkpoint2-c10-paged-index-1 node tests/large-workflows/run-probe.mjs -index-csv .cache/large-workflows/C10.csv -csv-manifest .cache/large-workflows/C10.csv.manifest.json
+```
+
+The generator refuses to overwrite an existing file. Reuse the generated fixture.
 
 ## Baseline Gaps
 
@@ -284,6 +341,12 @@ cell; previews alone stop after their requested row prefix.
 - `make test`: passed before changes, and passed with the new foundations.
 - `go test ./pkg/queryview ./pkg/xlsx -count=1`: passed.
 - `go test -race ./pkg/queryview ./pkg/xlsx -count=1`: passed.
+- `go test -race ./pkg/csvcore ./pkg/document -count=1`: passed with paged
+  offsets, including concurrent prefix reads, partial-page growth, cache bounds,
+  write/flush/read failure, cancellation, source preservation and retry/close
+  cleanup. Three open/retry/close cycles left no owned offset directories.
+- `go test ./internal/workflowprobe ./tests/large-workflows -count=1`: passed,
+  including frozen manifests, generator equivalence and window-oracle checks.
 - `go -C experiments/duckdb test ./... -count=1`: passed.
 - `go -C experiments/duckdb test -race ./... -count=1`: passed (Go-side race
   checks; native C++ is not race-instrumented). The macOS linker emitted an
@@ -300,7 +363,8 @@ cell; previews alone stop after their requested row prefix.
   dictionary cache, malformed inputs and cleanup. A deliberately unsupported
   compression method on an unused ZIP part proves it is not opened. Preview
   stops before an invalid sheet suffix; full iteration reports that error.
-- `git diff --check`: passed. New core work is not integrated into server/UI yet.
+- `git diff --check`: passed. Paged offsets are connected to existing large-path
+  sessions; native query and XLSX source/job/UI integration remain pending.
 
 ## Environment and Pending Acceptance
 

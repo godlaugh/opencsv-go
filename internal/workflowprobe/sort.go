@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/csv"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -29,6 +30,13 @@ type Store interface {
 // SortCSV includes source verification, exact key preparation and the complete
 // row-map write in timing. The independent full-order oracle runs after timing.
 func SortCSV(ctx context.Context, path, root string, keyCount int, factory func(context.Context, string, int) (Store, error), emit func(any)) (result map[string]any, err error) {
+	return SortCSVFixture(ctx, path, root, keyCount, C1Manifest(), factory, emit)
+}
+
+func SortCSVFixture(ctx context.Context, path, root string, keyCount int, manifest CSVManifest, factory func(context.Context, string, int) (Store, error), emit func(any)) (result map[string]any, err error) {
+	if err := manifest.Validate(); err != nil {
+		return nil, err
+	}
 	if keyCount != 1 && keyCount != 3 {
 		return nil, fmt.Errorf("probe requires one or three keys")
 	}
@@ -42,22 +50,20 @@ func SortCSV(ctx context.Context, path, root string, keyCount int, factory func(
 	if err != nil {
 		return nil, err
 	}
-	if info.Size() != 1090774595 {
-		return nil, fmt.Errorf("C1 fixture must be exactly 1,090,774,595 bytes, got %d", info.Size())
+	if info.Size() != manifest.SourceBytes {
+		return nil, fmt.Errorf("%s fixture must be exactly %d bytes, got %d", manifest.Fixture, manifest.SourceBytes, info.Size())
 	}
 	store, err := factory(ctx, root, keyCount)
 	if err != nil {
 		return nil, err
 	}
 	defer func() {
-		if closeErr := store.Close(); err == nil {
-			err = closeErr
-		}
+		err = errors.Join(err, store.Close())
 	}()
 	digest := sha256.New()
 	reader := csv.NewReader(bufio.NewReaderSize(io.TeeReader(file, digest), 1<<20))
 	reader.ReuseRecord = true
-	reader.FieldsPerRecord = 16
+	reader.FieldsPerRecord = manifest.Columns
 	if _, err := reader.Read(); err != nil {
 		return nil, err
 	}
@@ -72,7 +78,7 @@ func SortCSV(ctx context.Context, path, root string, keyCount int, factory func(
 		}
 		count++
 		if record[0] != strconv.FormatInt(count, 10) || record[1] != fmt.Sprintf("segment_%d", (count-1)%12) || record[2] != fmt.Sprintf("2026-05-%02d", (count-1)%28+1) {
-			return nil, fmt.Errorf("C1 generator oracle differs at source row %d", count)
+			return nil, fmt.Errorf("%s generator oracle differs at source row %d", manifest.Fixture, count)
 		}
 		keys := [][]byte{queryview.Key(record[0], queryview.Number, true)}
 		if keyCount == 3 {
@@ -83,8 +89,8 @@ func SortCSV(ctx context.Context, path, root string, keyCount int, factory func(
 		}
 	}
 	prepared := time.Now()
-	if count != 5000000 || fmt.Sprintf("%x", digest.Sum(nil)) != "9d6b8b2903e9c400fca0dc965aace23bc0575efefd2864f862218ac693ff266b" {
-		return nil, fmt.Errorf("C1 fixture count/hash differs from the frozen manifest")
+	if count != manifest.Rows || fmt.Sprintf("%x", digest.Sum(nil)) != manifest.SourceSHA256 {
+		return nil, fmt.Errorf("%s fixture count/hash differs from the frozen manifest", manifest.Fixture)
 	}
 	emit(map[string]any{"phase": "prepared", "rows": count, "elapsedMs": prepared.Sub(started).Milliseconds()})
 	if err := store.Seal(ctx); err != nil {
@@ -123,7 +129,7 @@ func SortCSV(ctx context.Context, path, root string, keyCount int, factory func(
 	}
 	var memory runtime.MemStats
 	runtime.ReadMemStats(&memory)
-	return map[string]any{"acceptance": false, "source": path,
+	return map[string]any{"acceptance": false, "fixture": manifest.Fixture, "source": path,
 		"sourceBytes": info.Size(), "sourceSHA256": fmt.Sprintf("%x", digest.Sum(nil)), "rows": count, "keys": keyCount,
 		"orderedRowIDsSHA256": fmt.Sprintf("%x", orderDigest.Sum(nil)),
 		"prepareMs":           prepared.Sub(started).Milliseconds(), "sealMs": sealed.Sub(prepared).Milliseconds(),

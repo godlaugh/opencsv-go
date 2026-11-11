@@ -4,7 +4,8 @@
 
 Status updated: 2026-11-11. Accepted reading implementation: `0954430`;
 current workbench implementation: `bbac755`. New workflow goal is active,
-checkpoint 1 in progress; none of its acceptance gates has passed yet.
+checkpoint 1 and checkpoint 2's paged-index slice in progress; none of its
+acceptance gates has passed yet.
 Keep the original M0-M7 numbering below; implementation has progressed across
 milestones rather than completing them strictly in order.
 Scoped evidence is recorded in [alpha-verification.md](alpha-verification.md)
@@ -41,7 +42,7 @@ See [large-file-read-verification.md](large-file-read-verification.md) and the
 [trial guide](large-file-read-trial.md). The task screen and test processes are
 closed. Stop for user feedback; no next goal is started automatically.
 
-**Active goal (started 2026-11-11, checkpoint 1):**
+**Active goal (started 2026-11-11, checkpoints 1/2 in progress):**
 [Fast Large-File CSV and Excel Workflows](next-goal-large-file-workflows.md).
 The product priority is fast opening **and** complete search/filter/sort, not
 browsing-only large-file support. The 10 MB boundary becomes an internal routing
@@ -53,7 +54,10 @@ declaring them complete; no MyGo, desktop-shell or M7 work is started.
 Measured SQLite/DuckDB comparison, exact sort keys and bounded XLSX shared-string
 decoding are implemented. The user approved DuckDB integration; the native query
 foundation now lives in the Go package, but the source/job/UI workflow is not yet
-connected. See [the active verification ledger](large-file-workflows-verification.md).
+connected. Path sessions now use disk-paged row offsets; an 11.3 GB / 50-million-row
+CSV passed complete index/hash and sampled window-cell diagnostics with bounded
+memory. This is not full query or browser acceptance. See
+[the active verification ledger](large-file-workflows-verification.md).
 
 ## M0: Foundation
 

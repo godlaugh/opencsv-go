@@ -129,6 +129,7 @@ type Manager struct {
 	closed        bool
 	indexSlots    chan struct{}
 	indexSource   func(*os.File) io.ReadCloser
+	newOffsets    func() (*csvcore.PagedOffsets, error)
 	windowSource  func(context.Context, *os.File) io.ReaderAt
 	previewSource func(*os.File) io.ReaderAt
 }

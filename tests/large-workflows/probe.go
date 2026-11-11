@@ -18,12 +18,15 @@ import (
 
 func main() {
 	path := flag.String("csv", "", "existing deterministic C1 CSV fixture")
+	indexPath := flag.String("index-csv", "", "verify a paged CSV index and random windows")
+	manifestPath := flag.String("csv-manifest", "", "frozen C10 manifest; defaults to C1")
 	root := flag.String("cache", "", "existing scratch parent")
 	keys := flag.Int("keys", 1, "one or three sort keys")
 	engine := flag.String("engine", "sqlite", "sqlite baseline or integrated native sort")
 	xlsxPath := flag.String("xlsx", "", "XS workbook for streaming preview")
 	xlsxRows := flag.Int("xlsx-rows", 160, "XS rows to verify; zero scans the entire sheet")
 	generate := flag.String("generate-xs", "", "create deterministic XS fixture; refuses overwrite")
+	generateCSV := flag.String("generate-c10", "", "create deterministic C10 fixture; refuses overwrite")
 	wait := flag.Bool("wait", false, "wait for sampler handshakes")
 	flag.Parse()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -38,13 +41,26 @@ func main() {
 	var result map[string]any
 	var err error
 	switch {
+	case *generateCSV != "":
+		result, err = generateC10(ctx, *generateCSV)
 	case *generate != "":
 		result, err = generateXS(ctx, *generate)
 	case *xlsxPath != "":
 		result, err = previewXS(ctx, *xlsxPath, *root, *xlsxRows)
 	default:
+		manifest := workflowprobe.C1Manifest()
+		if *manifestPath != "" {
+			manifest, err = workflowprobe.ReadCSVManifest(*manifestPath)
+			if err != nil {
+				fail(err)
+			}
+		}
+		if *indexPath != "" {
+			result, err = indexCSV(ctx, *indexPath, *root, manifest)
+			break
+		}
 		var info queryview.EngineInfo
-		result, err = workflowprobe.SortCSV(ctx, *path, *root, *keys, func(ctx context.Context, root string, keys int) (workflowprobe.Store, error) {
+		result, err = workflowprobe.SortCSVFixture(ctx, *path, *root, *keys, manifest, func(ctx context.Context, root string, keys int) (workflowprobe.Store, error) {
 			if *engine == "native" {
 				store, err := queryview.New(ctx, root, keys)
 				if err == nil {
