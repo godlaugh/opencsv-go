@@ -1,6 +1,41 @@
 package csvcore
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
+
+func TestSniffPartialWideRecordDoesNotDefeatCompleteWidths(t *testing.T) {
+	for _, delimiter := range []string{",", "\t", ";", "|"} {
+		for _, ending := range []string{"\n", "\r\n", "\r"} {
+			fields := make([]string, 256)
+			for i := range fields {
+				fields[i] = strings.Repeat("x", 100)
+			}
+			complete := strings.Join(fields, delimiter) + ending
+			partial := strings.Join(fields[:123], delimiter)
+			for _, tail := range []string{partial, partial + delimiter + "\"continued\n", partial + delimiter + "\"escaped \"\"quote\"\"\n"} {
+				dialect := sniff([]byte(complete+tail), true)
+				if dialect.Delimiter != rune(delimiter[0]) || dialect.EstimatedColumns != len(fields) || dialect.HasHeader {
+					t.Fatal(delimiter, ending, dialect)
+				}
+			}
+			// No complete row is still useful delimiter evidence, not a reason
+			// to scan the whole source or invent a header.
+			dialect := sniff([]byte(partial), true)
+			if dialect.Delimiter != rune(delimiter[0]) || dialect.EstimatedColumns != 123 || dialect.HasHeader {
+				t.Fatal("partial first record", delimiter, ending, dialect)
+			}
+		}
+	}
+}
+
+func TestSniffCompleteMissingNewlineStillInfersHeader(t *testing.T) {
+	dialect := Sniff([]byte("id\tname\n1\tAda"))
+	if dialect.Delimiter != '\t' || !dialect.HasHeader || dialect.EstimatedColumns != 2 {
+		t.Fatal(dialect)
+	}
+}
 
 func TestSniffDetectsCommaAndHeader(t *testing.T) {
 	dialect := Sniff([]byte("id,name,score\n1,Ada,98\n2,Linus,95\n"))

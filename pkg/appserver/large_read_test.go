@@ -432,13 +432,31 @@ func TestLargeReadAPIUnsupportedFormatsAndUploadBoundary(t *testing.T) {
 	path := largeAPIFixture(t)
 	server := largeAPIServer(t)
 	for _, options := range []map[string]any{
-		{"delimiter": ";"}, {"encodingName": "utf-16le"}, {"lineEnding": "CR"}, {"quoteEscape": "backslash"},
+		{"quoteEscape": "backslash"},
 	} {
 		options["path"] = path
 		response := postJSONResponse(t, server.Handler(), "/api/open", options)
 		if response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), "large-format-unsupported") {
 			t.Fatalf("unsupported format did not fail clearly: %s", response.Body.String())
 		}
+	}
+	for _, options := range []map[string]any{{"delimiter": ";"}, {"lineEnding": "CR"}} {
+		options["path"] = path
+		response := postJSONResponse(t, server.Handler(), "/api/open", options)
+		var opened openResponse
+		if response.Code != http.StatusOK || json.Unmarshal(response.Body.Bytes(), &opened) != nil || opened.LargeRead == nil {
+			t.Fatal("supported interpretation rejected", response.Code, response.Body.String())
+		}
+		if options["delimiter"] == ";" && (len(opened.Document.Preview[0]) != 1 || !strings.Contains(opened.Document.Preview[0][0], ",")) {
+			t.Fatal("delimiter override ignored", opened.Document.Preview[0])
+		}
+		postJSON(t, server.Handler(), "/api/close", map[string]any{"documentId": opened.DocumentID, "force": true})
+	}
+	// The existing UTF-8 fixture is not valid UTF-16. Its rejection must now be
+	// a decode/record error, not a blanket prohibition of that supported codec.
+	wrongEncoding := postJSONResponse(t, server.Handler(), "/api/open", map[string]any{"path": path, "encodingName": "utf-16le"})
+	if wrongEncoding.Code != http.StatusBadRequest || strings.Contains(wrongEncoding.Body.String(), "large-format-unsupported") {
+		t.Fatal("invalid input/encoding combination was not distinguished", wrongEncoding.Code, wrongEncoding.Body.String())
 	}
 	var body bytes.Buffer
 	writer := multipart.NewWriter(&body)

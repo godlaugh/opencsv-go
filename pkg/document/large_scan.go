@@ -27,7 +27,7 @@ func (manager *Manager) scanLargeRows(ctx context.Context, id string, generation
 		return ErrIndexGeneration
 	}
 	large, epoch := session.large, session.large.windows
-	path, base, metadata, workbook := session.WorkingPath, large.base, session.Document.Metadata, large.workbook
+	path, base, metadata, store := session.WorkingPath, large.base, session.Document.Metadata, large.rowStore()
 	epoch.running.Add(1)
 	manager.mu.Unlock()
 	defer epoch.running.Done()
@@ -76,8 +76,8 @@ func (manager *Manager) scanLargeRows(ctx context.Context, id string, generation
 		var window csvcore.ProgressiveWindow
 		var scanned int
 		for {
-			if workbook != nil {
-				window, err = workbook.store.Window(ctx, index, cursor, count)
+			if store != nil {
+				window, err = store.Window(ctx, index, cursor, count)
 				scanned = len(window.Rows)
 			} else {
 				scanned, err = csvcore.ScanProgressiveWindow(ctx, reader, metadata, index, cursor, count, handle)

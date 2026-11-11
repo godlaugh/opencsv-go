@@ -3,6 +3,9 @@
 Status: active, started by the user on 2026-11-11. Checkpoints 1/2/3 and checkpoint
 4's backend and ordinary sort-UI slices are in progress; no LQ/LQP gate is accepted yet.
 No acceptance item has passed under this goal.
+Ordinary CSV paths/uploads now include a streamed encoding/CR normalization
+slice with full-result correctness tests. Long records, ambiguous encoding
+overrides and the complete performance/resource matrix remain pending.
 Engine decision: after isolated C1/precision/spill/cancellation measurements,
 the user authorized internal DuckDB integration on 2026-11-11. See the verification
 ledger for timings, resource tradeoffs and still-pending product acceptance.

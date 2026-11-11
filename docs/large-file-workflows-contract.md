@@ -21,6 +21,34 @@ Scope: [accepted goal](next-goal-large-file-workflows.md).
   Cleanup operates on owned paths only. Reusable caches need a verified source
   fingerprint; a filename alone is not identity. Source paths are never cleanup targets.
 
+### Normalized CSV Preparation
+
+Ordinary local/range opens retain the direct UTF-8 comma/tab LF/CRLF path.
+Other supported encodings and record separators now stream into the same private
+length-prefixed row store used by worksheets. This includes UTF-16 LE/BE with or
+without BOM, GBK, Shift-JIS, Windows-1252, and CR records. Source metadata and
+bytes remain unchanged; the normalized representation is an owned cache, not an
+export or rewrite of the user's file. Search, filtering and global sorting use
+its published rows with the same source-coordinate/view identities as UTF-8.
+
+Preview stops at 160 rows or the existing 128 KiB input sample budget, whichever
+comes first, with one record and bounded decoder read-ahead allowed to finish.
+Later preparation resumes by reopening the immutable source, checking/skipping
+the preview prefix, and publishing bounded batches. Raw-byte progress includes
+read-ahead; only a verified parser EOF makes the row count final. Cancel retains
+a valid published prefix; retry/close join readers before retiring owned stores.
+Malformed encodings, CSV records and changed sources fail explicitly, not by
+silently replacing characters or dropping rows.
+
+Sampling distinguishes an incomplete final record from complete rows when
+scoring delimiters, and quoted newlines do not decide the record-separator
+metadata. Encoding detection is still heuristic: the retained Kanji-only
+Shift-JIS fixture needs an explicit backend encoding option. A user-facing
+ambiguity/override workflow remains pending. Standard doubled double quotes are
+supported here; alternate quote rules, valid records beyond the existing 1 MiB
+cap, extreme preview payloads and the full resource/performance matrix are not
+claimed complete by this slice.
+
 ## Jobs and Views
 
 Every job carries `{documentId, sourceGeneration, sheetId, viewVersion, jobId}`.

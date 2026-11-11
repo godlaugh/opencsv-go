@@ -49,6 +49,7 @@ type largeReadSession struct {
 	offsets       *csvcore.PagedOffsets
 	ranges        *bytesource.Ranges
 	workbook      *workbookReadState
+	normalized    *normalizedCSVState
 	job           *indexJob
 	windows       *windowEpoch
 	restarting    bool
@@ -107,31 +108,39 @@ func closeFileOnCancel(ctx context.Context, file *os.File) func() {
 	return func() { stop(); closeFile() }
 }
 
-func (manager *Manager) prepareLargePreview(ctx context.Context, path string, options csvcore.OpenOptions) (csvcore.Document, csvcore.ProgressiveIndex, os.FileInfo, error) {
+func (manager *Manager) prepareLargePreview(ctx context.Context, path string, options csvcore.OpenOptions) (csvcore.Document, *normalizedCSVState, csvcore.ProgressiveIndex, os.FileInfo, error) {
 	file, err := os.Open(path)
 	if err != nil {
-		return csvcore.Document{}, csvcore.ProgressiveIndex{}, nil, err
+		return csvcore.Document{}, nil, csvcore.ProgressiveIndex{}, nil, err
 	}
 	defer closeFileOnCancel(ctx, file)()
 	info, err := file.Stat()
 	if err != nil {
-		return csvcore.Document{}, csvcore.ProgressiveIndex{}, nil, err
+		return csvcore.Document{}, nil, csvcore.ProgressiveIndex{}, nil, err
 	}
 	if !info.Mode().IsRegular() || info.Size() <= LargeFileThreshold {
-		return csvcore.Document{}, csvcore.ProgressiveIndex{}, nil, errors.New("large-file mode requires a regular file over 10 MB; reopen smaller files normally")
+		return csvcore.Document{}, nil, csvcore.ProgressiveIndex{}, nil, errors.New("large-file mode requires a regular file over 10 MB; reopen smaller files normally")
 	}
 	var source io.ReaderAt = file
 	if manager.previewSource != nil {
 		source = manager.previewSource(file)
 	}
 	doc, index, err := csvcore.ReadProgressivePreview(ctx, source, path, info.Size(), options)
+	var normalized *normalizedCSVState
+	if errors.Is(err, csvcore.ErrProgressiveFormat) {
+		doc, normalized, index, err = prepareNormalizedCSVPreview(ctx, source, path, info.Size(), options)
+	}
 	if err == nil {
 		err = checkLargeVersion(path, file, info)
 	}
 	if ctx.Err() != nil {
 		err = ctx.Err()
 	}
-	return doc, index, info, err
+	if err != nil && normalized != nil {
+		_ = normalized.store.Close()
+		normalized = nil
+	}
+	return doc, normalized, index, info, err
 }
 
 // OpenLargePathContext is the bounded session entry point selected by
@@ -149,12 +158,16 @@ func (manager *Manager) OpenLargePathContext(ctx context.Context, path, displayN
 	options.HeaderColumns = cloneOpenOption(options.HeaderColumns)
 	options.Encoding = cloneOpenOption(options.Encoding)
 	options.LineEnding = cloneOpenOption(options.LineEnding)
-	doc, index, base, err := manager.prepareLargePreview(ctx, path, options)
+	doc, normalized, index, base, err := manager.prepareLargePreview(ctx, path, options)
 	if err != nil {
 		return nil, err
 	}
-	large := &largeReadSession{base: base, options: options, index: index, windows: newWindowEpoch()}
-	return manager.admitLarge(ctx, path, displayName, SourceFile, doc, large)
+	large := &largeReadSession{base: base, options: options, index: index, normalized: normalized, windows: newWindowEpoch()}
+	session, err := manager.admitLarge(ctx, path, displayName, SourceFile, doc, large)
+	if err != nil && normalized != nil {
+		_ = normalized.store.Close()
+	}
+	return session, err
 }
 
 // OpenRangeContext transfers source ownership only after successful admission.
@@ -183,21 +196,29 @@ func (manager *Manager) OpenRangeContext(ctx context.Context, source *bytesource
 		}
 		return session, err
 	}
-	doc, index, err := prepareRangePreview(ctx, source, displayName, options)
+	doc, normalized, index, err := prepareRangePreview(ctx, source, displayName, options)
 	if err != nil {
 		return nil, err
 	}
-	large := &largeReadSession{ranges: source, options: options, index: index, windows: newWindowEpoch()}
-	return manager.admitLarge(ctx, "", displayName, SourceUpload, doc, large)
+	large := &largeReadSession{ranges: source, options: options, index: index, normalized: normalized, windows: newWindowEpoch()}
+	session, err := manager.admitLarge(ctx, "", displayName, SourceUpload, doc, large)
+	if err != nil && normalized != nil {
+		_ = normalized.store.Close()
+	}
+	return session, err
 }
 
-func prepareRangePreview(ctx context.Context, source *bytesource.Ranges, name string, options csvcore.OpenOptions) (csvcore.Document, csvcore.ProgressiveIndex, error) {
+func prepareRangePreview(ctx context.Context, source *bytesource.Ranges, name string, options csvcore.OpenOptions) (csvcore.Document, *normalizedCSVState, csvcore.ProgressiveIndex, error) {
 	reader, err := source.Open(ctx)
 	if err != nil {
-		return csvcore.Document{}, csvcore.ProgressiveIndex{}, err
+		return csvcore.Document{}, nil, csvcore.ProgressiveIndex{}, err
 	}
 	defer reader.Close()
-	return csvcore.ReadProgressivePreview(ctx, reader, name, source.Size(), options)
+	doc, index, err := csvcore.ReadProgressivePreview(ctx, reader, name, source.Size(), options)
+	if errors.Is(err, csvcore.ErrProgressiveFormat) {
+		return prepareNormalizedCSVPreview(ctx, reader, name, source.Size(), options)
+	}
+	return doc, nil, index, err
 }
 
 func (manager *Manager) admitLarge(ctx context.Context, path, displayName string, kind SourceKind, doc csvcore.Document, large *largeReadSession) (*Session, error) {
@@ -237,6 +258,9 @@ func (manager *Manager) admitLarge(ctx context.Context, path, displayName string
 	if large.workbook != nil {
 		setWorkbookStatus(session, large.workbook)
 	}
+	if large.normalized != nil {
+		setNormalizedCSVStatus(session, large.normalized)
+	}
 	session.recordKnownFileState()
 	manager.sessions[id] = session
 	large.viewVersion = 1
@@ -257,6 +281,10 @@ func (manager *Manager) startIndexLocked(session *Session) {
 	ctx, cancel := context.WithCancel(context.Background())
 	job := &indexJob{ctx: ctx, cancel: cancel, done: make(chan struct{}), generation: session.LargeRead.Generation}
 	session.large.job = job
+	if session.large.normalized != nil {
+		go manager.runNormalizedCSVIndex(session.ID, session.large, job, session.WorkingPath, session.large.base)
+		return
+	}
 	if session.large.workbook != nil {
 		go manager.runWorkbookIndex(session.ID, session.large, job, session.WorkingPath, session.large.base)
 		return
@@ -347,7 +375,7 @@ func (manager *Manager) publishIndexLocked(session *Session, index csvcore.Progr
 		published.Complete = false
 		session.large.index = published
 	}
-	if session.large.workbook == nil {
+	if session.large.rowStore() == nil {
 		status.ProcessedBytes = max(status.ProcessedBytes, index.ProcessedBytes)
 	}
 	status.IndexedRows = max(status.IndexedRows, index.Rows)
@@ -484,7 +512,7 @@ func (manager *Manager) ReadLargeWindow(ctx context.Context, id string, generati
 		return LargeWindow{}, ErrIndexGeneration
 	}
 	large, epoch, index, base := session.large, session.large.windows, session.large.index, session.large.base
-	workbook := large.workbook
+	store := large.rowStore()
 	path, metadata := session.WorkingPath, session.Document.Metadata
 	epoch.running.Add(1)
 	manager.mu.Unlock()
@@ -519,8 +547,8 @@ func (manager *Manager) ReadLargeWindow(ctx context.Context, id string, generati
 		source = manager.windowSource(ctx, file)
 	}
 	var window csvcore.ProgressiveWindow
-	if workbook != nil {
-		window, err = workbook.store.Window(ctx, index, start, count)
+	if store != nil {
+		window, err = store.Window(ctx, index, start, count)
 	} else {
 		window, err = csvcore.ReadProgressiveWindow(ctx, source, metadata, index, start, count)
 	}
@@ -644,12 +672,13 @@ func (manager *Manager) restartLargeContext(ctx context.Context, id string, gene
 	var index csvcore.ProgressiveIndex
 	var base os.FileInfo
 	var workbook *workbookReadState
+	var normalized *normalizedCSVState
 	if large.workbook != nil {
 		doc, workbook, index, base, err = prepareWorkbookPreview(ctx, large, path, name, options)
 	} else if large.ranges != nil {
-		doc, index, err = prepareRangePreview(ctx, large.ranges, name, options)
+		doc, normalized, index, err = prepareRangePreview(ctx, large.ranges, name, options)
 	} else {
-		doc, index, base, err = manager.prepareLargePreview(ctx, path, options)
+		doc, normalized, index, base, err = manager.prepareLargePreview(ctx, path, options)
 	}
 	if err != nil {
 		return nil, err
@@ -660,13 +689,18 @@ func (manager *Manager) restartLargeContext(ctx context.Context, id string, gene
 		if workbook != nil {
 			_ = workbook.store.Close()
 		}
+		if normalized != nil {
+			_ = normalized.store.Close()
+		}
 		return nil, err
 	}
 	session := manager.sessions[id]
 	oldOffsets := large.offsets
 	oldWorkbook := large.workbook
+	oldNormalized := large.normalized
 	large.offsets = nil
 	large.workbook, large.options = workbook, options
+	large.normalized = normalized
 	large.base, large.index = base, index
 	large.windows = newWindowEpoch()
 	session.Document = doc
@@ -674,6 +708,9 @@ func (manager *Manager) restartLargeContext(ctx context.Context, id string, gene
 		ProcessedBytes: index.ProcessedBytes, FileBytes: doc.Metadata.SizeBytes, IndexedRows: index.Rows, AvailableRows: index.Rows}
 	if workbook != nil {
 		setWorkbookStatus(session, workbook)
+	}
+	if normalized != nil {
+		setNormalizedCSVStatus(session, normalized)
 	}
 	session.recordKnownFileState()
 	manager.startIndexLocked(session)
@@ -686,6 +723,9 @@ func (manager *Manager) restartLargeContext(ctx context.Context, id string, gene
 	}
 	if oldWorkbook != nil {
 		_ = oldWorkbook.store.Close()
+	}
+	if oldNormalized != nil {
+		_ = oldNormalized.store.Close()
 	}
 	manager.mu.Lock()
 	snapshot := cloneSession(session)
@@ -725,6 +765,9 @@ func (manager *Manager) closeLarge(id string, large *largeReadSession) (*Session
 	}
 	if large.workbook != nil {
 		sourceErr = errors.Join(sourceErr, large.workbook.store.Close())
+	}
+	if large.normalized != nil {
+		sourceErr = errors.Join(sourceErr, large.normalized.store.Close())
 	}
 	return snapshot, sourceErr
 }

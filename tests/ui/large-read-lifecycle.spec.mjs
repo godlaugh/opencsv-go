@@ -235,7 +235,7 @@ test('LF-03/04 queued tabs, small edits and blocked-window cancellation own thei
 });
 
 for (const language of ['en', 'zh-cn']) {
-  test(`LF-03/06 failed states, guarded writes and unsupported format (${language})`, async ({ page, request }, info) => {
+  test(`LF-03/06 failed states, guarded writes and normalized delimiter (${language})`, async ({ page, request }, info) => {
     await locale(page, language);
     const valid = dataset();
     const hash = buffer => createHash('sha256').update(buffer).digest('hex');
@@ -278,17 +278,18 @@ for (const language of ['en', 'zh-cn']) {
       expect((await snapshot(page)).sourceRowCount).toBe(count);
       await tabs(page, opened.documentId).locator('.file-tab-close').click();
     }
-    const unsupported = await fixture(info, 'unsupported.csv', dataset({ delimiter: ';' }));
-    const before = hash(await readFile(unsupported));
-    await page.keyboard.press('ControlOrMeta+o');
-    await page.locator('#pathInput').fill(unsupported);
-    const response = page.waitForResponse(item => item.url().endsWith('/api/open'));
-    await page.locator('#pathInput').press('Enter');
-    expect((await (await response).json()).code).toBe('large-format-unsupported');
-    await expect(page.locator('#status')).toContainText(language === 'en' ? 'unsupported' : '\u6682\u4e0d\u652f\u6301');
-    expect((await snapshot(page)).documentId).toBe('');
-    expect((await probes(request)).filter(item => item.path === unsupported && item.kind === 'index')).toEqual([]);
-    expect(hash(await readFile(unsupported))).toBe(before);
+    const normalized = await fixture(info, 'semicolon.csv', dataset({ delimiter: ';' }));
+    const before = hash(await readFile(normalized));
+    const opened = await openFile(page, normalized);
+    expect(opened.document.metadata.dialect.delimiter).toBe(';'.charCodeAt(0));
+    expect(opened.largeRead.phase).toBe('decoding');
+    await expect.poll(async () => (await snapshot(page)).largeRead.state).toBe('ready');
+    await jump(page, count);
+    await expect.poll(async () => (await snapshot(page, [count - 1])).records[0].values).toEqual(oracle(count - 1));
+    expect((await snapshot(page)).readOnly).toBe(true);
+    expect((await probes(request)).filter(item => item.path === normalized && item.kind === 'index').length).toBeGreaterThan(0);
+    await tabs(page, opened.documentId).locator('.file-tab-close').click();
+    expect(hash(await readFile(normalized))).toBe(before);
   });
 }
 

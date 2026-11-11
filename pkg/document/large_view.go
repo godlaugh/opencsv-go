@@ -531,7 +531,7 @@ func (manager *Manager) scanSortedRows(ctx context.Context, view *largeView, han
 		return ErrLargeSourceStale
 	}
 	large, epoch, index := session.large, session.large.windows, session.large.index
-	path, base, metadata, workbook := session.WorkingPath, large.base, session.Document.Metadata, large.workbook
+	path, base, metadata, store := session.WorkingPath, large.base, session.Document.Metadata, large.rowStore()
 	epoch.running.Add(1)
 	manager.mu.Unlock()
 	defer epoch.running.Done()
@@ -597,8 +597,8 @@ func (manager *Manager) scanSortedRows(ctx context.Context, view *largeView, han
 		count = len(sources)
 		var records [][]string
 		for {
-			if workbook != nil {
-				records, err = workbook.store.ReadRows(ctx, index, sources[:count])
+			if store != nil {
+				records, err = store.ReadRows(ctx, index, sources[:count])
 			} else {
 				records, err = csvcore.ReadProgressiveRows(ctx, source, metadata, index, sources[:count])
 			}

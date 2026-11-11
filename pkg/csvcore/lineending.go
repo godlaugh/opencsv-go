@@ -25,7 +25,10 @@ func DetectLineEnding(sample []byte) LineEndingInfo {
 	withoutCRLF := bytes.ReplaceAll(sample, []byte("\r\n"), nil)
 	lf := bytes.Count(withoutCRLF, []byte("\n"))
 	cr := bytes.Count(withoutCRLF, []byte("\r"))
+	return dominantLineEnding(crlf, lf, cr)
+}
 
+func dominantLineEnding(crlf, lf, cr int) LineEndingInfo {
 	total := crlf + lf + cr
 	if total == 0 {
 		return LineEndingInfo{Name: LineEndingLF, Sequence: "\n", Confidence: 0.5}
@@ -38,6 +41,41 @@ func DetectLineEnding(sample []byte) LineEndingInfo {
 		return LineEndingInfo{Name: LineEndingCR, Sequence: "\r", Confidence: float64(cr) / float64(total)}
 	}
 	return LineEndingInfo{Name: LineEndingLF, Sequence: "\n", Confidence: float64(lf) / float64(total)}
+}
+
+func detectRecordLineEnding(sample []byte, dialect Dialect) LineEndingInfo {
+	quote := DialectQuoteChar(dialect)[0]
+	backslash := DialectQuoteEscape(dialect) == QuoteEscapeBackslash
+	quoted, crlf, lf, cr := false, 0, 0, 0
+	for i := 0; i < len(sample); i++ {
+		b := sample[i]
+		if quoted && backslash && b == '\\' && i+1 < len(sample) && (sample[i+1] == quote || sample[i+1] == '\\') {
+			i++
+			continue
+		}
+		if b == quote {
+			if quoted && !backslash && i+1 < len(sample) && sample[i+1] == quote {
+				i++
+				continue
+			}
+			quoted = !quoted
+			continue
+		}
+		if quoted {
+			continue
+		}
+		if b == '\r' {
+			if i+1 < len(sample) && sample[i+1] == '\n' {
+				crlf++
+				i++
+			} else {
+				cr++
+			}
+		} else if b == '\n' {
+			lf++
+		}
+	}
+	return dominantLineEnding(crlf, lf, cr)
 }
 
 func NormalizeLineEndingName(value string) (LineEndingInfo, error) {

@@ -78,10 +78,6 @@ func DetectEncoding(sample []byte) EncodingInfo {
 		return EncodingInfo{Name: EncodingUTF16BE, HasBOM: true, Confidence: 1}
 	}
 
-	if utf8.Valid(sample) {
-		return EncodingInfo{Name: EncodingUTF8, Confidence: 0.98}
-	}
-
 	leZeros, beZeros, pairs := 0, 0, len(sample)/2
 	for i := 0; i+1 < len(sample); i += 2 {
 		if sample[i] == 0 && sample[i+1] != 0 {
@@ -98,6 +94,11 @@ func DetectEncoding(sample []byte) EncodingInfo {
 		if float64(beZeros)/float64(pairs) > 0.35 {
 			return EncodingInfo{Name: EncodingUTF16BE, Confidence: 0.85}
 		}
+	}
+	// ASCII UTF-16 without a BOM is also technically valid UTF-8 containing
+	// alternating NULs. Check its byte-order evidence before the UTF-8 fallback.
+	if utf8.Valid(sample) {
+		return EncodingInfo{Name: EncodingUTF8, Confidence: 0.98}
 	}
 
 	return detectLegacyEncoding(sample)

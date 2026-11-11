@@ -36,6 +36,10 @@ type Cell struct {
 }
 
 func Sniff(sample []byte) Dialect {
+	return sniff(sample, false)
+}
+
+func sniff(sample []byte, partial bool) Dialect {
 	dialect := Dialect{
 		Delimiter:     ',',
 		DelimiterName: "comma",
@@ -74,7 +78,7 @@ func Sniff(sample []byte) Dialect {
 		{delimiter: '|', name: "pipe", quoteChar: "'", quoteEscape: QuoteEscapeDouble},
 		{delimiter: '|', name: "pipe", quoteChar: "'", quoteEscape: QuoteEscapeBackslash},
 	} {
-		score, columns, rows := scoreDelimiter(sample, candidate.delimiter, candidate.quoteChar, candidate.quoteEscape)
+		score, columns, rows := scoreDelimiter(sample, candidate.delimiter, candidate.quoteChar, candidate.quoteEscape, partial)
 		candidate.score = score
 		candidate.columns = columns
 		candidate.rows = rows
@@ -88,7 +92,7 @@ func Sniff(sample []byte) Dialect {
 	dialect.QuoteChar = best.quoteChar
 	dialect.QuoteEscape = best.quoteEscape
 	dialect.EstimatedColumns = best.columns
-	dialect.HasHeader = inferHeader(sample, best.delimiter, best.quoteChar, best.quoteEscape)
+	dialect.HasHeader = inferHeader(sample, best.delimiter, best.quoteChar, best.quoteEscape, partial)
 	return dialect
 }
 
@@ -118,9 +122,10 @@ func (candidate dialectCandidate) betterThan(other dialectCandidate) bool {
 	return candidate.delimiter == ','
 }
 
-func scoreDelimiter(sample []byte, delimiter rune, quoteChar string, quoteEscape string) (float64, int, int) {
+func scoreDelimiter(sample []byte, delimiter rune, quoteChar string, quoteEscape string, partial bool) (float64, int, int) {
 	dialect := Dialect{Delimiter: delimiter, QuoteChar: quoteChar, QuoteEscape: quoteEscape}
-	reader := csv.NewReader(bytes.NewReader(normalizeQuoteEscapeInput(sample, dialect)))
+	normalized := normalizeQuoteEscapeInput(sample, dialect)
+	reader := csv.NewReader(bytes.NewReader(normalized))
 	reader.Comma = delimiter
 	reader.FieldsPerRecord = -1
 	reader.LazyQuotes = true
@@ -129,6 +134,11 @@ func scoreDelimiter(sample []byte, delimiter rune, quoteChar string, quoteEscape
 	for len(widths) < 80 {
 		record, err := reader.Read()
 		if err != nil {
+			break
+		}
+		// A bounded sample can end halfway through a wide row. Its truncated
+		// width is not evidence against the complete records' delimiter.
+		if len(widths) > 0 && incompleteSniffRecord(partial, normalized, reader) {
 			break
 		}
 		if len(record) == 1 && strings.TrimSpace(record[0]) == "" {
@@ -247,9 +257,19 @@ func backslashQuoteEscapeUsageScore(sample []byte, delimiter rune, quoteChar str
 	return float64(count) / 100
 }
 
-func inferHeader(sample []byte, delimiter rune, quoteChar string, quoteEscape string) bool {
+func incompleteSniffRecord(partial bool, normalized []byte, reader *csv.Reader) bool {
+	if !partial || len(normalized) == 0 || reader.InputOffset() != int64(len(normalized)) {
+		return false
+	}
+	// Normalization has already converted alternate quote/escape rules. An
+	// unmatched standard quote means a terminal newline is still field data.
+	return normalized[len(normalized)-1] != '\n' || bytes.Count(normalized, []byte{'"'})%2 != 0
+}
+
+func inferHeader(sample []byte, delimiter rune, quoteChar string, quoteEscape string, partial bool) bool {
 	dialect := Dialect{Delimiter: delimiter, QuoteChar: quoteChar, QuoteEscape: quoteEscape}
-	reader := csv.NewReader(bytes.NewReader(normalizeQuoteEscapeInput(sample, dialect)))
+	normalized := normalizeQuoteEscapeInput(sample, dialect)
+	reader := csv.NewReader(bytes.NewReader(normalized))
 	reader.Comma = delimiter
 	reader.FieldsPerRecord = -1
 	reader.LazyQuotes = true
@@ -258,6 +278,9 @@ func inferHeader(sample []byte, delimiter rune, quoteChar string, quoteEscape st
 	for len(records) < cap(records) {
 		record, err := reader.Read()
 		if err != nil {
+			break
+		}
+		if incompleteSniffRecord(partial, normalized, reader) {
 			break
 		}
 		if len(record) == 1 && strings.TrimSpace(record[0]) == "" {

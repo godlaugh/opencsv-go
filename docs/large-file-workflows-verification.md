@@ -10,7 +10,7 @@ Baseline: `bbac755`. The user authorized this goal and progressive commits.
 | Checkpoint | Status | Remaining |
 | --- | --- | --- |
 | 1. Contracts, fixtures, feasibility | In progress | C1/C10/X250/X1/XM frozen; DuckDB foundation integrated; broader query, XS independent-reader and edge/format oracles remain |
-| 2. Unified fast opening | In progress | CSV ranges and XLSX path/range/worksheet cache connected; wider CSV formats, legacy import routes and the full XLSX matrix remain |
+| 2. Unified fast opening | In progress | CSV ranges, streamed encoding/CR normalization and XLSX path/range/worksheet cache connected; format ambiguity/overrides, long records, legacy import routes and the full XLSX matrix remain |
 | 3. Search/filter | In progress | CSV/XLSX view/source search, contains/SQL/Builder filters and paged checklists connected; full format/workload/resource oracles remain |
 | 4. Global sort/composition | In progress | Native views and ordinary controls connected; exact ordering, bounded scans and combined saved views with inherited ties implemented; explicit modes and full workload performance remain |
 | 5. Reliability/regression | Not started | Source/job lifecycle, failure matrix and applicable legacy acceptance |
@@ -1565,6 +1565,99 @@ An explicit question requests permission for a **full independent native-decoder
 prototype**, not production adoption. Maintained-version/security review,
 reproducible builds, bounded bridge memory, cancellation, complete XLSX semantics
 and unchanged end-to-end gates remain required. No LQ/LQP gate is accepted here.
+
+## Streamed CSV Encoding And Format Workflows
+
+Ordinary path and browser-range opening now fall back from direct UTF-8 byte
+indexing to bounded decoding and the existing disk-backed row store. There is no
+new dependency, file-size product cap, frontend framework change or source-file
+rewrite. Normalized sessions share source/view scans and the existing DuckDB
+global-sort path; they are not browsing-only sessions. Preview has the same
+128 KiB sample budget (plus a finishing record/read-ahead) and 160-row ceiling.
+Original encoding, delimiter, line endings and raw source-byte progress remain
+visible. EOF, cancel, retry, generation checks and store retirement are explicit.
+
+New correctness coverage:
+
+- 300 decoder combinations: ten encoding/BOM variants, three record separators,
+  comma/tab and five input chunk sizes. Includes supplementary Unicode, explicit
+  U+FFFD, quoted CR/CRLF/LF, escaped quotes, ragged/empty fields and no final newline.
+  Malformed UTF-8/UTF-16/legacy sequences, mismatched BOMs and malformed CSV are
+  rejected; cancellation is observed even with buffered input.
+- Nine >10 MB, 20,000-data-row encoding/format workflows verify every source
+  value, exact tail search, all 5,000 filtered numeric-descending rows/cells,
+  current-view coordinates, clear/source order and unchanged source SHA-256.
+  Automatic decoding covers UTF-8/BOM CR, UTF-16 LE/BE, GBK, Shift-JIS with kana,
+  and Windows-1252. The exact ambiguous Kanji-only sample uses an explicit option.
+- A 24,998,778-byte BOMless UTF-16BE/CR/tab fixture has 300 rows x 256 columns,
+  no header and no final newline. Every value/source ID and all 150 filtered,
+  sorted rows are checked; row zero and the last column are searchable. Preview
+  finishes only the rows needed to cross the input sample budget.
+- Held preparation proves preview is independent of the worker; cancellation
+  closes its owned input, retry replaces generation/store, and close removes
+  owned files. A malformed suffix retains a nonfinal readable prefix; same-size
+  source changes invalidate it. Malformed preview cleans its owned store.
+  An expanding Windows-1252 fixture verifies that initial source progress uses
+  raw bytes, not the larger normalized storage size; rereading the preview does
+  not make source progress decrease or count those bytes twice.
+- HTTP range tests cover UTF-8, UTF-16LE BOM and BOMless UTF-16BE. Only the first
+  4 MiB block is delivered before open responds; the rest remains pending, not
+  false EOF. Complete staged hashes, tail rows, retry and source release match.
+- Four headless UI workflows use independently Node-encoded UTF-16LE/BE input,
+  both normal path and actual file selection, light/English and dark/Chinese.
+  They filter/sort, verify every returned value/source ID, navigate 10,000 matches,
+  copy the mapped tail with a page-only clipboard stub, replay a combined preset,
+  change its filter, clear, close and check the unchanged source. Screenshots and
+  canvas-pixel checks verify populated rendering; no system clipboard is used.
+
+Failures are retained as evidence, not erased by passing runs. The initial UI
+test incorrectly called the separate-sort save command while expecting a combined
+view chip; `.cache/alpha/encoded-csv-first-ui-results.json` records all four
+failures. The corrected test calls the actual combined-preset command. Initial
+backend checks also exposed Kanji-only Shift-JIS ambiguity (misclassified as
+Windows-1252); that fixture is retained with explicit decoding, not rewritten to
+claim reliable autodetection. A separate kana-bearing fixture tests the automatic
+path. User-facing ambiguity/encoding override remains required.
+
+The wide-record test found a real sniffing bug: a sample cut inside the second
+record made its partial width heavily penalize the correct tab candidate, so
+comma/one-column won. Sampling now excludes an incomplete tail from width/header
+evidence when complete rows exist, without extending the sample to the whole
+file. Unit regressions cover four delimiters, LF/CRLF/CR, an incomplete first row,
+sample cuts at quoted newlines, and a complete file without a trailing newline.
+The original failing wide fixture
+now passes unchanged. ASCII BOMless UTF-16 detection also now checks alternating
+NUL evidence before the technically-valid-UTF-8 fallback.
+
+Historical LF-06's semicolon rejection is intentionally replaced by ordinary
+semicolon opening and exact tail verification in both locales; its mutation,
+malformed-source and resource-failure guards remain. Backslash quote rules still
+return an explicit unsupported-format API error. Localized messages no longer
+incorrectly state that UTF-8 is the only supported encoding.
+
+Final retained-code checks:
+
+- `go test ./... -count=1` passed: csvcore 2.019 s, document 32.713 s,
+  appserver 9.961 s, XLSX 4.043 s, workflow fixtures/oracles 6.223 s.
+- Focused race checks for `NormalizedCSV|DecodedCSV|StreamMetadata|DetectASCII|
+  RangeUploadFirstScreen|Sniff|RowStore` passed: csvcore 7.284 s,
+  document 53.763 s, appserver 17.814 s. The existing Darwin `LC_DYSYMTAB`
+  warning remains; native C/C++ is not Go-race-instrumented.
+- `normalized-csv-release` headless Playwright: **12 passed**, zero skipped,
+  unexpected or flaky tests, 107.995 s. Four new encoded-CSV workflows, six
+  existing XLSX workflows and both-locale normalized-delimiter lifecycle tests
+  passed. Evidence: `.cache/alpha/normalized-csv-release-ui-results.json` and
+  its screenshot directory. Light/dark rendered screenshots were inspected.
+- `node --check` passed for the new UI test and application module;
+  `git diff --check` passed. No visible browser, physical input, system clipboard
+  or display changes occurred. These correctness/race tests may run concurrently;
+  their durations are not natural performance measurements.
+
+These are correctness fixtures, not frozen C1/C10/X1 natural performance runs.
+The old 1 MiB record cap and 256 KiB preview JSON guard still need a bounded
+long-value solution; broader quote/encoding ambiguity behavior is unfinished.
+No LQ/LQP gate is accepted by this slice. XLSX performance, full workloads,
+resources/failure acceptance, desktop evidence and the final trial guide remain.
 
 ## Environment and Pending Acceptance
 

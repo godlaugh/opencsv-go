@@ -163,7 +163,7 @@ func (store *RowStore) Preview(ctx context.Context, name string, options OpenOpt
 	}
 	dialect := Dialect{Delimiter: ',', DelimiterName: "comma", QuoteChar: `"`, QuoteMode: QuoteModeMinimal,
 		QuoteEscape: QuoteEscapeDouble, EstimatedColumns: store.columns,
-		HasHeader: inferHeader(sample.Bytes(), ',', `"`, QuoteEscapeDouble)}
+		HasHeader: inferHeader(sample.Bytes(), ',', `"`, QuoteEscapeDouble, false)}
 	if options.HasHeader != nil {
 		dialect.HasHeader = *options.HasHeader
 	}

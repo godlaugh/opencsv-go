@@ -20,22 +20,10 @@ func ReadProgressivePreview(ctx context.Context, source io.ReaderAt, path string
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	if size < 0 {
-		return Document{}, ProgressiveIndex{}, ErrIndexSourceChanged
-	}
 	input := contextReaderAt{ctx: ctx, source: source}
-	sample := make([]byte, min(int64(DefaultSampleBytes), size))
-	if _, err := io.ReadFull(io.NewSectionReader(input, 0, int64(len(sample))), sample); err != nil {
+	sample, err := readProgressiveSample(ctx, source, size)
+	if err != nil {
 		return Document{}, ProgressiveIndex{}, err
-	}
-	// A sample boundary can split a valid UTF-8 rune; do not misclassify the file.
-	if int64(len(sample)) < size && !utf8.Valid(sample) {
-		for trim := 1; trim <= 3 && trim < len(sample); trim++ {
-			if utf8.Valid(sample[:len(sample)-trim]) {
-				sample = sample[:len(sample)-trim]
-				break
-			}
-		}
 	}
 	encoding := DetectEncoding(sample)
 	if options.Encoding != nil {
@@ -87,4 +75,28 @@ func ReadProgressivePreview(ctx context.Context, source io.ReaderAt, path string
 		return Document{}, index, ErrProgressivePreviewLimit
 	}
 	return doc, index, nil
+}
+
+func readProgressiveSample(ctx context.Context, source io.ReaderAt, size int64) ([]byte, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if size < 0 {
+		return nil, ErrIndexSourceChanged
+	}
+	sample := make([]byte, min(int64(DefaultSampleBytes), size))
+	input := contextReaderAt{ctx: ctx, source: source}
+	if _, err := io.ReadFull(io.NewSectionReader(input, 0, int64(len(sample))), sample); err != nil {
+		return nil, err
+	}
+	// A sample boundary can split a valid UTF-8 rune; do not misclassify the file.
+	if int64(len(sample)) < size && !utf8.Valid(sample) {
+		for trim := 1; trim <= 3 && trim < len(sample); trim++ {
+			if utf8.Valid(sample[:len(sample)-trim]) {
+				sample = sample[:len(sample)-trim]
+				break
+			}
+		}
+	}
+	return sample, nil
 }

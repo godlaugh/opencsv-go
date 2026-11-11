@@ -14,111 +14,129 @@ import (
 	"time"
 
 	"github.com/opencsv/opencsv/pkg/bytesource"
+	"github.com/opencsv/opencsv/pkg/csvcore"
 	docstore "github.com/opencsv/opencsv/pkg/document"
 )
 
 func TestRangeUploadFirstScreenBeforeFullTransfer(t *testing.T) {
-	path := largeAPIFixture(t)
-	file, err := os.Open(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer file.Close()
-	info, err := file.Stat()
-	if err != nil {
-		t.Fatal(err)
-	}
-	server := largeAPIServer(t)
-	handler := server.Handler()
-	created := postJSON(t, handler, "/api/sources", map[string]any{"name": "browser.csv", "size": info.Size()})
-	id := created["id"].(string)
-	base := "/api/sources/" + id
-	opened := make(chan *httptest.ResponseRecorder, 1)
-	go func() {
-		response := httptest.NewRecorder()
-		handler.ServeHTTP(response, httptest.NewRequest(http.MethodPost, base+"/open", nil))
-		opened <- response
-	}()
-	request := getJSON(t, handler, base+"/requests")
-	var pending struct {
-		Requests []bytesource.Request `json:"requests"`
-	}
-	encoded, _ := json.Marshal(request)
-	if err := json.Unmarshal(encoded, &pending); err != nil || len(pending.Requests) != 1 || pending.Requests[0].Block != 0 {
-		t.Fatal("first demand", request, err)
-	}
-	putBlock := func(block bytesource.Request) {
-		t.Helper()
-		response := httptest.NewRecorder()
-		handler.ServeHTTP(response, httptest.NewRequest(http.MethodPut, fmt.Sprintf("%s/blocks/%d", base, block.Block), io.NewSectionReader(file, block.Offset, block.Length)))
-		if response.Code != http.StatusOK {
-			t.Fatalf("upload: %d %s", response.Code, response.Body.String())
-		}
-	}
-	putBlock(pending.Requests[0])
-	var session openResponse
-	select {
-	case response := <-opened:
-		session = decodeLargeOpen(t, response)
-	case <-time.After(5 * time.Second):
-		t.Fatal("preview waited for full upload")
-	}
-	if session.SourceID != id || session.SourceKind != docstore.SourceUpload {
-		t.Fatalf("source identity lost: %+v", session)
-	}
-	server.sourceMu.Lock()
-	source := server.sources[id]
-	server.sourceMu.Unlock()
-	if source.data.Status().Sealed || source.data.Status().Received != bytesource.BlockBytes {
-		t.Fatal("preview required full transfer", source.data.Status())
-	}
-	snapshot, ok := server.documents.Snapshot(session.DocumentID)
-	if !ok || snapshot.OriginalPath != "" || snapshot.WorkingPath != "" {
-		t.Fatal("browser source acquired a guessed path")
-	}
-	for !source.data.Status().Sealed {
-		response := getAPIResponse(handler, base+"/requests")
-		if response.Code != http.StatusOK {
-			t.Fatal(response.Body.String())
-		}
-		if err := json.Unmarshal(response.Body.Bytes(), &pending); err != nil {
-			t.Fatal(err)
-		}
-		for _, block := range pending.Requests {
-			putBlock(block)
-		}
-	}
-	waitAPIReady(t, handler, session.DocumentID, 1)
-	originalHash, stagedHash := sha256.New(), sha256.New()
-	if _, err := io.Copy(originalHash, io.NewSectionReader(file, 0, info.Size())); err != nil {
-		t.Fatal(err)
-	}
-	staged, err := source.data.Open(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, hashErr := io.Copy(stagedHash, io.NewSectionReader(staged, 0, info.Size()))
-	_ = staged.Close()
-	if hashErr != nil || fmt.Sprintf("%x", originalHash.Sum(nil)) != fmt.Sprintf("%x", stagedHash.Sum(nil)) {
-		t.Fatal("staged bytes differ", hashErr)
-	}
-	window := getJSON(t, handler, fmt.Sprintf("/api/window?id=%s&generation=1&start=%d&count=1", session.DocumentID, largeAPIRows))
-	if window["rows"].([]any)[0].([]any)[0] != fmt.Sprint(largeAPIRows) {
-		t.Fatal("tail differs", window)
-	}
-	retry := postJSON(t, handler, "/api/index-retry", map[string]any{"documentId": session.DocumentID, "generation": 1})
-	if retry["sourceId"] != id {
-		t.Fatal("retry changed source identity")
-	}
-	waitAPIReady(t, handler, session.DocumentID, 2)
-	postJSON(t, handler, "/api/close", map[string]any{"documentId": session.DocumentID, "force": true})
-	select {
-	case <-source.data.Done():
-	case <-time.After(time.Second):
-		t.Fatal("source not closed with tab")
-	}
-	if _, err := os.Stat(path); err != nil {
-		t.Fatal("test source removed", err)
+	for _, encoding := range []csvcore.EncodingInfo{{Name: csvcore.EncodingUTF8}, {Name: csvcore.EncodingUTF16LE, HasBOM: true}, {Name: csvcore.EncodingUTF16BE}} {
+		t.Run(string(encoding.Name), func(t *testing.T) {
+			path := largeAPIFixture(t)
+			if encoding.Name != csvcore.EncodingUTF8 {
+				raw, err := os.ReadFile(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				encoded, err := csvcore.EncodeFromUTF8(raw, encoding)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err = os.WriteFile(path, encoded, 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			file, err := os.Open(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer file.Close()
+			info, err := file.Stat()
+			if err != nil {
+				t.Fatal(err)
+			}
+			server := largeAPIServer(t)
+			handler := server.Handler()
+			created := postJSON(t, handler, "/api/sources", map[string]any{"name": "browser.csv", "size": info.Size()})
+			id := created["id"].(string)
+			base := "/api/sources/" + id
+			opened := make(chan *httptest.ResponseRecorder, 1)
+			go func() {
+				response := httptest.NewRecorder()
+				handler.ServeHTTP(response, httptest.NewRequest(http.MethodPost, base+"/open", nil))
+				opened <- response
+			}()
+			request := getJSON(t, handler, base+"/requests")
+			var pending struct {
+				Requests []bytesource.Request `json:"requests"`
+			}
+			encoded, _ := json.Marshal(request)
+			if err := json.Unmarshal(encoded, &pending); err != nil || len(pending.Requests) != 1 || pending.Requests[0].Block != 0 {
+				t.Fatal("first demand", request, err)
+			}
+			putBlock := func(block bytesource.Request) {
+				t.Helper()
+				response := httptest.NewRecorder()
+				handler.ServeHTTP(response, httptest.NewRequest(http.MethodPut, fmt.Sprintf("%s/blocks/%d", base, block.Block), io.NewSectionReader(file, block.Offset, block.Length)))
+				if response.Code != http.StatusOK {
+					t.Fatalf("upload: %d %s", response.Code, response.Body.String())
+				}
+			}
+			putBlock(pending.Requests[0])
+			var session openResponse
+			select {
+			case response := <-opened:
+				session = decodeLargeOpen(t, response)
+			case <-time.After(5 * time.Second):
+				t.Fatal("preview waited for full upload")
+			}
+			if session.SourceID != id || session.SourceKind != docstore.SourceUpload {
+				t.Fatalf("source identity lost: %+v", session)
+			}
+			server.sourceMu.Lock()
+			source := server.sources[id]
+			server.sourceMu.Unlock()
+			if source.data.Status().Sealed || source.data.Status().Received != bytesource.BlockBytes {
+				t.Fatal("preview required full transfer", source.data.Status())
+			}
+			snapshot, ok := server.documents.Snapshot(session.DocumentID)
+			if !ok || snapshot.OriginalPath != "" || snapshot.WorkingPath != "" {
+				t.Fatal("browser source acquired a guessed path")
+			}
+			for !source.data.Status().Sealed {
+				response := getAPIResponse(handler, base+"/requests")
+				if response.Code != http.StatusOK {
+					t.Fatal(response.Body.String())
+				}
+				if err := json.Unmarshal(response.Body.Bytes(), &pending); err != nil {
+					t.Fatal(err)
+				}
+				for _, block := range pending.Requests {
+					putBlock(block)
+				}
+			}
+			waitAPIReady(t, handler, session.DocumentID, 1)
+			originalHash, stagedHash := sha256.New(), sha256.New()
+			if _, err := io.Copy(originalHash, io.NewSectionReader(file, 0, info.Size())); err != nil {
+				t.Fatal(err)
+			}
+			staged, err := source.data.Open(context.Background())
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, hashErr := io.Copy(stagedHash, io.NewSectionReader(staged, 0, info.Size()))
+			_ = staged.Close()
+			if hashErr != nil || fmt.Sprintf("%x", originalHash.Sum(nil)) != fmt.Sprintf("%x", stagedHash.Sum(nil)) {
+				t.Fatal("staged bytes differ", hashErr)
+			}
+			window := getJSON(t, handler, fmt.Sprintf("/api/window?id=%s&generation=1&start=%d&count=1", session.DocumentID, largeAPIRows))
+			if window["rows"].([]any)[0].([]any)[0] != fmt.Sprint(largeAPIRows) {
+				t.Fatal("tail differs", window)
+			}
+			retry := postJSON(t, handler, "/api/index-retry", map[string]any{"documentId": session.DocumentID, "generation": 1})
+			if retry["sourceId"] != id {
+				t.Fatal("retry changed source identity")
+			}
+			waitAPIReady(t, handler, session.DocumentID, 2)
+			postJSON(t, handler, "/api/close", map[string]any{"documentId": session.DocumentID, "force": true})
+			select {
+			case <-source.data.Done():
+			case <-time.After(time.Second):
+				t.Fatal("source not closed with tab")
+			}
+			if _, err := os.Stat(path); err != nil {
+				t.Fatal("test source removed", err)
+			}
+		})
 	}
 }
 

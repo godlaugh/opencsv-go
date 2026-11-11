@@ -118,7 +118,7 @@ func metadataFromSample(path string, size int64, sample []byte, options OpenOpti
 	if err != nil {
 		return FileMetadata{}, nil, err
 	}
-	dialect := Sniff(utf8Sample)
+	dialect := sniff(utf8Sample, int64(len(sample)) < size)
 	if options.Delimiter != nil {
 		dialect.Delimiter = *options.Delimiter
 		dialect.DelimiterName = options.DelimiterName
@@ -167,7 +167,7 @@ func metadataFromSample(path string, size int64, sample []byte, options OpenOpti
 		Path:       path,
 		SizeBytes:  size,
 		Encoding:   encoding,
-		LineEnding: DetectLineEnding(utf8Sample),
+		LineEnding: detectRecordLineEnding(utf8Sample, dialect),
 		Dialect:    dialect,
 	}
 	if options.LineEnding != nil {

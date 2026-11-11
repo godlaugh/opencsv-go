@@ -97,6 +97,19 @@ func TestUTF16RoundTrip(t *testing.T) {
 	}
 }
 
+func TestDetectASCIIUTF16WithoutBOM(t *testing.T) {
+	for _, name := range []EncodingName{EncodingUTF16LE, EncodingUTF16BE} {
+		input := []byte("id,name\n1,Ada\n2,Grace\n3,Linus\n")
+		encoded, err := EncodeFromUTF8(input, EncodingInfo{Name: name})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := DetectEncoding(encoded); got.Name != name || got.HasBOM {
+			t.Fatal(got, name)
+		}
+	}
+}
+
 func TestLegacySingleByteRoundTripPreservesBytes(t *testing.T) {
 	encoding := EncodingInfo{Name: EncodingLegacySingleByte}
 	input := []byte{'i', 'd', ',', 'n', 'a', 'm', 'e', '\n', '1', ',', 0xE9, '\n'}
