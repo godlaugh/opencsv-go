@@ -1,0 +1,209 @@
+{
+  "X250": {
+    "manifest": {
+      "fixture": "X250",
+      "generator": "opencsv.workbook-workload",
+      "generatorVersion": 1,
+      "seed": 31,
+      "sourceBytes": 55043323,
+      "sourceSHA256": "55993dacf4e8e9d8b2f290e6615c0cebe976c4888124a5c0376c8a11fa739efa",
+      "sharedStrings": 250000,
+      "sharedStringValueBytes": 7250000,
+      "sharedStringXMLBytes": 11250098,
+      "sheets": [
+        {
+          "name": "Data",
+          "path": "xl/worksheets/sheet1.xml",
+          "rows": 250000,
+          "columns": 24,
+          "storedCells": 6000024,
+          "decodedValueBytes": 86204162,
+          "decodedSHA256": "9fc59dbc57a06fc59ccd32f3ecbb6c80338392c240c107e6790be6da4cb27217",
+          "sharedStringsUsed": 250000,
+          "sharedStringValueBytes": 7250000,
+          "xmlBytes": 341385276
+        }
+      ]
+    },
+    "actions": {
+      "open": {
+        "rows": 250001,
+        "sourceRowsSHA256": "b06593f927a5bcac8d696cf756da22e22ba10f8e03cf1c45efa495178a7cd28c"
+      },
+      "search-prefix": {
+        "rows": 1,
+        "sourceRowsSHA256": "7c9fa136d4413fa6173637e883b6998d32e1d675f88cddff9dcbcf331820f4b8"
+      },
+      "search-tail": {
+        "rows": 1,
+        "sourceRowsSHA256": "1cef1c4a2eb08811302b1c02b23194de548e69707c9ab09327c8466eca64c41f"
+      },
+      "search-absent": {
+        "rows": 0,
+        "sourceRowsSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "search-many": {
+        "rows": 49998,
+        "sourceRowsSHA256": "12f0d0a0d040456b7c01ac7726e8b444721da70c9a0961ec88633e26e389e9ee"
+      },
+      "filter": {
+        "rows": 2500,
+        "sourceRowsSHA256": "c72d8f32f09606d6cb496d0e71d336a5027fea3399151ed8b8737360187ddfcb"
+      },
+      "sort1": {
+        "rows": 250000,
+        "sourceRowsSHA256": "73a5ee96c0417f0d3fe1874edebe8dff4e2840f3a47d4eb73f9774f433876f13"
+      },
+      "sort3": {
+        "rows": 250000,
+        "sourceRowsSHA256": "217dce80cbde4fce3fcac1c35df447e17a7847021b9e5b9a9c98929c9cf1d61b"
+      }
+    }
+  },
+  "X1": {
+    "manifest": {
+      "fixture": "X1",
+      "generator": "opencsv.workbook-workload",
+      "generatorVersion": 1,
+      "seed": 31,
+      "sourceBytes": 297635309,
+      "sourceSHA256": "2bd1c4f20c7e2aef256ea9e35e534e56d4ddfe3f6dd214337d08acfdcc89c5c7",
+      "sharedStrings": 1000000,
+      "sharedStringValueBytes": 29000000,
+      "sharedStringXMLBytes": 45000099,
+      "sheets": [
+        {
+          "name": "Data",
+          "path": "xl/worksheets/sheet1.xml",
+          "rows": 1000000,
+          "columns": 32,
+          "storedCells": 32000032,
+          "decodedValueBytes": 482950939,
+          "decodedSHA256": "680b4d54c8226ab0622ba37aefcb5dab2340c2fa5b83d807a8b87744a4cf1e33",
+          "sharedStringsUsed": 1000000,
+          "sharedStringValueBytes": 29000000,
+          "xmlBytes": 1763782501
+        }
+      ]
+    },
+    "actions": {
+      "open": {
+        "rows": 1000001,
+        "sourceRowsSHA256": "b3c51448254cc7f68a96ff00a0fa024d9b0441c1598e4e880f56afd8fd68af6c"
+      },
+      "search-prefix": {
+        "rows": 1,
+        "sourceRowsSHA256": "7c9fa136d4413fa6173637e883b6998d32e1d675f88cddff9dcbcf331820f4b8"
+      },
+      "search-tail": {
+        "rows": 1,
+        "sourceRowsSHA256": "4f973621fe8403b6facae9abab80d863a847d3fb007ba2f9830f8e16e6e9b4d4"
+      },
+      "search-absent": {
+        "rows": 0,
+        "sourceRowsSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "search-many": {
+        "rows": 199998,
+        "sourceRowsSHA256": "68b808c6dd12c66b21eb9b92d21e21eac84c2e9cbf54e05b3c5a9f76325c3c15"
+      },
+      "filter": {
+        "rows": 10000,
+        "sourceRowsSHA256": "4aa4ddedaf65c82a62a71bd026d7f9145d021a533e5149786cfe330eb576d70d"
+      },
+      "sort1": {
+        "rows": 1000000,
+        "sourceRowsSHA256": "e7cedcca881a8b4ba575e403c286fdda2e3b50a24d3364056583326c5d4d02e7"
+      },
+      "sort3": {
+        "rows": 1000000,
+        "sourceRowsSHA256": "3ffb2b153979a8b64180a54e6bacb3d60bf775a7bff5fc74f87e5bf960978ae4"
+      }
+    }
+  },
+  "XM": {
+    "manifest": {
+      "fixture": "XM",
+      "generator": "opencsv.workbook-workload",
+      "generatorVersion": 1,
+      "seed": 31,
+      "sourceBytes": 446621255,
+      "sourceSHA256": "571e784ddcefe8e811eac6652b1bb18be8f06f4873527c05a4b86de94653df64",
+      "sharedStrings": 1500000,
+      "sharedStringValueBytes": 43500000,
+      "sharedStringXMLBytes": 67500099,
+      "sheets": [
+        {
+          "name": "North",
+          "path": "xl/worksheets/sheet1.xml",
+          "rows": 500000,
+          "columns": 32,
+          "storedCells": 16000032,
+          "decodedValueBytes": 240910732,
+          "decodedSHA256": "b1e511eca82af0bd7f07ac06df410b7760118d47877704011ef2c8e1496e4d8b",
+          "sharedStringsUsed": 500000,
+          "sharedStringValueBytes": 14500000,
+          "xmlBytes": 878994125
+        },
+        {
+          "name": "Central",
+          "path": "xl/worksheets/sheet2.xml",
+          "rows": 500000,
+          "columns": 32,
+          "storedCells": 16000032,
+          "decodedValueBytes": 240910732,
+          "decodedSHA256": "98018bd7043f3e9bbce63b65fdf5d0d7f8f2d643c7ac6400e49ef38517c36a1c",
+          "sharedStringsUsed": 500000,
+          "sharedStringValueBytes": 14500000,
+          "xmlBytes": 879883005
+        },
+        {
+          "name": "South",
+          "path": "xl/worksheets/sheet3.xml",
+          "rows": 500000,
+          "columns": 32,
+          "storedCells": 16000032,
+          "decodedValueBytes": 240910732,
+          "decodedSHA256": "0c2e403a730a7f075fb1f2348f811a03930b9bbc16917abcc76f6544d8a07b8b",
+          "sharedStringsUsed": 500000,
+          "sharedStringValueBytes": 14500000,
+          "xmlBytes": 883883005
+        }
+      ]
+    },
+    "actions": {
+      "open": {
+        "rows": 500001,
+        "sourceRowsSHA256": "3c62a0f1abd6b3bb5a8416020cc7f43257300975467923a131d9aa6f4527f0fb"
+      },
+      "search-prefix": {
+        "rows": 1,
+        "sourceRowsSHA256": "7c9fa136d4413fa6173637e883b6998d32e1d675f88cddff9dcbcf331820f4b8"
+      },
+      "search-tail": {
+        "rows": 1,
+        "sourceRowsSHA256": "0ed3d1d41d8d3a06f4d2acd2970e0e87536bd66edc1367c28152eb1f78983918"
+      },
+      "search-absent": {
+        "rows": 0,
+        "sourceRowsSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "search-many": {
+        "rows": 99998,
+        "sourceRowsSHA256": "33c970efc570cb5f14b3745d628b57574b433ca95237cd008aeb4eebea109e11"
+      },
+      "filter": {
+        "rows": 5000,
+        "sourceRowsSHA256": "a44f2db21c1c45a09683af2d53a25592626bf27582bfb3382b54d3d62dd72e23"
+      },
+      "sort1": {
+        "rows": 500000,
+        "sourceRowsSHA256": "97c4ff8ac4afc214c7cb36c7ae427729b90f6b80419a5357cd491eebc1f55496"
+      },
+      "sort3": {
+        "rows": 500000,
+        "sourceRowsSHA256": "2675e8786359ddc68b44b86770bd8a43005ee17f3c5efec1437eddb22bf2bd5a"
+      }
+    }
+  }
+}

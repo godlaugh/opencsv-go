@@ -28,9 +28,16 @@ func main() {
 	engine := flag.String("engine", "sqlite", "sqlite baseline or integrated native sort")
 	xlsxPath := flag.String("xlsx", "", "XS workbook for streaming preview")
 	xlsxRows := flag.Int("xlsx-rows", 160, "XS rows to verify; zero scans the entire sheet")
+	workbookPath := flag.String("document-workbook", "", "fresh production XLSX workflow diagnostic")
+	workbookAction := flag.String("workbook-action", "open", "open, search-prefix/tail/many/absent, filter, sort1 or sort3")
+	workbookSheet := flag.Int("workbook-sheet", 0, "zero-based worksheet index")
+	workbookOracle := flag.String("workbook-oracle", "", "independent full-workbook oracle JSON")
+	workbookProfile := flag.String("workbook-cpu-profile", "", "optional diagnostic CPU profile; not a natural timing run")
 	generate := flag.String("generate-xs", "", "create deterministic XS fixture; refuses overwrite")
 	generateCSV := flag.String("generate-c10", "", "create deterministic C10 fixture; refuses overwrite")
 	generateWorkbookUI := flag.String("generate-workbook-ui", "", "create a small multi-sheet UI fixture with unused ZIP padding; not a performance workload")
+	generateWorkbook := flag.String("generate-workbook", "", "X250, X1 or XM deterministic workbook workload")
+	workbookOutput := flag.String("workbook-output", "", "new workload workbook path; refuses overwrite")
 	wait := flag.Bool("wait", false, "wait for sampler handshakes")
 	flag.Parse()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -45,6 +52,10 @@ func main() {
 	var result map[string]any
 	var err error
 	switch {
+	case *workbookPath != "":
+		result, err = documentWorkbook(ctx, *workbookPath, *workbookOracle, *workbookSheet, *workbookAction, *workbookProfile)
+	case *generateWorkbook != "":
+		result, err = generateWorkloadWorkbook(ctx, *generateWorkbook, *workbookOutput)
 	case *generateWorkbookUI != "":
 		result, err = generateSheetUIFixture(*generateWorkbookUI)
 	case *generateCSV != "":

@@ -9,7 +9,7 @@ Baseline: `bbac755`. The user authorized this goal and progressive commits.
 
 | Checkpoint | Status | Remaining |
 | --- | --- | --- |
-| 1. Contracts, fixtures, feasibility | In progress | C1/C10 frozen; DuckDB foundation integrated; expand remaining XLSX/edge fixtures and oracles |
+| 1. Contracts, fixtures, feasibility | In progress | C1/C10/X250/X1/XM frozen; DuckDB foundation integrated; broader query, XS independent-reader and edge/format oracles remain |
 | 2. Unified fast opening | In progress | CSV ranges and XLSX path/range/worksheet cache connected; wider CSV formats, legacy import routes and the full XLSX matrix remain |
 | 3. Search/filter | In progress | CSV/XLSX view/source search, contains/SQL/Builder filters and paged checklists connected; full format/workload/resource oracles remain |
 | 4. Global sort/composition | In progress | Native views and ordinary controls connected; exact ordering, bounded scans and combined saved views with inherited ties implemented; explicit modes and full workload performance remain |
@@ -1296,6 +1296,89 @@ No LQ/LQP gate is accepted by this functional slice. The complete format/fixture
 matrix, C10 and XLSX workload/resource measurements, failure matrix and approved
 desktop acceptance still remain. All diagnostic failures were retained; no
 performance threshold or desktop policy was relaxed.
+
+## Frozen XLSX Workloads and First Baselines
+
+The deterministic streaming generator now supplies the missing X250, X1 and XM
+workloads. Generator version 1/seed 31 uses Go 1.24.5's ZIP/DEFLATE implementation.
+It refuses existing destinations, publishes through an exclusive hard link and
+cleans up only its own inodes on cancellation/write failure. No workbook-sized
+cell array is built. The tracked
+[`workbook-manifests.json`](../tests/large-workflows/workbook-manifests.json)
+freezes source hashes, sizes, decoded digests and independent action row digests.
+The diagnostic rejects modified manifests or action oracles before opening.
+
+| Fixture | Data Shape | ZIP Bytes | Sheet XML Bytes | Decoded Value Bytes | Shared Strings |
+| --- | --- | --- | --- | --- | --- |
+| X250 | 250,000 x 24 | 55,043,323 | 341,385,276 | 86,204,162 | 250,000 |
+| X1 | 1,000,000 x 32 | 297,635,309 | 1,763,782,501 | 482,950,939 | 1,000,000 |
+| XM | 3 x 500,000 x 32 | 446,621,255 | 878,994,125 / 879,883,005 / 883,883,005 | 240,910,732 per sheet | 1,500,000 total |
+
+Decoded sizes include headers and count UTF-8 value bytes, not row-store framing.
+Shared-string XML sizes are 11,250,098 / 45,000,099 / 67,500,099 bytes respectively;
+string value bytes are 7,250,000 / 29,000,000 / 43,500,000. Every cell is stored,
+including explicit empty values. Values cover shuffled unique numeric IDs,
+duplicate text/date keys, Excel date styles, booleans, errors, formula caches,
+exact decimal text beyond 2^53, high-cardinality strings, Chinese, XML entities
+and embedded newlines. XM has distinct sheet values and independent digests.
+
+The independent Python stdlib ZIP/XML reader checked every source coordinate,
+value and formula/cache pair: **86,000,152 cells across all five sheets**. It
+independently regenerated shared strings, checked source SHA-256, XML byte counts
+and length-prefixed decoded-value digests. It also froze complete source-row
+sequences for open, prefix/tail/absent/many search, 1% filtering, numeric descending
+sort and stable text/date/text three-key sort. Many-match counts are 49,998 /
+199,998 / 99,998 per selected sheet. Same-key rows retain source order. Tests
+cross-check the Go diagnostic oracle against Python for small and tied-key shapes,
+as well as all full-size frozen row digests. Altered manifest totals/digests fail.
+
+Evidence under `.cache/large-workflows/`: `X250-oracle-v2.json`, `X1-oracle.json`,
+`XM-oracle.json`, source files and their `.manifest.json` sidecars. The original
+`X250-oracle.json` predates adding action digests and is retained, not overwritten.
+Independent full-reader times were 22.221 / 121.956 / 192.079 seconds; those are
+test-oracle times, not application performance.
+
+The fresh production-manager diagnostic submits a query immediately after the
+preview, includes remaining worksheet preparation, checks complete results after
+timing and verifies the source hash before/after. Each run has its own process and
+scratch directory; natural probes run serially without another test CPU workload.
+
+| Natural Diagnostic | API Preview | Complete Action | Peak Process RSS | Result |
+| --- | --- | --- | --- | --- |
+| X1 tail search | 1.297 s | **69.268 s** | 40.859 MiB | Exact final row/column; **over the 60 s target** |
+| X250 three-key sort | 0.327 s | 13.779 s | 102.719 MiB | All 250,000 source coordinates and 6,000,000 cells correct; stable ties |
+
+The X250 diagnostic additionally checked 200 seeded 160-row windows: P95 4.523 ms.
+Its full result verification took another 8.018 s outside action timing. Both
+owned scratch directories were empty after joined close. RSS includes diagnostic
+oracle work, but not a browser renderer or small editable tab. Source hashing
+warms the filesystem. These single API diagnostics **do not pass LQ/LQP gates**.
+
+A separate, explicitly CPU-profiled X1 search took 69.099 s and is excluded from
+natural timings. Its profile attributed 58.05 s cumulative samples to shared-string
+lookup and 63.81 s to `ReadAt` overall (overlapping call stacks, not additive).
+This supports investigating bounded page reads before changing XML semantics or
+the query engine. The failed natural baseline remains retained unchanged.
+
+Evidence: `x1-search-tail-initial.json`, `x1-search-tail-profile.json`,
+`x1-search-tail-initial.cpu`, `x250-sort3-initial.json`. Each JSON records source,
+implementation hashes, build, sampling gaps and `acceptance: false`. No threshold
+was relaxed. The rest of the CSV/XLSX workload matrix, three natural repeats,
+browser-file/direct-path UI evidence, memory/scratch accounting and desktop gates
+remain pending.
+
+```sh
+go run ./tests/large-workflows -generate-workbook X1 -workbook-output .cache/large-workflows/X1.xlsx
+python3 -B tests/large-workflows/verify-workbook.py .cache/large-workflows/X1.xlsx --output .cache/large-workflows/X1-oracle.json
+WORKFLOW_RUN=x1-tail node tests/large-workflows/run-probe.mjs -document-workbook .cache/large-workflows/X1.xlsx -workbook-oracle .cache/large-workflows/X1-oracle.json -workbook-action search-tail
+```
+
+Reuse existing source/oracle files; generation and oracle output refuse overwrite.
+Select XM sheets with `-workbook-sheet 0`, `1` or `2`. Optional
+`-workbook-cpu-profile NEW_PATH` is diagnostic-only, never a natural timing run.
+`make test-large-workflows` now includes the fixture/oracle package tests.
+Full `go test ./... -count=1` passed after these additions (document 27.909 s,
+appserver 8.485 s, XLSX 5.680 s, workflow fixtures/oracles 6.872 s).
 
 ## Environment and Pending Acceptance
 
