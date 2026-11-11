@@ -181,8 +181,30 @@ test('LF-03/04 queued tabs, small edits and blocked-window cancellation own thei
   const windowGate = await plan(request, path, 'window');
   await jump(page, 2000);
   await expect.poll(async () => (await probe(request, windowGate)).blocked).toBe(true);
-  await page.locator('#cancelIndexButton').click();
+  let entered, releaseCancel, holding = false;
+  const enteredCancel = new Promise(resolve => { entered = resolve; });
+  const heldCancel = new Promise(resolve => { releaseCancel = resolve; });
+  const prematureWindows = [];
+  const recordWindow = request => { if (holding && request.url().includes('/api/window?')) prematureWindows.push(request.url()); };
+  page.on('request', recordWindow);
+  await page.route('**/api/index-cancel', async route => {
+    holding = true;
+    entered();
+    await heldCancel;
+    holding = false;
+    await route.continue();
+  });
+  try {
+    await page.locator('#cancelIndexButton').click();
+    await enteredCancel;
+    await expect.poll(async () => (await snapshot(page)).largeReadBusy).toBe(true);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    expect(prematureWindows).toEqual([]);
+  } finally { releaseCancel(); }
   await expect.poll(async () => (await snapshot(page)).largeRead.state).toBe('cancelled');
+  await page.unroute('**/api/index-cancel');
+  page.off('request', recordWindow);
   expect((await probe(request, secondGate)).closed).toBe(true);
   expect((await probe(request, windowGate)).closed).toBe(true);
   expect((await probe(request, windowGate)).bytes).toBe(0);

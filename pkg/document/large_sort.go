@@ -25,15 +25,17 @@ type LargeSortStatus struct {
 }
 
 type largeSort struct {
-	ctx    context.Context
-	cancel context.CancelFunc
-	done   chan struct{}
-	store  *queryview.Store
-	input  *largeView
-	keys   []SortKey
-	filter *LargeFilterOptions
-	match  func([]string) (bool, error)
-	status LargeSortStatus // manager.mu protects status; store transfers only after done
+	ctx               context.Context
+	cancel            context.CancelFunc
+	done              chan struct{}
+	store             *queryview.Store
+	input             *largeView
+	keys              []SortKey
+	replayKeys        []SortKey
+	replayUnavailable bool
+	filter            *LargeFilterOptions
+	match             func([]string) (bool, error)
+	status            LargeSortStatus // manager.mu protects status; store transfers only after done
 }
 
 func cloneLargeFilter(options *LargeFilterOptions) *LargeFilterOptions {
@@ -48,6 +50,7 @@ func cloneLargeFilter(options *LargeFilterOptions) *LargeFilterOptions {
 
 func cloneLargeViewStatus(status LargeViewStatus) LargeViewStatus {
 	status.SortKeys = append([]SortKey(nil), status.SortKeys...)
+	status.ReplayKeys = append([]SortKey(nil), status.ReplayKeys...)
 	status.PendingSort = cloneOpenOption(status.PendingSort)
 	return status
 }
@@ -122,7 +125,14 @@ func (manager *Manager) startLargeSortLocked(ctx context.Context, id string, lar
 	} else if input != nil {
 		filter = cloneLargeFilter(input.filter)
 	}
-	if current != nil && current.sorted != nil && slices.Equal(keys, current.status.SortKeys) && (options.Filter == nil || reflect.DeepEqual(filter, current.filter)) {
+	var previous []SortKey
+	var unavailable bool
+	if input != nil {
+		previous, unavailable = input.status.ReplayKeys, input.status.ReplayUnavailable
+	}
+	replayKeys, replayUnavailable := replaySortOrder(keys, previous, unavailable)
+	if current != nil && current.sorted != nil && slices.Equal(keys, current.status.SortKeys) && (options.Filter == nil ||
+		(reflect.DeepEqual(filter, current.filter) && !current.status.ReplayUnavailable && slices.Equal(replayKeys, current.status.ReplayKeys))) {
 		manager.retireSort(large)
 		manager.mu.Lock()
 		defer manager.mu.Unlock()
@@ -149,7 +159,7 @@ func (manager *Manager) startLargeSortLocked(ctx context.Context, id string, lar
 	identity.JobID = large.nextQuery
 	jobContext, cancel := context.WithCancel(context.Background())
 	job := &largeSort{ctx: jobContext, cancel: cancel, done: make(chan struct{}),
-		input: input, keys: keys, filter: filter, match: match,
+		input: input, keys: keys, replayKeys: replayKeys, replayUnavailable: replayUnavailable, filter: filter, match: match,
 		status: LargeSortStatus{QueryIdentity: identity, State: "running", Phase: "queued"}}
 	if input != nil {
 		input.readers.Add(1)
@@ -312,7 +322,7 @@ func (manager *Manager) LargeSortStatus(identity QueryIdentity) (LargeSortStatus
 		view := &largeView{ctx: ctx, cancel: cancel, done: make(chan struct{}), readContext: readCtx, cancelReaders: cancelReaders,
 			sorted: job.store, filter: job.filter, changed: make(chan struct{}), status: LargeViewStatus{QueryIdentity: resultIdentity,
 				Active: true, State: "ready", Rows: job.status.Rows, ProcessedRows: job.status.ProcessedRows, TotalFinal: true,
-				SortKeys: append([]SortKey(nil), job.keys...)}}
+				SortKeys: append([]SortKey(nil), job.keys...), ReplayKeys: append([]SortKey(nil), job.replayKeys...), ReplayUnavailable: job.replayUnavailable}}
 		close(view.done)
 		large.view, job.store = view, nil
 		result := cloneLargeViewStatus(view.status)

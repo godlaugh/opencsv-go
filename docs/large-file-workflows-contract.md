@@ -276,7 +276,7 @@ that stored column, without treating absent ragged cells as empty stored values.
 This reduces repeated file opens, stats and parsers; it does not prove C10/XLSX
 performance from C1 alone. Ordinary source-order filtering/search retain their
 sequential scanners. Clear removes both predicates and keys and restores the
-source view. Complete saved-view composition and the full acceptance matrix remain.
+source view. Saved-view composition is described below; the full acceptance matrix remains.
 
 ### Saved Filter Requests
 
@@ -293,11 +293,44 @@ predicate as large sessions; small sort undo/redo and refresh replay the request
 body too. A selected worksheet supplies the data at replay time, not the worksheet
 that produced an old list of matching rows.
 
-Exports use saved-view format version 2. Version 1 and legacy expression-only
+Filter-only/separate-sort exports use saved-view format version 2. Version 1 and legacy expression-only
 filters remain supported as SQL requests. An explicitly present but invalid body
 does not fall back to display SQL. Unknown envelope kinds/versions are rejected
-before changing saved settings. Complete combined-view persistence, stable tie
-history across re-sorts, and the C1/C10/X1/XM acceptance workflows remain pending.
+before changing saved settings. Combined-view persistence is described next;
+the C1/C10/X1/XM acceptance workflows remain pending.
+
+### Combined Saved Views
+
+The `view.saveCombined` command and active-sort save icon persist the exact filter
+body together with the complete effective stable ordering. New keys take precedence;
+previous rules remain tie breakers. Only a repeated `(column, mode)` can be removed:
+different modes on the same column have different equivalence classes (`001` and
+`1` tie numerically, but not textually). Direction does not alter equality. The
+final implicit tie breaker is source ordinal, never a persisted row-ID list.
+
+Accepted large views expose owned `replayKeys` metadata, distinct from the current
+primary `sortKeys`. Replaying a saved view sends one `/api/sort/start` request with
+both keys and filter, rebuilds from source, and atomically publishes the complete
+result. The old view/filter remains accepted on cancellation or failure. Explicit
+source-filter replay cannot reuse a cached map with different inherited ties.
+Small views apply the exact filter then stable sort, guarded by document activation;
+a late filter response cannot start sorting another tab. Small sort undo/redo and
+refresh preserve the effective ordering while displaying the original primary keys.
+
+Effective replay rules use the existing 64-key query budget. An unstable/unknown
+small ordering or more than 64 distinct rules is not silently truncated: combined
+save is unavailable. Actual sorting continues under its normal key budget. This
+is not a file-size restriction. Editing a small-file effective sort column also
+invalidates its replay metadata; unrelated-column edits do not. Filtering/clearing
+restores known source order before a new stable sort.
+
+Exports containing combinations use format version 3, so older clients that only
+accept versions 1/2 reject them instead of discarding the filter and sorting alone.
+Current imports retain old formats. Invalid combined filters, modes, keys or
+unstable ordering are rejected as whole presets; missing resolved sort columns
+also prevent application. Signatures include the exact filter body, so the same
+keys with different predicates remain distinct. Named definitions can replay on
+another worksheet using that worksheet's current data and generation.
 
 ### Ordinary Sort Controls
 
@@ -322,6 +355,6 @@ the file does not silently lose the failure; a successful replacement clears it.
 Published identities invalidate old window/copy/search requests. Current-view
 search and copy use sorted source coordinates. Existing saved-sort keys and saved
 filters can be applied through these controls without storing row arrays. This
-is not yet combined filter-plus-sort view persistence or complete save/reopen
-semantic parity; explicit mode selection, remaining format cases and natural
-large-workload composition acceptance are still required.
+now includes combined filter-plus-sort persistence as specified above. Explicit
+mode selection, remaining format cases and natural large-workload composition
+acceptance are still required.

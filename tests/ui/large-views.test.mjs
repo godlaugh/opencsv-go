@@ -25,6 +25,42 @@ const sorted = () => sorting({ state: 'ready', result: state(2, { jobId: 99, sor
 const startSort = views => views.change({ documentId: 'a', generation: 1, sortKeys });
 const flush = () => new Promise(setImmediate);
 
+test('combined replay sends one atomic request and publishes its filter only with completion', async () => {
+  const gate = deferred();
+  const h = harness(async url => url === '/api/sort/status' ? gate.promise : sorting());
+  try {
+    h.views.restore(state(1)).descriptor = { query: 'accepted' };
+    const options = { mode: 'values', column: 1, values: ['001'], includeBlank: false, excludeValues: false };
+    const descriptor = { expression: 'display', body: options };
+    await h.views.change({ documentId: 'a', generation: 1, sortKeys, options, descriptor });
+    assert.deepEqual(h.calls[0], { url: '/api/sort/start', body: { documentId: 'a', generation: 1, options: { keys: sortKeys, filter: options } } });
+    assert.equal(h.views.get('a').descriptor.query, 'accepted');
+    const polling = h.views.sorting('a').polling;
+    gate.resolve(sorted());
+    await polling;
+    assert.deepEqual(h.views.get('a').descriptor, descriptor);
+    assert.deepEqual(h.calls.map(call => call.url), ['/api/sort/start', '/api/sort/status']);
+  } finally { gate.resolve(sorted()); h.views.close(); }
+});
+
+test('cancelling combined replay retains the previous filter and complete mapping', async () => {
+  const gate = deferred();
+  const h = harness(async url => url === '/api/sort/status' ? gate.promise
+    : url === '/api/sort/cancel' ? sorting({ state: 'cancelled' }) : sorting());
+  try {
+    h.views.restore(state(1)).descriptor = { query: 'accepted' };
+    await h.views.change({ documentId: 'a', generation: 1, sortKeys,
+      options: { query: 'replacement' }, descriptor: { query: 'replacement' } });
+    const cancelled = h.views.cancel('a');
+    gate.resolve(sorting());
+    await cancelled;
+    assert.equal(h.views.get('a').status.viewVersion, 1);
+    assert.equal(h.views.get('a').descriptor.query, 'accepted');
+    assert.equal(h.views.sorting('a'), undefined);
+    assert.deepEqual(h.errors, []);
+  } finally { gate.resolve(sorting()); h.views.close(); }
+});
+
 test('superseded starts serialize; only the final view is published', async () => {
   const gate = deferred(), started = deferred();
   const h = harness(async (_url, body) => {

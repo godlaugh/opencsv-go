@@ -26,14 +26,16 @@ type LargeFilterOptions struct {
 
 type LargeViewStatus struct {
 	QueryIdentity
-	Active        bool           `json:"active"`
-	State         string         `json:"state"`
-	ProcessedRows int            `json:"processedRows"`
-	Rows          int64          `json:"rows"`
-	TotalFinal    bool           `json:"totalFinal"`
-	Error         string         `json:"error,omitempty"`
-	SortKeys      []SortKey      `json:"sortKeys,omitempty"`
-	PendingSort   *QueryIdentity `json:"pendingSort,omitempty"`
+	Active            bool           `json:"active"`
+	State             string         `json:"state"`
+	ProcessedRows     int            `json:"processedRows"`
+	Rows              int64          `json:"rows"`
+	TotalFinal        bool           `json:"totalFinal"`
+	Error             string         `json:"error,omitempty"`
+	SortKeys          []SortKey      `json:"sortKeys,omitempty"`
+	ReplayKeys        []SortKey      `json:"replayKeys,omitempty"`
+	ReplayUnavailable bool           `json:"replayUnavailable,omitempty"`
+	PendingSort       *QueryIdentity `json:"pendingSort,omitempty"`
 }
 
 type LargeViewWindow struct {

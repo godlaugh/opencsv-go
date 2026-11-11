@@ -12,7 +12,7 @@ Baseline: `bbac755`. The user authorized this goal and progressive commits.
 | 1. Contracts, fixtures, feasibility | In progress | C1/C10 frozen; DuckDB foundation integrated; expand remaining XLSX/edge fixtures and oracles |
 | 2. Unified fast opening | In progress | CSV ranges and XLSX path/range/worksheet cache connected; wider CSV formats, legacy import routes and the full XLSX matrix remain |
 | 3. Search/filter | In progress | CSV/XLSX search, contains/SQL/Builder filters and paged checklists connected; explicit whole-source scope and full workload/resource oracles remain |
-| 4. Global sort/composition | In progress | Native views and ordinary sort/filter/search/copy controls connected; exact ordering, bounded mapped scans and precise saved filters implemented; combined saved views, explicit modes and full workload performance remain |
+| 4. Global sort/composition | In progress | Native views and ordinary controls connected; exact ordering, bounded scans and combined saved views with inherited ties implemented; explicit modes and full workload performance remain |
 | 5. Reliability/regression | Not started | Source/job lifecycle, failure matrix and applicable legacy acceptance |
 | 6. Formal acceptance/handoff | Not started | Every LQ/LQP gate, approved desktop interval, final trial guide and cleanup |
 
@@ -702,9 +702,89 @@ mode data leaves settings/current rows unchanged and sends no filter/sort reques
 a deliberately held small-file values response cannot replace another active tab.
 No visible browser, physical input or system clipboard was used.
 
-These fixtures are correctness tests, not C1/C10/X1/XM performance evidence. Combined named-view
-persistence and replay of inherited stable tie order still need work. No LQ/LQP
-gate is accepted.
+These fixtures are correctness tests, not C1/C10/X1/XM performance evidence.
+Combined named-view persistence is covered by the subsequent slice below.
+No LQ/LQP gate is accepted.
+
+## Combined Saved Views and Stable Replay
+
+Saved combinations now retain exact filter bodies and effective stable tie rules,
+not just the last requested keys. Re-sorting by category after ID descending keeps
+that ID order inside equal categories after save/clear/replay. A same-column text
+tie breaker survives a later numeric sort (`001`, `1`, `1.0`); repeating the same
+column/mode does not consume another rule. Metadata is cloned, bounded to the
+existing 64-key query budget and explicitly unavailable rather than truncated
+when the history cannot be represented. This is not a file-size cap.
+
+Large combined replay uses one atomic sort/filter request. Explicit source-filter
+replay also checks effective keys before cached-map reuse. Small replay stops if
+filtering fails or document activation changes; late sort replies cannot replace
+another tab. Small undo/redo restores inherited ties. Exact predicate signatures
+distinguish presets with the same keys. Invalid combined bodies/keys/modes/unstable
+orders cannot degrade to a bare sort. Combination exports use format 3; old
+filter/separate-sort exports remain format 2, and both old import formats remain
+supported. The new save icon uses the existing licensed Lucide asset style.
+
+Progressive evidence:
+
+- All Go packages passed (`go test ./...`), including document 16.535 s and
+  appserver 7.738 s. The global-order oracle checks every source row of the 100k
+  mapping after replay. A separate 12k-row source checks numeric/text equivalence,
+  full row order and explicit-filter cache invalidation.
+- Focused `ReplaySort|LargeSort` race tests passed document (25.175 s) and
+  appserver (8.507 s). The existing Darwin native linker warning remains;
+  DuckDB C++ is not instrumented by Go's race detector.
+- All 24 Node primitive/controller tests passed, including ownership, typed tie
+  deduplication, overflow/unknown-order guards, atomic combined requests and
+  cancellation preserving the old descriptor/map.
+- Eight background saved-view tests passed (25.0 s) in
+  `.cache/alpha/checkpoint4-combined-final-ui-results.json`: editable 12-row CSV,
+  30k-row CSV, XLSX cross-sheet replay, export/reset/import, malformed presets,
+  distinct predicates, undo/redo and held replies across tab activation. Every
+  selected cell/row is compared against an independent oracle (20k selected CSV
+  rows and 299 XLSX rows, not just a first/last window). Source hashes are unchanged.
+- English desktop/narrow and Chinese XLSX screenshots were inspected. The save
+  icon renders, controls stay within their chip at 390px, and labels substitute
+  actual names. Artifacts are in the same result directory.
+
+The retained `checkpoint4-combined-first` run exposed a test-only hidden import
+panel after Reset Views. Its first test timed out; the redundant next test was
+intentionally interrupted. Reopening the panel fixed the interaction; seven tests
+then passed in `checkpoint4-combined-fixed`. Screenshot inspection caught a new
+translation placeholder mismatch, fixed before the eight-test final run. No
+threshold, assertion or desktop policy was relaxed.
+
+The first full seven-project regression (`checkpoint4-combined-regression`)
+reported 66 passed, 3 desktop-only skipped and 1 failure in 296.399 s. All lifecycle
+functional assertions passed, but the strict console-error check caught HTTP 499.
+Its retained trace shows a new `/api/window` request at 21:07:10.888 UTC during
+`/api/index-cancel` (started 21:07:10.887 UTC). The old window had been aborted,
+but a repaint could start another one while server-owned readers were cancelling.
+Window loads now wait for the control transaction, then resume on completion.
+The lifecycle test holds the cancel request across a resize/repaint and asserts
+that no new windows start while it is pending. The 499 assertion is not ignored.
+
+Final review also guards small replay metadata after edits to an effective sort
+column, while unrelated edits remain eligible. A new browser test edits both
+cases, verifies that a later re-sort cannot invent known history, then reapplies
+the source filter and checks the saved result. Non-boolean `stable` values in
+combined imports are rejected, not coerced. Follow-up results are recorded below.
+
+The focused follow-up (`checkpoint4-combined-guards`) passed 37 tests with the 3
+desktop-only skips in 82.977 s, including all nine saved-view tests, the editable
+workflow regressions and the complete lifecycle suite. It retained the strict
+console assertions and verified clean race-harness shutdown. The final complete
+seven-project rerun is separate from this focused result.
+
+The final seven-project run passed **68 tests**, with **3 desktop-only skips**,
+zero unexpected/flaky results and no console errors (283.464 s). Evidence is
+`.cache/alpha/checkpoint4-combined-regression-final-ui-results.json`, its result
+directory and the filter/sort/lifecycle `*-worker-*.log` files, all ending in
+`PASS`. All test processes joined; no physical display/input/clipboard was used.
+`node --check`, `gofmt -l` and `git diff --check` also passed.
+
+This slice is not C1/C10/X250/X1/XM performance evidence. No LQ/LQP gate is accepted;
+formal query/resource/desktop acceptance and the final user guide remain pending.
 
 ## Bounded Sorted-View Scans
 
@@ -1178,6 +1258,11 @@ The earlier cleanup request is withdrawn; C10 is **not currently blocked by
 storage**. Generation still needs a fresh capacity/peak-scratch estimate, 5 GiB
 reserve, runtime disk-full handling and owned-file cleanup. No snapshots, user
 files or unrelated caches were deleted, and no desktop was opened for this check.
+
+A later read-only recheck on 2026-11-12 returned 163,297,710,080 bytes immediately
+free (about 163.3 GB / 152 GiB), independently exceeding the 60 GiB test reserve.
+The cleanup request remains withdrawn. No reclaimable-space estimate is needed
+to claim that this sample has sufficient immediately free space.
 
 All LQ-01 through LQ-12 and LQP-01 through LQP-08 remain **pending**. The goal
 remains active; do not stop at these feasibility results or call browsing alone

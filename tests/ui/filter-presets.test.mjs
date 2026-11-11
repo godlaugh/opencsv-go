@@ -1,6 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { normalizeFilterBody, storedFilterBody, filterBodySignature } from '../../web/src/filter-presets.js';
+import { replaySortOrder } from '../../web/src/sort-replay.js';
+
+test('stable sort replay preserves typed ties and never truncates an unknown ordering', () => {
+  const keys = [{ column: 1, mode: 'number' }, { column: 0, mode: 'text', descending: true }];
+  const previous = [{ column: 1, mode: 'text' }, { column: 0, mode: 'text' }, { column: 2, numeric: true }];
+  const actual = replaySortOrder(keys, previous);
+  assert.deepEqual(actual, [...keys, previous[0], { column: 2, numeric: true, mode: 'number' }]);
+  actual[0].column = 99;
+  assert.equal(keys[0].column, 1);
+  assert.equal(replaySortOrder(keys, null), null);
+  const full = Array.from({ length: 64 }, (_, column) => ({ column, mode: 'text' }));
+  assert.equal(replaySortOrder([{ column: 64, mode: 'text' }], full), null);
+  assert.equal(replaySortOrder([{ column: 0, mode: 'text', descending: true }], full).length, 64);
+});
 
 test('contains preserves literal whitespace, case, scope and Unicode without source identities', () => {
   const input = { documentId: 'old', generation: 8, query: ' A_%\\\u4e2d\u6587 ', column: 2, caseSensitive: true, rows: [7, 9] };

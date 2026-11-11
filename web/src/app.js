@@ -3,6 +3,7 @@ import { mountWorkbench } from "./workbench.js";
 import { createRangeUpload } from "./range-upload.js";
 import { createLargeViews, queryIdentity, sameQueryIdentity } from "./large-views.js";
 import { normalizeFilterBody, storedFilterBody, filterBodySignature } from "./filter-presets.js";
+import { replaySortOrder } from "./sort-replay.js";
 
 const fileTransfers = new Map();
 const pendingFileTransfers = new Map();
@@ -699,6 +700,12 @@ const localeCatalog = {
     "view.chip.save": "Save",
     "view.chip.saveFilter": "Save this filter",
     "view.chip.saveSort": "Save this sort",
+    "view.chip.saveCombined": "Save filter and sort",
+    "view.chip.savedCombined": "Saved view: {{name}}",
+    "view.chip.applySavedCombined": "Apply saved view {{name}}",
+    "view.chip.deleteSavedCombined": "Delete saved view {{name}}",
+    "view.status.savedCombined": "Saved view: {{name}}",
+    "view.status.combinedUnavailable": "Reapply the filter and a stable sort before saving this view (up to 64 effective ordering rules).",
     "view.chip.removeSortKey": "Remove Key",
     "view.chip.removeLastSortKey": "Remove the last sort key",
     "view.chip.clear": "Clear",
@@ -2411,6 +2418,12 @@ const localeCatalog = {
     "view.chip.save": "保存",
     "view.chip.saveFilter": "保存此筛选",
     "view.chip.saveSort": "保存此排序",
+    "view.chip.saveCombined": "保存过滤和排序",
+    "view.chip.savedCombined": "已保存视图：{{name}}",
+    "view.chip.applySavedCombined": "应用保存的视图 {{name}}",
+    "view.chip.deleteSavedCombined": "删除保存的视图 {{name}}",
+    "view.status.savedCombined": "已保存视图：{{name}}",
+    "view.status.combinedUnavailable": "请重新应用筛选和稳定排序后再保存视图（最多 64 条有效排序规则）。",
     "view.chip.removeSortKey": "移除键",
     "view.chip.removeLastSortKey": "移除最后一个排序键",
     "view.chip.clear": "清除",
@@ -4104,6 +4117,8 @@ const localeCatalog = {
     "command.view.saveFilter.description": "保存当前筛选表达式以便快速复用。",
     "command.view.saveSort.title": "保存当前排序",
     "command.view.saveSort.description": "保存当前排序键以便快速复用。",
+    "command.view.saveCombined.title": "保存过滤和排序",
+    "command.view.saveCombined.description": "保存当前过滤条件及完整稳定排序。",
     "command.view.clear.description": "清除当前筛选和排序视图。",
     "command.view.exportSavedSets.title": "导出保存的筛选和排序",
     "command.view.exportSavedSets.description": "将保存的筛选和排序集下载为 JSON。",
@@ -4710,6 +4725,7 @@ let dataStartRow = 0;
 let viewMapped = false;
 let sortDescending = false;
 let sortKeys = [];
+let sortReplayKeys = [];
 let sortStable = true;
 let sortViewUndoStack = [];
 let sortViewRedoStack = [];
@@ -7182,6 +7198,7 @@ function updateCommandState() {
 }
 
 function isCommandDisabled(command) {
+  if (command.id === "view.saveCombined" && !canSaveCombinedView()) return true;
   if (largeRead && largeReadCommandBlocked(command.id)) return true;
   const hasDocument = Boolean(documentId);
   const needsSQLResult = sqlResultCommandIDs.has(command.id);
@@ -8416,6 +8433,7 @@ function savedViewSearchText(kind, item) {
     item.name,
     item.display,
     item.expression,
+    item.filter?.expression,
     ...(item.keys ?? []).flatMap((key) => [key.name, key.mode, key.descending ? "descending" : "ascending"]),
   ].filter(Boolean).join(" ").toLowerCase();
 }
@@ -8432,7 +8450,8 @@ function savedViewSettingsRow(kind, item) {
   const meta = document.createElement("span");
   meta.textContent = kind === "filter"
     ? `${t("settings.savedViews.filter")} · ${item.expression}`
-    : `${t("settings.savedViews.sort")} · ${formatStoredSortKeysLocalized(item.keys)}`;
+    : item.filter ? localizedSavedSortDisplay(item)
+      : `${t("settings.savedViews.sort")} · ${formatStoredSortKeysLocalized(item.keys)}`;
   const actions = document.createElement("div");
   actions.className = "settings-preset-actions";
   const applyButton = settingsActionButton(t("settings.savedViews.apply"));
@@ -14093,6 +14112,9 @@ async function executeCommand(commandID, options = {}) {
     case "view.saveSort":
       saveActiveSort();
       break;
+    case "view.saveCombined":
+      saveActiveSort(true);
+      break;
     case "view.removeLastSortKey":
       await removeLastSortKey();
       break;
@@ -15687,6 +15709,11 @@ function submitCellEdits(edits, windowRow, message) {
 }
 
 function applyEditsToLoadedRows(edits) {
+  if (sortReplayKeys?.some(key => edits.some(edit => edit.col === key.column))) {
+    // Edited sort values no longer describe the retained input-view order.
+    sortReplayKeys = null;
+    renderViewChips();
+  }
   for (const edit of edits) {
     const displayRow = displayRowForSourceRow(edit.row);
     if (displayRow < 0) continue;
@@ -15818,6 +15845,8 @@ function applyLargeViewStatus(job, restoring = false) {
     clearSortViewHistory();
     clearSortState();
     sortKeys = (next.sortKeys || []).map(key => ({ ...key }));
+    sortReplayKeys = next.replayUnavailable ? null : Array.isArray(next.replayKeys)
+      ? next.replayKeys.map(key => ({ ...key })) : sortKeys.length ? null : [];
     sortStable = true;
     sortDescending = Boolean(sortKeys[0]?.descending);
     document.body.dataset.sortStable = "true";
@@ -16005,6 +16034,7 @@ async function controlLargeRead(action, parameters = {}) {
       syncLargeReadUI();
       syncWorkbookSheetControls();
       startLargeReadChecks();
+      void maybeLoadWindow(Math.floor(scrollY / rowHeight));
     }
   }
 }
@@ -16046,7 +16076,7 @@ function largeReadCommandBlocked(id) {
     return Boolean(largeReadControl) || !["queued", "indexing", "ready"].includes(largeRead?.state);
   }
   if (["view.filter", "view.filterBuilder", "view.clear", "view.editFilterBuilder",
-    "view.saveFilter", "view.saveSort", "column.filterBySelectedValue", "column.filterBlanks", "column.filterNonBlanks"].includes(id) || id.startsWith("condition.")) {
+    "view.saveFilter", "view.saveSort", "view.saveCombined", "column.filterBySelectedValue", "column.filterBlanks", "column.filterNonBlanks"].includes(id) || id.startsWith("condition.")) {
     return Boolean(largeReadControl) || largeRead?.state === "stale";
   }
   return id === "file.toggleReadOnly" || id === "file.refresh" || id.startsWith("file.export") ||
@@ -18886,7 +18916,7 @@ function trimRowCache() {
 }
 
 async function maybeLoadWindow(row) {
-  if (!documentId || loadingWindow) return;
+  if (!documentId || loadingWindow || largeReadControl) return;
   if (largeRead?.state === "stale") return;
   if (row >= sourceRowCount) return;
   if (row >= windowStart && row < windowEnd) {
@@ -19769,6 +19799,7 @@ function localizedSortDisplay(keys = sortKeys) {
 
 function localizedSavedSortDisplay(savedSort) {
   const keys = Array.isArray(savedSort?.keys) ? savedSort.keys : [];
+  if (savedSort?.filter) return `${localizedFilterDisplay(savedSort.filter)}; ${tf("view.chip.activeSort", { sort: formatStoredSortKeysLocalized(keys) })}`;
   if (keys.length) return tf("view.chip.activeSort", { sort: formatStoredSortKeysLocalized(keys) });
   return String(savedSort?.display || "").replace(/^Sort:/i, `${t("view.sort")}:`);
 }
@@ -19859,7 +19890,17 @@ function renderViewChips() {
     const saveButton = document.createElement("button");
     saveButton.type = "button";
     setChipButtonText(saveButton, "view.chip.save", "view.chip.saveSort");
-    saveButton.addEventListener("click", saveActiveSort);
+    saveButton.addEventListener("click", () => saveActiveSort());
+
+    const combinedButton = document.createElement("button");
+    combinedButton.type = "button";
+    combinedButton.dataset.command = "view.saveCombined";
+    combinedButton.title = t("view.chip.saveCombined");
+    combinedButton.setAttribute("aria-label", combinedButton.title);
+    combinedButton.disabled = !canSaveCombinedView();
+    if (combinedButton.disabled && activeFilter) combinedButton.title = t("view.status.combinedUnavailable");
+    workbench.setIcon(combinedButton, "save", true);
+    combinedButton.addEventListener("click", () => saveActiveSort(true));
 
     const removeButton = document.createElement("button");
     removeButton.type = "button";
@@ -19872,7 +19913,7 @@ function renderViewChips() {
     setChipButtonText(clearButton, "view.chip.clear", "view.chip.clearView");
     clearButton.addEventListener("click", clearView);
 
-    chip.append(label, saveButton, removeButton, clearButton);
+    chip.append(label, saveButton, combinedButton, removeButton, clearButton);
     viewChips.append(chip);
   }
 
@@ -19912,21 +19953,21 @@ function renderViewChips() {
   for (const savedSort of savedSortsList) {
     const values = { name: savedSort.name };
     const chip = document.createElement("div");
-    chip.className = "view-chip saved-sort-chip";
+    chip.className = `view-chip saved-sort-chip${savedSort.filter ? " saved-view-chip" : ""}`;
     chip.title = localizedSavedSortDisplay(savedSort);
     chip.dataset.sortId = savedSort.id;
 
     const label = document.createElement("span");
-    label.textContent = tf("view.chip.savedSort", values);
+    label.textContent = tf(savedSort.filter ? "view.chip.savedCombined" : "view.chip.savedSort", values);
 
     const applyButton = document.createElement("button");
     applyButton.type = "button";
-    setChipButtonText(applyButton, "view.chip.apply", "view.chip.applySavedSort", values);
+    setChipButtonText(applyButton, "view.chip.apply", savedSort.filter ? "view.chip.applySavedCombined" : "view.chip.applySavedSort", values);
     applyButton.addEventListener("click", () => applySavedSort(savedSort.id));
 
     const deleteButton = document.createElement("button");
     deleteButton.type = "button";
-    setChipButtonText(deleteButton, "view.chip.delete", "view.chip.deleteSavedSort", values);
+    setChipButtonText(deleteButton, "view.chip.delete", savedSort.filter ? "view.chip.deleteSavedCombined" : "view.chip.deleteSavedSort", values);
     deleteButton.addEventListener("click", () => deleteSavedSort(savedSort.id));
 
     chip.append(label, applyButton, deleteButton);
@@ -20170,19 +20211,7 @@ function savedSorts() {
     const parsed = JSON.parse(localStorage.getItem(savedSortsStorageKey) || "[]");
     if (!Array.isArray(parsed)) return [];
     return parsed
-      .map((sort) => {
-        const keys = Array.isArray(sort?.keys) ? sort.keys.map(normalizeStoredSortKey).filter(Boolean) : [];
-        if (keys.length === 0) return null;
-        const display = sort.display || `Sort: ${formatStoredSortKeys(keys)}`;
-        return {
-          id: sort.id || savedSortID(keys),
-          name: sort.name || savedSortName(display),
-          display,
-          keys,
-          stable: sort.stable !== false,
-          createdAt: sort.createdAt || new Date().toISOString(),
-        };
-      })
+      .map(normalizeSavedSortImport)
       .filter(Boolean)
       .slice(0, savedSortsLimit);
   } catch {
@@ -20210,12 +20239,12 @@ function saveSavedSorts(sorts) {
   const unique = [];
   const seen = new Set();
   for (const sort of sorts) {
-    const keys = Array.isArray(sort?.keys) ? sort.keys.map(normalizeStoredSortKey).filter(Boolean) : [];
-    if (keys.length === 0) continue;
-    const signature = savedSortSignature(keys);
+    const normalized = normalizeSavedSortImport(sort);
+    if (!normalized) continue;
+    const signature = savedSortSignature(normalized.keys, normalized.filter);
     if (seen.has(signature)) continue;
     seen.add(signature);
-    unique.push({ ...sort, keys });
+    unique.push(normalized);
   }
   const next = unique.slice(0, savedSortsLimit);
   localStorage.setItem(savedSortsStorageKey, JSON.stringify(next));
@@ -20223,26 +20252,37 @@ function saveSavedSorts(sorts) {
   if (viewMode === "settings") renderSettingsPanel();
 }
 
-function saveActiveSort() {
+function canSaveCombinedView() {
+  return Boolean(activeFilter && storedFilterBody(activeFilter) && sortKeys.length && sortStable && sortReplayKeys?.length);
+}
+
+function saveActiveSort(combined = false) {
+  if (combined && !canSaveCombinedView()) {
+    status.textContent = t("view.status.combinedUnavailable");
+    return;
+  }
   if (!sortKeys.length) {
     status.textContent = t("view.status.saveSortFirst");
     return;
   }
-  const keys = sortKeys.map(storedSortKey);
-  const display = `Sort: ${formatSortKeys(sortKeys)}`;
+  const keys = (combined ? sortReplayKeys : sortKeys).map(storedSortKey);
+  const filter = combined ? normalizeSavedFilterImport(activeFilter) : null;
+  if (combined && !filter) return;
+  const display = `${filter ? `${filter.display}; ` : ""}Sort: ${formatStoredSortKeys(keys)}`;
   const saved = {
-    id: savedSortID(keys),
+    id: savedSortID(keys, filter),
     name: savedSortName(display),
     display,
     keys,
     stable: sortStable,
+    ...(filter ? { filter } : {}),
     createdAt: new Date().toISOString(),
   };
-  const next = [saved, ...savedSorts().filter((sort) => savedSortSignature(sort.keys) !== savedSortSignature(saved.keys))];
+  const next = [saved, ...savedSorts().filter((sort) => savedSortSignature(sort.keys, sort.filter) !== savedSortSignature(saved.keys, saved.filter))];
   saveSavedSorts(next);
   renderViewChips();
   document.body.dataset.savedSortPreview = `${saved.name}|${savedSortSignature(saved.keys)}`;
-  status.textContent = tf("view.status.savedSort", { name: saved.name });
+  status.textContent = tf(combined ? "view.status.savedCombined" : "view.status.savedSort", { name: saved.name });
 }
 
 async function applySavedSort(sortID) {
@@ -20254,12 +20294,27 @@ async function applySavedSort(sortID) {
     return;
   }
   const resolvedKeys = resolveStoredSortKeys(savedSort.keys);
-  if (resolvedKeys.length === 0) {
+  if (resolvedKeys.length === 0 || (savedSort.filter && resolvedKeys.length !== savedSort.keys.length)) {
     status.textContent = t("view.status.savedSortNoColumns");
     renderViewChips();
     return;
   }
   const primaryVisibleCol = Math.max(0, visibleColForSource(resolvedKeys[0].column));
+  if (savedSort.filter) {
+    const body = storedFilterBody(savedSort.filter);
+    if (!body) return;
+    if (largeRead) {
+      if (largeReadCommandBlocked("view.sort")) return;
+      await largeViews.change({ documentId, generation: largeRead.generation, sortKeys: resolvedKeys,
+        options: body, descriptor: savedSort.filter, preserveCol: primaryVisibleCol });
+      return;
+    }
+    const id = documentId, activation = documentActivationVersion;
+    const applied = await applyFilterRequest({ documentId: id, ...body }, savedSort.filter.display,
+      primaryVisibleCol, {}, { builderRows: savedSort.filter.builderRows });
+    if (!applied || documentId !== id || documentActivationVersion !== activation) return;
+    setActiveFilter(savedSort.filter);
+  }
   document.body.dataset.savedSortApplied = savedSort.name;
   await applySortKeys(
     resolvedKeys,
@@ -20282,7 +20337,7 @@ function exportSavedViews() {
   const sorts = savedSorts();
   const payload = {
     kind: savedViewsExportKind,
-    version: 2,
+    version: sorts.some(sort => sort.filter) ? 3 : 2,
     exportedAt: new Date().toISOString(),
     filters,
     sorts,
@@ -20351,7 +20406,7 @@ function parseSavedViewImport(text) {
   if (!Array.isArray(parsed) && parsed?.kind !== undefined && parsed.kind !== savedViewsExportKind) {
     throw new Error("unsupported saved view format");
   }
-  if (!Array.isArray(parsed) && parsed?.version !== undefined && ![1, 2].includes(parsed.version)) {
+  if (!Array.isArray(parsed) && parsed?.version !== undefined && ![1, 2, 3].includes(parsed.version)) {
     throw new Error("unsupported saved view version");
   }
   const rawFilters = Array.isArray(parsed) ? parsed : parsed?.filters;
@@ -20391,17 +20446,25 @@ function normalizeSavedFilterImport(filter) {
 
 function normalizeSavedSortImport(sort) {
   if (!sort || typeof sort !== "object") return null;
+  const combined = Object.hasOwn(sort, "filter");
+  const filter = combined ? normalizeSavedFilterImport(sort.filter) : null;
+  if (combined && (!filter || (sort.stable !== undefined && sort.stable !== true) || !Array.isArray(sort.keys) || sort.keys.length > 64 ||
+    sort.keys.some(key => !key || !Number.isSafeInteger(key.column) || key.column < 0 ||
+      !["auto", "number", "date", "length", "text"].includes(key.mode) ||
+      (key.descending !== undefined && typeof key.descending !== "boolean") ||
+      (key.numeric !== undefined && typeof key.numeric !== "boolean")))) return null;
   const keys = Array.isArray(sort.keys) ? sort.keys.map(normalizeStoredSortKey).filter(Boolean) : [];
   if (keys.length === 0) return null;
   const display = typeof sort.display === "string" && sort.display.trim()
     ? sort.display.trim()
     : `Sort: ${formatStoredSortKeys(keys)}`;
   return {
-    id: typeof sort.id === "string" && sort.id ? sort.id : savedSortID(keys),
+    id: typeof sort.id === "string" && sort.id ? sort.id : savedSortID(keys, filter),
     name: typeof sort.name === "string" && sort.name.trim() ? sort.name.trim() : savedSortName(display),
     display,
     keys,
     stable: sort.stable !== false,
+    ...(filter ? { filter } : {}),
     createdAt: typeof sort.createdAt === "string" && sort.createdAt ? sort.createdAt : new Date().toISOString(),
   };
 }
@@ -20442,14 +20505,15 @@ function resolveStoredSortColumn(key) {
   return Number.isInteger(key.column) ? key.column : -1;
 }
 
-function savedSortID(keys) {
-  return `sort-${hashText(savedSortSignature(keys))}`;
+function savedSortID(keys, filter) {
+  return `sort-${hashText(savedSortSignature(keys, filter))}`;
 }
 
-function savedSortSignature(keys) {
-  return keys
+function savedSortSignature(keys, filter) {
+  const signature = keys
     .map((key) => `${key.column}:${key.name || ""}:${key.mode || "auto"}:${key.descending ? "desc" : "asc"}`)
     .join("|");
+  return filter ? `${signature}|filter:${filterBodySignature(storedFilterBody(filter))}` : signature;
 }
 
 function savedSortName(display) {
@@ -20803,6 +20867,8 @@ async function applySortKeys(nextKeys, selectedColumn, successMessage = "", opti
   if (!ensureWholeDocumentAccess()) return false;
   const primaryKey = nextKeys[0];
   const stable = options.stable ?? sortStable;
+  const replayKeys = stable ? replaySortOrder(nextKeys, sortReplayKeys) : null;
+  const sortingDocumentId = documentId, sortingActivation = documentActivationVersion;
   const undoSnapshot = options.recordUndo === false ? null : captureViewSnapshot();
   const response = await fetch("/api/sort", {
     method: "POST",
@@ -20819,6 +20885,7 @@ async function applySortKeys(nextKeys, selectedColumn, successMessage = "", opti
     }),
   });
   const payload = await response.json();
+  if (documentId !== sortingDocumentId || documentActivationVersion !== sortingActivation) return false;
   if (!response.ok) {
     status.textContent = tf("view.status.sortFailed", { message: payload.error ?? "unknown error" });
     return false;
@@ -20826,6 +20893,7 @@ async function applySortKeys(nextKeys, selectedColumn, successMessage = "", opti
   if (undoSnapshot) pushSortViewUndoSnapshot(undoSnapshot);
   viewMapped = true;
   sortKeys = nextKeys;
+  sortReplayKeys = replayKeys;
   sortStable = payload.stable !== false;
   sortDescending = Boolean(primaryKey.descending);
   resetRowCache();
@@ -22780,6 +22848,7 @@ function captureViewSnapshot() {
   return {
     filter: activeFilter ? { ...activeFilter } : null,
     sortKeys: sortKeys.map((key) => ({ ...key })),
+    replayKeys: sortReplayKeys?.map(key => ({ ...key })) ?? null,
     sortStable,
     selectedSourceCol: columns[selected.col]?.sourceCol ?? selected.col,
   };
@@ -22790,6 +22859,7 @@ function cloneViewSnapshot(snapshot) {
   return {
     filter: snapshot.filter ? { ...snapshot.filter } : null,
     sortKeys: (snapshot.sortKeys ?? []).map((key) => ({ ...key })),
+    ...(Object.hasOwn(snapshot, "replayKeys") ? { replayKeys: snapshot.replayKeys?.map(key => ({ ...key })) ?? null } : {}),
     sortStable: snapshot.sortStable !== false,
     selectedSourceCol: Number.isInteger(snapshot.selectedSourceCol) ? snapshot.selectedSourceCol : selected.col,
   };
@@ -22805,6 +22875,7 @@ function clearSortViewHistory() {
 function clearSortState() {
   sortDescending = false;
   sortKeys = [];
+  sortReplayKeys = [];
   document.body.dataset.sortKeyCount = "0";
 }
 
@@ -22886,9 +22957,9 @@ async function restoreViewSnapshot(snapshot) {
     if (filterRestored) {
       setActiveFilter(snapshot.filter);
       restored.push("filter");
-    }
+    } else return [];
   }
-  const resolvedSortKeys = (snapshot.sortKeys ?? [])
+  const resolvedSortKeys = (snapshot.replayKeys ?? snapshot.sortKeys ?? [])
     .map((key) => ({
       column: Number(key.column),
       descending: Boolean(key.descending),
@@ -22904,7 +22975,15 @@ async function restoreViewSnapshot(snapshot) {
       "Restored sort",
       { stable: snapshot.sortStable !== false, recordUndo: false },
     );
-    if (sortRestored) restored.push("sort");
+    if (sortRestored) {
+      if (Object.hasOwn(snapshot, "replayKeys")) {
+        sortKeys = snapshot.sortKeys.map(key => ({ ...key }));
+        sortReplayKeys = snapshot.replayKeys?.map(key => ({ ...key })) ?? null;
+        document.body.dataset.sortKeyCount = String(sortKeys.length);
+        renderViewChips();
+      }
+      restored.push("sort");
+    }
   }
   document.body.dataset.refreshViewRestored = restored.join(",");
   return restored;

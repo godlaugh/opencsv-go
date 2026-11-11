@@ -97,8 +97,9 @@ func TestLargeSortGlobalStableSearchFilterCompositionAndClear(t *testing.T) {
 		t.Fatal(reused, err)
 	}
 	reused.Result.SortKeys[0].Column = 100
+	reused.Result.ReplayKeys[0].Column = 100
 	kept, err := manager.CurrentLargeView(session.ID, 1)
-	if err != nil || kept.SortKeys[0].Column != 0 {
+	if err != nil || kept.SortKeys[0].Column != 0 || kept.ReplayKeys[0].Column != 0 {
 		t.Fatal("sort result aliases mutable request state", kept, err)
 	}
 	if _, err := manager.StartLargeSort(ctx, session.ID, 1, LargeSortOptions{Keys: []SortKey{{Column: 0, Mode: "invalid"}}}); err == nil {
@@ -141,12 +142,33 @@ func TestLargeSortGlobalStableSearchFilterCompositionAndClear(t *testing.T) {
 	ready = waitSort(t, manager, job.QueryIdentity)
 	sort.SliceStable(want, func(i, j int) bool { return want[i]%4 < want[j]%4 })
 	assertSortedMap(t, manager, *ready.Result, want)
+	if ready.Result.ReplayUnavailable || !slices.Equal(ready.Result.ReplayKeys, []SortKey{
+		{Column: 1, Mode: SortText}, {Column: 0, Mode: SortNumber, Descending: true},
+	}) {
+		t.Fatal("lost inherited stable tie order", ready.Result)
+	}
 	if _, err := manager.LargeSearchStatus(search.QueryIdentity); !errors.Is(err, ErrQueryIdentity) {
 		t.Fatal("old search survived sort", err)
 	}
 	if _, err := manager.ReadLargeViewWindow(ctx, previous.QueryIdentity, 0, 1); !errors.Is(err, ErrQueryIdentity) {
 		t.Fatal(err)
 	}
+	// Rebuild from source with only query semantics, never a saved row map.
+	replay := append([]SortKey(nil), ready.Result.ReplayKeys...)
+	if _, err := manager.ClearLargeView(session.ID, 1); err != nil {
+		t.Fatal(err)
+	}
+	job, err = manager.StartLargeSort(ctx, session.ID, 1, LargeSortOptions{Keys: replay, Filter: &LargeFilterOptions{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ready = waitSort(t, manager, job.QueryIdentity)
+	assertSortedMap(t, manager, *ready.Result, want)
+	job, err = manager.StartLargeSort(ctx, session.ID, 1, LargeSortOptions{Keys: []SortKey{{Column: 1, Mode: SortText}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ready = waitSort(t, manager, job.QueryIdentity)
 	column = 1
 	pending, err := manager.StartLargeFilter(ctx, session.ID, 1, LargeFilterOptions{Mode: "values", Column: &column, Values: []string{"group_1"}})
 	if err != nil || pending.PendingSort == nil || pending.QueryIdentity != ready.Result.QueryIdentity {
@@ -160,6 +182,9 @@ func TestLargeSortGlobalStableSearchFilterCompositionAndClear(t *testing.T) {
 	assertSortedMap(t, manager, *ready.Result, want)
 	if len(ready.Result.SortKeys) != 1 || ready.Result.SortKeys[0].Column != 1 {
 		t.Fatal(ready)
+	}
+	if !slices.Equal(ready.Result.ReplayKeys, ready.Result.SortKeys) {
+		t.Fatal("changed filter retained old tie rules", ready.Result)
 	}
 	values, err := manager.StartLargeValues(ctx, session.ID, 1, 1)
 	if err != nil {
@@ -189,6 +214,59 @@ func TestLargeSortGlobalStableSearchFilterCompositionAndClear(t *testing.T) {
 	}
 	if hashSortSource(t, path) != before {
 		t.Fatal("sort changed the source")
+	}
+}
+
+func TestLargeSortReplayTypedTiesAndExplicitFilterReset(t *testing.T) {
+	manager := largeTestManager(t)
+	path := filepath.Join(t.TempDir(), "replay.csv")
+	var data strings.Builder
+	data.WriteString("id,value,padding\n")
+	values := []string{"1", "001", "1.0"}
+	const count = 12000
+	for row := 1; row <= count; row++ {
+		fmt.Fprintf(&data, "%d,%s,%s\n", row, values[(row-1)%3], strings.Repeat("x", 1024))
+	}
+	if err := os.WriteFile(path, []byte(data.String()), 0600); err != nil {
+		t.Fatal(err)
+	}
+	session, err := manager.OpenPath(path, SourceFile, "", csvcore.OpenOptions{})
+	if err != nil || session.LargeRead == nil {
+		t.Fatal(session, err)
+	}
+	run := func(keys []SortKey, filter *LargeFilterOptions) LargeSortStatus {
+		t.Helper()
+		job, err := manager.StartLargeSort(context.Background(), session.ID, 1, LargeSortOptions{Keys: keys, Filter: filter})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return waitSort(t, manager, job.QueryIdentity)
+	}
+	run([]SortKey{{Column: 1, Mode: SortText}}, &LargeFilterOptions{})
+	ready := run([]SortKey{{Column: 1, Mode: SortNumber}}, nil)
+	if !slices.Equal(ready.Result.ReplayKeys, []SortKey{{Column: 1, Mode: SortNumber}, {Column: 1, Mode: SortText}}) {
+		t.Fatal("different typed equality lost its tie breaker", ready.Result)
+	}
+	want := make([]int64, count)
+	for i := range want {
+		want[i] = int64(i + 1)
+	}
+	sort.SliceStable(want, func(i, j int) bool { return values[(want[i]-1)%3] < values[(want[j]-1)%3] })
+	assertSortedMap(t, manager, *ready.Result, want)
+	keys := append([]SortKey(nil), ready.Result.ReplayKeys...)
+	if _, err := manager.ClearLargeView(session.ID, 1); err != nil {
+		t.Fatal(err)
+	}
+	ready = run(keys, &LargeFilterOptions{})
+	assertSortedMap(t, manager, *ready.Result, want)
+	run([]SortKey{{Column: 1, Mode: SortNumber}}, nil)
+	ready = run([]SortKey{{Column: 1, Mode: SortNumber}}, &LargeFilterOptions{})
+	for i := range want {
+		want[i] = int64(i + 1)
+	}
+	assertSortedMap(t, manager, *ready.Result, want)
+	if len(ready.Result.ReplayKeys) != 1 {
+		t.Fatal("explicit filter incorrectly reused inherited text ties", ready.Result)
 	}
 }
 

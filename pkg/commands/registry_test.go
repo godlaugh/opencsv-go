@@ -184,6 +184,7 @@ func TestRegistryHasUniqueIDs(t *testing.T) {
 		"column.filterBlanks",
 		"column.filterNonBlanks",
 		"view.saveSort",
+		"view.saveCombined",
 		"view.removeLastSortKey",
 		"view.exportSavedSets",
 		"view.importSavedSets",
