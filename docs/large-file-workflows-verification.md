@@ -1380,6 +1380,99 @@ Select XM sheets with `-workbook-sheet 0`, `1` or `2`. Optional
 Full `go test ./... -count=1` passed after these additions (document 27.909 s,
 appserver 8.485 s, XLSX 5.680 s, workflow fixtures/oracles 6.872 s).
 
+## Bounded XLSX Dictionary Reads
+
+Following fixture/baseline commit `57248c6`, shared-string lookups now read
+immutable offset/value files through **16 KiB pages**, with separate 1 MiB LRU
+budgets. The decoded-string LRU uses the remaining 2 MiB, preserving the existing
+**4 MiB combined cache-payload ceiling** (bounded metadata and decoder buffers are
+separate). Cache statistics now include page capacities, including partial final
+pages. Values spanning pages, empty values and the maximum accepted 1 MiB string
+retain exact bytes. Failed/short reads cannot publish a partial cache page.
+
+High-cardinality misses reuse existing decoded-string LRU slots rather than
+allocating a node/entry for every cell. Standard Go ZIP/DEFLATE decoding now uses
+a bounded 256 KiB compressed-input buffer. XML interpretation, formula/date
+semantics, file routing, query ordering and ownership are unchanged. No new
+dependency or frontend framework was introduced.
+
+The first page-cache experiment used 64 KiB pages and reduced X1 tail search to
+58.883 s. Adding compressed buffering/slot reuse produced 57.325 / 57.035 s.
+Review of XS's 17 interleaved dictionary streams then exposed a cache-working-set
+hazard: a regression test with 17,000 small reads caused **17,000 backing reads**
+with only 16 resident pages. Reducing the page size to 16 KiB allows 64 pages per
+file under the same byte budget; the test now requires at most 34 backing reads.
+The earlier experiment artifacts and failing-test output are retained. No
+benchmark fixture or acceptance threshold changed to accommodate the result.
+
+Final implementation, three natural fresh X1 tail-search diagnostics:
+
+| Run | API Preview | Complete Search | Peak Process RSS |
+| --- | --- | --- | --- |
+| 1 | 1.267 s | 57.409 s | 44.688 MiB |
+| 2 | 1.285 s | 57.486 s | 45.891 MiB |
+| 3 | 1.287 s | 57.423 s | 44.922 MiB |
+
+All three checked EOF/final counts, exact tail coordinates, the frozen result
+digest and unchanged source bytes. The median is about 17.1% below the retained
+69.268 s initial diagnostic. These are still API diagnostics, not a formal
+LQP-02 pass: complete browser/other-query/workload evidence remains required.
+
+Additional serial diagnostics on this final implementation:
+
+| Workload | API Preview | Complete Action | Result |
+| --- | --- | --- | --- |
+| X250 open/preparation | 0.325 s | 11.430 s | All 250,001 source rows and 6,000,024 cells checked |
+| X250 prefix search | 0.324 s | **11.403 s** | First match 12.488 ms; final full scan **exceeds 10 s** |
+| X250 1% filter | 0.317 s | **11.325 s** | All 2,500 mapped rows/cells correct; **exceeds 10 s** |
+| X250 numeric descending sort | 0.318 s | 11.547 s | All 250,000 rows / 6,000,000 cells checked |
+| X250 stable three-key sort | 0.318 s | 11.483 s | All rows/cells and ties checked; window P95 4.617 ms |
+| X1 stable three-key sort | 1.256 s | 58.219 s | All 1,000,000 rows / 32,000,000 cells checked; window P95 5.723 ms |
+| XM South tail search | 1.888 s | **30.320 s** | Correct selected-sheet preview/EOF/tail; **exceeds 30 s** |
+
+The X1 complete sorted-result oracle took another 39.262 s after timing; peak
+diagnostic-process RSS was 145.531 MiB, including oracle work. The XS decoder-only
+follow-up checked all 6,000,024 cells through XML EOF in **13.671 s**, including
+2.556 s dictionary preparation. Its payload cache was 2,128,896 bytes and peak
+RSS 27.516 MiB. This confirms the interleaved workload does not regress, but it
+does not replace ordinary UI/query acceptance or an independent XS file reader.
+
+All 14 owned scratch directories from the page-cache experiments/final runs were
+empty after joined close; no `opencsv-strings-*` directories remained in the probe
+cache root. No user source, unrelated cache, existing server, visible browser,
+system clipboard, display or desktop input was modified.
+
+Evidence: `.cache/large-workflows/x1-search-tail-pages16-{1,2,3}.json`,
+`x250-{open,search-prefix,filter,sort1,sort3}-pages16.json`,
+`x1-sort3-pages16.json`, `xm-south-tail-pages16.json`, `xs-fullscan-pages16.json`.
+Earlier `x1-search-tail-paged-1.json` and `x1-search-tail-buffered-{1,2}.json` are
+intermediate implementations, not three repeats of the final version.
+The observed cache-thrashing failure is recorded in
+`.cache/large-workflows/shared-pages-64k-thrash-failure.txt`.
+
+Final-code regression checks:
+
+- `go test ./... -count=1` passed (document 29.369 s, appserver 8.200 s,
+  XLSX 5.542 s, workflow fixture/oracle tests 7.000 s).
+- Focused race tests for `Stream|Workbook|Worksheet|XLSX|Shared` passed in XLSX,
+  document and appserver (4.466 / 10.415 / 3.149 s). The existing Darwin
+  `LC_DYSYMTAB` linker warning remains; native C++ is not Go-race-instrumented.
+- `xlsx-dictionary-pages` headless Playwright run: **6 passed**, zero skipped,
+  unexpected or flaky tests (39.829 s). Coverage includes actual XLSX upload and
+  worksheet switching, combined/saved view replay, whole-sheet search/reveal,
+  mapped filtering and global sorting. These use the existing correctness
+  fixtures, not a substitute for the required full-size UI/performance matrix.
+- New unit tests cover exact bytes across pages, eviction, interleaved streams,
+  bounded prefetch, short/truncated/error reads, complete EOF reads, maximum and
+  empty strings, LRU-slot reuse, immutable returned values and cache accounting.
+  `git diff --check` passed.
+
+**No gate is accepted by this optimization.** In particular, X250 search/filter
+and XM South full search remain over their frozen thresholds. Most time remains
+in worksheet preparation, not native sort publication; continue that work without
+relaxing limits. Full format/query matrices, every XM sheet's UI workflow, resource
+and failure acceptance, formal desktop evidence and the final trial guide remain.
+
 ## Environment and Pending Acceptance
 
 Only generated data and ignored `.cache/large-workflows/` artifacts were used.

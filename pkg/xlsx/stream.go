@@ -3,6 +3,7 @@ package xlsx
 import (
 	"archive/zip"
 	"bufio"
+	"compress/flate"
 	"container/list"
 	"context"
 	"encoding/binary"
@@ -19,6 +20,7 @@ import (
 const maxWorkbookMetadata = 8 << 20
 const maxSharedStringBytes = 1 << 20
 const sharedStringCacheBytes = 4 << 20
+const sharedValueCacheBytes = sharedStringCacheBytes - 2*sharedPageCacheBytes
 
 // StreamWorkbook borrows its ReaderAt. Close releases only its private shared-string cache.
 // One caller owns decoding and Close; it must join decoding before closing.
@@ -89,6 +91,9 @@ func OpenStream(ctx context.Context, source io.ReaderAt, size int64, cacheRoot s
 	if err != nil {
 		return nil, err
 	}
+	reader.RegisterDecompressor(zip.Deflate, func(input io.Reader) io.ReadCloser {
+		return flate.NewReader(bufio.NewReaderSize(input, 256<<10))
+	})
 	book := &StreamWorkbook{parts: make(map[string]*zip.File, len(reader.File))}
 	defer func() {
 		if err != nil {
@@ -324,7 +329,8 @@ func (book *StreamWorkbook) SharedStrings() SharedStringStats {
 	if book.shared == nil {
 		return SharedStringStats{}
 	}
-	return SharedStringStats{book.shared.count, book.shared.bytes + book.shared.count*16, book.shared.cachedBytes}
+	return SharedStringStats{book.shared.count, book.shared.bytes + book.shared.count*16,
+		book.shared.cachedBytes + book.shared.dataPages.cachedBytes + book.shared.offsetPages.cachedBytes}
 }
 
 func (book *StreamWorkbook) Close() error {
@@ -342,12 +348,13 @@ type sharedCacheEntry struct {
 	value string
 }
 type sharedStringStore struct {
-	dir           string
-	data, offsets *os.File
-	count, bytes  int64
-	cache         map[int64]*list.Element
-	lru           *list.List
-	cachedBytes   int
+	dir                    string
+	data, offsets          *os.File
+	dataPages, offsetPages *sharedPageReader
+	count, bytes           int64
+	cache                  map[int64]*list.Element
+	lru                    *list.List
+	cachedBytes            int
 }
 
 func buildSharedStrings(ctx context.Context, part *zip.File, root string) (_ *sharedStringStore, err error) {
@@ -436,6 +443,8 @@ func buildSharedStrings(ctx context.Context, part *zip.File, root string) (_ *sh
 	if err = offsets.Flush(); err != nil {
 		return nil, err
 	}
+	store.dataPages = newSharedPageReader(store.data, store.bytes)
+	store.offsetPages = newSharedPageReader(store.offsets, store.count*16)
 	return store, nil
 }
 
@@ -445,10 +454,10 @@ func (store *sharedStringStore) get(index int64) (string, error) {
 	}
 	if element := store.cache[index]; element != nil {
 		store.lru.MoveToFront(element)
-		return element.Value.(sharedCacheEntry).value, nil
+		return element.Value.(*sharedCacheEntry).value, nil
 	}
 	var encoded [16]byte
-	if _, err := store.offsets.ReadAt(encoded[:], index*16); err != nil {
+	if err := store.offsetPages.readAt(encoded[:], index*16); err != nil {
 		return "", err
 	}
 	offset, size := binary.LittleEndian.Uint64(encoded[:8]), binary.LittleEndian.Uint64(encoded[8:])
@@ -456,21 +465,34 @@ func (store *sharedStringStore) get(index int64) (string, error) {
 		return "", errors.New("invalid shared-string cache entry")
 	}
 	value := make([]byte, int(size))
-	if _, err := store.data.ReadAt(value, int64(offset)); err != nil {
+	if err := store.dataPages.readAt(value, int64(offset)); err != nil {
 		return "", err
 	}
 	text := string(value)
-	for store.cachedBytes+len(text) > sharedStringCacheBytes || store.lru.Len() >= 1024 {
+	// Reuse a full-cache slot so high-cardinality sheets do not allocate an LRU
+	// node and entry for every shared-string cell.
+	if oldest := store.lru.Back(); oldest != nil && (store.lru.Len() >= 1024 || store.cachedBytes+len(text) > sharedValueCacheBytes) {
+		entry := oldest.Value.(*sharedCacheEntry)
+		if store.cachedBytes-len(entry.value)+len(text) <= sharedValueCacheBytes {
+			delete(store.cache, entry.index)
+			store.cachedBytes += len(text) - len(entry.value)
+			*entry = sharedCacheEntry{index, text}
+			store.lru.MoveToFront(oldest)
+			store.cache[index] = oldest
+			return text, nil
+		}
+	}
+	for store.cachedBytes+len(text) > sharedValueCacheBytes || store.lru.Len() >= 1024 {
 		oldest := store.lru.Back()
 		if oldest == nil {
 			break
 		}
-		entry := oldest.Value.(sharedCacheEntry)
+		entry := oldest.Value.(*sharedCacheEntry)
 		delete(store.cache, entry.index)
 		store.cachedBytes -= len(entry.value)
 		store.lru.Remove(oldest)
 	}
-	store.cache[index] = store.lru.PushFront(sharedCacheEntry{index, text})
+	store.cache[index] = store.lru.PushFront(&sharedCacheEntry{index, text})
 	store.cachedBytes += len(text)
 	return text, nil
 }
