@@ -491,6 +491,7 @@ button:disabled {
 .index-stop { --index-icon: url("./icons/square.svg"); }
 .index-retry { --index-icon: url("./icons/rotate-cw.svg"); }
 .index-go { --index-icon: url("./icons/arrow-right.svg"); }
+.index-back { --index-icon: url("./icons/arrow-right.svg"); transform: rotate(180deg); }
 .large-read-message { flex-basis: 100%; color: var(--warning); overflow-wrap: anywhere; }
 
 .editor-groups {
@@ -2477,6 +2478,20 @@ button:disabled {
   background: var(--panel);
   box-shadow: 0 14px 36px var(--shadow);
 }
+
+.column-menu { max-height: calc(100dvh - 16px); overflow-y: auto; overscroll-behavior: contain; }
+.large-values-controls { display: grid; gap: 6px; min-width: 0; padding: 6px 2px; }
+.large-values-controls[hidden] { display: none; }
+.large-values-controls > input {
+  width: 100%; min-width: 0; box-sizing: border-box; height: 28px;
+  border: 1px solid var(--border); border-radius: 4px; padding: 0 6px;
+  background: var(--input-bg); color: var(--text); font: inherit; font-size: 12px;
+}
+.large-values-controls > input::placeholder { color: var(--muted); opacity: 1; }
+.large-values-actions { display: flex; align-items: center; gap: 2px; }
+.large-values-actions label { display: flex; align-items: center; gap: 4px; flex: 1; min-width: 0; font-size: 11px; }
+.large-values-actions .index-icon-button { flex: 0 0 26px; width: 26px; height: 26px; min-height: 26px; padding: 5px; }
+#largeValuesStatus { color: var(--muted); font-size: 11px; overflow-wrap: anywhere; }
 
 .grid-context-menu {
   max-height: calc(100vh - 16px);

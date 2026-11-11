@@ -20,6 +20,7 @@ type LargeFilterOptions struct {
 	Expression    string   `json:"expression,omitempty"`
 	Values        []string `json:"values,omitempty"`
 	IncludeBlank  bool     `json:"includeBlank,omitempty"`
+	ExcludeValues bool     `json:"excludeValues,omitempty"`
 }
 
 type LargeViewStatus struct {
@@ -75,7 +76,8 @@ func compileLargeFilter(options LargeFilterOptions, headers []string) (func([]st
 		column := *options.Column
 		selected, blank := selectedValueFilterSet(ValueFilterOptions{Values: options.Values, IncludeBlank: options.IncludeBlank})
 		return func(record []string) (bool, error) {
-			return valueFilterMatches(cellValue(record, column), selected, blank), nil
+			matched := valueFilterMatches(cellValue(record, column), selected, blank)
+			return matched != options.ExcludeValues, nil
 		}, nil
 	case "sql":
 		program, err := sqlexpr.Compile(stripWhere(options.Expression), headers)
@@ -240,6 +242,7 @@ func (manager *Manager) runLargeFilter(epoch *windowEpoch, view *largeView, head
 // The control lock serializes replacements. Readers are cancelled and joined
 // before removing the row map, independently of source-window ownership.
 func (manager *Manager) retireView(large *largeReadSession) {
+	manager.retireValues(large)
 	manager.mu.Lock()
 	view := large.view
 	large.view = nil

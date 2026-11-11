@@ -143,9 +143,10 @@ activation guards on all late results. In-flight starts are serialized per docum
 an abandoned start response is consumed so its identified worker can be cancelled.
 
 LF-06's UI find-disabled assertion is replaced by progressive CSV/XLSX search
-regressions. Its mutation/save/source-version protections remain, as do checklist
-and sort guards pending their implementation. Legacy `/api/find` still rejects large
-sessions; the ordinary find UI routes them to the new bounded job endpoints.
+regressions. Its mutation/save/source-version protections remain, as do sort guards
+pending their implementation; checklist support is described below. Legacy
+`/api/find` still rejects large sessions; the ordinary find UI routes them to the
+new bounded job endpoints.
 LQ-03 is not accepted by this slice: whole-source scope, the full format/edge
 matrix, sparse implicit-empty matching and formal workload/resource gates remain.
 
@@ -180,5 +181,38 @@ cancelled/failed counts provisional and exposes cancellation without replacing
 the previous valid view on a malformed new predicate. Search navigation uses
 `viewRow`; paged window/copy reads preserve the complete identity and original
 source coordinates. Copy remains bounded and aborts on a changed view/activation.
-High-cardinality checklist browsing, sorted mappings and saved-view composition
-still require implementation and full acceptance.
+High-cardinality checklist browsing is connected by the slice below. Sorted
+mappings and saved-view composition still require implementation and full acceptance.
+
+### Paged Column Values
+
+POST `/api/values/start`, `/status`, `/page`, `/cancel` and `/close` own one
+temporary distinct-value job per large session, with the complete query identity.
+The job scans the current view (source order when unfiltered), excludes its header
+and counts missing cells as empty values. Exact byte strings remain distinct;
+search is literal case-insensitive substring matching. IDs are first-occurrence
+ordinals, so later count updates cannot reorder previously published pages.
+
+The incremental index reuses the existing SQLite dependency with an 8 MiB page
+cache, file-backed temporary storage and disabled mmap. Pending aggregation flushes
+at 1,024 distinct values or approximately 1 MiB, and at each source progress
+publication. Each transaction publishes counts atomically; cancellation/failure
+rolls back its batch while retaining earlier committed pages. This store does not
+replace the approved DuckDB global-sort engine or claim its performance results.
+
+Page requests use forward/reverse keyset cursors, at most 200 values and a 1 MiB
+value-byte budget. No full distinct list is retained by the browser, which renders
+one 100-value page. Complete counts require verified EOF; running/cancelled counts
+remain visibly provisional. Cancelling joins the writer but keeps published
+pages; closing the menu joins readers/writer and removes its owned storage.
+View replacement, retry, source close and worksheet changes retire that job.
+Late starts are consumed and closed even after switching tabs.
+
+Selections survive paging/search within the open menu. All values means the whole
+column, including not-yet-discovered values, with a bounded exception set rather
+than an enumeration of every value. `excludeValues` inverts exact-value/blank
+membership. The UI bounds its selected/exception request to 10,000 values and
+240 KiB of JSON; these are request-memory limits, not source-size limits. Applying
+the checklist replaces the source predicate through the ordinary filter job.
+Natural high-cardinality timing/RSS, long-cell paging beyond the current response
+budget, query reuse and sorted-view composition remain pending acceptance.

@@ -7,6 +7,7 @@ const fileTransfers = new Map();
 const pendingFileTransfers = new Map();
 const largeFindJobs = new Map();
 const largeFindStarts = new Map();
+const largeValueStarts = new Map();
 const largeViews = createLargeViews({
   onChange: job => applyLargeViewStatus(job),
   onPending: id => { if (id === documentId) syncLargeViewUI(); },
@@ -448,6 +449,14 @@ const columnTransformMode = document.querySelector("#columnTransformMode");
 const columnTransformApply = document.querySelector("#columnTransformApply");
 const columnMenuValues = document.querySelector("#columnMenuValues");
 const columnApplyValues = document.querySelector("#columnApplyValues");
+const largeValuesControls = document.querySelector("#largeValuesControls");
+const largeValuesQuery = document.querySelector("#largeValuesQuery");
+const largeValuesAll = document.querySelector("#largeValuesAll");
+const largeValuesAllLabel = document.querySelector("#largeValuesAllLabel");
+const largeValuesStatus = document.querySelector("#largeValuesStatus");
+const largeValuesCancel = document.querySelector("#largeValuesCancel");
+const largeValuesPrevious = document.querySelector("#largeValuesPrevious");
+const largeValuesNext = document.querySelector("#largeValuesNext");
 const columnHide = document.querySelector("#columnHide");
 const columnShowAll = document.querySelector("#columnShowAll");
 const columnClearView = document.querySelector("#columnClearView");
@@ -754,6 +763,19 @@ const localeCatalog = {
     "column.applyTransform": "Apply transform to column",
     "column.values": "Column values",
     "column.valuesLoading": "Loading values...",
+    "column.valuesSearch": "Search values",
+    "column.valuesAll": "All values",
+    "column.valuesCancel": "Cancel value scan",
+    "column.valuesPrevious": "Previous values",
+    "column.valuesNext": "Next values",
+    "column.valuesProgress": "{{count}} values / {{rows}} rows / {{state}}",
+    "column.valuesState.running": "Scanning",
+    "column.valuesState.ready": "Complete",
+    "column.valuesState.cancelled": "Cancelled",
+    "column.valuesState.failed": "Failed",
+    "column.valuesState.stale": "Source changed",
+    "column.valuesSelectionLimit": "Selection exceeds the request budget. Use All values and exclude fewer values.",
+    "column.valuesExcept": "{{column}}: all except {{count}} values",
     "column.valuesFailed": "Values failed: {{message}}",
     "column.noValues": "No values",
     "column.valuesCount": "Values ({{count}})",
@@ -2446,6 +2468,19 @@ const localeCatalog = {
     "column.applyTransform": "将转换应用到列",
     "column.values": "列值",
     "column.valuesLoading": "正在加载值...",
+    "column.valuesSearch": "搜索列值",
+    "column.valuesAll": "全部值",
+    "column.valuesCancel": "取消列值扫描",
+    "column.valuesPrevious": "上一页值",
+    "column.valuesNext": "下一页值",
+    "column.valuesProgress": "{{count}} 个值 / {{rows}} 行 / {{state}}",
+    "column.valuesState.running": "扫描中",
+    "column.valuesState.ready": "已完成",
+    "column.valuesState.cancelled": "已取消",
+    "column.valuesState.failed": "失败",
+    "column.valuesState.stale": "源文件已更改",
+    "column.valuesSelectionLimit": "选择超出请求预算，请勾选全部值并排除较少的值。",
+    "column.valuesExcept": "{{column}}：除 {{count}} 个值以外的全部值",
     "column.valuesFailed": "值加载失败：{{message}}",
     "column.noValues": "没有值",
     "column.valuesCount": "值（{{count}}）",
@@ -4702,6 +4737,7 @@ let conditionBuilderOpen = false;
 let conditionExtraRows = [];
 let activeConditionRowIndex = -1;
 let columnMenuColumn = -1;
+let largeColumnValues = null;
 let readOnly = false;
 let externalFileChanged = false;
 let externalChangePanelDismissed = false;
@@ -4766,6 +4802,7 @@ syncWindowGeometryDataset();
 function resize() {
   queueWindowGeometrySave();
   draw();
+  clampColumnMenu();
 }
 
 function syncCanvasSize() {
@@ -15170,6 +15207,7 @@ function openColumnMenu(col, clientX, clientY) {
 }
 
 function closeColumnMenu() {
+  stopLargeColumnValues();
   if (columnMenu.hidden) return;
   columnMenu.hidden = true;
   columnMenuColumn = -1;
@@ -15182,6 +15220,7 @@ function truncateMenuValue(value) {
 
 function renderColumnValuesLoading() {
   columnMenuValues.replaceChildren();
+  delete columnMenuValues.dataset.valuesPage;
   const node = document.createElement("div");
   node.className = "column-values-empty";
   node.textContent = t("column.valuesLoading");
@@ -15191,9 +15230,11 @@ function renderColumnValuesLoading() {
 }
 
 async function loadColumnMenuValues(col) {
+  stopLargeColumnValues();
+  largeValuesControls.hidden = !largeRead;
+  clampColumnMenu();
   if (largeRead) {
-    columnMenuValues.textContent = t("large.blocked");
-    columnApplyValues.disabled = true;
+    void startLargeColumnValues(col);
     return;
   }
   if (!documentId || !columns[col]) return;
@@ -15250,7 +15291,169 @@ function renderColumnMenuValues(values, totalDistinct) {
 }
 
 function updateColumnApplyValuesState() {
+  if (largeColumnValues) {
+    largeValuesAll.indeterminate = largeColumnValues.all && largeColumnValues.selected.size > 0;
+    columnApplyValues.disabled = !largeColumnValues.identity || (!largeColumnValues.all && largeColumnValues.selected.size === 0);
+    return;
+  }
   columnApplyValues.disabled = columnMenuValues.querySelectorAll("input:checked").length === 0;
+}
+
+function currentLargeValues(job) {
+  return largeColumnValues === job && documentId === job.id && largeRead?.generation === job.generation &&
+    largeView?.viewVersion === job.viewVersion && !columnMenu.hidden;
+}
+
+async function requestLargeValues(operation, body, signal) {
+  const response = await fetch(`/api/values/${operation}`, { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body), signal, keepalive: operation === "close" });
+  const payload = await response.json();
+  if (!response.ok) throw new Error(payload.error || "column values request failed");
+  return payload;
+}
+
+function stopLargeColumnValues() {
+  const job = largeColumnValues;
+  largeColumnValues = null;
+  if (!job) return;
+  clearTimeout(job.timer);
+  job.controller?.abort();
+  if (job.identity) void requestLargeValues("close", job.identity).catch(() => {});
+}
+
+async function startLargeColumnValues(col) {
+  const job = { id: documentId, generation: largeRead.generation, viewVersion: largeView.viewVersion, column: sourceColFor(col),
+    selected: new Set(), all: false, query: "", cursor: 0, previous: false, page: null, status: null, timer: 0, request: 0 };
+  largeColumnValues = job;
+  document.body.dataset.columnValuesState = "starting";
+  document.body.dataset.columnValuesColumn = String(job.column);
+  document.body.dataset.columnValuesDistinct = "";
+  largeValuesQuery.value = "";
+  largeValuesQuery.placeholder = t("column.valuesSearch");
+  largeValuesQuery.setAttribute("aria-label", t("column.valuesSearch"));
+  largeValuesAll.checked = false;
+  largeValuesAll.indeterminate = false;
+  largeValuesAllLabel.textContent = t("column.valuesAll");
+  for (const [button, key] of [[largeValuesCancel, "column.valuesCancel"], [largeValuesPrevious, "column.valuesPrevious"], [largeValuesNext, "column.valuesNext"]]) {
+    button.title = t(key);
+    button.setAttribute("aria-label", t(key));
+    button.disabled = button !== largeValuesCancel;
+  }
+  largeValuesStatus.textContent = t("column.valuesLoading");
+  const previous = largeValueStarts.get(job.id);
+  const pending = (async () => {
+    await previous?.catch(() => {});
+    if (!currentLargeValues(job)) return;
+    const started = await requestLargeValues("start", { documentId: job.id, generation: job.generation, column: job.column });
+    job.identity = queryIdentity(started);
+    if (!currentLargeValues(job) || started.viewVersion !== job.viewVersion) {
+      await requestLargeValues("close", job.identity).catch(() => {});
+      return;
+    }
+    job.status = started;
+    if (job.cancelRequested) await requestLargeValues("cancel", job.identity);
+    await loadLargeValuesPage(job);
+  })();
+  largeValueStarts.set(job.id, pending);
+  try { await pending; }
+  catch (error) { if (currentLargeValues(job)) largeValuesStatus.textContent = error.message; }
+  finally { if (largeValueStarts.get(job.id) === pending) largeValueStarts.delete(job.id); }
+}
+
+async function loadLargeValuesPage(job) {
+  if (!currentLargeValues(job) || !job.identity) return;
+  clearTimeout(job.timer);
+  job.controller?.abort();
+  const controller = job.controller = new AbortController();
+  const version = ++job.request;
+  const cursor = job.cursor, previous = job.previous;
+  try {
+    const page = await requestLargeValues("page", { ...job.identity, after: cursor, previous, limit: 100, query: job.query }, controller.signal);
+    if (!currentLargeValues(job) || job.request !== version || !sameQueryIdentity(job.identity, page.status)) return;
+    job.page = page;
+    job.status = page.status;
+    job.canPrevious = previous ? page.hasMore : cursor > 0;
+    job.canNext = previous ? true : page.hasMore;
+    renderLargeValuesPage(job);
+  } catch (error) {
+    if (currentLargeValues(job) && job.request === version && error.name !== "AbortError") largeValuesStatus.textContent = error.message;
+  } finally {
+    if (currentLargeValues(job) && job.request === version && job.status?.state === "running") {
+      job.timer = setTimeout(() => void loadLargeValuesPage(job), 500);
+    }
+  }
+}
+
+function renderLargeValuesPage(job) {
+  const page = job.page;
+  largeValuesStatus.textContent = page.status.error || tf("column.valuesProgress", {
+    count: formatCount(page.distinct) + (page.status.totalFinal ? "" : "+"), rows: formatCount(page.rows), state: t(`column.valuesState.${page.status.state}`),
+  });
+  largeValuesCancel.disabled = job.cancelRequested || page.status.state !== "running";
+  largeValuesPrevious.disabled = !job.canPrevious;
+  largeValuesNext.disabled = !job.canNext;
+  const signature = page.values.map(item => item.id).join(",");
+  if (columnMenuValues.dataset.valuesPage !== signature) {
+    columnMenuValues.dataset.valuesPage = signature;
+    columnMenuValues.replaceChildren();
+    for (const item of page.values) {
+      const label = document.createElement("label");
+      label.className = "column-value-option";
+      const input = document.createElement("input");
+      input.type = "checkbox";
+      input.value = item.value;
+      input.addEventListener("change", () => {
+        if (!currentLargeValues(job)) return;
+        if (input.checked === job.all) job.selected.delete(item.value);
+        else job.selected.add(item.value);
+        if (job.selected.size > 10000 || new TextEncoder().encode(JSON.stringify([...job.selected])).length > (240 << 10)) {
+          job.selected.delete(item.value);
+          input.checked = job.all;
+          largeValuesStatus.textContent = t("column.valuesSelectionLimit");
+        }
+        updateColumnApplyValuesState();
+      });
+      label.append(input, document.createElement("span"));
+      columnMenuValues.append(label);
+    }
+    if (!page.values.length) {
+      const empty = document.createElement("span");
+      empty.className = "column-values-empty";
+      empty.textContent = t("column.noValues");
+      columnMenuValues.append(empty);
+    }
+  }
+  page.values.forEach((item, index) => {
+    const label = columnMenuValues.children[index];
+    label.querySelector("input").checked = job.all !== job.selected.has(item.value);
+    label.querySelector("span").textContent = `${truncateMenuValue(item.blank ? t("column.blankValue") : item.value)} (${formatCount(item.count)}${page.status.totalFinal ? "" : "+"})`;
+    label.title = item.blank ? t("column.blankValue") : item.value;
+  });
+  document.body.dataset.columnValuesStreamed = "true";
+  document.body.dataset.columnValuesState = page.status.state;
+  document.body.dataset.columnValuesDistinct = String(page.distinct);
+  document.body.dataset.columnValuesRows = String(page.rows);
+  updateColumnApplyValuesState();
+  clampColumnMenu();
+}
+
+function clampColumnMenu() {
+  if (columnMenu.hidden) return;
+  const bounds = columnMenu.getBoundingClientRect();
+  columnMenu.style.top = `${Math.max(8, Math.min(bounds.top, window.innerHeight - bounds.height - 8))}px`;
+  columnMenu.style.left = `${Math.max(8, Math.min(bounds.left, window.innerWidth - bounds.width - 8))}px`;
+}
+
+async function cancelLargeColumnValues() {
+  const job = largeColumnValues;
+  if (!job) return;
+  job.cancelRequested = true;
+  largeValuesCancel.disabled = true;
+  if (!job.identity) return;
+  try {
+    await requestLargeValues("cancel", job.identity);
+    await loadLargeValuesPage(job);
+  } catch (error) { if (currentLargeValues(job)) largeValuesStatus.textContent = error.message; }
 }
 
 function commitEditor() {
@@ -15496,6 +15699,7 @@ function stopLargeReadChecks() {
 }
 
 function beginDocumentActivation(target = "") {
+  closeColumnMenu();
   for (const transfer of pendingFileTransfers.values()) void transfer.close();
   pendingFileTransfers.clear();
   documentActivationTarget = target;
@@ -15578,6 +15782,7 @@ function applyLargeViewStatus(job, restoring = false) {
   viewMapped = Boolean(next.active);
   sourceRowCount = next.active ? next.rows : Math.max(0, largeRead.availableRows - dataStartRow);
   if (changed) {
+    closeColumnMenu();
     largeCopyController?.abort();
     if (!restoring) {
       stopLargeFindJob(documentId, false);
@@ -20323,6 +20528,12 @@ function openSavedFilterInBuilder(filterID) {
 }
 
 function filterDescriptorFromRequest(body, label, options = {}) {
+  if (body.mode === "values") {
+    const included = valueFilterDescriptor(body.column, body.values, body.includeBlank);
+    if (!body.excludeValues) return included;
+    const expression = included?.expression ? `NOT (${included.expression})` : "1 = 1";
+    return filterDescriptor(tf("column.valuesExcept", { column: columnNameForSource(body.column), count: body.values.length + Number(body.includeBlank) }), expression);
+  }
   if (body.mode === "sql" && body.expression) {
     return filterDescriptor(`where ${body.expression}`, body.expression, options);
   }
@@ -20728,6 +20939,16 @@ async function filterColumnBlank(showBlank, column = activeCommandColumn()) {
 }
 
 async function applyColumnValueChecklist() {
+  if (largeRead) {
+    const job = largeColumnValues;
+    if (!job || !currentLargeValues(job) || !job.identity) return;
+    const values = [...job.selected].filter(value => value !== "");
+    const body = { documentId, mode: "values", column: job.column, values, includeBlank: job.selected.has(""), excludeValues: job.all };
+    const column = columnMenuColumn;
+    closeColumnMenu();
+    await applyFilterRequest(body, t("view.filter"), column);
+    return;
+  }
   if (!ensureWholeDocumentAccess()) return;
   const column = columnMenuColumn;
   if (!documentId || !columns[column]) return;
@@ -26533,6 +26754,36 @@ columnFilterFilled.addEventListener("click", () => executeCommand("column.filter
 columnTransformMode.addEventListener("change", syncColumnTransformCommand);
 columnTransformApply.addEventListener("click", () => executeCommand(syncColumnTransformCommand()));
 columnApplyValues.addEventListener("click", applyColumnValueChecklist);
+largeValuesQuery.addEventListener("input", () => {
+  const job = largeColumnValues;
+  if (!job) return;
+  job.query = largeValuesQuery.value;
+  job.cursor = 0;
+  job.previous = false;
+  void loadLargeValuesPage(job);
+});
+largeValuesAll.addEventListener("change", () => {
+  const job = largeColumnValues;
+  if (!job) return;
+  job.all = largeValuesAll.checked;
+  job.selected.clear();
+  if (job.page) renderLargeValuesPage(job);
+});
+largeValuesCancel.addEventListener("click", cancelLargeColumnValues);
+largeValuesNext.addEventListener("click", () => {
+  const job = largeColumnValues;
+  if (!job?.page || !job.canNext) return;
+  job.cursor = job.page.next;
+  job.previous = false;
+  void loadLargeValuesPage(job);
+});
+largeValuesPrevious.addEventListener("click", () => {
+  const job = largeColumnValues;
+  if (!job?.page?.values.length || !job.canPrevious) return;
+  job.cursor = job.page.values[0].id;
+  job.previous = true;
+  void loadLargeValuesPage(job);
+});
 columnHide.addEventListener("click", () => {
   const column = columnMenuColumn;
   closeColumnMenu();
@@ -26731,6 +26982,7 @@ replaceInput.addEventListener("input", clearReplacePreview);
 window.addEventListener("resize", resize);
 window.addEventListener("pagehide", saveWindowGeometryNow);
 window.addEventListener("pagehide", () => {
+  stopLargeColumnValues();
   largeViews.close();
   for (const id of largeFindJobs.keys()) stopLargeFindJob(id);
   for (const transfer of pendingFileTransfers.values()) void transfer.close();

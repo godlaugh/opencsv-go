@@ -59,6 +59,7 @@ type largeReadSession struct {
 	search        *largeSearch
 	viewVersion   uint64
 	view          *largeView
+	values        *largeValues
 }
 
 type indexJob struct {

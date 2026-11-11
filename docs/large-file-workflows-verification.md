@@ -1,6 +1,6 @@
 # Large-File Workflow Verification
 
-Status: active, checkpoints 1/2 and the progressive-search/filter-UI slices of checkpoint 3 in progress,
+Status: active, checkpoints 1/2 and the progressive-search/filter/checklist slices of checkpoint 3 in progress,
 2026-11-12. No LQ/LQP case accepted yet.
 Scope: [next-goal-large-file-workflows.md](next-goal-large-file-workflows.md).
 Baseline: `bbac755`. The user authorized this goal and progressive commits.
@@ -11,7 +11,7 @@ Baseline: `bbac755`. The user authorized this goal and progressive commits.
 | --- | --- | --- |
 | 1. Contracts, fixtures, feasibility | In progress | C1/C10 frozen; DuckDB foundation integrated; expand remaining XLSX/edge fixtures and oracles |
 | 2. Unified fast opening | In progress | CSV ranges and XLSX path/range/worksheet cache connected; wider CSV formats, legacy import routes and the full XLSX matrix remain |
-| 3. Search/filter | In progress | CSV/XLSX search and contains/SQL/Builder filter UI connected; checklist paging, explicit whole-source scope and full workload oracles remain |
+| 3. Search/filter | In progress | CSV/XLSX search, contains/SQL/Builder filters and paged checklists connected; explicit whole-source scope and full workload/resource oracles remain |
 | 4. Global sort/composition | Not started | Connect the integrated engine to complete ordered views and both-format UI workflows |
 | 5. Reliability/regression | Not started | Source/job lifecycle, failure matrix and applicable legacy acceptance |
 | 6. Formal acceptance/handoff | Not started | Every LQ/LQP gate, approved desktop interval, final trial guide and cleanup |
@@ -21,8 +21,9 @@ query states and typed/stable ordering. Path sessions use disk-paged offsets, an
 ordinary browser CSV selection now routes large files through bounded ranges.
 The existing user preview server was not restarted. XLSX now uses bounded
 worksheet storage when compressed or expanded ZIP input exceeds the small-editing
-budget. Large-file find and contains/SQL/Builder filtering now use bounded jobs;
-checklist/sort integration remains, and no complete workflow is accepted.
+budget. Large-file find, contains/SQL/Builder filtering and column-value checklists
+now use bounded jobs. Sort/composition integration remains; no complete workflow
+is accepted.
 
 ## Browser Range Opening
 
@@ -374,6 +375,67 @@ to be enabled and are backed by these CSV/XLSX cases. Existing read-only edits,
 save/export, unsupported-format, stale-source and sort/checklist guards remain.
 Full LQ-03/04/06 and LQP acceptance is still pending, including distinct-value
 paging, whole-source search, sort/saved-view composition and natural resource runs.
+
+## Column-Value Checklist Integration
+
+The column menu now uses an incremental disk-backed distinct-value index for CSV
+and XLSX large sessions. Exact values/counts use first-occurrence order; both
+forward and reverse pages use keyset cursors. Search is literal and case-insensitive.
+The browser holds one 100-value page and a bounded selection/exception set, so
+All values does not enumerate the column. Applying selected values or All with
+exceptions starts the existing source-wide filter job. Values in a current filter
+are counted from that view; applying a new checklist replaces its predicate.
+
+Focused coverage includes:
+
+- 20,006 distinct values repeated twice, complete page/count/ID oracle, reverse
+  paging and case/Unicode/NUL/literal wildcard queries. Transaction-failure
+  injection preserves earlier counts, with bounded concurrent reads and byte caps.
+- 100,000 unique IDs through the document manager, all paged values checked against
+  their independent ordinal oracle. A held 159-row prefix exposes four provisional
+  category values and cancels within one second. Exclusion filtering leaves 50,000
+  rows and a current-view value scan returns two exact 25,000 counts.
+- XLSX sparse blanks (299 empty values plus one late populated value), sheet
+  generation replacement, stale-source rejection, partial-filter close and failed
+  HTTP start delivery cleanup. No complete distinct list enters session/status JSON.
+- The headless workbench selects IDs 1, 150 and 99,999 across pages/search, then
+  verifies the exact three mapped source rows. All except `group_1` returns 75,000
+  rows without sending the complete list. Cancelled values stay readable; abandoned
+  starts close after switching to a small tab. Screenshots were inspected at
+  1440px/390px and in the system dark theme.
+
+Initial `large-values-ui` failures are retained in ignored artifacts: the XLSX
+test omitted opening the find bar; a high-cardinality race-instrumented scan
+exceeded the default ten-second assertion; and normal cancellation incorrectly
+displayed `context canceled` instead of provisional counts. The first was a test
+fix, the correctness-only high-cardinality wait is explicitly 90 seconds, and
+normal cancellation no longer populates the error field. No natural performance
+threshold was changed. The column menu also clamps to viewport changes and shows
+an indeterminate All checkbox when exceptions exist.
+
+`large-values-ui-fix` passed all **7** headless filter/checklist cases. Its
+100,000-distinct-value browser case takes about a minute with pure-Go SQLite race
+instrumentation; this is not a production timing or an LQP pass. The store uses the
+already-present SQLite dependency for incremental counts, while approved DuckDB
+remains the global-sort engine.
+
+The broader `large-values-verified` run passed **52 tests**, with **3 existing
+desktop-only tests skipped**, across `workbench`, `workflows`, `large-read`,
+`large-filter` and `large-read-lifecycle`. `go test -race -p 1 ./pkg/queryview
+./pkg/document ./pkg/appserver -count=1`, `make test`, all five client-owner Node
+tests, `node --check web/src/app.js` and `git diff --check` passed. The existing
+Darwin race-linker and Node module-detection warnings remain. Native C++ is not
+race-instrumented. `make test-large-workflows` also passed with the newly included
+document/API query-job cases. Final screenshot review found a browser-default
+search-input background; it now uses the existing application input theme tokens.
+The high-cardinality case passed again as `large-values-theme-final`, with final
+light/dark/narrow screenshots inspected. No user screen or system clipboard was
+accessed. All owned test servers/browsers exited; existing user services were not
+replaced.
+
+All LQ/LQP gates remain pending, particularly high-cardinality natural workload
+latency/RSS, long-cell handling, whole-source search scope, sorted/saved-view
+composition and the complete CSV/XLSX/resource matrix.
 
 ## C10 Fixture and Paged Index
 

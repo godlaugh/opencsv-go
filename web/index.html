@@ -1187,6 +1187,16 @@
         </select>
       </label>
       <button id="columnTransformApply" type="button" role="menuitem">Apply transform to column</button>
+      <div id="largeValuesControls" class="large-values-controls" hidden>
+        <input id="largeValuesQuery" type="search" aria-label="Search column values" placeholder="Search values" />
+        <div class="large-values-actions">
+          <label><input id="largeValuesAll" type="checkbox" /><span id="largeValuesAllLabel">All values</span></label>
+          <button id="largeValuesCancel" class="index-icon-button" type="button" aria-label="Cancel value scan" title="Cancel value scan"><span class="index-icon index-stop" aria-hidden="true"></span></button>
+          <button id="largeValuesPrevious" class="index-icon-button" type="button" aria-label="Previous values" title="Previous values"><span class="index-icon index-back" aria-hidden="true"></span></button>
+          <button id="largeValuesNext" class="index-icon-button" type="button" aria-label="Next values" title="Next values"><span class="index-icon index-go" aria-hidden="true"></span></button>
+        </div>
+        <span id="largeValuesStatus" role="status"></span>
+      </div>
       <div id="columnMenuValues" class="column-menu-values" aria-label="Column values"></div>
       <button id="columnApplyValues" type="button" role="menuitem" disabled>Apply selected values</button>
       <button id="columnHide" type="button" role="menuitem">Hide column</button>

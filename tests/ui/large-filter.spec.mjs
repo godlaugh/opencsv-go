@@ -29,6 +29,12 @@ async function jump(page, row) {
   await page.locator('#largeReadRowInput').fill(String(row));
   await page.locator('#largeReadRowInput').press('Enter');
 }
+async function openColumn(page, column) {
+  const state = await snapshot(page);
+  const x = state.rowNumberWidth + state.columns.slice(0, column + 1).reduce((sum, item) => sum + item.width, 0) - 15 - state.scrollX;
+  await page.locator('#grid').click({ position: { x, y: 20 } });
+  await expect(page.locator('#columnMenu')).toBeVisible();
+}
 
 for (const locale of ['en', 'zh-cn']) {
 test(`CSV nested Builder streams, cancels, restores across tabs, searches and copies mapped rows (${locale})`, async ({ page, request }, info) => {
@@ -196,13 +202,18 @@ test('XLSX filters missing cells, searches its mapped tail, and invalidates the 
   await page.goto('/');
   const opened = await openFile(page, path);
   await expect.poll(async () => (await snapshot(page)).largeRead.state).toBe('ready');
-  await filter(page, 'where c9 = \'\'');
+  await openColumn(page, 8);
+  await expect(page.locator('body')).toHaveAttribute('data-column-values-state', 'ready');
+  await expect(page.locator('body')).toHaveAttribute('data-column-values-distinct', '2');
+  await page.locator('#columnMenuValues input[value=""]').check();
+  await page.locator('#columnApplyValues').click();
   await expect.poll(async () => (await snapshot(page)).largeView?.state).toBe('ready');
   expect((await snapshot(page)).sourceRowCount).toBe(299);
   await page.emulateMedia({ colorScheme: 'dark' });
   await expect(page.locator('body')).toHaveAttribute('data-theme', 'dark');
   await page.screenshot({ path: info.outputPath('xlsx-filter-dark.png') });
   const previous = identity((await snapshot(page)).largeView);
+  await page.keyboard.press('ControlOrMeta+f');
   await page.locator('#commandInput').fill('value');
   await page.locator('#commandInput').press('Enter');
   await expect(page.locator('body')).toHaveAttribute('data-large-find-state', 'ready');
@@ -216,6 +227,96 @@ test('XLSX filters missing cells, searches its mapped tail, and invalidates the 
   expect((await snapshot(page)).largeView.active).toBe(false);
   await expect(page.locator('#largeViewBar')).toBeHidden();
   expect((await request.post('/api/view/status', { data: previous })).ok()).toBe(false);
+  await tab(page, opened.documentId).locator('.file-tab-close').click();
+});
+
+test('high-cardinality checklist pages, searches and retains selections; All excludes values without enumerating the column', async ({ page }, info) => {
+  const path = await fixture(info, 'values.csv', dataset());
+  await page.goto('/');
+  const opened = await openFile(page, path);
+  await openColumn(page, 0);
+  // The pure-Go SQLite distinct index is race-instrumented here, not a performance run.
+  await expect(page.locator('body')).toHaveAttribute('data-column-values-state', 'ready', { timeout: 90_000 });
+  await expect(page.locator('body')).toHaveAttribute('data-column-values-distinct', '100000');
+  expect(await page.locator('#columnMenuValues input').count()).toBe(100);
+  await page.locator('#columnMenuValues input[value="1"]').check();
+  await page.locator('#largeValuesNext').click();
+  await expect(page.locator('#columnMenuValues input').first()).toHaveValue('101');
+  await page.locator('#columnMenuValues input[value="150"]').check();
+  await page.locator('#largeValuesPrevious').click();
+  await expect(page.locator('#columnMenuValues input').first()).toHaveValue('1');
+  await expect(page.locator('#columnMenuValues input[value="1"]')).toBeChecked();
+  await expect(page.locator('#largeValuesPrevious')).toBeDisabled();
+  await page.locator('#largeValuesQuery').fill('99999');
+  await expect(page.locator('#columnMenuValues input')).toHaveCount(1);
+  await page.locator('#columnMenuValues input[value="99999"]').check();
+  await page.locator('#largeValuesQuery').fill('');
+  await expect(page.locator('#columnMenuValues input[value="1"]')).toBeChecked();
+  await page.locator('#columnApplyValues').click();
+  await expect.poll(async () => (await snapshot(page)).sourceRowCount).toBe(3);
+  await expect.poll(async () => (await snapshot(page, [0, 1, 2])).records.map(item => item.source)).toEqual([1, 150, 99999]);
+  await command(page, 'view.clear');
+  await expect.poll(async () => (await snapshot(page)).sourceRowCount).toBe(100000);
+  await openColumn(page, 1);
+  await expect(page.locator('body')).toHaveAttribute('data-column-values-state', 'ready');
+  await page.locator('#largeValuesAll').check();
+  await page.locator('#columnMenuValues input[value="group_1"]').uncheck();
+  await expect(page.locator('#largeValuesAll')).toBeChecked({ indeterminate: true });
+  for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(viewport);
+    await page.locator('#largeValuesQuery').scrollIntoViewIfNeeded();
+    const bounds = await page.locator('#columnMenu').boundingBox();
+    expect(bounds.x).toBeGreaterThanOrEqual(0);
+    expect(bounds.x + bounds.width).toBeLessThanOrEqual(viewport.width);
+    expect(bounds.y + bounds.height).toBeLessThanOrEqual(viewport.height);
+    await page.screenshot({ path: info.outputPath(`values-${viewport.width}.png`) });
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect(page.locator('body')).toHaveAttribute('data-theme', 'dark');
+  await page.screenshot({ path: info.outputPath('values-dark.png') });
+  const applying = page.waitForRequest(req => req.url().endsWith('/api/filter/start'));
+  await page.locator('#columnApplyValues').click();
+  const body = (await applying).postDataJSON();
+  expect(body.options).toMatchObject({ mode: 'values', values: ['group_1'], excludeValues: true });
+  await expect.poll(async () => (await snapshot(page)).sourceRowCount).toBe(75000);
+  await expect.poll(async () => (await snapshot(page, [0])).records[0].source).toBe(2);
+  await tab(page, opened.documentId).locator('.file-tab-close').click();
+});
+
+test('partial column values cancel honestly and abandoned starts are closed after a tab switch', async ({ page, request }, info) => {
+  const path = await fixture(info, 'partial-values.csv', dataset());
+  const smallPath = await fixture(info, 'small-values.csv', 'id,note\n1,small\n');
+  const gate = await (await request.post('/__test/read-plan', { data: { path, kind: 'index' } })).json();
+  await page.goto('/');
+  const opened = await openFile(page, path);
+  await openColumn(page, 1);
+  await expect(page.locator('body')).toHaveAttribute('data-column-values-rows', '159');
+  await expect(page.locator('body')).toHaveAttribute('data-column-values-state', 'running');
+  await page.locator('#largeValuesCancel').click();
+  await expect(page.locator('body')).toHaveAttribute('data-column-values-state', 'cancelled');
+  await expect(page.locator('#largeValuesStatus')).toContainText('4+ values');
+  await page.locator('#columnMenuValues input[value="group_1"]').check();
+  await page.locator('#columnApplyValues').click();
+  await expect.poll(async () => (await snapshot(page)).sourceRowCount).toBe(40);
+  expect((await request.post(`/__test/read-release/${gate.id}`)).ok()).toBe(true);
+  await expect.poll(async () => (await snapshot(page)).sourceRowCount).toBe(25000);
+  const held = deferred(), release = deferred();
+  let valuesIdentity;
+  await page.route('**/api/values/start', async route => {
+    const response = await route.fetch();
+    valuesIdentity = identity(await response.json());
+    held.resolve();
+    await release.promise;
+    await route.fulfill({ response });
+  });
+  await openColumn(page, 0);
+  await held.promise;
+  const small = await openFile(page, smallPath);
+  release.resolve();
+  await expect.poll(async () => (await request.post('/api/values/status', { data: valuesIdentity })).ok()).toBe(false);
+  expect((await snapshot(page)).documentId).toBe(small.documentId);
+  await expect(page.locator('#columnMenu')).toBeHidden();
   await tab(page, opened.documentId).locator('.file-tab-close').click();
 });
 
