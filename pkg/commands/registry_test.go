@@ -1430,7 +1430,8 @@ func TestDirtyDraftRecoveryIsWired(t *testing.T) {
 	css := string(styles)
 	for _, snippet := range []string{
 		`const dirtyDraftsStorageKey = "opencsv-dirty-drafts"`,
-		"function scheduleDirtyDraftSave()",
+		"function scheduleDirtyDraftSave(target = dirtyDraftTarget())",
+		"dirtyDraftCache = await recoveryStore.put(draft)",
 		"function restoreDirtyDraft(id)",
 		`body: JSON.stringify({ documentId, row, col, value })`,
 		`t("recovery.section")`,

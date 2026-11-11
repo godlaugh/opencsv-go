@@ -1,3 +1,5 @@
+import { recoveryStore } from "./recovery-store.js";
+
 const canvas = document.querySelector("#grid");
 const ctx = canvas.getContext("2d");
 const headerCanvas = document.querySelector("#gridHeader");
@@ -1224,6 +1226,8 @@ const localeCatalog = {
     "recovery.detail": "unsaved recovery draft",
     "recovery.discardAria": "Discard {{name}}",
     "recovery.status.clearFailed": "Recovery draft could not be cleared.",
+    "recovery.status.saveFailed": "Recovery draft unavailable: {{message}}. Save your file before closing.",
+    "recovery.status.tooLarge": "Recovery draft exceeds 10 MB. Save your file before closing.",
     "recovery.status.discarded": "Recovery draft discarded.",
     "recovery.status.notFound": "Recovery draft was not found.",
     "recovery.status.restored": "Recovered draft {{name}}. Save As to keep it.",
@@ -2871,6 +2875,8 @@ const localeCatalog = {
     "recovery.detail": "未保存的恢复草稿",
     "recovery.discardAria": "放弃 {{name}}",
     "recovery.status.clearFailed": "无法清除恢复草稿。",
+    "recovery.status.saveFailed": "恢复草稿不可用：{{message}}。关闭前请保存文件。",
+    "recovery.status.tooLarge": "恢复草稿超过 10 MB，关闭前请保存文件。",
     "recovery.status.discarded": "恢复草稿已放弃。",
     "recovery.status.notFound": "未找到恢复草稿。",
     "recovery.status.restored": "已恢复草稿 {{name}}。请另存为以保留它。",
@@ -4395,7 +4401,7 @@ const hiddenColumnsLimit = 64;
 const editorGroupLayoutStorageKey = "opencsv-editor-group-layout";
 const dirtyDraftsStorageKey = "opencsv-dirty-drafts";
 const dirtyDraftsLimit = 5;
-const dirtyDraftMaxBytes = 1_000_000;
+const dirtyDraftMaxBytes = 10_000_000;
 const cellSeparatorStorageKey = "opencsv-cell-separator";
 const defaultCellSeparatorToken = "space";
 const autoRefreshStorageKey = "opencsv-auto-refresh-mode";
@@ -4516,6 +4522,10 @@ let windowRequestController = null;
 let dirty = false;
 let dirtyDraftSaveTimer = 0;
 let dirtyDraftSaveInFlight = false;
+let dirtyDraftCache = [];
+let dirtyDraftStoreReady;
+const dirtyDraftPending = new Map();
+const dirtyDraftVersions = new Map();
 let dataStartRow = 0;
 let viewMapped = false;
 let sortDescending = false;
@@ -15255,6 +15265,7 @@ function submitCellEdits(edits, windowRow, message) {
   draw();
   if (!documentId) return;
   const editedDocumentId = documentId;
+  const recoveryTarget = dirtyDraftTarget();
   fetch(edits.length > 1 ? "/api/edit-batch" : "/api/edit", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -15267,6 +15278,7 @@ function submitCellEdits(edits, windowRow, message) {
     .then(async (response) => {
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error ?? "edit failed");
+      scheduleDirtyDraftSave(recoveryTarget);
       if (documentId !== editedDocumentId) return;
       windowGeneration++;
       loadingWindow = false;
@@ -15277,7 +15289,6 @@ function submitCellEdits(edits, windowRow, message) {
       applyEditsToLoadedRows(edits);
       draw();
       if (message) status.textContent = message;
-      scheduleDirtyDraftSave();
     })
     .catch((error) => {
       if (documentId !== editedDocumentId) return;
@@ -17342,7 +17353,7 @@ async function closeOpenFileTab(targetDocumentId, options = {}) {
   const targetDraftID = target?.detail && target.detail !== "temporary upload"
     ? target.detail
     : [target?.name || "untitled", targetDocumentId].filter(Boolean).join(":");
-  clearDirtyDraft(targetDraftID);
+  await clearDirtyDraft(targetDraftID);
   document.body.dataset.closedOpenTab = `${targetDocumentId}:${closedName}`;
   document.body.dataset.closeTabBlocked = "";
   openFileTabs = openFileTabs.filter((item) => item.documentId !== targetDocumentId);
@@ -17681,7 +17692,7 @@ function removeRecentFile(detail) {
   }
 }
 
-function dirtyDrafts() {
+function legacyDirtyDrafts() {
   try {
     const parsed = JSON.parse(localStorage.getItem(dirtyDraftsStorageKey) || "[]");
     if (!Array.isArray(parsed)) return [];
@@ -17703,6 +17714,21 @@ function dirtyDrafts() {
   }
 }
 
+function dirtyDrafts() {
+  return dirtyDraftCache;
+}
+
+async function initializeDirtyDrafts() {
+  const legacy = legacyDirtyDrafts();
+  dirtyDraftCache = await recoveryStore.read();
+  for (const draft of legacy.reverse()) {
+    const stored = dirtyDraftCache.find((item) => item.id === draft.id);
+    if (!stored || stored.updatedAt < draft.updatedAt) dirtyDraftCache = await recoveryStore.put(draft);
+  }
+  if (legacy.length) localStorage.removeItem(dirtyDraftsStorageKey);
+  renderFileList();
+}
+
 function dirtyDraftID() {
   const detail = activeFileEntry?.detail || metadata?.path || "";
   if (detail && detail !== "temporary upload") return detail;
@@ -17714,8 +17740,27 @@ function dirtyDraftName() {
   return name.toLowerCase().endsWith(".csv") ? name : `${name}.csv`;
 }
 
-function scheduleDirtyDraftSave() {
-  if (!dirty || !documentId) return;
+function dirtyDraftTarget() {
+  return {
+    documentId,
+    id: dirtyDraftID(),
+    name: dirtyDraftName(),
+    detail: activeFileEntry?.detail || metadata?.path || "temporary upload",
+    rowCount: sourceRowCount,
+    columnCount: allColumns.length || columns.length,
+    columns: (allColumns.length ? allColumns : columns).map((column) => column.sourceCol),
+  };
+}
+
+function dirtyDraftTargetIsDirty(target) {
+  return target.documentId === documentId
+    ? dirty
+    : Boolean(openFileTabs.find((tab) => tab.documentId === target.documentId)?.dirty);
+}
+
+function scheduleDirtyDraftSave(target = dirtyDraftTarget()) {
+  if (!target.documentId || !target.id || !dirtyDraftTargetIsDirty(target)) return;
+  dirtyDraftPending.set(target.documentId, target);
   if (dirtyDraftSaveTimer) window.clearTimeout(dirtyDraftSaveTimer);
   dirtyDraftSaveTimer = window.setTimeout(() => {
     dirtyDraftSaveTimer = 0;
@@ -17724,63 +17769,82 @@ function scheduleDirtyDraftSave() {
 }
 
 async function saveDirtyDraft() {
-  if (!dirty || !documentId || dirtyDraftSaveInFlight) return;
-  const id = dirtyDraftID();
-  if (!id) return;
+  if (dirtyDraftSaveInFlight) return;
   dirtyDraftSaveInFlight = true;
+  try {
+    await dirtyDraftStoreReady;
+    while (dirtyDraftPending.size) {
+      const target = dirtyDraftPending.values().next().value;
+      dirtyDraftPending.delete(target.documentId);
+      if (!dirtyDraftTargetIsDirty(target)) continue;
+      await saveDirtyDraftTarget(target);
+    }
+  } catch (error) {
+    document.body.dataset.dirtyDraft = `failed:${error.message}`;
+    status.textContent = tf("recovery.status.saveFailed", { message: error.message });
+  } finally {
+    dirtyDraftSaveInFlight = false;
+  }
+}
+
+async function saveDirtyDraftTarget(target) {
+  const version = dirtyDraftVersions.get(target.id) || 0;
   try {
     const response = await fetch("/api/export-view", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        documentId,
-        columns: (allColumns.length ? allColumns : columns).map((column) => column.sourceCol),
+        documentId: target.documentId,
+        columns: target.columns,
         format: "csv",
         fullDocument: true,
       }),
     });
     const text = await response.text();
     if (!response.ok) throw new Error(errorFromResponseText(text));
-    if (!dirty || !documentId) return;
-    if (text.length > dirtyDraftMaxBytes) {
-      document.body.dataset.dirtyDraft = `too-large:${text.length}`;
+    if (!dirtyDraftTargetIsDirty(target) || version !== (dirtyDraftVersions.get(target.id) || 0)) return;
+    const bytes = new Blob([text]).size;
+    if (bytes > dirtyDraftMaxBytes) {
+      document.body.dataset.dirtyDraft = `too-large:${bytes}`;
+      status.textContent = t("recovery.status.tooLarge");
       return;
     }
     const draft = {
-      id,
-      name: dirtyDraftName(),
-      detail: activeFileEntry?.detail || metadata?.path || "temporary upload",
+      id: target.id,
+      name: target.name,
+      detail: target.detail,
       csv: text,
-      rowCount: sourceRowCount,
-      columnCount: columns.length,
+      rowCount: target.rowCount,
+      columnCount: target.columnCount,
       updatedAt: Date.now(),
     };
-    const next = [
-      draft,
-      ...dirtyDrafts().filter((item) => item.id !== id),
-    ].slice(0, dirtyDraftsLimit);
-    localStorage.setItem(dirtyDraftsStorageKey, JSON.stringify(next));
+    dirtyDraftCache = await recoveryStore.put(draft);
     document.body.dataset.dirtyDraft = `${draft.name}:${draft.rowCount}:${draft.columnCount}`;
   } catch (error) {
     document.body.dataset.dirtyDraft = `failed:${error.message}`;
-  } finally {
-    dirtyDraftSaveInFlight = false;
+    status.textContent = tf("recovery.status.saveFailed", { message: error.message });
   }
 }
 
-function clearDirtyDraft(id = dirtyDraftID()) {
+async function clearDirtyDraft(id = dirtyDraftID()) {
   if (!id) return;
+  dirtyDraftVersions.set(id, (dirtyDraftVersions.get(id) || 0) + 1);
+  for (const [key, target] of dirtyDraftPending) {
+    if (target.id === id) dirtyDraftPending.delete(key);
+  }
   try {
-    const next = dirtyDrafts().filter((item) => item.id !== id);
-    localStorage.setItem(dirtyDraftsStorageKey, JSON.stringify(next));
+    await dirtyDraftStoreReady;
+    dirtyDraftCache = await recoveryStore.remove(id);
     document.body.dataset.dirtyDraftCleared = id;
+    return true;
   } catch {
     status.textContent = t("recovery.status.clearFailed");
+    return false;
   }
 }
 
-function discardDirtyDraft(id) {
-  clearDirtyDraft(id);
+async function discardDirtyDraft(id) {
+  if (!await clearDirtyDraft(id)) return;
   renderFileList();
   status.textContent = t("recovery.status.discarded");
 }
@@ -17795,7 +17859,7 @@ async function restoreDirtyDraft(id) {
   const file = new File([draft.csv], draft.name || t("recovery.draftFile"), { type: "text/csv" });
   await uploadAndOpen(file);
   await markRecoveredDraftDirty();
-  clearDirtyDraft(id);
+  await clearDirtyDraft(id);
   document.body.dataset.recoveryDraftRestored = `${draft.name}:${draft.rowCount ?? ""}:${draft.columnCount ?? ""}`;
   status.textContent = tf("recovery.status.restored", { name: draft.name });
 }
@@ -21449,7 +21513,7 @@ async function saveDocumentToPath(path = "", options = {}) {
     return;
   }
   dirty = false;
-  clearDirtyDraft(draftIDBeforeSave);
+  await clearDirtyDraft(draftIDBeforeSave);
   externalFileChanged = false;
   if (payload.path) {
     metadata = metadata ? { ...metadata, path: payload.path } : metadata;
@@ -25741,6 +25805,10 @@ profilePanel.tabIndex = -1;
 loadCommandRegistry();
 resize();
 renderFileList();
+dirtyDraftStoreReady = initializeDirtyDrafts();
+dirtyDraftStoreReady.catch((error) => {
+  status.textContent = tf("recovery.status.saveFailed", { message: error.message });
+});
 renderSQLHistory();
 renderFormatPresetSelect();
 refreshFilterDropdown();

@@ -353,6 +353,79 @@ test('AL-09 read-only, dirty close, overwrite guard and server restart recovery'
   expect((await snapshot(page)).dirty).toBe(false);
 });
 
+test('AL-09 a delayed recovery export remains attached to its original tab', async ({ page, request, server }, info) => {
+  const first = await fixture(info, 'draft-first.csv', 'id,name\n1,First\n');
+  const second = await fixture(info, 'draft-second.csv', 'id,name\n2,Second\n');
+  await page.goto('/');
+  await openFile(page, first);
+  let release;
+  let started;
+  const held = new Promise(resolve => { release = resolve; });
+  const requested = new Promise(resolve => { started = resolve; });
+  let holdNext = true;
+  await page.route('**/api/export-view', async route => {
+    if (!holdNext) return route.continue();
+    holdNext = false;
+    const response = await route.fetch();
+    started();
+    await held;
+    await route.fulfill({ response });
+  });
+  try {
+    await editCell(page, 0, 1, 'First recovery');
+    await requested;
+    await openFile(page, second);
+    release();
+    await expect(page.locator('body')).toHaveAttribute('data-dirty-draft', /draft-first\.csv/);
+    await page.goto('about:blank');
+    await server.restart();
+    await page.goto('/');
+    await page.locator('.recovery-draft-row .file-button').filter({ hasText: 'draft-first.csv' }).click();
+    await expect.poll(async () => (await apiRows(page, request))[1]?.[1]).toBe('First recovery');
+    expect(await readFile(second, 'utf8')).toBe('id,name\n2,Second\n');
+  } finally { release(); }
+});
+
+test('AL-09 a near-10 MB draft survives restart without localStorage limits', async ({ page, request, server }, info) => {
+  const value = 'x'.repeat(180);
+  const csv = 'id,name\n' + Array.from({ length: 50000 }, (_, i) => `${i + 1},${value}\n`).join('');
+  expect(Buffer.byteLength(csv)).toBeGreaterThan(9_000_000);
+  expect(Buffer.byteLength(csv)).toBeLessThan(10_000_000);
+  const path = await fixture(info, 'large-recovery.csv', csv);
+  await page.goto('/');
+  await openFile(page, path);
+  await editCell(page, 0, 1, 'Recovered large draft');
+  await expect(page.locator('body')).toHaveAttribute('data-dirty-draft', /large-recovery\.csv/);
+  expect(await page.evaluate(() => localStorage.getItem('opencsv-dirty-drafts'))).toBeNull();
+  await page.goto('about:blank');
+  await server.restart();
+  await page.goto('/');
+  await page.locator('.recovery-draft-row .file-button').filter({ hasText: 'large-recovery.csv' }).click();
+  await expect(page.locator('body')).toHaveAttribute('data-recovery-draft-restored', /large-recovery\.csv/);
+  expect((await apiRows(page, request))[1]).toEqual(['1', 'Recovered large draft']);
+  expect((await apiRows(page, request, 50000, 1))[0]).toEqual(['50000', value]);
+  expect((await snapshot(page)).dirty).toBe(true);
+  expect(await readFile(path, 'utf8')).toBe(csv);
+});
+
+test('AL-09 legacy recovery drafts migrate before localStorage is cleared', async ({ page, request }) => {
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem('alpha-legacy-seeded')) return;
+    sessionStorage.setItem('alpha-legacy-seeded', 'true');
+    localStorage.setItem('opencsv-dirty-drafts', JSON.stringify([{
+      id: '/legacy.csv', name: 'legacy.csv', detail: '/legacy.csv',
+      csv: 'id,name\n1,Legacy recovery\n', rowCount: 1, columnCount: 2, updatedAt: 1,
+    }]));
+  });
+  await page.goto('/');
+  await expect(page.locator('.recovery-draft-row .file-button')).toContainText('legacy.csv');
+  expect(await page.evaluate(() => localStorage.getItem('opencsv-dirty-drafts'))).toBeNull();
+  await page.reload();
+  await page.locator('.recovery-draft-row .file-button').filter({ hasText: 'legacy.csv' }).click();
+  await expect(page.locator('body')).toHaveAttribute('data-recovery-draft-restored', /legacy\.csv/);
+  expect((await apiRows(page, request))[1][1]).toBe('Legacy recovery');
+});
+
 test.describe('AL-10 focused system clipboard and both locales', () => {
   for (const locale of ['en', 'zh-cn']) {
     test(`clipboard, palette and shortcuts (${locale})`, async ({ page, request }, info) => {

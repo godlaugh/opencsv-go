@@ -21,11 +21,11 @@ Status: in progress. Started 2026-11-11. Scope: [next-goal-alpha.md](next-goal-a
 | AL-06 | Passed | Browser unsaved score, second-file join, numeric CAST/date, selected result/export, invalid query recovery and reloaded history |
 | AL-07 | Passed | Four expected schema issues (required, type, two range checks), exact coordinates, clamp to 100 and undo |
 | AL-08 | Passed | Key alignment across reordered records, next/previous changes, both merge directions, exact target file contents |
-| AL-09 | Passed | Read-only UI/API, dirty-close dialog, external overwrite rejection, actual server restart with draft restore and clean reopen |
+| AL-09 | Passed | Read-only UI/API, dirty-close dialog, overwrite rejection, server restart recovery, delayed cross-tab export, 9.3 MB draft, legacy migration |
 | AL-10 | Passed | Headed Chromium: native copy, `pbpaste` equality, native paste/undo, palette and focus in en/zh-cn |
 | AP-01 | Baseline passed; final rerun pending | First 1070.5 ms; subsequent 1046.5/1047.5 ms; fresh contexts, populated pixels and usable selection |
 | AP-02 | Baseline passed; final rerun pending | 112,857,510 bytes; index 401.038/395.663/396.233 ms; window 0.147/0.197/0.139 ms; first/last values asserted |
-| AP-03 | Baseline failed; fix under test | 16,159 clean cached rows after 100 windows; small edit fixture retained 6,400 rows. Required cap: 4,096 |
+| AP-03 | Candidate passed; final rerun pending | Baseline 16,159 rows; fixed cap 4,096 after 100 windows; revisited source mapping and edits survive eviction |
 | AP-04 | Reference configuration pending | Current headed browser measured 120 Hz, not the required 60 Hz; do not count as acceptance |
 
 ## Known Baseline Risks
@@ -64,9 +64,9 @@ and waits two animation frames, then checks populated pixels and selection.
 
 Reference baseline: Apple M2 Max, 64 GiB RAM, macOS 26.6.2 (25G83),
 Chromium 158.0.8127.18, 1440x900 viewport. OS cache is **not** flushed.
-All ten workflow IDs passed in eleven browser tests after the fixes below. A
-twelfth delayed-window regression also passed after request cancellation was
-added. Final performance runs remain required; this is not a completion claim.
+All ten workflow IDs passed in fifteen browser tests after the fixes below,
+including delayed-window, delayed recovery, large draft and migration regressions.
+Final performance runs remain required; this is not a completion claim.
 
 ## Fixes and Regression Evidence
 
@@ -125,3 +125,19 @@ and controller that issued them. A delayed response previously left a newly
 opened document's far window blank; the added browser test failed before this
 fix and passed afterward. Late edit acknowledgments cannot mutate another tab's
 display state.
+
+### Recovery Ownership and Capacity
+
+A delayed draft export was dropped if the user switched to a clean tab before
+the response arrived. Recovery now queues snapshots with the originating document
+identity, filename and columns, including edits acknowledged after a tab switch.
+Closing/discarding or saving a document invalidates its outstanding draft work.
+
+The old localStorage path silently skipped drafts above one million characters.
+Drafts now use native IndexedDB, bounded to five drafts of at most 10,000,000 UTF-8
+bytes each. Storage errors and oversized exports show a save-before-closing
+message. Legacy drafts migrate before their localStorage copy is removed. The
+browser suite restores a 9,338,902-byte source after a real server restart and
+asserts the changed first row, unchanged last row and unchanged original bytes.
+Recovery remains a debounced safety aid, not synchronous crash-proof saving or
+the full M6 recovery design. Use the same browser profile and exact origin.
