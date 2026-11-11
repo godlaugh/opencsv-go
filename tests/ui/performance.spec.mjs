@@ -9,7 +9,16 @@ const million = join(alphaDir, 'million.csv');
 test.setTimeout(180_000);
 
 async function record(info, name, data) {
-  const body = JSON.stringify(data, null, 2);
+  const body = JSON.stringify({
+    measuredAt: new Date().toISOString(),
+    commit: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
+    workingTree: execFileSync('git', ['status', '--short'], { encoding: 'utf8' }).trim(),
+    os: execFileSync('sw_vers', [], { encoding: 'utf8' }).trim(),
+    machine: execFileSync('sysctl', ['-n', 'machdep.cpu.brand_string', 'hw.memsize'], { encoding: 'utf8' }).trim(),
+    viewport: info.project.use.viewport,
+    cache: 'Fresh browser context per test; generated local files; OS cache not flushed.',
+    ...data,
+  }, null, 2);
   await writeFile(join(alphaDir, `${process.env.ALPHA_RUN || 'baseline'}-${name}.json`), body);
   await info.attach(name, { body, contentType: 'application/json' });
 }
@@ -66,7 +75,7 @@ for (let run = 1; run <= 3; run++) {
     expect((await snapshot(page, [1])).records[0].values[1]).toBe('segment_1');
     expect(await populatedPixels(page)).toBeGreaterThan(10);
     await page.screenshot({ path: info.outputPath(`AP-01-${run}.png`) });
-    await record(info, `AP-01-${run}`, { ...measured, bytes: (await stat(large)).size, browser: browser.version(), freshBrowserContext: true, coldOSCache: false });
+    await record(info, `AP-01-${run}`, { ...measured, bytes: (await stat(large)).size, rows: 720000, columns: 12, browser: browser.version(), freshBrowserContext: true, coldOSCache: false });
     expect(measured.durationMs).toBeLessThan(2000);
   });
 }
@@ -119,11 +128,11 @@ test('AP-03 cache retention across 100 nonadjacent windows', async ({ page, brow
   expect((await snapshot(page)).selected).toEqual({ row: 9000, col: 1 });
   expect((await snapshot(page, [9000])).records[0].values[1]).toBe('segment_0');
   const after = await memory(browser, page);
-  await record(info, 'AP-03-cache', { before, after, counts, maxCachedRows: Math.max(...counts), bytes: (await stat(million)).size });
+  await record(info, 'AP-03-cache', { before, after, counts, maxCachedRows: Math.max(...counts), bytes: (await stat(million)).size, rows: 1000000, columns: 16, browser: browser.version() });
   expect(Math.max(...counts)).toBeLessThanOrEqual(4096);
 });
 
-test('AP-03 edited row survives eviction on a small fixture', async ({ page }, info) => {
+test('AP-03 edited row survives eviction on a small fixture', async ({ page, browser }, info) => {
   const small = await fixture(info, 'eviction.csv', 'id,name\n' + Array.from({ length: 12000 }, (_, i) => `${i + 1},name_${i}\n`).join(''));
   await page.goto('/');
   await openFile(page, small);
@@ -137,12 +146,12 @@ test('AP-03 edited row survives eviction on a small fixture', async ({ page }, i
   await cell(page, 0, 1);
   expect((await snapshot(page, [0])).records[0].values[1]).toBe('edited before eviction');
   expect((await snapshot(page)).dirty).toBe(true);
-  await record(info, 'AP-03-edits', { counts, bytes: (await stat(small)).size, valueSurvived: true });
+  await record(info, 'AP-03-edits', { counts, bytes: (await stat(small)).size, rows: 12000, columns: 2, browser: browser.version(), valueSurvived: true });
   expect(Math.max(...counts)).toBeLessThanOrEqual(4096);
 });
 
 for (let run = 1; run <= 3; run++) {
-  test(`AP-04 scrolling frame intervals run ${run}`, async ({ page }, info) => {
+  test(`AP-04 scrolling frame intervals run ${run}`, async ({ page, browser }, info) => {
     await openMillion(page);
     await page.bringToFront();
     const cdp = await page.context().newCDPSession(page);
@@ -186,7 +195,7 @@ for (let run = 1; run <= 3; run++) {
     await cdp.send('IO.close', { handle: stream });
     await cdp.detach();
     await writeFile(join(alphaDir, `${process.env.ALPHA_RUN || 'baseline'}-AP-04-${run}-trace.json`), trace);
-    await record(info, `AP-04-${run}`, result);
+    await record(info, `AP-04-${run}`, { ...result, bytes: (await stat(million)).size, rows: 1000000, columns: 16, browser: browser.version(), requiredRefreshHz: 60 });
     expect(result.frames.length).toBeGreaterThan(250);
     expect(result.p50).toBeGreaterThan(14);
     expect(result.p50).toBeLessThan(19);

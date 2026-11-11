@@ -426,6 +426,25 @@ test('AL-09 legacy recovery drafts migrate before localStorage is cleared', asyn
   expect((await apiRows(page, request))[1][1]).toBe('Legacy recovery');
 });
 
+test('AL-01 toolbar and populated canvas fit desktop and narrow viewports', async ({ page }, info) => {
+  const path = await fixture(info, 'viewport.csv', sample);
+  await page.goto('/');
+  await openFile(page, path);
+  for (const viewport of [{ width: 1440, height: 900 }, { width: 1024, height: 768 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(viewport);
+    await expect.poll(() => page.locator('.toolbar').evaluate((toolbar) => {
+      const bounds = toolbar.getBoundingClientRect();
+      return [...toolbar.querySelectorAll('button, input, select')].filter((element) => {
+        const rect = element.getBoundingClientRect();
+        return rect.width && rect.height && (rect.left < bounds.left || rect.right > bounds.right + 1);
+      }).map((element) => element.id || element.textContent.trim());
+    })).toEqual([]);
+    expect((await page.locator('#grid').boundingBox()).height).toBeGreaterThan(120);
+    expect(await populatedPixels(page)).toBeGreaterThan(10);
+    await page.screenshot({ path: info.outputPath(`viewport-${viewport.width}.png`) });
+  }
+});
+
 test.describe('AL-10 focused system clipboard and both locales', () => {
   for (const locale of ['en', 'zh-cn']) {
     test(`clipboard, palette and shortcuts (${locale})`, async ({ page, request }, info) => {
