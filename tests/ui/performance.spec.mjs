@@ -87,6 +87,7 @@ async function openMillion(page) {
   if (!existsSync(million)) execFileSync(binary, ['generate', '-rows', '1000000', '-cols', '16', million]);
   await page.goto('/');
   await openFile(page, million);
+  await expect.poll(async () => (await snapshot(page)).largeRead?.state, { timeout: 30_000 }).toBe('ready');
 }
 
 async function memory(browser, page) {

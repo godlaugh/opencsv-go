@@ -919,8 +919,12 @@ func serve(args []string) error {
 	flags := flag.NewFlagSet("serve", flag.ExitOnError)
 	addr := flags.String("addr", "127.0.0.1:43255", "listen address")
 	webDir := flags.String("web", "web", "static web directory")
+	diagnostics := flags.Bool("diagnostics", false, "enable read-only runtime memory diagnostics")
 	if err := flags.Parse(args); err != nil {
 		return err
+	}
+	if *diagnostics {
+		return appserver.ListenAndServeWithDiagnostics(*addr, *webDir)
 	}
 	return appserver.ListenAndServe(*addr, *webDir)
 }

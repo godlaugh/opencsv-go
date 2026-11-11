@@ -45,3 +45,28 @@ The policy can be checked without opening any browser:
 ```sh
 node --test tests/ui/desktop-policy.test.mjs
 ```
+
+## Background Measurement Calibration
+
+`make test-large-read-telemetry` always uses headless Chromium without clipboard
+permissions. It checks the measurement tools with generated 20 MB and existing
+1 GB fixtures, including 100 nonadjacent windows. Its artifacts explicitly say
+`acceptance: false`; it cannot satisfy LP/AP or real-display acceptance.
+
+The production server's optional `serve -diagnostics` flag exposes read-only
+`GET /api/debug/memory` counters. It is off by default, contains no document values,
+and does not force garbage collection. Keep this service bound to loopback, like
+ordinary local use. The sampler identifies the current page renderer using its
+own trace marker, cross-checks that PID with Chromium's process inventory, and
+samples actual server/renderer RSS independently of Go/JS heap queries. Missing
+PIDs or RSS gaps over 100 ms fail calibration rather than silently dropping data.
+On the macOS reference machine this uses a small, test-only C sampler built with
+Xcode/Command Line Tools. It reads `proc_pidinfo` resident bytes every 25 ms in a
+separate process, timestamps them before delivery to Node, and exits on explicit
+stop or parent loss. It is not part of the application binary or a desktop shell.
+
+Formal `make test-large-read-perf` still requires the authorized desktop checks
+above. It has 13 cases: six interactive first screens, three natural full-index
+and window runs, three natural cancellation/descriptor runs, and one continuous
+memory run. Fresh servers and explicit session cleanup prevent unfinished indexes
+from contaminating later cases. These scripts being present is not a passing run.

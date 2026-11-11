@@ -34,6 +34,14 @@ background indexing and bounded resources. This is an M1/M6 reading slice, not
 large-file editing or full M6 completion. Implementation is in progress;
 the original Alpha acceptance remains a regression requirement.
 
+Current implementation checkpoint: preview-first reading, background index
+control, source-version isolation and bounded APIs/UI are implemented; LF-02
+through LF-07 have behavioral evidence. Formal LP-01 through LP-04 and the
+current desktop Alpha rerun remain pending under the non-interference policy.
+See [large-file-read-verification.md](large-file-read-verification.md) and the
+[pre-acceptance trial guide](large-file-read-trial.md). This advances the M1/M6
+reading scope without closing either original milestone.
+
 ## M0: Foundation
 
 Goal: prove the Go-first core and UI performance path.

@@ -1,4 +1,4 @@
-.PHONY: fmt test test-ui test-perf test-large-read test-large-read-ui test-large-read-lifecycle-ui test-large-read-perf bench web serve
+.PHONY: fmt test test-ui test-perf test-large-read test-large-read-ui test-large-read-lifecycle-ui test-large-read-telemetry test-large-read-perf bench web serve
 
 GO_BUILD_CACHE ?= $(CURDIR)/.cache/go-build
 
@@ -16,6 +16,10 @@ test-perf:
 
 test-large-read-perf:
 	npx playwright test --project=large-read-perf
+
+test-large-read-telemetry:
+	node --test tests/ui/rss-sampler.test.mjs
+	npx playwright test --project=large-read-telemetry
 
 test-large-read:
 	GOCACHE=$(GO_BUILD_CACHE) go test ./pkg/csvcore ./pkg/document ./pkg/appserver -run 'Progressive|LargeRead' -count=1

@@ -1,54 +1,23 @@
-import { execFileSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
-import { stat, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
-import { test, expect, alphaDir, binary, openFile, cell, snapshot, populatedPixels } from './helpers.mjs';
+import { performance } from 'node:perf_hooks';
+import { test, expect, openFile, cell, snapshot, populatedPixels, fixture, editCell } from './helpers.mjs';
 import { requireDesktopTests } from './desktop-policy.mjs';
+import {
+  diagnosticsLaunch, referenceFixtures, generatedFixture, recordPerformance, closeTestDocuments,
+  boundedJSON, waitForReady, verifiedWindows, verifyFixtureMetadata, pageRenderer, startMemorySampling, memoryWorkload, sourceDescriptors,
+} from './large-read-perf-helpers.mjs';
 
+test.use({ serverLaunch: diagnosticsLaunch });
 test.beforeAll(() => { requireDesktopTests(); });
-
+test.beforeEach(async ({ server }) => { await server.restart(); });
+test.afterEach(async ({ page, request }) => { await closeTestDocuments(page, request); });
 test.setTimeout(180_000);
 
-const fixtures = [
-  { name: '100mb', rows: 720000, columns: 12, minimumBytes: 100_000_000, maximumBytes: 125_000_000, limitMs: 2000 },
-  { name: '1gb', rows: 5000000, columns: 16, minimumBytes: 1_000_000_000, maximumBytes: 1_250_000_000, limitMs: 5000 },
-];
-
-const rssKiB = (pid) => Number(execFileSync('ps', ['-o', 'rss=', '-p', String(pid)], { encoding: 'utf8' }).trim());
-
-async function memorySnapshot(page, server) {
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send('Performance.enable');
-  const { metrics } = await cdp.send('Performance.getMetrics');
-  await cdp.detach();
-  return { serverPid: server.pid, serverRSSKiB: rssKiB(server.pid), jsHeapBytes: metrics.find(m => m.name === 'JSHeapUsedSize')?.value };
-}
-
-async function record(info, name, browser, data) {
-  const body = JSON.stringify({
-    measuredAt: new Date().toISOString(),
-    commit: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
-    workingTree: execFileSync('git', ['status', '--short'], { encoding: 'utf8' }).trim(),
-    os: execFileSync('sw_vers', [], { encoding: 'utf8' }).trim(),
-    machine: execFileSync('sysctl', ['-n', 'machdep.cpu.brand_string', 'hw.memsize'], { encoding: 'utf8' }).trim(),
-    browser: browser.version(), viewport: info.project.use.viewport,
-    cache: 'Fresh browser context; generated local file; OS cache not flushed.',
-    ...data,
-  }, null, 2);
-  await writeFile(join(alphaDir, `${process.env.ALPHA_RUN || 'large-read'}-${name}.json`), body);
-  await info.attach(name, { body, contentType: 'application/json' });
-}
-
-for (const fixture of fixtures) {
+for (const shape of referenceFixtures) {
   for (let run = 1; run <= 3; run++) {
-    test(`LP-01 ${fixture.name} interactive first screen run ${run}`, async ({ page, browser, server }, info) => {
-      const path = join(alphaDir, `${fixture.name}.csv`);
-      if (!existsSync(path)) execFileSync(binary, ['generate', '-rows', String(fixture.rows), '-cols', String(fixture.columns), path]);
-      const bytes = (await stat(path)).size;
-      expect(bytes).toBeGreaterThanOrEqual(fixture.minimumBytes);
-      expect(bytes).toBeLessThanOrEqual(fixture.maximumBytes);
+    test(`LP-01 ${shape.name} interactive first screen run ${run}`, async ({ page, browser }, info) => {
+      const data = await generatedFixture(shape);
       await page.addInitScript(() => {
-        document.addEventListener('keydown', (event) => {
+        document.addEventListener('keydown', event => {
           if (event.target.id === 'pathInput' && event.key === 'Enter') globalThis.__largeOpenStart = performance.now();
         }, true);
         const original = CanvasRenderingContext2D.prototype.fillText;
@@ -62,25 +31,105 @@ for (const fixture of fixtures) {
         };
       });
       await page.goto('/');
-      const before = await memorySnapshot(page, server);
-      const openResponse = page.waitForResponse(r => r.url().endsWith('/api/open') && r.request().method() === 'POST');
-      const opened = await openFile(page, path);
+      const transport = [];
+      const response = page.waitForResponse(response => new URL(response.url()).pathname === '/api/open');
+      const opened = await openFile(page, data.path);
       await expect.poll(() => page.evaluate(() => globalThis.__largeFirstPaint || 0)).toBeGreaterThan(0);
-      const durationMs = await page.evaluate(() => __largeFirstPaint - __largeOpenStart);
       await cell(page, 1, 1);
-      expect((await snapshot(page, [1])).records[0].values[1]).toBe('segment_1');
+      const selected = await snapshot(page, [1]);
+      expect(selected.selected).toEqual({ row: 1, col: 1 });
+      expect(selected.records[0].values[1]).toBe('segment_1');
       expect(await populatedPixels(page)).toBeGreaterThan(10);
-      const after = await memorySnapshot(page, server);
-      const responseBytes = (await (await openResponse).body()).length;
-      await page.screenshot({ path: info.outputPath(`${fixture.name}-${run}.png`) });
-      await record(info, `LP-01-${fixture.name}-${run}`, browser, {
-        fixture: { ...fixture, bytes }, durationMs, responseBytes,
+      const measured = await page.evaluate(() => ({
+        paintMs: __largeFirstPaint - __largeOpenStart,
+        interactiveMs: performance.now() - __largeOpenStart,
+      }));
+      await boundedJSON(await response, 1024 ** 2, transport);
+      await page.screenshot({ path: info.outputPath(`${shape.name}-${run}.png`) });
+      await recordPerformance(info, `LP-01-${shape.name}-${run}`, browser, {
+        fixture: data, run, firstRun: run === 1, ...measured, transport,
+        metadata: verifyFixtureMetadata(opened, data),
         indexCompleteAtOpen: opened.document.rowIndex.complete,
         indexRowsAtOpen: opened.document.rowIndex.rows,
-        indexOffsetsInResponse: opened.document.rowIndex.offsets?.length || 0,
-        before, after, memoryIsSnapshotNotPeak: true,
       });
-      expect(durationMs).toBeLessThan(fixture.limitMs);
+      expect(measured.interactiveMs).toBeLessThan(shape.limitMs);
     });
   }
 }
+
+for (let run = 1; run <= 3; run++) {
+  test(`LP-02 natural 1 GB full index and verified windows run ${run}`, async ({ page, request, browser }, info) => {
+    const data = await generatedFixture(referenceFixtures[1]);
+    await page.goto('/');
+    const started = performance.now();
+    const opened = await openFile(page, data.path);
+    const final = await waitForReady(request, opened.documentId);
+    const durationMs = performance.now() - started;
+    expect(final.indexedRows).toBe(data.rows + 1);
+    expect(final.processedBytes).toBe(data.bytes);
+    expect(final.totalRowsFinal).toBe(true);
+    const windows = await verifiedWindows(request, opened, data);
+    await recordPerformance(info, `LP-02-${run}`, browser, { fixture: data, metadata: opened.document.metadata, run, durationMs, final, windows });
+    expect(durationMs).toBeLessThan(15_000);
+    for (const window of windows) expect(window.durationMs).toBeLessThan(100);
+  });
+
+  test(`LP-03 natural 1 GB cancel joins work and closes source run ${run}`, async ({ page, request, server, browser }, info) => {
+    const data = await generatedFixture(referenceFixtures[1]);
+    const smallPath = await fixture(info, 'cancel-small.csv', 'id,note\n1,small\n');
+    await page.goto('/');
+    const small = await openFile(page, smallPath);
+    const opened = await openFile(page, data.path);
+    const metadata = verifyFixtureMetadata(opened, data);
+    await expect.poll(async () => (await snapshot(page)).largeRead.processedBytes).toBeGreaterThan(1 << 20);
+    const before = (await snapshot(page)).largeRead;
+    expect(before.state).toBe('indexing');
+    const descriptorsBefore = await sourceDescriptors(server, data.path);
+    expect(descriptorsBefore).toBeGreaterThan(0);
+    await expect(page.locator('#cancelIndexButton')).toBeEnabled();
+    const started = performance.now();
+    await page.locator('#cancelIndexButton').click();
+    await expect.poll(async () => (await snapshot(page)).largeRead.state, { intervals: [10] }).toBe('cancelled');
+    let descriptorsAfter;
+    await expect.poll(async () => {
+      descriptorsAfter = await sourceDescriptors(server, data.path);
+      return descriptorsAfter;
+    }, { intervals: [10] }).toBe(0);
+    const durationMs = performance.now() - started;
+    expect((await snapshot(page, [0])).records[0].values).toHaveLength(data.columns);
+    const final = await (await request.get(`/api/index-status?id=${opened.documentId}`)).json();
+    expect(final.state).toBe('cancelled');
+    expect(final.totalRowsFinal).toBe(false);
+    await page.locator(`.file-tab-row[data-document-id="${small.documentId}"] .file-button`).click();
+    await editCell(page, 0, 1, 'usable after cancellation');
+    await recordPerformance(info, `LP-03-${run}`, browser, {
+      fixture: data, metadata, run, durationMs, before, final, descriptorsBefore, descriptorsAfter, smallTabEditable: true,
+      workerTerminationEvidence: 'Cancel handler joins the owned job; lsof confirms the source descriptor is closed.',
+    });
+    expect(durationMs).toBeLessThan(1000);
+  });
+}
+
+test('LP-04 1 GB plus small tab, continuous peak memory and 100 windows', async ({ page, request, server, browser }, info) => {
+  const data = await generatedFixture(referenceFixtures[1]);
+  const smallPath = await fixture(info, 'memory-small.csv', 'id,note\n1,small\n');
+  await page.goto('/');
+  await page.evaluate(() => document.fonts.ready);
+  const renderer = await pageRenderer(browser, page, info.outputPath('renderer-before.json'));
+  const sampler = await startMemorySampling(page, server, renderer.pid);
+  let workload;
+  let memory;
+  try { workload = await memoryWorkload(page, request, data, smallPath, 100); }
+  finally {
+    memory = await sampler.stop();
+    await recordPerformance(info, 'LP-04', browser, { fixture: data, renderer, memory, workload });
+  }
+  const rendererAfter = await pageRenderer(browser, page, info.outputPath('renderer-after.json'));
+  expect(rendererAfter.pid, 'the measured page must remain in the same renderer').toBe(renderer.pid);
+  expect(memory.samples.length).toBeGreaterThan(100);
+  expect(memory.maxIntervalMs).toBeLessThanOrEqual(100);
+  expect(memory.maxSampleDurationMs).toBeLessThanOrEqual(100);
+  expect(memory.serverIncreaseBytes).toBeLessThanOrEqual(512 * 1024 ** 2);
+  expect(memory.rendererIncreaseBytes).toBeLessThanOrEqual(256 * 1024 ** 2);
+  expect(workload.maxCachedRows).toBeLessThanOrEqual(4096);
+});

@@ -2149,11 +2149,22 @@ func ResolveWebDir(value string) string {
 }
 
 func ListenAndServe(addr string, webDir string) error {
+	return listenAndServe(addr, webDir, false)
+}
+
+func ListenAndServeWithDiagnostics(addr string, webDir string) error {
+	return listenAndServe(addr, webDir, true)
+}
+
+func listenAndServe(addr string, webDir string, diagnostics bool) error {
 	if addr == "" {
 		addr = "127.0.0.1:43255"
 	}
 	server := New(ResolveWebDir(webDir))
 	defer server.Close()
+	if diagnostics {
+		server.EnableDiagnostics()
+	}
 	fmt.Printf("opencsv listening on http://%s\n", addr)
 	return http.ListenAndServe(addr, server.Handler())
 }

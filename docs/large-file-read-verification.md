@@ -14,7 +14,8 @@ Product baseline: `10e00a5`. No new gate is passed by prior Alpha evidence alone
 - Browser integration: implemented; nine natural/headless behavior cases and
   thirteen deterministic lifecycle cases pass, including held-reader grid proof.
 - Acceptance and handoff: behavioral and real-disconnect evidence gathered below;
-  natural performance, desktop Alpha and final handoff remain pending.
+  production-path performance scripts and independent RSS instrumentation are
+  prepared and calibrated headlessly; desktop acceptance and final handoff remain pending.
 
 ## Acceptance Ledger
 
@@ -31,7 +32,7 @@ Product baseline: `10e00a5`. No new gate is passed by prior Alpha evidence alone
 | LP-01 | Not run | 100 MB / 1 GB interactive first screen |
 | LP-02 | Core diagnostic only | 1 GB core benchmark below; final session-path measurement pending |
 | LP-03 | Partial behavior evidence | Deterministic sub-second cancellation and five natural 1 GB UI cancellations; formal natural latency measurement pending |
-| LP-04 | Partial API evidence only | Generated API responses fit budgets without offsets; 1 GB peak process memory/cache measurements pending |
+| LP-04 | Background diagnostic only | Two calibrated 1 GB / 100-window RSS runs below; formal authorized-desktop measurement remains pending |
 
 ## Environment and Data
 
@@ -383,3 +384,85 @@ behavioral scope. It does not claim a lease or automatic deletion of a session
 whose complete open response was already delivered; that session remains owned
 until explicit close or server shutdown. Formal LP/Alpha performance and desktop
 acceptance, final report/trial guide and milestone updates remain pending.
+
+## Performance Instrumentation Checkpoint
+
+Prepared after `6f0c569`, without using a visible browser, physical input, display
+changes or the system clipboard. This checkpoint does not pass LP/AP gates.
+
+The production `serve -diagnostics` opt-in exposes compact read-only Go runtime
+memory counters, disabled by default. It does not force GC or alter the index
+scheduler. Unit tests verify default absence, data validity, uncached output and
+rejection of writes. The browser test uses the same production binary, not the
+race-enabled/barrier harness.
+
+`make test-large-read-perf` now contains all 13 formal scenarios: six LP-01 runs,
+three LP-02 full-index/oracle runs, three LP-03 natural cancel/FD runs and one
+LP-04 memory run. LP-01's interval includes successful selection and real pixel
+checks, not only first paint. LP-02 verifies all 16 values and source coordinates
+in first/middle/last 160-row windows; its timing includes response delivery.
+LP-03 checks a real mid-scan descriptor before cancellation and its absence after
+the handler has joined owned work. Each case restarts its dedicated server and
+closes known sessions afterward. The existing Alpha million-row scroll/cache
+tests now wait for the full index, preserving their original workload rather
+than measuring the preview prefix. Their thresholds are unchanged.
+
+For memory, a unique page trace marker identifies its actual renderer PID and is
+cross-checked against Chromium's process inventory. The same page PID is verified
+after the workload. A test-only macOS C helper reads `proc_pidinfo` resident bytes
+for that renderer and the Go server every 25 ms, with native monotonic timestamps.
+This avoids subprocess launch and Node/renderer event-loop stalls in RSS timing.
+Go/JS heap samples are collected separately. Raw samples, actual gaps, PID/exit
+evidence and trace files are retained; no forced GC, mocked data or altered clocks
+are used. Sampling ends by joining the native process. Node tests also prove it
+continues during an intentionally busy Node event loop, rejects nonexistent PIDs
+and rejects intervals greater than 100 ms.
+
+The **headless calibration only** project `large-read-telemetry` uses a 20,377,620-
+byte smoke fixture and the existing 1,090,774,595-byte reference file. It checks
+actual detected metadata, one large plus one editable small tab, 100 nonadjacent
+reference windows, compact transport and cache bounds. It explicitly records
+`acceptance: false`. Final calibration artifact prefix: `large-telemetry-final`.
+
+| Diagnostic Run | RSS Samples | Maximum Gap | Server RSS Increase | Page RSS Increase | Peak Go Heap | Peak JS Heap |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 GB, first | 498 | 31.124 ms | 76.36 MiB | 121.09 MiB | 76.06 MiB | 12.35 MiB |
+| 1 GB, repeat | 491 | 35.184 ms | 77.48 MiB | 116.52 MiB | 77.12 MiB | 9.16 MiB |
+
+Both observed 4,096 maximum cached rows. Maximum recorded open/session/status
+responses were 35,478 / 71,145 / 208 bytes without offsets. The samples cover
+loaded-empty-app idle through natural indexing and all 100 window interactions;
+the OS cache was not flushed. These are useful diagnostics, **not formal LP-04
+acceptance or evidence of 60 Hz frame cadence**.
+
+Calibration failures remain available, rather than being discarded:
+
+- `large-telemetry-smoke`: the initial window oracle forgot the source header
+  offset; the combined RSS/heap loop also had a 110.45 ms gap. The oracle now
+  requests source row `dataStart + 1`, and RSS no longer waits for heap queries.
+- `large-telemetry-corrected` and `large-telemetry-reference`: initial passes after
+  that correction, including a 1 GB / 100-window diagnostic.
+- `large-telemetry-repeat`: five passed, one failed at 108.89 ms because one `ps`
+  invocation took 84.43 ms. This motivated the persistent native sampler; the
+  100 ms limit was not relaxed.
+- `large-telemetry-native`: all four memory cases passed; two oracle cases passed
+  a shape descriptor without its measured byte count into a newly added metadata
+  assertion. Passing the measured fixture object fixes that test error.
+- `large-telemetry-final`: six passed across two complete repetitions.
+
+Verification at this checkpoint:
+
+- `make test`: passed.
+- `GOCACHE="$PWD/.cache/go-build" go test -race -tags=opencsv_browser_test ./pkg/csvcore ./pkg/document ./pkg/appserver -count=1`: passed.
+- `node --test tests/ui/rss-sampler.test.mjs`: three passed; four desktop-policy
+  tests also passed. `git diff --check` passed.
+- `OPENCSV_TEST_MODE=background ALPHA_RUN=large-telemetry-final npx playwright test --project=large-read-telemetry --repeat-each=2`: six passed.
+- `OPENCSV_TEST_MODE=background ALPHA_RUN=large-telemetry-regression npx playwright test --project=workflows --project=large-read`:
+  22 passed, three desktop-only cases explicitly skipped.
+
+The [large-file trial guide](large-file-read-trial.md) is prepared but explicitly
+marked pre-acceptance. The original milestone scope is unchanged. Still required:
+fresh authorized desktop coordination, verified Yomado placement/capture and
+actual 60 Hz, LP-01 through LP-04, all Alpha desktop/performance cases, then the
+final accepted report and handoff. No work screen has been created or user
+windows moved, and no input-isolation claim is made.
