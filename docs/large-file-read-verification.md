@@ -6,9 +6,10 @@ Product baseline: `10e00a5`. No new gate is passed by prior Alpha evidence alone
 
 ## Execution Checkpoints
 
-- Baseline and incremental core: core index/window contract implemented and
-  verified; bounded metadata/preview integration remains for the session path.
-- Session lifecycle and API: not started.
+- Baseline and incremental core: index/window contract and bounded complete-record
+  preview implemented and verified; end-to-end first screen remains pending.
+- Session lifecycle and API: session entry point/lifecycle implemented and
+  verified; automatic HTTP routing and API-wide guards remain pending.
 - Browser integration: not started.
 - Acceptance and handoff: not started.
 
@@ -16,17 +17,17 @@ Product baseline: `10e00a5`. No new gate is passed by prior Alpha evidence alone
 
 | ID | Status | Evidence |
 | --- | --- | --- |
-| LF-01 | Not run | Preview independent of full scanning |
-| LF-02 | Core evidence only | Correct bounded partial-index windows; API/UI checks pending |
-| LF-03 | Not run | Honest progress and lifecycle |
-| LF-04 | Not run | Cancellation, retry, close and tab isolation |
-| LF-05 | Not run | Source version protection |
-| LF-06 | Not run | Read-only/capability and format boundaries |
-| LF-07 | Core evidence only | Shared append-only offset blocks and compact index JSON; session/job/transport checks pending |
+| LF-01 | Core/session evidence only | Bounded I/O and preview returned with index reader held; grid-pixel proof pending |
+| LF-02 | Core/session evidence only | Correct pending/published windows; API/UI checks pending |
+| LF-03 | Session evidence only | Lifecycle/generation/monotonic progress checked; HTTP/UI representation pending |
+| LF-04 | Session evidence only | Cancel/retry/close and small-session edits checked; browser tab races pending |
+| LF-05 | Session evidence only | Identity/metadata changes and post-read invalidation checked; end-to-end coverage pending |
+| LF-06 | Partial session evidence | Read-only toggle/materialization guards and format failures checked; API/UI boundaries pending |
+| LF-07 | Core/session evidence only | Shared offsets, one reader/eight sessions, five cleanup cycles; HTTP disconnect and browser timer checks pending |
 | LF-08 | Not rerun | Full Alpha regression |
 | LP-01 | Not run | 100 MB / 1 GB interactive first screen |
 | LP-02 | Core diagnostic only | 1 GB core benchmark below; final session-path measurement pending |
-| LP-03 | Not run | Actual worker cancellation within one second |
+| LP-03 | Deterministic session evidence only | Three mid-scan/blocked-reader cancellations below one second; natural 1 GB/UI runs pending |
 | LP-04 | Not run | Peak process memory, cache and response budgets |
 
 ## Environment and Data
@@ -113,6 +114,47 @@ and its three measured indexes were 2.7160 / 2.7056 / 2.7179 s. The isolated
 invocation above is the clearer diagnostic. Neither invocation samples peak
 RSS, includes metadata sniffing/session lifecycle, or proves LF/LP browser gates.
 
-Next: bounded preview metadata, session generations and source-version checks,
-cancellation/retry/close, bounded scheduling, capability guards and compact API
-responses. Keep all acceptance IDs open until their complete scopes are tested.
+That checkpoint left bounded preview/session integration and compact APIs next.
+The following checkpoint records the preview/session portion; acceptance IDs
+remain open until their complete scopes are tested.
+
+## Bounded Preview and Session Checkpoint
+
+Implemented after `32a1501`: bounded metadata/preview with complete records and
+256 KiB document-JSON budget; session-owned indexing, one active index reader,
+eight-large-session admission limit, compact status snapshots, generation-aware
+windows, cancellation/retry/close and file-version invalidation. The ordinary
+HTTP open route is deliberately not switched yet: API-wide whole-document
+guards and disconnect handling must ship with that switch. This is an internal
+entry point, not a claim that the browser feature is delivered.
+
+New deterministic tests use generated fixtures (approximately 11.9 MB for
+session cases) and private reader wrappers, never production performance runs.
+They establish:
+
+- The returned preview and its first/last rows are real while the index reader
+  is held before any file data is consumed; another large session stays queued.
+- Existing small-session editing works while that index is blocked.
+- Cancel retains valid preview/published rows, closes the actual file descriptor
+  and rejects late generation-1 controls after a generation-2 restart.
+- Three cancellations after at least 512 KiB of reads terminate below one second;
+  an outstanding window is also cancelled and its descriptor closed.
+- Replacement, truncation, deletion and same-size metadata changes invalidate
+  offsets. A change during a held window discards the result after I/O.
+- A malformed final record fails without a false final count, and a repaired
+  source can retry successfully even while concurrent status polling invalidates
+  the old generation.
+- Five open/cancel/close cycles leave no sessions, occupied worker slots or owned
+  index descriptors; source SHA-256 remains unchanged. Read-only/materialization
+  guards are checked directly on the new session entry point.
+
+Verification: `make test`, `make test-large-read`, and
+`GOCACHE="$PWD/.cache/go-build" go test -race ./pkg/csvcore ./pkg/document -count=1`
+passed. No visible browser or system clipboard operation is needed for these
+tests. New API/browser cases, actual 1 GB cancellation/RSS measurements and the
+remaining Alpha desktop cases are still pending.
+
+`OPENCSV_TEST_MODE=background ALPHA_RUN=large-session-core make test-ui` also
+passed 13 workflow cases with the three desktop-only cases explicitly skipped.
+Artifacts are under `.cache/alpha/large-session-core-*`. This protects the shared
+metadata-helper refactor but is not full Alpha reacceptance.

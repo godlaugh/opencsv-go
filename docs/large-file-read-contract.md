@@ -1,8 +1,9 @@
-# Progressive Read Core Contract
+# Progressive Read Contracts
 
-Implementation: `pkg/csvcore/progressive.go`. This is an internal core contract,
-not yet the session/HTTP contract. Existing `OpenDocument`, `BuildRowIndex` and
-legacy window callers are unchanged.
+Core implementation: `pkg/csvcore/progressive.go`. Session implementation:
+`pkg/document/large_read.go`. HTTP routing and browser integration are pending;
+the ordinary open route does not yet select this new session entry point.
+Existing `OpenDocument` and `BuildRowIndex` behavior remains compatible.
 
 ## Index Ownership
 
@@ -37,9 +38,8 @@ Each `ProgressiveIndex` snapshot is an immutable published prefix:
   Blocks are shared without full-index copies and are absent from JSON.
 
 Publish a snapshot under the manager's lock before sharing it with readers. Do
-not modify its public fields to invent progress. Generation/state/source-version
-ownership, scheduler limits, cancellation endpoints and retry policy are still
-to be implemented at the session boundary.
+not modify its public fields to invent progress. The session layer owns
+generation/state/source-version transitions and terminal publication.
 
 ## Resource Boundaries
 
@@ -72,6 +72,60 @@ empty/final only after successful EOF. A straddling request returns only its
 available records, with `Pending: true`. UI data-row coordinates subtract the
 header separately.
 
+## Bounded Preview
+
+`ReadProgressivePreview` samples at most 128 KiB, ignores requests for full
+indexing/larger samples, and omits full-file quote-rule detection. It caps the
+preview at 160 complete source records. It stops at the first complete record
+boundary at/after the sampling budget, so parsing can extend by at most one
+bounded record plus the CSV reader's read-ahead. A split UTF-8 sample boundary
+does not cause a false encoding classification or a truncated preview record.
+UTF-16 (including NUL-bearing BOM-less input) and unsupported detected/overridden
+formats fail. NUL-bearing preview input is outside this text mode.
+
+The serialized preview document must fit 256 KiB, leaving room for the open and
+session envelope (including the legacy duplicated document in session output).
+An oversized preview fails explicitly; record values are never truncated.
+The caller verifies source identity/size/modification time before accepting it.
+
+## Session Lifecycle
+
+`OpenLargePathContext` admits regular local files over 10,000,000 bytes. It
+returns a real preview and creates a generation-1 job whose lifetime belongs to
+the session, not the preview request. There is one active index reader per
+manager and at most eight large sessions, including queued sessions. Queued jobs
+do not retain an open index file. These are resource limits, not desktop/M7 work.
+
+`LargeReadStatus` exposes generation, queued/indexing/ready/cancelled/failed/stale
+state, file bytes, parser-consumed bytes, indexed source records, available
+records, final-total flag and error code/text. Preview counts and background
+counts merge monotonically within a generation. After source invalidation,
+historical processed/indexed counts remain diagnostic but `AvailableRows` is
+zero, the final flag is false and preview/offset references are cleared.
+
+`ReadLargeWindow` requires the expected generation and validates file identity,
+size and modification time both before and after I/O. A changed source never
+returns a mixed-version window. A late window from an old generation or a
+cancelled window epoch is discarded. Terminal `ready` is published only after
+the index reader has closed, not from the core's EOF callback.
+
+`CancelIndex` waits for the job and outstanding windows to stop and their owned
+files to close. It then permits new reads of the valid published prefix.
+`RetryIndexContext` serializes with cancel/close, stops old work, rereads bounded
+metadata/preview, increments the generation and restarts from the beginning.
+Failed retries do not silently change the session into an editable document.
+`Close` removes the session and waits for its owned job/windows; it never deletes
+the source file. Identity/metadata checks detect replacement, truncation,
+deletion and same-size changes with changed metadata, not adversarial edits
+that restore all observed metadata.
+
+Large sessions are always read-only. The user toggle cannot remove this mode;
+whole-record materialization and streaming find/filter helpers are guarded.
+Legacy `Window` rejects these sessions so it cannot invoke a whole-file fallback;
+consumers must use the generation-aware method. HTTP selection, alternate-path
+SQL/profile/compare guards, disconnection cleanup and UI capability controls
+remain mandatory before exposing the new mode through the application.
+
 ## Core Verification
 
 `progressive_test.go` checks every byte-sized chunk length of small correctness
@@ -84,7 +138,14 @@ failure and concurrent append/read snapshots. Run:
 ```sh
 GOCACHE="$PWD/.cache/go-build" go test -race ./pkg/csvcore -count=1
 make test
+make test-large-read
 ```
+
+`make test-large-read` currently runs core/session behavior tests. It will be
+extended with API/browser cases; passing it now does not close LF-01 through
+LF-08. Session fixtures additionally test queued workers, small-tab editing,
+generation ownership, blocked/mid-scan cancellation, five cleanup cycles,
+source changes during reads, failed-index retry and bounded admission.
 
 An opt-in 1 GB benchmark validates 5,000,001 source records and all values/source
 coordinates in three 160-row windows. It is a core diagnostic, not browser or

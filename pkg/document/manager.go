@@ -86,9 +86,11 @@ type Session struct {
 	RedoStack                []historySnapshot `json:"-"`
 	Dirty                    bool              `json:"dirty"`
 	ReadOnly                 bool              `json:"readOnly"`
-	LastKnownPath            string            `json:"-"`
-	LastKnownSizeBytes       int64             `json:"-"`
-	LastKnownModTimeUnixNano int64             `json:"-"`
+	LargeRead                *LargeReadStatus  `json:"largeRead,omitempty"`
+	large                    *largeReadSession
+	LastKnownPath            string `json:"-"`
+	LastKnownSizeBytes       int64  `json:"-"`
+	LastKnownModTimeUnixNano int64  `json:"-"`
 }
 
 type historySnapshot struct {
@@ -121,15 +123,18 @@ type BackupInfo struct {
 }
 
 type Manager struct {
-	mu       sync.Mutex
-	nextID   int
-	sessions map[string]*Session
+	mu           sync.Mutex
+	nextID       int
+	sessions     map[string]*Session
+	indexSlots   chan struct{}
+	indexSource  func(*os.File) io.ReadCloser
+	windowSource func(context.Context, *os.File) io.ReaderAt
 }
 
 const defaultTransposeCellLimit = 1_000_000
 
 func NewManager() *Manager {
-	return &Manager{sessions: make(map[string]*Session)}
+	return &Manager{sessions: make(map[string]*Session), indexSlots: make(chan struct{}, 1)}
 }
 
 func (manager *Manager) OpenPath(path string, kind SourceKind, displayName string, options csvcore.OpenOptions) (*Session, error) {
@@ -246,6 +251,9 @@ func (manager *Manager) Window(id string, start int, count int) (csvcore.RecordW
 	session, ok := manager.snapshot(id)
 	if !ok {
 		return csvcore.RecordWindow{}, errors.New("document not found")
+	}
+	if session.LargeRead != nil {
+		return csvcore.RecordWindow{}, errors.New("large-file windows require a generation-aware read")
 	}
 	if start < 0 {
 		start = 0
@@ -2136,7 +2144,7 @@ func (manager *Manager) FindDetailedContext(ctx context.Context, id string, opti
 }
 
 func canStreamFind(session *Session) bool {
-	return session.EditBaseRecords == nil &&
+	return session.LargeRead == nil && session.EditBaseRecords == nil &&
 		!session.ViewActive &&
 		len(session.Edits) == 0 &&
 		csvcore.CanStreamRecords(session.Document.Metadata)
@@ -2387,7 +2395,7 @@ func canStreamContainsFilter(session *Session) bool {
 }
 
 func canStreamCleanSession(session *Session) bool {
-	return session.EditBaseRecords == nil &&
+	return session.LargeRead == nil && session.EditBaseRecords == nil &&
 		len(session.Edits) == 0 &&
 		csvcore.CanStreamRecords(session.Document.Metadata)
 }
@@ -3243,6 +3251,9 @@ func (manager *Manager) SetReadOnly(id string, readOnly bool) (*Session, error) 
 	if !ok {
 		return nil, errors.New("document not found")
 	}
+	if session.LargeRead != nil && !readOnly {
+		return nil, ErrLargeReadOnly
+	}
 	session.ReadOnly = readOnly
 	return cloneSession(session), nil
 }
@@ -3284,6 +3295,9 @@ func (manager *Manager) Refresh(id string, discardDirty bool) (*Session, error) 
 	session, ok := manager.snapshot(id)
 	if !ok {
 		return nil, errors.New("document not found")
+	}
+	if session.LargeRead != nil {
+		return nil, errors.New("large-file sessions require explicit index retry or reopen")
 	}
 	if session.Dirty && !discardDirty {
 		return nil, errors.New("document has unsaved edits")
@@ -3556,6 +3570,12 @@ func (manager *Manager) Snapshot(id string) (*Session, bool) {
 
 func (manager *Manager) Close(id string, force bool) (*Session, error) {
 	manager.mu.Lock()
+	largeSession := manager.sessions[id]
+	if largeSession != nil && largeSession.large != nil {
+		large := largeSession.large
+		manager.mu.Unlock()
+		return manager.closeLarge(id, large)
+	}
 	defer manager.mu.Unlock()
 	session, ok := manager.sessions[id]
 	if !ok {
@@ -3634,6 +3654,11 @@ func sameFilePath(left string, right string) bool {
 
 func cloneSession(session *Session) *Session {
 	copy := *session
+	if session.LargeRead != nil {
+		status := *session.LargeRead
+		copy.LargeRead = &status
+		copy.Document.RowIndex.Offsets = nil
+	}
 	copy.Edits = make(map[Cell]string, len(session.Edits))
 	for key, value := range session.Edits {
 		copy.Edits[key] = value
@@ -3646,6 +3671,9 @@ func cloneSession(session *Session) *Session {
 }
 
 func recordsForSession(session *Session) ([][]string, error) {
+	if session.LargeRead != nil {
+		return nil, ErrLargeReadOnly
+	}
 	if session.EditBaseRecords != nil {
 		records := cloneRecords(session.EditBaseRecords)
 		applyEdits(records, 0, session.Edits)

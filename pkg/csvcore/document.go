@@ -87,14 +87,36 @@ func OpenDocument(path string, options OpenOptions) (Document, error) {
 		return Document{}, readErr
 	}
 	sample = sample[:n]
+	metadata, utf8Sample, err := metadataFromSample(path, info.Size(), sample, options, true)
+	if err != nil {
+		return Document{}, err
+	}
+	preview, err := previewRecordsFromSample(utf8Sample, metadata.Dialect, options.PreviewRows)
+	if err != nil {
+		return Document{}, err
+	}
+	index := RowIndex{Path: path, SizeBytes: info.Size()}
+	if options.IndexRows != 0 {
+		indexRows := options.IndexRows
+		if indexRows < 0 {
+			indexRows = 0
+		}
+		index, err = BuildRowIndex(path, metadata.Dialect, indexRows)
+		if err != nil {
+			return Document{}, err
+		}
+	}
+	return Document{Metadata: metadata, Preview: preview, RowsScanned: len(preview), RowIndex: index}, nil
+}
 
+func metadataFromSample(path string, size int64, sample []byte, options OpenOptions, quoteRules bool) (FileMetadata, []byte, error) {
 	encoding := DetectEncoding(sample)
 	if options.Encoding != nil {
 		encoding = *options.Encoding
 	}
 	utf8Sample, err := DecodeToUTF8(sample, encoding)
 	if err != nil {
-		return Document{}, err
+		return FileMetadata{}, nil, err
 	}
 	dialect := Sniff(utf8Sample)
 	if options.Delimiter != nil {
@@ -113,37 +135,37 @@ func OpenDocument(path string, options OpenOptions) (Document, error) {
 	if options.QuoteChar != nil {
 		quoteChar, err := NormalizeQuoteChar(*options.QuoteChar)
 		if err != nil {
-			return Document{}, err
+			return FileMetadata{}, nil, err
 		}
 		dialect.QuoteChar = quoteChar
 	}
 	if strings.TrimSpace(options.QuoteMode) != "" {
 		quoteMode, err := NormalizeQuoteMode(options.QuoteMode)
 		if err != nil {
-			return Document{}, err
+			return FileMetadata{}, nil, err
 		}
 		dialect.QuoteMode = quoteMode
 	}
 	if strings.TrimSpace(options.QuoteEscape) != "" {
 		quoteEscape, err := NormalizeQuoteEscape(options.QuoteEscape)
 		if err != nil {
-			return Document{}, err
+			return FileMetadata{}, nil, err
 		}
 		dialect.QuoteEscape = quoteEscape
 	}
-	if options.IndexRows < 0 {
+	if quoteRules && options.IndexRows < 0 {
 		detectedDialect, err := DetectQuoteRulesForFile(path, dialect, encoding)
 		if err != nil {
-			return Document{}, err
+			return FileMetadata{}, nil, err
 		}
 		dialect = detectedDialect
-	} else {
+	} else if quoteRules {
 		dialect = DetectQuoteRules(utf8Sample, dialect)
 	}
 
 	metadata := FileMetadata{
 		Path:       path,
-		SizeBytes:  info.Size(),
+		SizeBytes:  size,
 		Encoding:   encoding,
 		LineEnding: DetectLineEnding(utf8Sample),
 		Dialect:    dialect,
@@ -153,29 +175,7 @@ func OpenDocument(path string, options OpenOptions) (Document, error) {
 	}
 	metadata.Dialect.UTF8BOM = encoding.Name == EncodingUTF8BOM
 
-	preview, err := previewRecordsFromSample(utf8Sample, metadata.Dialect, options.PreviewRows)
-	if err != nil {
-		return Document{}, err
-	}
-
-	index := RowIndex{Path: path, SizeBytes: info.Size()}
-	if options.IndexRows != 0 {
-		indexRows := options.IndexRows
-		if indexRows < 0 {
-			indexRows = 0
-		}
-		index, err = BuildRowIndex(path, metadata.Dialect, indexRows)
-		if err != nil {
-			return Document{}, err
-		}
-	}
-
-	return Document{
-		Metadata:    metadata,
-		Preview:     preview,
-		RowsScanned: len(preview),
-		RowIndex:    index,
-	}, nil
+	return metadata, utf8Sample, nil
 }
 
 func ReadAllRecords(path string, metadata FileMetadata) ([][]string, error) {

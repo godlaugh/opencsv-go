@@ -1,0 +1,515 @@
+package document
+
+import (
+	"context"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"strconv"
+	"sync"
+
+	"github.com/opencsv/opencsv/pkg/csvcore"
+)
+
+const LargeFileThreshold int64 = 10_000_000
+const maxLargeSessions = 8
+
+var (
+	ErrLargeReadOnly    = errors.New("large-file mode is read-only; whole-document operations are unavailable")
+	ErrLargeSourceStale = errors.New("large-file source changed; retry indexing or reopen the file")
+	ErrIndexGeneration  = errors.New("index generation changed; refresh the session")
+)
+
+type LargeReadStatus struct {
+	Mode           string `json:"mode"`
+	Reason         string `json:"reason"`
+	Generation     uint64 `json:"generation"`
+	State          string `json:"state"`
+	ProcessedBytes int64  `json:"processedBytes"`
+	FileBytes      int64  `json:"fileBytes"`
+	IndexedRows    int    `json:"indexedRows"`
+	AvailableRows  int    `json:"availableRows"`
+	TotalRowsFinal bool   `json:"totalRowsFinal"`
+	ErrorCode      string `json:"errorCode,omitempty"`
+	Error          string `json:"error,omitempty"`
+}
+
+type largeReadSession struct {
+	control    sync.Mutex
+	base       os.FileInfo
+	options    csvcore.OpenOptions
+	index      csvcore.ProgressiveIndex
+	job        *indexJob
+	windows    *windowEpoch
+	restarting bool
+}
+
+type indexJob struct {
+	ctx        context.Context
+	cancel     context.CancelFunc
+	done       chan struct{}
+	generation uint64
+}
+
+type windowEpoch struct {
+	ctx     context.Context
+	cancel  context.CancelFunc
+	running sync.WaitGroup
+}
+
+func newWindowEpoch() *windowEpoch {
+	ctx, cancel := context.WithCancel(context.Background())
+	return &windowEpoch{ctx: ctx, cancel: cancel}
+}
+
+func sameFileVersion(base, current os.FileInfo) bool {
+	return base != nil && current != nil && current.Mode().IsRegular() && os.SameFile(base, current) &&
+		base.Size() == current.Size() && base.ModTime().Equal(current.ModTime())
+}
+
+func checkLargeVersion(path string, file *os.File, base os.FileInfo) error {
+	current, err := os.Stat(path)
+	if err != nil || !sameFileVersion(base, current) {
+		return ErrLargeSourceStale
+	}
+	if file != nil {
+		opened, err := file.Stat()
+		if err != nil || !sameFileVersion(base, opened) {
+			return ErrLargeSourceStale
+		}
+	}
+	return nil
+}
+
+func closeFileOnCancel(ctx context.Context, file *os.File) func() {
+	var once sync.Once
+	closeFile := func() { once.Do(func() { _ = file.Close() }) }
+	stop := context.AfterFunc(ctx, closeFile)
+	return func() { stop(); closeFile() }
+}
+
+func prepareLargePreview(ctx context.Context, path string, options csvcore.OpenOptions) (csvcore.Document, csvcore.ProgressiveIndex, os.FileInfo, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return csvcore.Document{}, csvcore.ProgressiveIndex{}, nil, err
+	}
+	defer closeFileOnCancel(ctx, file)()
+	info, err := file.Stat()
+	if err != nil {
+		return csvcore.Document{}, csvcore.ProgressiveIndex{}, nil, err
+	}
+	if !info.Mode().IsRegular() || info.Size() <= LargeFileThreshold {
+		return csvcore.Document{}, csvcore.ProgressiveIndex{}, nil, errors.New("large-file mode requires a regular file over 10 MB; reopen smaller files normally")
+	}
+	doc, index, err := csvcore.ReadProgressivePreview(ctx, file, path, info.Size(), options)
+	if err == nil {
+		err = checkLargeVersion(path, file, info)
+	}
+	if ctx.Err() != nil {
+		err = ctx.Err()
+	}
+	return doc, index, info, err
+}
+
+// OpenLargePathContext is the bounded session entry point. The HTTP routing
+// layer must select it using server-owned size policy, never client flags.
+func (manager *Manager) OpenLargePathContext(ctx context.Context, path, displayName string, options csvcore.OpenOptions) (*Session, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	options.Delimiter = cloneOpenOption(options.Delimiter)
+	options.QuoteChar = cloneOpenOption(options.QuoteChar)
+	options.HasHeader = cloneOpenOption(options.HasHeader)
+	options.HeaderColumns = cloneOpenOption(options.HeaderColumns)
+	options.Encoding = cloneOpenOption(options.Encoding)
+	options.LineEnding = cloneOpenOption(options.LineEnding)
+	doc, index, base, err := prepareLargePreview(ctx, path, options)
+	if err != nil {
+		return nil, err
+	}
+	manager.mu.Lock()
+	defer manager.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	largeCount := 0
+	for _, session := range manager.sessions {
+		if session.large != nil {
+			largeCount++
+		}
+	}
+	if largeCount >= maxLargeSessions {
+		return nil, errors.New("large-file session limit reached; close a large-file tab")
+	}
+	manager.nextID++
+	id := strconv.Itoa(manager.nextID)
+	if displayName == "" {
+		displayName = filepath.Base(path)
+	}
+	large := &largeReadSession{base: base, options: options, index: index, windows: newWindowEpoch()}
+	session := &Session{ID: id, SourceKind: SourceFile, DisplayName: displayName, OriginalPath: path, WorkingPath: path,
+		Document: doc, Edits: make(map[Cell]string), ReadOnly: true, large: large,
+		LargeRead: &LargeReadStatus{Mode: "large-read", Reason: "large-file-read-only", Generation: 1, State: "queued",
+			FileBytes: base.Size(), ProcessedBytes: index.ProcessedBytes, IndexedRows: index.Rows, AvailableRows: index.Rows}}
+	session.recordKnownFileState()
+	manager.sessions[id] = session
+	manager.startIndexLocked(session)
+	return cloneSession(session), nil
+}
+
+func cloneOpenOption[T any](value *T) *T {
+	if value == nil {
+		return nil
+	}
+	copy := *value
+	return &copy
+}
+
+func (manager *Manager) startIndexLocked(session *Session) {
+	ctx, cancel := context.WithCancel(context.Background())
+	job := &indexJob{ctx: ctx, cancel: cancel, done: make(chan struct{}), generation: session.LargeRead.Generation}
+	session.large.job = job
+	go manager.runIndex(session.ID, session.large, job, session.WorkingPath, session.Document.Metadata, session.large.base)
+}
+
+func (manager *Manager) runIndex(id string, large *largeReadSession, job *indexJob, path string, metadata csvcore.FileMetadata, base os.FileInfo) {
+	defer close(job.done)
+	var result csvcore.ProgressiveIndex
+	var failure error
+	defer func() { manager.finishIndex(id, large, job, result, failure) }()
+	select {
+	case manager.indexSlots <- struct{}{}:
+		defer func() { <-manager.indexSlots }()
+	case <-job.ctx.Done():
+		failure = job.ctx.Err()
+		return
+	}
+	manager.mu.Lock()
+	session := manager.sessions[id]
+	if session == nil || session.large != large || large.job != job || job.ctx.Err() != nil {
+		manager.mu.Unlock()
+		failure = context.Canceled
+		return
+	}
+	session.LargeRead.State = "indexing"
+	manager.mu.Unlock()
+	file, err := os.Open(path)
+	if err != nil {
+		failure = ErrLargeSourceStale
+		return
+	}
+	if err := checkLargeVersion(path, file, base); err != nil {
+		_ = file.Close()
+		failure = err
+		return
+	}
+	var source io.ReadCloser = file
+	if manager.indexSource != nil {
+		source = manager.indexSource(file)
+	}
+	result, failure = csvcore.BuildProgressiveIndex(job.ctx, source, metadata, csvcore.ProgressiveIndexOptions{}, func(index csvcore.ProgressiveIndex) error {
+		if err := job.ctx.Err(); err != nil {
+			return err
+		}
+		if err := checkLargeVersion(path, file, base); err != nil {
+			return err
+		}
+		manager.mu.Lock()
+		defer manager.mu.Unlock()
+		current := manager.sessions[id]
+		if current == nil || current.large != large || large.job != job || job.ctx.Err() != nil {
+			return context.Canceled
+		}
+		manager.publishIndexLocked(current, index)
+		return nil
+	})
+	if failure == nil {
+		failure = checkLargeVersion(path, nil, base)
+	}
+}
+
+func (manager *Manager) publishIndexLocked(session *Session, index csvcore.ProgressiveIndex) {
+	status := session.LargeRead
+	if index.IndexedBytes >= session.large.index.IndexedBytes {
+		published := index
+		published.Complete = false
+		session.large.index = published
+	}
+	status.ProcessedBytes = max(status.ProcessedBytes, index.ProcessedBytes)
+	status.IndexedRows = max(status.IndexedRows, index.Rows)
+	status.AvailableRows = session.large.index.Rows
+	session.Document.RowIndex.Rows = session.large.index.Rows
+	// EOF is not terminal until the owned reader has closed and the worker exits.
+	session.Document.RowIndex.Complete = false
+}
+
+func (manager *Manager) finishIndex(id string, large *largeReadSession, job *indexJob, index csvcore.ProgressiveIndex, err error) {
+	manager.mu.Lock()
+	defer manager.mu.Unlock()
+	session := manager.sessions[id]
+	if session == nil || session.large != large || large.job != job {
+		return
+	}
+	if session.LargeRead.State == "stale" {
+		return
+	}
+	if job.ctx.Err() != nil {
+		err = job.ctx.Err()
+	}
+	if errors.Is(err, ErrLargeSourceStale) || errors.Is(err, csvcore.ErrIndexSourceChanged) {
+		manager.invalidateLargeLocked(session)
+		return
+	}
+	if index.Rows > 0 || index.Complete {
+		manager.publishIndexLocked(session, index)
+	}
+	status := session.LargeRead
+	switch {
+	case err == nil && index.Complete:
+		status.State, status.TotalRowsFinal = "ready", true
+		large.index.Complete = true
+		session.Document.RowIndex.Complete = true
+	case errors.Is(err, context.Canceled):
+		status.State = "cancelled"
+	default:
+		status.State, status.ErrorCode = "failed", "index_failed"
+		if err != nil {
+			status.Error = err.Error()
+		}
+	}
+}
+
+func (manager *Manager) invalidateLargeLocked(session *Session) {
+	status := session.LargeRead
+	status.State, status.ErrorCode, status.Error = "stale", "source_changed", ErrLargeSourceStale.Error()
+	status.TotalRowsFinal, status.AvailableRows = false, 0
+	session.large.index = csvcore.ProgressiveIndex{SizeBytes: status.FileBytes}
+	session.Document.Preview, session.Document.RowsScanned = nil, 0
+	session.Document.RowIndex = csvcore.RowIndex{Path: session.WorkingPath, SizeBytes: status.FileBytes}
+	session.large.job.cancel()
+	session.large.windows.cancel()
+}
+
+func (manager *Manager) markLargeStale(id string, large *largeReadSession, generation uint64) {
+	manager.mu.Lock()
+	defer manager.mu.Unlock()
+	if session := manager.sessions[id]; session != nil && session.large == large && session.LargeRead.Generation == generation {
+		manager.invalidateLargeLocked(session)
+	}
+}
+
+func (manager *Manager) IndexStatus(id string) (LargeReadStatus, error) {
+	manager.mu.Lock()
+	session := manager.sessions[id]
+	if session == nil || session.large == nil {
+		manager.mu.Unlock()
+		return LargeReadStatus{}, errors.New("large-file session not found")
+	}
+	large, base, path, generation := session.large, session.large.base, session.WorkingPath, session.LargeRead.Generation
+	manager.mu.Unlock()
+	if checkLargeVersion(path, nil, base) != nil {
+		manager.markLargeStale(id, large, generation)
+	}
+	manager.mu.Lock()
+	defer manager.mu.Unlock()
+	session = manager.sessions[id]
+	if session == nil || session.large != large {
+		return LargeReadStatus{}, errors.New("document not found")
+	}
+	return *session.LargeRead, nil
+}
+
+type LargeWindow struct {
+	csvcore.ProgressiveWindow
+	Generation uint64 `json:"generation"`
+}
+
+func (manager *Manager) ReadLargeWindow(ctx context.Context, id string, generation uint64, start, count int) (LargeWindow, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	manager.mu.Lock()
+	session := manager.sessions[id]
+	if session == nil || session.large == nil {
+		manager.mu.Unlock()
+		return LargeWindow{}, errors.New("large-file session not found")
+	}
+	if session.LargeRead.Generation != generation {
+		manager.mu.Unlock()
+		return LargeWindow{}, ErrIndexGeneration
+	}
+	if session.LargeRead.State == "stale" {
+		manager.mu.Unlock()
+		return LargeWindow{}, ErrLargeSourceStale
+	}
+	if session.large.restarting {
+		manager.mu.Unlock()
+		return LargeWindow{}, ErrIndexGeneration
+	}
+	large, epoch, index, base := session.large, session.large.windows, session.large.index, session.large.base
+	path, metadata := session.WorkingPath, session.Document.Metadata
+	epoch.running.Add(1)
+	manager.mu.Unlock()
+	defer epoch.running.Done()
+	ctx, cancel := context.WithCancel(ctx)
+	stop := context.AfterFunc(epoch.ctx, cancel)
+	defer func() { stop(); cancel() }()
+	if err := ctx.Err(); err != nil {
+		return LargeWindow{}, err
+	}
+	file, err := os.Open(path)
+	if err != nil {
+		manager.markLargeStale(id, large, generation)
+		return LargeWindow{}, ErrLargeSourceStale
+	}
+	defer closeFileOnCancel(ctx, file)()
+	versionErr := checkLargeVersion(path, file, base)
+	if ctx.Err() != nil {
+		return LargeWindow{}, ctx.Err()
+	}
+	if versionErr != nil {
+		manager.markLargeStale(id, large, generation)
+		return LargeWindow{}, versionErr
+	}
+	var source io.ReaderAt = file
+	if manager.windowSource != nil {
+		source = manager.windowSource(ctx, file)
+	}
+	window, err := csvcore.ReadProgressiveWindow(ctx, source, metadata, index, start, count)
+	if ctx.Err() != nil {
+		return LargeWindow{}, ctx.Err()
+	}
+	versionErr = checkLargeVersion(path, file, base)
+	if ctx.Err() != nil {
+		return LargeWindow{}, ctx.Err()
+	}
+	if versionErr != nil {
+		manager.markLargeStale(id, large, generation)
+		return LargeWindow{}, versionErr
+	}
+	if err != nil {
+		return LargeWindow{}, err
+	}
+	manager.mu.Lock()
+	defer manager.mu.Unlock()
+	current := manager.sessions[id]
+	if current == nil || current.large != large || current.LargeRead.Generation != generation {
+		return LargeWindow{}, ErrIndexGeneration
+	}
+	if current.LargeRead.State == "stale" {
+		return LargeWindow{}, ErrLargeSourceStale
+	}
+	if large.windows != epoch {
+		return LargeWindow{}, context.Canceled
+	}
+	window.TotalRowsFinal = current.LargeRead.TotalRowsFinal && index.Complete
+	return LargeWindow{ProgressiveWindow: window, Generation: generation}, nil
+}
+
+func (manager *Manager) largeControl(id string, generation uint64) (*largeReadSession, error) {
+	manager.mu.Lock()
+	session := manager.sessions[id]
+	if session == nil || session.large == nil {
+		manager.mu.Unlock()
+		return nil, errors.New("large-file session not found")
+	}
+	large := session.large
+	manager.mu.Unlock()
+	large.control.Lock()
+	manager.mu.Lock()
+	defer manager.mu.Unlock()
+	session = manager.sessions[id]
+	if session == nil || session.large != large || session.LargeRead.Generation != generation {
+		large.control.Unlock()
+		return nil, ErrIndexGeneration
+	}
+	return large, nil
+}
+
+// Called with control held; no manager lock is held while waiting for owned work.
+func (manager *Manager) stopLargeWork(large *largeReadSession, replaceWindows bool) {
+	manager.mu.Lock()
+	job, epoch := large.job, large.windows
+	job.cancel()
+	epoch.cancel()
+	if replaceWindows {
+		large.windows = newWindowEpoch()
+	}
+	manager.mu.Unlock()
+	<-job.done
+	epoch.running.Wait()
+}
+
+func (manager *Manager) CancelIndex(id string, generation uint64) (LargeReadStatus, error) {
+	large, err := manager.largeControl(id, generation)
+	if err != nil {
+		return LargeReadStatus{}, err
+	}
+	defer large.control.Unlock()
+	manager.stopLargeWork(large, true)
+	return manager.IndexStatus(id)
+}
+
+func (manager *Manager) RetryIndexContext(ctx context.Context, id string, generation uint64) (*Session, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	large, err := manager.largeControl(id, generation)
+	if err != nil {
+		return nil, err
+	}
+	defer large.control.Unlock()
+	manager.mu.Lock()
+	large.restarting = true
+	manager.mu.Unlock()
+	defer func() {
+		manager.mu.Lock()
+		large.restarting = false
+		if large.windows.ctx.Err() != nil {
+			large.windows = newWindowEpoch()
+		}
+		manager.mu.Unlock()
+	}()
+	manager.stopLargeWork(large, false)
+	manager.mu.Lock()
+	path, options := manager.sessions[id].WorkingPath, large.options
+	manager.mu.Unlock()
+	doc, index, base, err := prepareLargePreview(ctx, path, options)
+	if err != nil {
+		return nil, err
+	}
+	manager.mu.Lock()
+	defer manager.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	session := manager.sessions[id]
+	large.base, large.index = base, index
+	large.windows = newWindowEpoch()
+	session.Document = doc
+	session.LargeRead = &LargeReadStatus{Mode: "large-read", Reason: "large-file-read-only", Generation: generation + 1, State: "queued",
+		ProcessedBytes: index.ProcessedBytes, FileBytes: base.Size(), IndexedRows: index.Rows, AvailableRows: index.Rows}
+	session.recordKnownFileState()
+	manager.startIndexLocked(session)
+	return cloneSession(session), nil
+}
+
+func (manager *Manager) closeLarge(id string, large *largeReadSession) (*Session, error) {
+	large.control.Lock()
+	defer large.control.Unlock()
+	manager.mu.Lock()
+	session := manager.sessions[id]
+	if session == nil || session.large != large {
+		manager.mu.Unlock()
+		return nil, errors.New("document not found")
+	}
+	snapshot := cloneSession(session)
+	delete(manager.sessions, id)
+	manager.mu.Unlock()
+	manager.stopLargeWork(large, false)
+	return snapshot, nil
+}
