@@ -2788,6 +2788,17 @@ func TestServerValueChecklistStreamsCleanFile(t *testing.T) {
 	if len(rows) != 3 || rows[0].([]any)[1] != "APAC" || rows[1].([]any)[1] != "" || rows[2].([]any)[0] != "4" {
 		t.Fatalf("streamed value-filter window = %#v", rows)
 	}
+	filterPayload = postJSON(t, handler, "/api/filter-values", map[string]any{
+		"documentId": documentID, "column": 1, "values": []string{"APAC"}, "includeBlank": true, "excludeValues": true,
+	})
+	if filterPayload["totalRows"] != float64(1) {
+		t.Fatal("excluded saved values changed meaning", filterPayload)
+	}
+	windowPayload = getJSON(t, handler, "/api/window?id="+documentID+"&start=0&count=3")
+	rows = windowPayload["rows"].([]any)
+	if len(rows) != 1 || rows[0].([]any)[1] != "EU" {
+		t.Fatal(rows)
+	}
 }
 
 func TestServerFilterUsesRequestContextCancellation(t *testing.T) {

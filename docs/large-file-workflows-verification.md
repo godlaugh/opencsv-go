@@ -12,7 +12,7 @@ Baseline: `bbac755`. The user authorized this goal and progressive commits.
 | 1. Contracts, fixtures, feasibility | In progress | C1/C10 frozen; DuckDB foundation integrated; expand remaining XLSX/edge fixtures and oracles |
 | 2. Unified fast opening | In progress | CSV ranges and XLSX path/range/worksheet cache connected; wider CSV formats, legacy import routes and the full XLSX matrix remain |
 | 3. Search/filter | In progress | CSV/XLSX search, contains/SQL/Builder filters and paged checklists connected; explicit whole-source scope and full workload/resource oracles remain |
-| 4. Global sort/composition | In progress | Native views and ordinary sort/filter/search/copy controls connected; exact ordering aligned and mapped scans batched; combined saved views, explicit modes and full workload performance remain |
+| 4. Global sort/composition | In progress | Native views and ordinary sort/filter/search/copy controls connected; exact ordering, bounded mapped scans and precise saved filters implemented; combined saved views, explicit modes and full workload performance remain |
 | 5. Reliability/regression | Not started | Source/job lifecycle, failure matrix and applicable legacy acceptance |
 | 6. Formal acceptance/handoff | Not started | Every LQ/LQP gate, approved desktop interval, final trial guide and cleanup |
 
@@ -640,6 +640,71 @@ visually checked; test-owned race servers exited cleanly. Evidence is
 screenshots and clean-exit/race logs. No visible browser, physical input or system
 clipboard was used. These checks are not C10/XLSX performance acceptance. No LQ/LQP
 gate is passed.
+
+## Saved Filter Request Fidelity
+
+Saved filters, recent history and small-file view restoration now retain the exact
+filter request instead of replaying a potentially different SQL approximation.
+Canonical bodies preserve case sensitivity, literal whitespace/wildcard characters,
+column scope, exact selected strings, blank inclusion, exclusion and empty-set
+semantics. For example, selecting `001` remains different from selecting `1` after
+save/export/import. Bodies contain no document/generation or row mappings. Recent
+and saved entries deduplicate by request semantics, not display expression alone.
+
+The small-file values endpoint now accepts exclusion too, with identical predicates
+in its clean streaming and edited-record branches. Small checklist filtering uses
+the shared request/application path; late replies cannot apply to a different
+document activation. Sort undo/redo and refresh replay the stored body. Format-2
+exports retain these bodies, legacy format-1/expression-only entries remain SQL,
+and unknown import kinds/versions fail without altering settings. Invalid explicit
+bodies cannot silently fall back to display SQL.
+
+Evidence so far:
+
+- `make test` passed every Go package, including document (15.444 s) and appserver
+  (7.022 s). Focused values/filter race tests passed document (9.400 s) and appserver
+  (3.986 s), with the existing Darwin linker warning. Native C++ is not Go-race
+  instrumented.
+- All 21 Node request/controller tests passed. The new primitive tests cover exact
+  query/column/case retention, clone ownership, values/blanks/exclusion, malformed
+  modern data, legacy fallback and JSON roundtrip.
+- Three background browser tests passed (12.1 s): 12-row editable CSV, 30,000-row
+  CSV above the automatic large-path boundary, and the existing padded XLSX UI
+  fixture. Every selected CSV row/cell is checked after replay (5,000 mapped rows
+  on the larger fixture). Both CSV paths exercise save, clear, export, reset,
+  import, recent history, case variants, literal Unicode/whitespace, exclusion,
+  0/100% results and legacy SQL. Small sort undo/redo retains exact values. XLSX
+  replay on another sheet yields that sheet's two rows, then switching back and
+  applying saved filter/sort checks all 299 rows in descending order. Source hashes
+  are unchanged; unknown import versions leave saved settings intact.
+
+Artifacts are `.cache/alpha/checkpoint4-saved-filter-final-ui-results.json` and its
+result directory. Earlier `first`, `fixed`, `menu` and `xlsx` runs are retained:
+the first exposed an extra `mode` field sent to the strict small values API (fixed)
+and an overbroad status object in the test's window request (fixed). The next run
+reached a hidden menu select; its redundant second test was intentionally
+interrupted after the first timeout identified the missing menu-open action.
+The final fixture also explicitly selects the ID column before testing sort
+undo/redo. No acceptance threshold, assertion or desktop policy was relaxed.
+
+The seven-project background regression passed **62 tests**, with the **3
+desktop-only tests skipped**, no unexpected/flaky results and no console errors
+(275.073 s). The filter, sort and lifecycle race-enabled harnesses all exited
+cleanly with `PASS`. Evidence is
+`.cache/alpha/checkpoint4-saved-filter-regression-ui-results.json`, its result
+directory and corresponding `*-worker-*.log` files.
+
+A final type guard rejects non-string filter modes instead of interpreting falsy
+values as the default mode. The four primitive tests were rerun successfully.
+After that guard and its additional UI assertions, all **four saved-view browser
+tests** passed (12.5 s) in `checkpoint4-saved-filter-guards-ui-results.json`. Invalid
+mode data leaves settings/current rows unchanged and sends no filter/sort request;
+a deliberately held small-file values response cannot replace another active tab.
+No visible browser, physical input or system clipboard was used.
+
+These fixtures are correctness tests, not C1/C10/X1/XM performance evidence. Combined named-view
+persistence and replay of inherited stable tie order still need work. No LQ/LQP
+gate is accepted.
 
 ## Bounded Sorted-View Scans
 

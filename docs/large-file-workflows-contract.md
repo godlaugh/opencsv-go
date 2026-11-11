@@ -278,6 +278,27 @@ performance from C1 alone. Ordinary source-order filtering/search retain their
 sequential scanners. Clear removes both predicates and keys and restores the
 source view. Complete saved-view composition and the full acceptance matrix remain.
 
+### Saved Filter Requests
+
+New saved filters and recent history retain a canonical request body, separate from
+their display/SQL-handoff expression. Contains requests retain the exact query,
+column scope and case flag. Value requests retain exact strings, blank inclusion
+and exclusion, including empty sets; numeric-looking strings are not coerced.
+Signatures include these semantics, so identical display SQL cannot merge distinct
+requests. No document, generation, source row or accepted mapping is persisted.
+
+Replay uses the corresponding query endpoint on both small and large sessions.
+Small editable and clean streaming sessions now support the same value exclusion
+predicate as large sessions; small sort undo/redo and refresh replay the request
+body too. A selected worksheet supplies the data at replay time, not the worksheet
+that produced an old list of matching rows.
+
+Exports use saved-view format version 2. Version 1 and legacy expression-only
+filters remain supported as SQL requests. An explicitly present but invalid body
+does not fall back to display SQL. Unknown envelope kinds/versions are rejected
+before changing saved settings. Complete combined-view persistence, stable tie
+history across re-sorts, and the C1/C10/X1/XM acceptance workflows remain pending.
+
 ### Ordinary Sort Controls
 
 The toolbar and existing column sort commands now start the large-sort job, not

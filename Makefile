@@ -35,10 +35,10 @@ test-large-workflows:
 	GOCACHE=$(GO_BUILD_CACHE) go test ./pkg/queryview ./pkg/xlsx -count=1
 	GOCACHE=$(GO_BUILD_CACHE) go test -p 1 ./pkg/document ./pkg/appserver -run 'Large(Search|Filter|Values|View|Sort)' -count=1
 	GOCACHE=$(GO_BUILD_CACHE) go test -tags=opencsv_browser_test ./pkg/appserver -run '^TestBrowserReadPlanConsumedOnce$$' -count=1
-	node --test tests/ui/large-views.test.mjs
+	node --test tests/ui/large-views.test.mjs tests/ui/filter-presets.test.mjs
 
 test-large-workflows-ui:
-	npx playwright test --project=large-filter --project=large-sort --project=large-read --project=workflows
+	npx playwright test --project=large-filter --project=large-sort --project=large-read --project=workflows --project=saved-views
 
 test-large-workflows-probe:
 	node tests/large-workflows/run-probe.mjs $(WORKFLOW_PROBE_ARGS)

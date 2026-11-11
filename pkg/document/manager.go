@@ -2356,9 +2356,10 @@ type ColumnValuesResult struct {
 }
 
 type ValueFilterOptions struct {
-	Column       int      `json:"column"`
-	Values       []string `json:"values"`
-	IncludeBlank bool     `json:"includeBlank"`
+	Column        int      `json:"column"`
+	Values        []string `json:"values"`
+	IncludeBlank  bool     `json:"includeBlank"`
+	ExcludeValues bool     `json:"excludeValues"`
 }
 
 func (manager *Manager) FilterContains(id string, options FilterOptions) (int, error) {
@@ -2686,7 +2687,7 @@ func (manager *Manager) FilterValuesDetailedContext(ctx context.Context, id stri
 	}
 	selected, includeBlank := selectedValueFilterSet(options)
 	if canStreamCleanSession(session) {
-		return manager.filterValuesInStream(ctx, id, session, options.Column, selected, includeBlank)
+		return manager.filterValuesInStream(ctx, id, session, options.Column, selected, includeBlank, options.ExcludeValues)
 	}
 	records, err := recordsForSession(session)
 	if err != nil {
@@ -2705,7 +2706,7 @@ func (manager *Manager) FilterValuesDetailedContext(ctx context.Context, id stri
 			return FilterResult{}, err
 		}
 		value := cellValue(records[row], options.Column)
-		if valueFilterMatches(value, selected, includeBlank) {
+		if valueFilterMatches(value, selected, includeBlank) != options.ExcludeValues {
 			viewRows = append(viewRows, row)
 		}
 	}
@@ -2725,7 +2726,7 @@ func selectedValueFilterSet(options ValueFilterOptions) (map[string]bool, bool) 
 	return selected, includeBlank
 }
 
-func (manager *Manager) filterValuesInStream(ctx context.Context, id string, session *Session, column int, selected map[string]bool, includeBlank bool) (FilterResult, error) {
+func (manager *Manager) filterValuesInStream(ctx context.Context, id string, session *Session, column int, selected map[string]bool, includeBlank, exclude bool) (FilterResult, error) {
 	viewRows := make([]int, 0)
 	start := 0
 	if session.Document.Metadata.Dialect.HasHeader {
@@ -2735,7 +2736,7 @@ func (manager *Manager) filterValuesInStream(ctx context.Context, id string, ses
 		if row < start {
 			return nil
 		}
-		if valueFilterMatches(cellValue(record, column), selected, includeBlank) {
+		if valueFilterMatches(cellValue(record, column), selected, includeBlank) != exclude {
 			viewRows = append(viewRows, row)
 		}
 		return nil

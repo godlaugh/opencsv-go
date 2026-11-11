@@ -483,6 +483,59 @@ func TestManagerValueChecklistStreamsCleanFileOnly(t *testing.T) {
 	}
 }
 
+func TestManagerValueFilterExactIncludeExcludeParity(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "exact-values.csv")
+	data := "id,value,note\n1,001,x\n2,1,x\n3,,x\n4,A,x\n5,a,x\n6, A ,x\n7\n"
+	if err := os.WriteFile(path, []byte(data), 0600); err != nil {
+		t.Fatal(err)
+	}
+	manager := NewManager()
+	header := true
+	session, err := manager.OpenPath(path, SourceFile, "", csvcore.OpenOptions{HasHeader: &header})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, dirty := range []bool{false, true} {
+		if dirty {
+			if err := manager.Edit(session.ID, 1, 2, "edited"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for _, sample := range []struct {
+			values         []string
+			blank, exclude bool
+			want           []string
+		}{
+			{[]string{"001"}, false, false, []string{"1"}},
+			{[]string{"001"}, false, true, []string{"2", "3", "4", "5", "6", "7"}},
+			{[]string{"A"}, false, false, []string{"4"}},
+			{[]string{" A "}, false, false, []string{"6"}},
+			{nil, true, false, []string{"3", "7"}},
+			{[]string{"", "001"}, false, true, []string{"2", "4", "5", "6"}},
+			{nil, false, false, []string{}},
+			{nil, false, true, []string{"1", "2", "3", "4", "5", "6", "7"}},
+		} {
+			result, err := manager.FilterValuesDetailedContext(context.Background(), session.ID, ValueFilterOptions{
+				Column: 1, Values: sample.values, IncludeBlank: sample.blank, ExcludeValues: sample.exclude})
+			if err != nil || result.Streamed == dirty || result.TotalRows != len(sample.want) {
+				t.Fatal(dirty, sample, result, err)
+			}
+			window, err := manager.Window(session.ID, 0, 20)
+			if err != nil || len(window.Rows) != len(sample.want) {
+				t.Fatal(window, err)
+			}
+			for i, record := range window.Rows {
+				if record[0] != sample.want[i] {
+					t.Fatal("value filter changed exact membership/order", sample, window.Rows)
+				}
+			}
+		}
+	}
+	if after, err := os.ReadFile(path); err != nil || string(after) != data {
+		t.Fatal("queries changed the original source", err)
+	}
+}
+
 func TestManagerSetHeaderModeUpdatesStructureWithoutDirtying(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "header.csv")

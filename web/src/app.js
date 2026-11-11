@@ -2,6 +2,7 @@ import { recoveryStore } from "./recovery-store.js";
 import { mountWorkbench } from "./workbench.js";
 import { createRangeUpload } from "./range-upload.js";
 import { createLargeViews, queryIdentity, sameQueryIdentity } from "./large-views.js";
+import { normalizeFilterBody, storedFilterBody, filterBodySignature } from "./filter-presets.js";
 
 const fileTransfers = new Map();
 const pendingFileTransfers = new Map();
@@ -19969,16 +19970,7 @@ function normalizeRecentFilter(filter) {
 }
 
 function normalizeRecentFilterBody(body) {
-  if (!body || typeof body !== "object") return null;
-  if (body.mode === "sql" && typeof body.expression === "string" && body.expression.trim()) {
-    return { mode: "sql", expression: stripWherePrefix(body.expression) };
-  }
-  if (typeof body.query === "string" && body.query.trim()) {
-    const normalized = { query: body.query.trim() };
-    if (Number.isInteger(body.column) && body.column >= 0) normalized.column = body.column;
-    return normalized;
-  }
-  return null;
+  return normalizeFilterBody(body);
 }
 
 function recentFilterInput(body, expression) {
@@ -20028,7 +20020,7 @@ function recentFilterID(body, expression) {
 }
 
 function recentFilterSignature(body, expression) {
-  return `${body?.mode || "text"}:${body?.column ?? ""}:${body?.query || ""}:${expression}`;
+  return filterBodySignature(body);
 }
 
 function refreshFilterDropdown(saved = savedFilters(), recent = recentFilters()) {
@@ -20100,15 +20092,8 @@ function savedFilters() {
     const parsed = JSON.parse(localStorage.getItem(savedFiltersStorageKey) || "[]");
     if (!Array.isArray(parsed)) return [];
     return parsed
-      .filter((filter) => filter && typeof filter === "object" && typeof filter.expression === "string")
-      .map((filter) => ({
-        id: filter.id || savedFilterID(filter.expression),
-        name: filter.name || savedFilterName(filter.display || filter.expression),
-        display: filter.display || `Filter: where ${filter.expression}`,
-        expression: filter.expression,
-        builderRows: normalizeConditionBuilderRows(filter.builderRows),
-        createdAt: filter.createdAt || new Date().toISOString(),
-      }))
+      .map(normalizeSavedFilterImport)
+      .filter(Boolean)
       .slice(0, savedFiltersLimit);
   } catch {
     return [];
@@ -20119,9 +20104,11 @@ function saveSavedFilters(filters) {
   const unique = [];
   const seen = new Set();
   for (const filter of filters) {
-    if (!filter?.expression || seen.has(filter.expression)) continue;
-    seen.add(filter.expression);
-    unique.push(filter);
+    const normalized = normalizeSavedFilterImport(filter);
+    const signature = normalized && filterBodySignature(normalized.body);
+    if (!signature || seen.has(signature)) continue;
+    seen.add(signature);
+    unique.push(normalized);
   }
   const next = unique.slice(0, savedFiltersLimit);
   localStorage.setItem(savedFiltersStorageKey, JSON.stringify(next));
@@ -20136,14 +20123,15 @@ function saveActiveFilter() {
     return;
   }
   const saved = {
-    id: savedFilterID(activeFilter.expression),
+    id: savedFilterID(filterBodySignature(storedFilterBody(activeFilter))),
     name: savedFilterName(activeFilter.display),
     display: activeFilter.display,
     expression: activeFilter.expression,
+    body: storedFilterBody(activeFilter),
     builderRows: normalizeConditionBuilderRows(activeFilter.builderRows),
     createdAt: new Date().toISOString(),
   };
-  const next = [saved, ...savedFilters().filter((filter) => filter.expression !== saved.expression)];
+  const next = [saved, ...savedFilters()];
   saveSavedFilters(next);
   renderViewChips();
   document.body.dataset.savedFilterPreview = `${saved.name}|${saved.expression}`;
@@ -20158,10 +20146,10 @@ async function applySavedFilter(filterID) {
     renderViewChips();
     return;
   }
-  commandInput.value = `where ${filter.expression}`;
+  commandInput.value = recentFilterInput(filter.body, filter.expression);
   document.body.dataset.savedFilterApplied = filter.name;
   await applyFilterRequest(
-    { documentId, mode: "sql", expression: filter.expression },
+    { documentId, ...filter.body },
     `Saved filter ${filter.name}`,
     selected.col,
     { matched: "view.status.savedFilterMatched" },
@@ -20294,7 +20282,7 @@ function exportSavedViews() {
   const sorts = savedSorts();
   const payload = {
     kind: savedViewsExportKind,
-    version: 1,
+    version: 2,
     exportedAt: new Date().toISOString(),
     filters,
     sorts,
@@ -20360,9 +20348,15 @@ function parseSavedViewImport(text) {
   } catch {
     throw new Error("invalid JSON");
   }
+  if (!Array.isArray(parsed) && parsed?.kind !== undefined && parsed.kind !== savedViewsExportKind) {
+    throw new Error("unsupported saved view format");
+  }
+  if (!Array.isArray(parsed) && parsed?.version !== undefined && ![1, 2].includes(parsed.version)) {
+    throw new Error("unsupported saved view version");
+  }
   const rawFilters = Array.isArray(parsed) ? parsed : parsed?.filters;
   const rawSorts = Array.isArray(parsed?.sorts) ? parsed.sorts : [];
-  if (!Array.isArray(rawFilters) && !Array.isArray(rawSorts)) {
+  if (!Array.isArray(rawFilters) && !Array.isArray(parsed?.sorts)) {
     throw new Error("missing filters or sorts array");
   }
   return {
@@ -20379,14 +20373,17 @@ function normalizeSavedFilterImport(filter) {
   if (!filter || typeof filter !== "object" || typeof filter.expression !== "string") return null;
   const expression = filter.expression.trim().replace(/^where\s+/i, "");
   if (!expression) return null;
+  const body = storedFilterBody(filter);
+  if (!body) return null;
   const display = typeof filter.display === "string" && filter.display.trim()
     ? filter.display.trim()
     : `Filter: where ${expression}`;
   return {
-    id: typeof filter.id === "string" && filter.id ? filter.id : savedFilterID(expression),
+    id: typeof filter.id === "string" && filter.id ? filter.id : savedFilterID(filterBodySignature(body)),
     name: typeof filter.name === "string" && filter.name.trim() ? filter.name.trim() : savedFilterName(display),
     display,
     expression,
+    body,
     builderRows: normalizeConditionBuilderRows(filter.builderRows),
     createdAt: typeof filter.createdAt === "string" && filter.createdAt ? filter.createdAt : new Date().toISOString(),
   };
@@ -20562,6 +20559,11 @@ function openSavedFilterInBuilder(filterID) {
 }
 
 function filterDescriptorFromRequest(body, label, options = {}) {
+  const descriptor = describeFilterRequest(body, label, options);
+  return descriptor ? { ...descriptor, body: normalizeFilterBody(body) } : null;
+}
+
+function describeFilterRequest(body, label, options = {}) {
   if (body.mode === "values") {
     const included = valueFilterDescriptor(body.column, body.values, body.includeBlank);
     if (!body.excludeValues) return included;
@@ -20595,7 +20597,7 @@ function valueFilterDescriptor(sourceCol, values, includeBlank) {
   if (includeBlank) {
     parts.push(`${sqlColumnIdentifier(sourceCol)} = ''`);
   }
-  const expression = parts.join(" OR ");
+  const expression = parts.join(" OR ") || "1 = 0";
   const count = values.length + (includeBlank ? 1 : 0);
   return filterDescriptor(`${columnNameForSource(sourceCol)}: ${count} values`, expression);
 }
@@ -20659,12 +20661,15 @@ async function filterCurrentQuery() {
 async function applyFilterRequest(body, label, preserveCol = selected.col, statusKeys = {}, descriptorOptions = {}) {
   if (largeRead) return applyLargeFilterRequest(body, label, preserveCol, descriptorOptions);
   if (!ensureWholeDocumentAccess()) return false;
-  const response = await fetch("/api/filter", {
+  const activation = documentActivationVersion;
+  const { mode, ...valueRequest } = body;
+  const response = await fetch(body.mode === "values" ? "/api/filter-values" : "/api/filter", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
+    body: JSON.stringify(mode === "values" ? valueRequest : body),
   });
   const payload = await response.json();
+  if (body.documentId !== documentId || activation !== documentActivationVersion) return false;
   if (!response.ok) {
     const message = payload.error ?? "unknown error";
     status.textContent = statusKeys.failed
@@ -20675,6 +20680,7 @@ async function applyFilterRequest(body, label, preserveCol = selected.col, statu
   viewMapped = true;
   if (!descriptorOptions.preserveSortHistory) clearSortViewHistory();
   document.body.dataset.filterStreamed = String(Boolean(payload.streamed));
+  if (body.mode === "values") document.body.dataset.valueFilterStreamed = String(Boolean(payload.streamed));
   clearSortState();
   const descriptor = filterDescriptorFromRequest(body, label, descriptorOptions);
   setActiveFilter(descriptor);
@@ -21009,38 +21015,8 @@ async function applyColumnValueChecklist() {
   closeColumnMenu();
   commandInput.value = `${columns[column].name} values`;
   const sourceCol = sourceColFor(column);
-  const response = await fetch("/api/filter-values", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ documentId, column: sourceCol, values, includeBlank }),
-  });
-  const payload = await response.json();
-  if (!response.ok) {
-    status.textContent = tf("view.status.valueFilterFailed", { message: payload.error ?? "unknown error" });
-    return;
-  }
-  viewMapped = true;
-  clearSortViewHistory();
-  document.body.dataset.valueFilterStreamed = String(Boolean(payload.streamed));
-  clearSortState();
-  const descriptor = valueFilterDescriptor(sourceCol, values, includeBlank);
-  setActiveFilter(descriptor);
-  rememberRecentFilter({ mode: "sql", expression: descriptor.expression }, descriptor);
-  resetRowCache();
-  selected = { row: 0, col: column };
-  selectionAnchor = { ...selected };
-  scrollY = 0;
-  wheelRemainderY = 0;
-  aggregateRows = [];
-  sourceRowCount = payload.totalRows ?? 0;
-  syncTotalRows();
-  windowStart = 0;
-  windowEnd = 0;
-  await maybeLoadWindow(0);
-  status.textContent = tf("view.status.valueFilterMatched", {
-    column: columns[column].name,
-    count: sourceRowCount.toLocaleString(localeLanguageTag()),
-  });
+  await applyFilterRequest({ documentId, mode: "values", column: sourceCol, values, includeBlank }, "Value filter", column,
+    { failed: "view.status.valueFilterFailed", matched: "view.status.valueFilterMatched", values: { column: columns[column].name } });
 }
 
 async function clearView() {
@@ -22897,9 +22873,11 @@ async function restoreViewSnapshot(snapshot) {
     ? snapshot.selectedSourceCol
     : selected.col;
   if (snapshot.filter?.expression) {
+    const body = storedFilterBody(snapshot.filter);
+    if (!body) return [];
     const preserveCol = visibleColForSource(selectedSourceCol);
     const filterRestored = await applyFilterRequest(
-      { documentId, mode: "sql", expression: snapshot.filter.expression },
+      { documentId, ...body },
       "Restored filter",
       preserveCol >= 0 ? preserveCol : selected.col,
       {},

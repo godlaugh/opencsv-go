@@ -1590,10 +1590,11 @@ type filterRequest struct {
 }
 
 type filterValuesRequest struct {
-	DocumentID   string   `json:"documentId"`
-	Column       int      `json:"column"`
-	Values       []string `json:"values"`
-	IncludeBlank bool     `json:"includeBlank"`
+	DocumentID    string   `json:"documentId"`
+	Column        int      `json:"column"`
+	Values        []string `json:"values"`
+	IncludeBlank  bool     `json:"includeBlank"`
+	ExcludeValues bool     `json:"excludeValues"`
 }
 
 func (server *Server) handleFilter(w http.ResponseWriter, r *http.Request) {
@@ -1643,9 +1644,10 @@ func (server *Server) handleFilterValues(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	result, err := server.documents.FilterValuesDetailedContext(r.Context(), request.DocumentID, docstore.ValueFilterOptions{
-		Column:       request.Column,
-		Values:       request.Values,
-		IncludeBlank: request.IncludeBlank,
+		Column:        request.Column,
+		Values:        request.Values,
+		IncludeBlank:  request.IncludeBlank,
+		ExcludeValues: request.ExcludeValues,
 	})
 	if err != nil {
 		writeError(w, requestContextStatus(err, http.StatusBadRequest), err)
