@@ -1,6 +1,6 @@
 # Large-File Workflow Verification
 
-Status: active, checkpoints 1/2/3 and the backend global-sort slice of checkpoint 4 in progress,
+Status: active, checkpoints 1/2/3 and backend/ordinary sort-UI slices of checkpoint 4 in progress,
 2026-11-12. No LQ/LQP case accepted yet.
 Scope: [next-goal-large-file-workflows.md](next-goal-large-file-workflows.md).
 Baseline: `bbac755`. The user authorized this goal and progressive commits.
@@ -12,7 +12,7 @@ Baseline: `bbac755`. The user authorized this goal and progressive commits.
 | 1. Contracts, fixtures, feasibility | In progress | C1/C10 frozen; DuckDB foundation integrated; expand remaining XLSX/edge fixtures and oracles |
 | 2. Unified fast opening | In progress | CSV ranges and XLSX path/range/worksheet cache connected; wider CSV formats, legacy import routes and the full XLSX matrix remain |
 | 3. Search/filter | In progress | CSV/XLSX search, contains/SQL/Builder filters and paged checklists connected; explicit whole-source scope and full workload/resource oracles remain |
-| 4. Global sort/composition | In progress | Native complete views, stable re-sort and filter-key reapplication connected in backend; UI/saved views, small-file comparator parity and large sorted-scan optimization remain |
+| 4. Global sort/composition | In progress | Native views and ordinary sort/filter/search/copy controls connected; combined saved views, explicit modes, small-file comparator parity and large sorted-scan optimization remain |
 | 5. Reliability/regression | Not started | Source/job lifecycle, failure matrix and applicable legacy acceptance |
 | 6. Formal acceptance/handoff | Not started | Every LQ/LQP gate, approved desktop interval, final trial guide and cleanup |
 
@@ -23,7 +23,8 @@ The existing user preview server was not restarted. XLSX now uses bounded
 worksheet storage when compressed or expanded ZIP input exceeds the small-editing
 budget. Large-file find, contains/SQL/Builder filtering and column-value checklists
 now use bounded jobs. Backend sorting now atomically publishes complete native
-maps; sort UI/composition and formal acceptance remain incomplete.
+maps; ordinary sort controls now use those maps. Full composition and formal
+acceptance remain incomplete.
 
 ## Browser Range Opening
 
@@ -533,8 +534,71 @@ no visible browser. No existing preview service was restarted.
 
 No LQ/LQP gate is accepted. The sorted-window traversal still requires full-query
 performance work; the complete oracle's elapsed time must not be presented as
-proof of fast sorted-view search. Sort UI, small-path ordering alignment, saved
-views, C10/XLSX matrices, spill/high-water accounting and formal repeats remain.
+proof of fast sorted-view search. The ordinary sort UI is covered below; small-path
+ordering alignment, saved views, C10/XLSX matrices, spill/high-water accounting and
+formal repeats remain.
+
+## Ordinary Sort UI Integration
+
+Toolbar sorting, column ascending/descending/length and secondary-key commands
+now use the global job. Existing progress controls distinguish queue, key scan
+and global ordering in English and Chinese. The previous accepted grid remains
+available until publication; completed sort keys and the accepted filter restore
+on tab return. Search/highlights and bounded copy follow the new mapping. Existing
+saved-sort keys and saved-filter actions are enabled, while source mutation and
+unrelated whole-table tools remain protected. A failed/cancelled source must be
+retried before global sorting, never accepted as a complete sorted prefix.
+
+Six deterministic UI cases cover held-index cancellation, sorting while editing
+a separate small tab, source-order restoration, saved-key replay, stable ties,
+two-key sorting/removing a key, filter replacement/empty results, tail search and
+bounded row copy, late publication versus Clear, late start versus Close, XLSX
+source coordinates/sheet generations, and source invalidation. The English CSV
+case checks every row/cell/source coordinate of the complete 25,000-row filtered
+sort via 160-row HTTP pages after applying it through the UI. Queries leave the
+original CSV/XLSX hashes unchanged. Screenshots and Canvas checks cover light and
+dark themes, English/Chinese and 1440/390-pixel layouts. The clipboard formatter
+is stubbed in the page, not presented as a system-clipboard pass.
+
+The first run passed three cases and failed two correctness timeouts. Investigation
+found the test-only read wrapper scanned and statted every historical file handle
+on each new source window, making many mapped reads quadratic. It now matches only
+unclaimed explicit read plans, preserving the complete read evidence and blocking
+semantics. A race test consumes each plan exactly once around 10,000 ordinary reads.
+After that fix, all initial five cases passed in 1.6 minutes without increasing
+timeouts or removing the full oracle. A source-invalidation case was then added.
+Initial evidence remains at `.cache/alpha/checkpoint4-sort-ui-ui-results.json`;
+the fixed five-case run is `checkpoint4-sort-ui-fixed-ui-results.json`.
+
+`make test` and `make test-large-workflows` passed. All 17 controller unit cases
+passed, including a lost publishing
+response, permanent identity errors, cancellation races, cached reuse and held
+session metadata. `go test -race -tags=opencsv_browser_test ./pkg/appserver
+-run '^TestBrowserReadPlanConsumedOnce$' -count=1` passed. The read-plan unit test
+is now included in `make test-large-workflows`.
+
+The six-project background regression passed **58 tests**, with the same **3
+desktop-only skips**, in 4.5 minutes. Evidence:
+`.cache/alpha/checkpoint4-sort-ui-regression-ui-results.json`, screenshots and
+test-owned server clean-exit/race logs. Afterward, the sorted status caption was
+corrected to show source invalidation rather than "Sort complete"; three focused
+stale-source/old-window/retry checks passed in 14.4 seconds, including invalidation
+both during a pending sort and after complete publication. Evidence:
+`.cache/alpha/checkpoint4-sort-stale-final-ui-results.json`. Desktop clipboard and
+real-display timing remain unrun. No visible browser or existing service was used.
+
+A final controller follow-up retains background sort errors with the accepted
+view across tab restoration and clears them on a successful new sort. Its unit
+case and four targeted filter/late-sort/stale-source browser regressions passed
+(21.5 s); evidence is `checkpoint4-sort-error-final-ui-results.json`. This follows
+the full six-project run rather than claiming that run included the later change.
+
+These are background correctness tests with small, deliberately padded fixtures
+and a race-instrumented Go harness, not natural performance runs. They do not
+satisfy the C1/C10/X1/XM UI workflow gates or certify XLSX throughput. Combined
+saved-view persistence, saved-filter semantic parity, explicit ordering modes,
+small-file comparator alignment and fast arbitrary sorted scans remain open.
+No LQ/LQP item is accepted by this integration slice.
 
 ## C10 Fixture and Paged Index
 

@@ -1,7 +1,7 @@
 # Next Goal: Fast Large-File CSV and Excel Workflows
 
 Status: active, started by the user on 2026-11-11. Checkpoints 1/2/3 and checkpoint
-4's backend global-sort slice are in progress; no LQ/LQP gate is accepted yet.
+4's backend and ordinary sort-UI slices are in progress; no LQ/LQP gate is accepted yet.
 No acceptance item has passed under this goal.
 Engine decision: after isolated C1/precision/spill/cancellation measurements,
 the user authorized internal DuckDB integration on 2026-11-11. See the verification

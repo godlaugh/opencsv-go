@@ -5,20 +5,25 @@ import { createLargeViews, queryIdentity } from '../../web/src/large-views.js';
 const deferred = () => { let resolve; const promise = new Promise(done => { resolve = done; }); return { promise, resolve }; };
 const state = (version, extra = {}) => ({ documentId: 'a', generation: 1, worksheet: '', viewVersion: version,
   jobId: version, active: true, state: 'ready', rows: 10, processedRows: 20, totalFinal: true, ...extra });
-function harness(handler) {
+function harness(handler, pollDelay = 60_000) {
   const events = [], errors = [], calls = [];
-  const views = createLargeViews({ pollDelay: 60_000, onChange: job => events.push(job.status), onPending() {},
+  const views = createLargeViews({ pollDelay, onChange: job => events.push(job.status), onPending() {},
     onError: (_id, _generation, error) => errors.push(error.message),
     request: async (url, init) => {
       const body = JSON.parse(init.body);
       calls.push({ url, body });
       const value = await handler(url, body);
-      return { ok: !value.error, json: async () => value };
+      return { ok: !value.error, status: value.status || (value.error ? 400 : 200), json: async () => value };
     },
   });
   return { views, events, errors, calls };
 }
 const change = (views, query = 'x') => views.change({ documentId: 'a', generation: 1, options: { query }, descriptor: { query } });
+const sortKeys = [{ column: 0, mode: 'number', descending: true }];
+const sorting = (extra = {}) => ({ ...queryIdentity(state(1)), jobId: 99, state: 'running', phase: 'scanning', rows: 3, processedRows: 3, ...extra });
+const sorted = () => sorting({ state: 'ready', result: state(2, { jobId: 99, sortKeys }) });
+const startSort = views => views.change({ documentId: 'a', generation: 1, sortKeys });
+const flush = () => new Promise(setImmediate);
 
 test('superseded starts serialize; only the final view is published', async () => {
   const gate = deferred(), started = deferred();
@@ -91,5 +96,207 @@ test('held session metadata cannot regress an accepted view or its final state',
     assert.equal(h.views.restore(state(3)).status.viewVersion, 4);
     assert.equal(h.views.restore(state(4, { state: 'running', totalFinal: false })).status.state, 'ready');
     assert.equal(h.views.restore(state(4, { rows: 2 })).status.rows, 10);
+  } finally { h.views.close(); }
+});
+
+test('sorting keeps the accepted view and descriptor until the complete result arrives', async () => {
+  const gate = deferred();
+  const h = harness(async url => url === '/api/sort/status' ? gate.promise : sorting());
+  try {
+    const accepted = h.views.restore(state(1));
+    accepted.descriptor = { query: 'old filter' };
+    await startSort(h.views);
+    assert.equal(h.views.get('a'), accepted);
+    assert.equal(h.views.sorting('a').status.rows, 3);
+    const polling = h.views.sorting('a').polling;
+    gate.resolve(sorted());
+    await polling;
+    assert.equal(h.views.sorting('a'), undefined);
+    assert.equal(h.views.get('a').status.viewVersion, 2);
+    assert.equal(h.views.get('a').descriptor.query, 'old filter');
+    assert.deepEqual(h.events.at(-1).sortKeys, sortKeys);
+  } finally { gate.resolve(sorted()); h.views.close(); }
+});
+
+test('clear waits for a publishing poll and never presents its superseded result', async () => {
+  const gate = deferred();
+  const h = harness(async url => url === '/api/sort/status' ? gate.promise
+    : url === '/api/view/clear' ? state(3, { active: false }) : sorting());
+  try {
+    h.views.restore(state(1));
+    await startSort(h.views);
+    const cleared = h.views.change({ documentId: 'a', generation: 1 });
+    await flush();
+    assert.equal(h.calls.some(call => call.url === '/api/view/clear'), false);
+    gate.resolve(sorted());
+    assert.equal(await cleared, true);
+    assert.equal(h.events.some(item => item.viewVersion === 2), false);
+    assert.equal(h.views.get('a').status.viewVersion, 3);
+  } finally { gate.resolve(sorted()); h.views.close(); }
+});
+
+test('cancelling a private candidate keeps the accepted map, not its pending descriptor', async () => {
+  const gate = deferred();
+  const h = harness(async url => url === '/api/sort/status' ? gate.promise
+    : url === '/api/sort/cancel' ? sorting({ state: 'cancelled' }) : { ...state(1), pendingSort: queryIdentity(sorting()) });
+  try {
+    h.views.restore(state(1)).descriptor = { query: 'accepted' };
+    await change(h.views, 'replacement');
+    assert.equal(h.views.get('a').descriptor.query, 'accepted');
+    const cancelling = h.views.cancel('a');
+    gate.resolve(sorting());
+    await cancelling;
+    assert.equal(h.views.sorting('a'), undefined);
+    assert.equal(h.views.get('a').status.viewVersion, 1);
+    assert.equal(h.views.get('a').descriptor.query, 'accepted');
+    h.views.restore({ ...state(1), pendingSort: queryIdentity(sorting()) });
+    assert.equal(h.views.sorting('a'), undefined, 'late session metadata resurrected cancellation');
+    assert.deepEqual(h.errors, []);
+  } finally { gate.resolve(sorting()); h.views.close(); }
+});
+
+test('sorted-filter completion changes its descriptor only with the new mapping', async () => {
+  const gate = deferred();
+  const h = harness(async url => url === '/api/sort/status' ? gate.promise : { ...state(1), pendingSort: queryIdentity(sorting()) });
+  try {
+    h.views.restore(state(1)).descriptor = { query: 'accepted' };
+    await change(h.views, 'replacement');
+    assert.equal(h.views.get('a').descriptor.query, 'accepted');
+    const polling = h.views.sorting('a').polling;
+    gate.resolve(sorted());
+    await polling;
+    assert.equal(h.views.get('a').descriptor.query, 'replacement');
+    assert.equal(h.views.get('a').status.viewVersion, 2);
+  } finally { gate.resolve(sorted()); h.views.close(); }
+});
+
+test('cancel racing publication accepts the committed result without pretending to roll it back', async () => {
+  const gate = deferred();
+  const h = harness(async url => url === '/api/sort/status' ? gate.promise : sorting());
+  try {
+    h.views.restore(state(1));
+    await startSort(h.views);
+    const cancelling = h.views.cancel('a');
+    gate.resolve(sorted());
+    await cancelling;
+    assert.equal(h.views.get('a').status.viewVersion, 2);
+    assert.equal(h.views.sorting('a'), undefined);
+    assert.equal(h.calls.some(call => call.url === '/api/sort/cancel'), false);
+  } finally { gate.resolve(sorted()); h.views.close(); }
+});
+
+test('closing during sort start consumes and cancels the late candidate', async () => {
+  const gate = deferred(), entered = deferred();
+  const h = harness(async url => {
+    if (url === '/api/sort/start') { entered.resolve(); return gate.promise; }
+    return sorting({ state: 'cancelled' });
+  });
+  const pending = startSort(h.views);
+  await entered.promise;
+  h.views.forget('a');
+  gate.resolve(sorting());
+  assert.equal(await pending, false);
+  assert.equal(h.views.get('a'), undefined);
+  assert.equal(h.views.sorting('a'), undefined);
+  assert.deepEqual(h.calls.map(call => call.url), ['/api/sort/start', '/api/sort/cancel']);
+  assert.deepEqual(h.events, []);
+});
+
+test('cancel during sort start joins its candidate without replacing the accepted view', async () => {
+  const gate = deferred(), entered = deferred();
+  const h = harness(async url => {
+    if (url === '/api/sort/start') { entered.resolve(); return gate.promise; }
+    return sorting({ state: 'cancelled' });
+  });
+  try {
+    h.views.restore(state(1));
+    const pending = startSort(h.views);
+    await entered.promise;
+    const cancelling = h.views.cancel('a');
+    gate.resolve(sorting());
+    await Promise.all([pending, cancelling]);
+    assert.equal(h.views.get('a').status.viewVersion, 1);
+    assert.equal(h.views.sorting('a'), undefined);
+    assert.equal(h.calls.some(call => call.url === '/api/sort/status'), false);
+  } finally { gate.resolve(sorting()); h.views.close(); }
+});
+
+test('session restoration consumes a published sort descriptor before a delayed status response', async () => {
+  const gate = deferred();
+  const h = harness(async url => url === '/api/sort/status' ? gate.promise : { ...state(1), pendingSort: queryIdentity(sorting()) });
+  try {
+    h.views.restore(state(1));
+    await change(h.views, 'replacement');
+    const polling = h.views.sorting('a').polling;
+    const restored = h.views.restore(sorted().result);
+    assert.equal(restored.descriptor.query, 'replacement');
+    gate.resolve(sorted());
+    await polling;
+    assert.equal(h.views.get('a'), restored);
+    assert.equal(h.views.sorting('a'), undefined);
+  } finally { gate.resolve(sorted()); h.views.close(); }
+});
+
+test('a cached sort reuses the same accepted identity and filter', async () => {
+  const h = harness(async () => sorting({ state: 'ready', phase: 'cached', result: state(1, { sortKeys }) }));
+  try {
+    h.views.restore(state(1, { sortKeys })).descriptor = { query: 'kept' };
+    await startSort(h.views);
+    assert.equal(h.views.get('a').status.viewVersion, 1);
+    assert.equal(h.views.get('a').descriptor.query, 'kept');
+    assert.equal(h.views.sorting('a'), undefined);
+    assert.deepEqual(h.calls.map(call => call.url), ['/api/sort/start']);
+  } finally { h.views.close(); }
+});
+
+test('permanent sort identity errors stop polling without replacing the accepted view', async () => {
+  const h = harness(async url => url === '/api/sort/status' ? { error: 'source changed' } : sorting());
+  try {
+    h.views.restore(state(1));
+    await startSort(h.views);
+    await flush();
+    assert.equal(h.views.sorting('a'), undefined);
+    assert.equal(h.views.get('a').status.viewVersion, 1);
+    assert.deepEqual(h.errors, ['source changed']);
+  } finally { h.views.close(); }
+});
+
+test('a lost publishing response is retried and reconciled with its committed result', { timeout: 2000 }, async () => {
+  let polls = 0;
+  const retried = deferred();
+  const h = harness(async url => {
+    if (url !== '/api/sort/status') return sorting();
+    if (++polls === 1) throw new Error('connection lost after publication');
+    retried.resolve();
+    return sorted();
+  }, 1);
+  try {
+    h.views.restore(state(1));
+    await startSort(h.views);
+    await retried.promise;
+    await flush();
+    assert.equal(h.views.get('a').status.viewVersion, 2);
+    assert.equal(h.views.sorting('a'), undefined);
+    assert.deepEqual(h.errors, ['connection lost after publication']);
+  } finally { h.views.close(); }
+});
+
+test('failed background sorting retains both the accepted map and an error on tab restoration', async () => {
+  let failed = true;
+  const h = harness(async url => !failed ? sorted() : url === '/api/sort/status'
+    ? sorting({ state: 'failed', error: 'scratch write failed' }) : sorting());
+  try {
+    h.views.restore(state(1)).descriptor = { query: 'accepted' };
+    await startSort(h.views);
+    await flush();
+    const restored = h.views.restore(state(1));
+    assert.equal(restored.status.viewVersion, 1);
+    assert.equal(restored.error, 'scratch write failed');
+    assert.equal(restored.descriptor.query, 'accepted');
+    assert.equal(h.views.sorting('a'), undefined);
+    failed = false;
+    await startSort(h.views);
+    assert.equal(h.views.get('a').status.viewVersion, 2);
+    assert.equal(h.views.get('a').error, '');
   } finally { h.views.close(); }
 });

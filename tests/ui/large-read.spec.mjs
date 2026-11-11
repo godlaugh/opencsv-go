@@ -22,11 +22,12 @@ for (const locale of ['en', 'zh-cn']) {
     expect(JSON.stringify(opened)).not.toContain('"offsets"');
     await expect(page.locator('#largeReadBar')).toBeVisible();
     await expect(page.locator('#largeReadMode')).toHaveText(locale === 'en' ? 'Large file · Read only' : '\u5927\u6587\u4ef6 · \u53ea\u8bfb');
-    for (const id of ['readOnlyButton', 'saveButton', 'saveAsButton', 'sortButton', 'sqlTabButton', 'profileTabButton', 'diffButton', 'exportButton']) {
+    for (const id of ['readOnlyButton', 'saveButton', 'saveAsButton', 'sqlTabButton', 'profileTabButton', 'diffButton', 'exportButton']) {
       await expect(page.locator(`#${id}`)).toBeDisabled();
     }
     await expect(page.locator('#findButton')).toBeEnabled();
     await expect(page.locator('#filterButton')).toBeEnabled();
+    await expect(page.locator('#sortButton')).toBeEnabled();
     expect((await snapshot(page, [0])).records[0].values).toEqual(['1', note]);
     await cell(page, 0, 0);
     expect(await populatedPixels(page)).toBeGreaterThan(10);

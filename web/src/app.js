@@ -1290,6 +1290,13 @@ const localeCatalog = {
     "largeView.cancel": "Cancel filter",
     "largeView.counts": "{{matches}} matching rows / {{scanned}} scanned",
     "largeView.pending": "Row {{row}} is not available yet. {{rows}} matching rows are available.",
+    "largeSort.starting": "Starting sort",
+    "largeSort.queued": "Sort queued",
+    "largeSort.scanning": "Preparing sort keys",
+    "largeSort.ordering": "Sorting all rows",
+    "largeSort.ready": "Sort complete",
+    "largeSort.cancel": "Cancel sort",
+    "largeSort.counts": "{{rows}} rows / {{scanned}} scanned",
     "large.pending": "Row {{row}} is not indexed yet. {{rows}} rows are available.",
     "large.outOfRange": "Row {{row}} is outside the {{rows}} rows in this file.",
     "large.changed": "The source changed. Cached rows were cleared; retry or reopen the file.",
@@ -2987,6 +2994,13 @@ const localeCatalog = {
     "largeView.cancel": "取消过滤",
     "largeView.counts": "已匹配 {{matches}} 行 / 已扫描 {{scanned}} 行",
     "largeView.pending": "第 {{row}} 行尚未就绪，目前已有 {{rows}} 行匹配结果。",
+    "largeSort.starting": "正在启动排序",
+    "largeSort.queued": "排序排队中",
+    "largeSort.scanning": "正在准备排序键",
+    "largeSort.ordering": "正在全量排序",
+    "largeSort.ready": "排序完成",
+    "largeSort.cancel": "取消排序",
+    "largeSort.counts": "{{rows}} 行 / 已扫描 {{scanned}} 行",
     "large.pending": "第 {{row}} 行尚未索引，目前可读取 {{rows}} 行。",
     "large.outOfRange": "第 {{row}} 行超出了文件的 {{rows}} 行范围。",
     "large.changed": "源文件已变化，缓存行已清空。请重试索引或重新打开。",
@@ -15190,7 +15204,8 @@ function openColumnMenu(col, clientX, clientY) {
   columnTransformApply.disabled = readOnly;
   syncColumnTransformCommand();
   if (columnStableSortToggle) {
-    columnStableSortToggle.checked = sortStable;
+    columnStableSortToggle.checked = largeRead ? true : sortStable;
+    columnStableSortToggle.disabled = Boolean(largeRead);
   }
   document.body.dataset.columnMenuStableSort = String(sortStable);
   columnShowAll.disabled = hiddenSourceColumns.size === 0;
@@ -15743,26 +15758,36 @@ function largeReadRowsLabel(count = sourceRowCount, state = largeRead, view = la
 
 function syncLargeViewUI() {
   const pending = largeViews.pending(documentId);
-  largeViewBar.hidden = !largeRead || (!largeView?.active && !pending && !largeViewError);
-  document.body.dataset.largeViewState = pending ? "starting" : largeView?.active ? largeView.state : "";
+  const candidate = largeViews.sorting(documentId);
+  const sorted = Boolean(largeView?.sortKeys?.length);
+  const sorting = Boolean(candidate || pending?.kind === "sort" || (sorted && pending?.kind === "filter"));
+  largeViewBar.hidden = !largeRead || (!largeView?.active && !pending && !candidate && !largeViewError);
+  document.body.dataset.largeViewState = sorting ? "sorting" : pending ? "starting" : largeView?.active ? largeView.state : "";
+  document.body.dataset.largeSortState = candidate?.status.state || (sorting ? "starting" : sorted ? largeView.state : "");
+  document.body.dataset.largeSortPhase = candidate?.status.phase || "";
   document.body.dataset.largeViewRows = String(largeView?.rows ?? "");
   document.body.dataset.largeViewFinal = String(Boolean(largeView?.totalFinal));
   document.body.dataset.largeViewVersion = String(largeView?.viewVersion ?? "");
-  largeViewTitle.textContent = t("view.filter");
-  largeViewBar.setAttribute("aria-label", t("view.filter"));
+  largeViewTitle.textContent = t(sorting || sorted ? "view.sort" : "view.filter");
+  largeViewBar.setAttribute("aria-label", largeViewTitle.textContent);
   const state = pending ? "starting" : largeView?.state;
-  largeViewState.textContent = state ? t(`largeView.${state}`) : "";
-  largeViewCounts.textContent = largeView?.active ? tf("largeView.counts", {
+  largeViewState.textContent = sorting ? t(`largeSort.${pending ? "starting" : candidate?.status.phase || "queued"}`)
+    : sorted && state === "ready" ? t("largeSort.ready") : state ? t(`largeView.${state}`) : "";
+  largeViewCounts.textContent = candidate ? tf("largeSort.counts", {
+    rows: formatCount(candidate.status.rows), scanned: formatCount(candidate.status.processedRows),
+  }) : largeView?.active ? tf(sorted ? "largeSort.counts" : "largeView.counts", {
     matches: formatCount(largeView.rows) + (largeView.totalFinal ? "" : "+"),
+    rows: formatCount(largeView.rows),
     scanned: formatCount(largeView.processedRows),
   }) : "";
   largeViewProgress.max = Math.max(1, (largeRead?.availableRows || 0) - dataStartRow);
-  largeViewProgress.value = largeView?.processedRows || 0;
-  largeViewProgress.hidden = !pending && largeView?.state !== "running";
+  largeViewProgress.value = candidate?.status.processedRows ?? largeView?.processedRows ?? 0;
+  largeViewProgress.hidden = !pending && !candidate && largeView?.state !== "running";
   largeViewProgress.setAttribute("aria-label", largeViewState.textContent);
-  cancelLargeViewButton.title = t("largeView.cancel");
-  cancelLargeViewButton.setAttribute("aria-label", t("largeView.cancel"));
-  cancelLargeViewButton.disabled = pending ? pending.cancelled : !largeView?.active || largeView.state !== "running";
+  cancelLargeViewButton.title = t(sorting ? "largeSort.cancel" : "largeView.cancel");
+  cancelLargeViewButton.setAttribute("aria-label", cancelLargeViewButton.title);
+  cancelLargeViewButton.disabled = pending ? pending.cancelled : candidate ? Boolean(candidate.cancelRequested)
+    : !largeView?.active || largeView.state !== "running";
   largeViewMessage.textContent = largeViewError || largeView?.error || "";
   largeViewMessage.hidden = !largeViewMessage.textContent;
 }
@@ -15778,6 +15803,7 @@ function applyLargeViewStatus(job, restoring = false) {
   if (next.documentId !== documentId || next.generation !== largeRead?.generation || largeRead.state === "stale") return;
   const changed = !sameQueryIdentity(largeView, next);
   const previousRows = sourceRowCount;
+  largeViewError = job.error || "";
   largeView = { ...next };
   viewMapped = Boolean(next.active);
   sourceRowCount = next.active ? next.rows : Math.max(0, largeRead.availableRows - dataStartRow);
@@ -15790,6 +15816,11 @@ function applyLargeViewStatus(job, restoring = false) {
     }
     clearSortViewHistory();
     clearSortState();
+    sortKeys = (next.sortKeys || []).map(key => ({ ...key }));
+    sortStable = true;
+    sortDescending = Boolean(sortKeys[0]?.descending);
+    document.body.dataset.sortStable = "true";
+    document.body.dataset.sortKeyCount = String(sortKeys.length);
     if (next.active) setActiveFilter(job.descriptor);
     else clearActiveFilter();
     if (!next.active && !restoring) {
@@ -15806,7 +15837,7 @@ function applyLargeViewStatus(job, restoring = false) {
       wheelRemainderY = 0;
     }
     aggregateRows = [];
-    document.body.dataset.filterStreamed = String(Boolean(next.active));
+    document.body.dataset.filterStreamed = String(Boolean(next.active && job.descriptor));
   }
   syncTotalRows();
   syncLargeViewUI();
@@ -15868,6 +15899,7 @@ function applyLargeReadStatus(next) {
   largeRead = { ...next };
   readOnly = true;
   if (next.state === "stale") {
+    largeViews.forget(documentId, true);
     if (largeView?.active) largeView = { ...largeView, state: "stale", totalFinal: false, error: t("large.changed") };
     stopLargeReadChecks();
     windowGeneration++;
@@ -16009,8 +16041,11 @@ function ensureWholeDocumentAccess() {
 }
 
 function largeReadCommandBlocked(id) {
+  if (id === "view.sort" || id === "view.removeLastSortKey" || id.startsWith("column.sort") || id.startsWith("column.addSort")) {
+    return Boolean(largeReadControl) || !["queued", "indexing", "ready"].includes(largeRead?.state);
+  }
   if (["view.filter", "view.filterBuilder", "view.clear", "view.editFilterBuilder",
-    "column.filterBySelectedValue", "column.filterBlanks", "column.filterNonBlanks"].includes(id) || id.startsWith("condition.")) {
+    "view.saveFilter", "view.saveSort", "column.filterBySelectedValue", "column.filterBlanks", "column.filterNonBlanks"].includes(id) || id.startsWith("condition.")) {
     return Boolean(largeReadControl) || largeRead?.state === "stale";
   }
   return id === "file.toggleReadOnly" || id === "file.refresh" || id.startsWith("file.export") ||
@@ -19795,7 +19830,6 @@ function renderViewChips() {
     const saveButton = document.createElement("button");
     saveButton.type = "button";
     saveButton.dataset.command = "view.saveFilter";
-    saveButton.disabled = Boolean(largeRead);
     setChipButtonText(saveButton, "view.chip.save", "view.chip.saveFilter");
     saveButton.addEventListener("click", () => executeCommand("view.saveFilter"));
 
@@ -20702,6 +20736,7 @@ async function removeLastSortKey() {
   }
   const removed = sortKeys[sortKeys.length - 1];
   const nextKeys = sortKeys.slice(0, -1).map((key) => ({ ...key }));
+  if (largeRead) return applySortKeys(nextKeys, selected.col);
   const snapshot = {
     filter: activeFilter ? { ...activeFilter } : null,
     sortKeys: nextKeys,
@@ -20753,8 +20788,13 @@ async function resetViewMappingForReplay(selectedSourceCol = selected.col) {
 }
 
 async function applySortKeys(nextKeys, selectedColumn, successMessage = "", options = {}) {
-  if (!ensureWholeDocumentAccess()) return false;
   if (!documentId || columns.length === 0 || nextKeys.length === 0) return false;
+  if (largeRead) {
+    if (largeReadCommandBlocked("view.sort")) return false;
+    largeViewError = "";
+    return largeViews.change({ documentId, generation: largeRead.generation, sortKeys: nextKeys, preserveCol: selectedColumn });
+  }
+  if (!ensureWholeDocumentAccess()) return false;
   const primaryKey = nextKeys[0];
   const stable = options.stable ?? sortStable;
   const undoSnapshot = options.recordUndo === false ? null : captureViewSnapshot();

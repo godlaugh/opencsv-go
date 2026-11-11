@@ -156,18 +156,19 @@ func (reader browserReaderAt) ReadAt(p []byte, offset int64) (int, error) {
 }
 
 type browserReadGates struct {
-	mu    sync.Mutex
-	gates []*browserReadGate
+	mu      sync.Mutex
+	gates   []*browserReadGate
+	pending []*browserReadGate
 }
 
 func (gates *browserReadGates) source(kind string, file *os.File) *browserReadGate {
 	gates.mu.Lock()
 	defer gates.mu.Unlock()
 	var selected *browserReadGate
-	for _, gate := range gates.gates {
-		probe := gate.snapshot()
-		if !probe.Started && probe.Kind == kind && probe.Path == file.Name() {
+	for index, gate := range gates.pending {
+		if gate.plan.Kind == kind && gate.plan.Path == file.Name() {
 			selected = gate
+			gates.pending = append(gates.pending[:index], gates.pending[index+1:]...)
 			break
 		}
 	}
@@ -181,6 +182,32 @@ func (gates *browserReadGates) source(kind string, file *os.File) *browserReadGa
 	return selected
 }
 
+func TestBrowserReadPlanConsumedOnce(t *testing.T) {
+	file, err := os.CreateTemp(t.TempDir(), "source")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	index := newBrowserReadGate(1, browserReadPlan{Kind: "index", Path: file.Name()}, false)
+	window := newBrowserReadGate(2, browserReadPlan{Kind: "window", Path: file.Name()}, false)
+	gates := &browserReadGates{gates: []*browserReadGate{index, window}, pending: []*browserReadGate{index, window}}
+	if actual := gates.source("window", file); actual != window || len(gates.pending) != 1 {
+		t.Fatal("window plan not consumed independently")
+	}
+	for count := 0; count < 10000; count++ {
+		actual := gates.source("window", file)
+		if actual == window || !actual.snapshot().Released {
+			t.Fatal("consumed plan was reused")
+		}
+	}
+	if actual := gates.source("index", file); actual != index || len(gates.pending) != 0 {
+		t.Fatal("unrelated pending plan was lost")
+	}
+	if len(gates.gates) != 10002 || !window.snapshot().Started || window.snapshot().Released {
+		t.Fatal("read evidence or explicit blocking semantics changed")
+	}
+}
+
 func (gates *browserReadGates) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /__test/read-plan", func(w http.ResponseWriter, r *http.Request) {
 		var plan browserReadPlan
@@ -192,6 +219,7 @@ func (gates *browserReadGates) routes(mux *http.ServeMux) {
 		gates.mu.Lock()
 		gate := newBrowserReadGate(len(gates.gates)+1, plan, false)
 		gates.gates = append(gates.gates, gate)
+		gates.pending = append(gates.pending, gate)
 		gates.mu.Unlock()
 		writeJSON(w, http.StatusOK, gate.snapshot())
 	})

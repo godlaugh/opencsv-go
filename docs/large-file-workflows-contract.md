@@ -106,7 +106,8 @@ external access and extension loading are disabled after private spill setup.
 Failed builds cannot be reused or published. A successful seal joins/releases
 native handles and key storage, retaining only the immutable paged row-ID file.
 Readers must be joined before the owner closes a view. Session/job integration is
-described below; UI integration and the complete resource/latency gates remain.
+described below; ordinary UI integration now follows that contract. The complete
+resource/latency gates remain.
 
 ## Evidence and Compatibility
 
@@ -126,9 +127,9 @@ and `/cancel`. Wire identity fields are `documentId`, `generation`, `worksheet`,
 `viewVersion`, `jobId`; this maps the source-generation/sheet tuple above without
 including a whole session. Start parameters are immutable. The current unfiltered
 source view begins at version 1. Filter and clear operations now advance it, and
-search follows the current filter mapping, including UI navigation. Sorted-view
-UI support and explicit current-view versus whole-source scope remain pending.
-Backend searches can now traverse a sorted mapping in visible ordinal order.
+search follows the current filter/sort mapping, including UI navigation.
+Explicit current-view versus whole-source scope remains pending. Backend searches
+traverse a sorted mapping in visible ordinal order.
 
 CSV and XLSX scans consume published source prefixes and wait for preparation to
 advance. Only verified EOF produces `totalFinal: true`. Cancelled/failed input
@@ -253,4 +254,31 @@ This path is correct but still needs large-workload scan optimization: fast
 random windows alone do not prove fast complete sorted-view queries. Ordinary
 source-order filtering/search retain their sequential scanners. Clear removes
 both predicates and keys and restores the source view. Small-file comparator
-alignment, sort UI/saved-view composition and the full acceptance matrix remain.
+alignment, complete saved-view composition and the full acceptance matrix remain.
+
+### Ordinary Sort Controls
+
+The toolbar and existing column sort commands now start the large-sort job, not
+the legacy in-memory endpoint. The view controller owns the accepted mapping and
+an unpublished candidate separately. It shows queued/key-preparation/ordering
+progress without clearing the old grid, selection or filter descriptor. A sorted
+filter replacement updates its descriptor only with the completed new mapping.
+Clear restores source order; cancellation retains the accepted mapping. Large
+sorting is always stable, and the column-menu stable toggle reflects that policy.
+
+Starts, filters and clears share per-document serialization. Because a sort status
+poll can publish a map, a replacement consumes an already-issued poll before
+starting, without presenting its superseded result. Late start responses after
+close are consumed and cancelled by full identity. A tab can keep sorting while
+another small document is edited. Worksheet/source invalidation retires old work;
+permanent identity errors stop polling, while a lost status response is retried
+to reconcile a possible committed result instead of assuming it was cancelled.
+Background failures retain an error alongside the accepted view so returning to
+the file does not silently lose the failure; a successful replacement clears it.
+
+Published identities invalidate old window/copy/search requests. Current-view
+search and copy use sorted source coordinates. Existing saved-sort keys and saved
+filters can be applied through these controls without storing row arrays. This
+is not yet combined filter-plus-sort view persistence or complete save/reopen
+semantic parity; explicit mode selection, remaining format cases and natural
+large-workload composition acceptance are still required.
