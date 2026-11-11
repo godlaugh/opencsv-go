@@ -126,8 +126,8 @@ and `/cancel`. Wire identity fields are `documentId`, `generation`, `worksheet`,
 `viewVersion`, `jobId`; this maps the source-generation/sheet tuple above without
 including a whole session. Start parameters are immutable. The current unfiltered
 source view begins at version 1. Filter and clear operations now advance it, and
-backend search follows the current filter mapping. Filter UI, sorted-view support
-and explicit current-view versus whole-source scope still need to be connected.
+search follows the current filter mapping, including UI navigation. Sorted-view
+support and explicit current-view versus whole-source scope remain pending.
 
 CSV and XLSX scans consume published source prefixes and wait for preparation to
 advance. Only verified EOF produces `totalFinal: true`. Cancelled/failed input
@@ -143,10 +143,10 @@ activation guards on all late results. In-flight starts are serialized per docum
 an abandoned start response is consumed so its identified worker can be cancelled.
 
 LF-06's UI find-disabled assertion is replaced by progressive CSV/XLSX search
-regressions. Its mutation/save/source-version protections remain, as do filter/sort
-guards pending their implementation. Legacy `/api/find` still rejects large
+regressions. Its mutation/save/source-version protections remain, as do checklist
+and sort guards pending their implementation. Legacy `/api/find` still rejects large
 sessions; the ordinary find UI routes them to the new bounded job endpoints.
-LQ-03 is not accepted by this slice: filtered-view UI, the full format/edge
+LQ-03 is not accepted by this slice: whole-source scope, the full format/edge
 matrix, sparse implicit-empty matching and formal workload/resource gates remain.
 
 ### Filter Map Slice
@@ -156,7 +156,8 @@ filters through POST `/api/filter/start`. Predicates are compiled before retirin
 the previous view; invalid conditions leave it intact. Matching source-row IDs are
 appended to a one-column owned disk log. Progress publishes flushed snapshots,
 not a complete Go slice. Cancellation retains a non-final readable prefix; source
-failure cannot label an empty result final. This is not yet an ordinary-UI path.
+failure cannot label an empty result final. Ordinary contains/SQL filtering and
+the nested Builder now route large sessions to these jobs.
 
 `/api/view/status` and `/api/view/window` require the complete query identity.
 `GET /api/view` and session snapshots expose the current compact identity/status,
@@ -171,3 +172,13 @@ locators include both original row/column and filtered `viewRow`; cancellation,
 replacement and source/sheet changes invalidate obsolete identities. A cancelled
 filter cannot produce a final no-match search. This source-order merge must be
 extended for global sorted mappings; it is not a sorted-view implementation.
+
+The browser owns one compact filter job per document. Starts/clears serialize;
+superseded responses are consumed, and close/retry invalidates their ownership.
+Polling and readable partial results survive tab switches. The status band keeps
+cancelled/failed counts provisional and exposes cancellation without replacing
+the previous valid view on a malformed new predicate. Search navigation uses
+`viewRow`; paged window/copy reads preserve the complete identity and original
+source coordinates. Copy remains bounded and aborts on a changed view/activation.
+High-cardinality checklist browsing, sorted mappings and saved-view composition
+still require implementation and full acceptance.

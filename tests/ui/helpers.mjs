@@ -78,6 +78,7 @@ export const test = base.extend({
 globalThis.__alphaRead = (indices = []) => ({
   documentId, dirty, readOnly, viewMode, sourceRowCount, totalRows,
   largeRead: largeRead ? {...largeRead} : null,
+  largeView: largeView ? {...largeView} : null, viewMapped,
   largeReadPolling: Boolean(largeReadTimer || largeReadController),
   largeReadBusy: Boolean(largeReadControl), largeReadCopying: Boolean(largeCopyController),
   selected: {...selected}, selection: selectionSummary(), scrollY, scrollX,

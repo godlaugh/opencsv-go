@@ -27,6 +27,7 @@ export default defineConfig({
     { name: 'desktop-preflight', testMatch: /desktop-preflight\.spec\.mjs/, use: { permissions: [], trace: 'off' } },
     { name: 'workflows', testMatch: /workflows\.spec\.mjs/ },
     { name: 'large-read', testMatch: /large-read\.spec\.mjs/ },
+    { name: 'large-filter', testMatch: /large-filter\.spec\.mjs/, timeout: 120_000 },
     { name: 'large-read-lifecycle', testMatch: /large-read-lifecycle\.spec\.mjs/, timeout: 120_000 },
     { name: 'large-read-telemetry', testMatch: /large-read-telemetry\.spec\.mjs/ },
     { name: 'performance', testMatch: /performance\.spec\.mjs/, use: { trace: 'off' } },

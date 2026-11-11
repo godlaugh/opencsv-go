@@ -1,6 +1,6 @@
 # Large-File Workflow Verification
 
-Status: active, checkpoints 1/2 and the progressive-search/filter-map slices of checkpoint 3 in progress,
+Status: active, checkpoints 1/2 and the progressive-search/filter-UI slices of checkpoint 3 in progress,
 2026-11-12. No LQ/LQP case accepted yet.
 Scope: [next-goal-large-file-workflows.md](next-goal-large-file-workflows.md).
 Baseline: `bbac755`. The user authorized this goal and progressive commits.
@@ -11,7 +11,7 @@ Baseline: `bbac755`. The user authorized this goal and progressive commits.
 | --- | --- | --- |
 | 1. Contracts, fixtures, feasibility | In progress | C1/C10 frozen; DuckDB foundation integrated; expand remaining XLSX/edge fixtures and oracles |
 | 2. Unified fast opening | In progress | CSV ranges and XLSX path/range/worksheet cache connected; wider CSV formats, legacy import routes and the full XLSX matrix remain |
-| 3. Search/filter | In progress | CSV/XLSX search and backend filter maps/current-view search connected; filter UI, checklist paging, explicit whole-source scope and full workload oracles remain |
+| 3. Search/filter | In progress | CSV/XLSX search and contains/SQL/Builder filter UI connected; checklist paging, explicit whole-source scope and full workload oracles remain |
 | 4. Global sort/composition | Not started | Connect the integrated engine to complete ordered views and both-format UI workflows |
 | 5. Reliability/regression | Not started | Source/job lifecycle, failure matrix and applicable legacy acceptance |
 | 6. Formal acceptance/handoff | Not started | Every LQ/LQP gate, approved desktop interval, final trial guide and cleanup |
@@ -21,8 +21,8 @@ query states and typed/stable ordering. Path sessions use disk-paged offsets, an
 ordinary browser CSV selection now routes large files through bounded ranges.
 The existing user preview server was not restarted. XLSX now uses bounded
 worksheet storage when compressed or expanded ZIP input exceeds the small-editing
-budget. Large-file find now uses bounded progressive jobs; filter/sort restrictions
-remain, and no complete workflow is accepted.
+budget. Large-file find and contains/SQL/Builder filtering now use bounded jobs;
+checklist/sort integration remains, and no complete workflow is accepted.
 
 ## Browser Range Opening
 
@@ -250,7 +250,8 @@ OPENCSV_TEST_MODE=background ALPHA_RUN=large-search-final npx playwright test --
 Compatibility mapping: LF-06 find-disabled UI assertions now expect enabled find
 and are supplemented by the progressive-search cases. Mutation/save/source-change
 guards remain. The legacy full-document `/api/find` guard is retained; large find
-uses `/api/search/*`. Filter/sort disabled assertions are not removed prematurely.
+uses `/api/search/*`. The filter-map UI slice below replaces only the corresponding
+filter-disabled assertions; checklist/sort guards remain until integrated.
 
 ## Backend Filter Mapping
 
@@ -310,11 +311,69 @@ Verification on generated fixtures:
   retired. Cloning now follows retirement, so the response cannot pair new sheet
   metadata with an old filtered-view identity; the worksheet regression asserts it.
 
-**Integration is not finished:** normal UI filtering remains guarded until the
-existing controls, cancellation, tab restoration and mapped-copy/navigation flow
-are wired. High-cardinality value-list pagination/search, explicit whole-source
+This backend slice is followed by the normal-control integration below.
+High-cardinality value-list pagination/search, explicit whole-source
 search, sort composition, saved-view replay, the full CSV/XLSX matrix and formal
 memory/latency measurements remain required. No LQ/LQP gate is accepted here.
+
+## Filter UI Integration
+
+Ordinary text/SQL filtering, nested Builder editing, and selected-cell/blank
+predicates now start bounded large-file jobs. A compact status band reports
+scanned/matching rows and cancellation. The grid switches to paged mapped windows;
+index progress cannot overwrite the filtered count. Invalid replacement predicates
+retain the last valid view. Per-document starts/clears serialize, inactive tabs
+keep their jobs, and close consumes/cancels even a superseded in-flight start.
+
+The filtered search UI uses the returned view ordinal without clearing the filter.
+Both cached and missing-row bounded copies use the current mapping; late copy
+results are discarded after condition/activation changes. No system clipboard
+acceptance is claimed by mocked clipboard writes.
+
+Headless UI coverage uses a generated 100,000-row CSV and the deliberately small
+two-sheet XLSX range-routing fixture, not the formal XLSX performance workloads:
+
+- Nested Builder OR/AND numeric predicates show 72 provisional rows while indexing
+  is held, retain that prefix on cancellation, then reach 49,992 after retry/release.
+  A small tab stays editable and restoring the large tab recovers its descriptor.
+- Search reaches the last filtered row at source 99,999/view ordinal 49,991, with
+  mapped highlight and row copying. Invalid SQL preserves the view; clearing
+  restores source order. Contains filtering also covers final 0%/100% results.
+- Late start/window responses cannot override a newer condition or another tab.
+  A 1,001-row mapped copy fetches missing pages of at most 160 rows, compares every
+  returned value, leaves the row cache bounded, and discards an old held copy after
+  a condition replacement.
+- XLSX filtering covers 299 implicit blanks, filtered-tail search and worksheet
+  generation replacement. English/Chinese status, desktop/narrow layouts, populated
+  canvas pixels and the system dark theme are exercised without desktop input.
+- Five deterministic client-owner tests cover serialization, invalid replacement,
+  cancel-during-start, close of a superseded start and non-regressing session data.
+
+Initial UI attempts exposed test-only mistakes (highlight delimiter, an assertion
+before asynchronous tab close completed, and waiting on an old view's ready state
+instead of the new view version). Failed runs remain in ignored artifacts.
+Screenshot inspection also caught an inherited 420px filter-chip flex basis,
+corrected to a compact band with a layout regression assertion.
+
+Final background run `large-filter-verified` passed **50 tests**, with **3 existing
+desktop-only tests skipped**, across `workbench`, `workflows`, `large-read`,
+`large-filter` and `large-read-lifecycle`. The new five browser cases use a Go
+race-instrumented harness and verify clean server exit. The known Darwin native
+linker warning remains; native C++ is not race-instrumented. Screenshots under
+`.cache/alpha/large-filter-verified-ui-results/` were inspected at 1440px and
+390px, including Chinese and dark XLSX views. Test servers/browsers exited; user
+preview services were not restarted or replaced.
+`make test`, all five `node --test tests/ui/large-views.test.mjs` cases,
+`node --check web/src/app.js` and `git diff --check` passed on the final code.
+The Node runner reports its existing typeless-package ES-module detection warning;
+browser module loading is unchanged. `make test-large-workflows-ui` now runs the
+ordinary workflow, large-read and new filter UI suites.
+
+LF-06 compatibility: filter-disabled assertions now expect the ordinary filter
+to be enabled and are backed by these CSV/XLSX cases. Existing read-only edits,
+save/export, unsupported-format, stale-source and sort/checklist guards remain.
+Full LQ-03/04/06 and LQP acceptance is still pending, including distinct-value
+paging, whole-source search, sort/saved-view composition and natural resource runs.
 
 ## C10 Fixture and Paged Index
 

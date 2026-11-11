@@ -486,7 +486,7 @@ button:disabled {
 .large-read-summary progress { width: 100px; height: 6px; accent-color: var(--accent); }
 .large-read-actions { display: flex; flex: 0 1 auto; align-items: center; gap: 6px; min-width: 0; }
 .large-read-actions input { width: 105px; min-width: 60px; max-width: 28vw; height: 28px; box-sizing: border-box; }
-.large-read-actions .index-icon-button { width: 28px; height: 28px; padding: 5px; flex: 0 0 28px; }
+.large-read-bar .index-icon-button { width: 28px; height: 28px; padding: 5px; flex: 0 0 28px; }
 .index-icon { display: block; width: 16px; height: 16px; background: currentColor; mask: var(--index-icon) center / contain no-repeat; }
 .index-stop { --index-icon: url("./icons/square.svg"); }
 .index-retry { --index-icon: url("./icons/rotate-cw.svg"); }

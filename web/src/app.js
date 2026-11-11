@@ -1,11 +1,21 @@
 import { recoveryStore } from "./recovery-store.js";
 import { mountWorkbench } from "./workbench.js";
 import { createRangeUpload } from "./range-upload.js";
+import { createLargeViews, queryIdentity, sameQueryIdentity } from "./large-views.js";
 
 const fileTransfers = new Map();
 const pendingFileTransfers = new Map();
 const largeFindJobs = new Map();
 const largeFindStarts = new Map();
+const largeViews = createLargeViews({
+  onChange: job => applyLargeViewStatus(job),
+  onPending: id => { if (id === documentId) syncLargeViewUI(); },
+  onError: (id, generation, error) => {
+    if (id !== documentId || generation !== largeRead?.generation) return;
+    largeViewError = error.message;
+    syncLargeViewUI();
+  },
+});
 
 const workbench = mountWorkbench({
   command: (id) => executeCommand(id),
@@ -40,6 +50,13 @@ const largeReadState = document.querySelector("#largeReadState");
 const largeReadProgress = document.querySelector("#largeReadProgress");
 const largeReadCounts = document.querySelector("#largeReadCounts");
 const largeReadMessage = document.querySelector("#largeReadMessage");
+const largeViewBar = document.querySelector("#largeViewBar");
+const largeViewTitle = document.querySelector("#largeViewTitle");
+const largeViewState = document.querySelector("#largeViewState");
+const largeViewProgress = document.querySelector("#largeViewProgress");
+const largeViewCounts = document.querySelector("#largeViewCounts");
+const largeViewMessage = document.querySelector("#largeViewMessage");
+const cancelLargeViewButton = document.querySelector("#cancelLargeViewButton");
 const cancelIndexButton = document.querySelector("#cancelIndexButton");
 const retryIndexButton = document.querySelector("#retryIndexButton");
 const largeReadRowLabel = document.querySelector("#largeReadRowLabel");
@@ -1241,6 +1258,16 @@ const localeCatalog = {
     "large.go": "Go to row",
     "large.counts": "{{done}} / {{size}} · {{rows}} indexed rows",
     "large.rowsPartial": "{{rows}}+ rows (index incomplete)",
+    "largeView.rowsPartial": "{{rows}}+ rows (filter incomplete)",
+    "largeView.starting": "Starting filter",
+    "largeView.running": "Filtering",
+    "largeView.ready": "Filter complete",
+    "largeView.cancelled": "Filter cancelled",
+    "largeView.failed": "Filter failed",
+    "largeView.stale": "Source changed",
+    "largeView.cancel": "Cancel filter",
+    "largeView.counts": "{{matches}} matching rows / {{scanned}} scanned",
+    "largeView.pending": "Row {{row}} is not available yet. {{rows}} matching rows are available.",
     "large.pending": "Row {{row}} is not indexed yet. {{rows}} rows are available.",
     "large.outOfRange": "Row {{row}} is outside the {{rows}} rows in this file.",
     "large.changed": "The source changed. Cached rows were cleared; retry or reopen the file.",
@@ -2915,6 +2942,16 @@ const localeCatalog = {
     "large.go": "跳转到行",
     "large.counts": "{{done}} / {{size}} · 已索引 {{rows}} 行",
     "large.rowsPartial": "至少 {{rows}} 行（索引未完成）",
+    "largeView.rowsPartial": "至少 {{rows}} 行（过滤未完成）",
+    "largeView.starting": "正在启动过滤",
+    "largeView.running": "正在过滤",
+    "largeView.ready": "过滤完成",
+    "largeView.cancelled": "过滤已取消",
+    "largeView.failed": "过滤失败",
+    "largeView.stale": "源文件已更改",
+    "largeView.cancel": "取消过滤",
+    "largeView.counts": "已匹配 {{matches}} 行 / 已扫描 {{scanned}} 行",
+    "largeView.pending": "第 {{row}} 行尚未就绪，目前已有 {{rows}} 行匹配结果。",
     "large.pending": "第 {{row}} 行尚未索引，目前可读取 {{rows}} 行。",
     "large.outOfRange": "第 {{row}} 行超出了文件的 {{rows}} 行范围。",
     "large.changed": "源文件已变化，缓存行已清空。请重试索引或重新打开。",
@@ -4593,6 +4630,8 @@ let documentId = "";
 let documentActivationVersion = 0;
 let documentActivationTarget = "";
 let largeRead = null;
+let largeView = null;
+let largeViewError = "";
 let largeReadTimer = 0;
 let largeReadController = null;
 let largeReadEpoch = 0;
@@ -6487,7 +6526,8 @@ function editorGroupInfo(group) {
     ? viewModeLabel()
     : viewModeLabel(tab?.viewState?.viewMode || "grid");
   const rowLabel = (isCurrent ? largeRead : tab?.largeRead)
-    ? largeReadRowsLabel(isCurrent ? sourceRowCount : tab.rowCount, isCurrent ? largeRead : tab.largeRead)
+    ? largeReadRowsLabel(isCurrent ? sourceRowCount : tab.rowCount, isCurrent ? largeRead : tab.largeRead,
+      isCurrent ? largeView : largeViews.get(tab.documentId)?.status || null)
     : isCurrent
       ? tf("workbench.rowsColumns", { rows: sourceRowCount.toLocaleString(), columns: columns.length })
       : tf("workbench.rowCount", { rows: formatCount(tab?.rowCount || 0) });
@@ -7079,7 +7119,7 @@ function updateCommandState() {
   quoteColumnRuleToggle.disabled = !hasDocument || readOnly || columns.length === 0;
   toggleCellQuoteButton.disabled = !hasDocument || readOnly || sourceRowCount <= 0;
   if (largeRead) {
-    recentFilterSelect.disabled = true;
+    recentFilterSelect.disabled = Boolean(largeReadControl) || largeRead.state === "stale";
     quoteModeSelect.disabled = true;
     quoteCharSelect.disabled = true;
     quoteEscapeSelect.disabled = true;
@@ -15490,8 +15530,93 @@ async function requestDocumentActivation(url, init, version, createsSession = tr
   }
 }
 
-function largeReadRowsLabel(count = sourceRowCount, state = largeRead) {
+function largeReadRowsLabel(count = sourceRowCount, state = largeRead, view = largeView) {
+  if (view?.active && view.generation === state?.generation) {
+    return tf(view.totalFinal ? "workbench.rowCount" : "largeView.rowsPartial", { rows: formatCount(count) });
+  }
   return tf(state && !state.totalRowsFinal ? "large.rowsPartial" : "workbench.rowCount", { rows: formatCount(count) });
+}
+
+function syncLargeViewUI() {
+  const pending = largeViews.pending(documentId);
+  largeViewBar.hidden = !largeRead || (!largeView?.active && !pending && !largeViewError);
+  document.body.dataset.largeViewState = pending ? "starting" : largeView?.active ? largeView.state : "";
+  document.body.dataset.largeViewRows = String(largeView?.rows ?? "");
+  document.body.dataset.largeViewFinal = String(Boolean(largeView?.totalFinal));
+  document.body.dataset.largeViewVersion = String(largeView?.viewVersion ?? "");
+  largeViewTitle.textContent = t("view.filter");
+  largeViewBar.setAttribute("aria-label", t("view.filter"));
+  const state = pending ? "starting" : largeView?.state;
+  largeViewState.textContent = state ? t(`largeView.${state}`) : "";
+  largeViewCounts.textContent = largeView?.active ? tf("largeView.counts", {
+    matches: formatCount(largeView.rows) + (largeView.totalFinal ? "" : "+"),
+    scanned: formatCount(largeView.processedRows),
+  }) : "";
+  largeViewProgress.max = Math.max(1, (largeRead?.availableRows || 0) - dataStartRow);
+  largeViewProgress.value = largeView?.processedRows || 0;
+  largeViewProgress.hidden = !pending && largeView?.state !== "running";
+  largeViewProgress.setAttribute("aria-label", largeViewState.textContent);
+  cancelLargeViewButton.title = t("largeView.cancel");
+  cancelLargeViewButton.setAttribute("aria-label", t("largeView.cancel"));
+  cancelLargeViewButton.disabled = pending ? pending.cancelled : !largeView?.active || largeView.state !== "running";
+  largeViewMessage.textContent = largeViewError || largeView?.error || "";
+  largeViewMessage.hidden = !largeViewMessage.textContent;
+}
+
+function applyLargeViewStatus(job, restoring = false) {
+  const next = job.status;
+  if (next.documentId === documentId && largeRead?.state === "stale") return;
+  const updateEntry = entry => entry?.documentId === next.documentId && entry.largeRead?.generation === next.generation
+    ? { ...entry, rowCount: next.rows } : entry;
+  openFileTabs = openFileTabs.map(updateEntry);
+  activeFileEntry = updateEntry(activeFileEntry);
+  renderFileList();
+  if (next.documentId !== documentId || next.generation !== largeRead?.generation || largeRead.state === "stale") return;
+  const changed = !sameQueryIdentity(largeView, next);
+  const previousRows = sourceRowCount;
+  largeView = { ...next };
+  viewMapped = Boolean(next.active);
+  sourceRowCount = next.active ? next.rows : Math.max(0, largeRead.availableRows - dataStartRow);
+  if (changed) {
+    largeCopyController?.abort();
+    if (!restoring) {
+      stopLargeFindJob(documentId, false);
+      invalidateFindState({ keepLargeJob: true });
+    }
+    clearSortViewHistory();
+    clearSortState();
+    if (next.active) setActiveFilter(job.descriptor);
+    else clearActiveFilter();
+    if (!next.active && !restoring) {
+      hiddenSourceColumns = new Set();
+      applyHiddenColumns();
+      saveHiddenColumnsState();
+    }
+    if (next.active || !restoring) resetRowCache();
+    if (next.active || !restoring) {
+      selected = { row: 0, col: Math.max(0, Math.min(columns.length - 1, job.preserveCol)) };
+      selectionAnchor = { ...selected };
+      setSmartSelectionRanges([]);
+      scrollY = 0;
+      wheelRemainderY = 0;
+    }
+    aggregateRows = [];
+    document.body.dataset.filterStreamed = String(Boolean(next.active));
+  }
+  syncTotalRows();
+  syncLargeViewUI();
+  draw();
+  if (changed || sourceRowCount > previousRows) void maybeLoadWindow(Math.floor(scrollY / rowHeight));
+}
+
+async function applyLargeFilterRequest(body, label, preserveCol, descriptorOptions) {
+  if (largeReadControl || largeRead.state === "stale") return false;
+  largeViewError = "";
+  const descriptor = filterDescriptorFromRequest(body, label, descriptorOptions);
+  const { documentId: id, ...options } = body;
+  const applied = await largeViews.change({ documentId: id, generation: largeRead.generation, options, descriptor, preserveCol });
+  if (applied) rememberRecentFilter(body, descriptor);
+  return applied;
 }
 
 function syncLargeReadUI() {
@@ -15500,6 +15625,7 @@ function syncLargeReadUI() {
   document.body.dataset.largeReadGeneration = String(largeRead?.generation || "");
   document.body.dataset.largeReadAvailableRows = String(largeRead?.availableRows ?? "");
   document.body.dataset.largeReadTotalFinal = String(Boolean(largeRead?.totalRowsFinal));
+  syncLargeViewUI();
   if (!largeRead) return;
   largeReadMode.textContent = t("large.mode");
   largeReadBar.setAttribute("aria-label", t("large.mode"));
@@ -15537,6 +15663,7 @@ function applyLargeReadStatus(next) {
   largeRead = { ...next };
   readOnly = true;
   if (next.state === "stale") {
+    if (largeView?.active) largeView = { ...largeView, state: "stale", totalFinal: false, error: t("large.changed") };
     stopLargeReadChecks();
     windowGeneration++;
     windowRequestController?.abort();
@@ -15551,7 +15678,7 @@ function applyLargeReadStatus(next) {
     setSmartSelectionRanges([]);
     scrollY = 0;
   } else {
-    sourceRowCount = Math.max(sourceRowCount, Math.max(0, next.availableRows - dataStartRow));
+    if (!largeView?.active) sourceRowCount = Math.max(sourceRowCount, Math.max(0, next.availableRows - dataStartRow));
     if (next.columns > (metadata?.dialect?.estimatedColumns || 0)) ensureSourceColumnCount(next.columns);
   }
   syncTotalRows();
@@ -15619,7 +15746,8 @@ async function controlLargeRead(action, parameters = {}) {
     if (action === "retry" || action === "worksheet") {
       const selection = action === "worksheet" ? { row: 0, col: 0 } : { ...selected };
       metadata = payload.document.metadata;
-      loadDocument(payload.document, payload.largeRead);
+      largeViews.forget(target.id);
+      loadDocument(payload.document, payload.largeRead, payload.largeView);
       selected = { row: Math.min(selection.row, Math.max(0, sourceRowCount - 1)), col: Math.min(selection.col, Math.max(0, columns.length - 1)) };
       selectionAnchor = { ...selected };
       externalFileChanged = false;
@@ -15647,7 +15775,8 @@ function largeReadRangeAvailable(row) {
   if (!largeRead) return true;
   if (largeRead.state === "stale") { largeReadNote = t("large.changed"); syncLargeReadUI(); return false; }
   if (!Number.isSafeInteger(row) || row < 0 || row >= sourceRowCount) {
-    largeReadNote = tf(largeRead.totalRowsFinal ? "large.outOfRange" : "large.pending", { row: formatCount(row + 1), rows: formatCount(sourceRowCount) });
+    const final = largeView?.active ? largeView.totalFinal : largeRead.totalRowsFinal;
+    largeReadNote = tf(final ? "large.outOfRange" : largeView?.active ? "largeView.pending" : "large.pending", { row: formatCount(row + 1), rows: formatCount(sourceRowCount) });
     syncLargeReadUI();
     return false;
   }
@@ -15675,6 +15804,10 @@ function ensureWholeDocumentAccess() {
 }
 
 function largeReadCommandBlocked(id) {
+  if (["view.filter", "view.filterBuilder", "view.clear", "view.editFilterBuilder",
+    "column.filterBySelectedValue", "column.filterBlanks", "column.filterNonBlanks"].includes(id) || id.startsWith("condition.")) {
+    return Boolean(largeReadControl) || largeRead?.state === "stale";
+  }
   return id === "file.toggleReadOnly" || id === "file.refresh" || id.startsWith("file.export") ||
     id.startsWith("edit.replace") || id.startsWith("diff.") ||
     id.startsWith("sql.") || id.startsWith("profile.") || id.startsWith("condition.") ||
@@ -15732,7 +15865,7 @@ async function openPath(path, options = {}) {
   readOnly = Boolean(payload.readOnly);
   externalFileChanged = false;
   clearStructureClipboard();
-  loadDocument(payload.document, payload.largeRead);
+  loadDocument(payload.document, payload.largeRead, payload.largeView);
   updateFileList(displayName, options.detail || metadata.path, totalRows, {
     remember,
     documentId,
@@ -15895,7 +16028,7 @@ async function uploadAndOpen(file) {
   readOnly = Boolean(payload.readOnly);
   externalFileChanged = false;
   clearStructureClipboard();
-  loadDocument(payload.document, payload.largeRead);
+  loadDocument(payload.document, payload.largeRead, payload.largeView);
   pathInput.value = file.name;
   updateFormatRulePlaceholder(file.name);
   updateFileList(file.name, "temporary upload", totalRows, {
@@ -15954,9 +16087,11 @@ async function createNewFile() {
   }
 }
 
-function loadDocument(document, indexStatus = null) {
+function loadDocument(document, indexStatus = null, viewStatus = null) {
   stopLargeReadChecks();
   largeRead = indexStatus ? { ...indexStatus } : null;
+  largeView = null;
+  largeViewError = "";
   largeReadControl = null;
   largeReadNote = "";
   if (largeRead) readOnly = true;
@@ -16014,8 +16149,11 @@ function loadDocument(document, indexStatus = null) {
   dirty = false;
   clearSortViewHistory();
   if (largeRead && viewMode !== "grid") setViewMode("grid");
+  const viewJob = largeRead && largeViews.restore(viewStatus);
+  if (viewJob) applyLargeViewStatus(viewJob, true);
   const searchJob = largeFindJobs.get(documentId);
-  if (searchJob && searchJob.generation === largeRead?.generation) {
+  if (searchJob && searchJob.generation === largeRead?.generation &&
+    (!searchJob.identity || searchJob.identity.viewVersion === largeView?.viewVersion)) {
     findState = searchJob.findState;
     commandInput.value = searchJob.input;
     if (searchJob.status) applyLargeFindStatus(searchJob, searchJob.status);
@@ -16356,8 +16494,10 @@ async function largeCopyMatrix(ranges) {
   const id = documentId;
   const generation = largeRead.generation;
   const activation = documentActivationVersion;
+  const view = largeView;
   const selection = selectionSummary();
-  const current = () => id === documentId && generation === largeRead?.generation && activation === documentActivationVersion && selection === selectionSummary();
+  const current = () => id === documentId && generation === largeRead?.generation && activation === documentActivationVersion &&
+    (!view || sameQueryIdentity(view, largeView)) && selection === selectionSummary();
   largeCopyController?.abort();
   const controller = new AbortController();
   largeCopyController = controller;
@@ -16370,10 +16510,14 @@ async function largeCopyMatrix(ranges) {
         if (rows.has(row)) records = [rows.get(row)];
         else {
           const count = Math.min(windowSize, range.endRow - row + 1);
-          const response = await fetch(`/api/window?id=${encodeURIComponent(id)}&generation=${generation}&start=${row + dataStartRow}&count=${count}`, { signal: controller.signal });
+          const response = view?.active
+            ? await fetch("/api/view/window", { method: "POST", headers: { "Content-Type": "application/json" }, signal: controller.signal,
+              body: JSON.stringify({ ...queryIdentity(view), start: row, count }) })
+            : await fetch(`/api/window?id=${encodeURIComponent(id)}&generation=${generation}&start=${row + dataStartRow}&count=${count}`, { signal: controller.signal });
           const payload = await response.json();
           if (!current()) return null;
-          if (!response.ok || payload.generation !== generation || payload.pending || payload.rows.length !== count) {
+          const valid = view?.active ? sameQueryIdentity(view, payload.status) : payload.generation === generation;
+          if (!response.ok || !valid || payload.pending || payload.rows.length !== count) {
             if (payload.code === "source-stale") applyLargeReadStatus({ ...largeRead, state: "stale", availableRows: 0, totalRowsFinal: false });
             throw new Error(payload.error || t("large.copyUnloaded"));
           }
@@ -17800,7 +17944,7 @@ async function switchOpenFileTab(targetDocumentId, options = {}) {
   };
   metadata = document.metadata;
   clearStructureClipboard();
-  loadDocument(document, session.largeRead);
+  loadDocument(document, session.largeRead, session.largeView);
   dirty = Boolean(session.dirty);
   restoreOpenFileTabState(tab);
   resetRowCache();
@@ -17866,6 +18010,7 @@ async function closeOpenFileTab(targetDocumentId, options = {}) {
   const transfer = fileTransfers.get(targetDocumentId);
   fileTransfers.delete(targetDocumentId);
   stopLargeFindJob(targetDocumentId, false);
+  largeViews.forget(targetDocumentId);
   await transfer?.close();
   const closedName = target?.name || payload.displayName || "tab";
   const closedGroup = tabGroup(target);
@@ -17943,6 +18088,8 @@ async function confirmDirtyCloseDiscard() {
 function clearCurrentDocumentState(closedName = "") {
   beginDocumentActivation();
   largeRead = null;
+  largeView = null;
+  largeViewError = "";
   largeReadNote = "";
   syncLargeReadUI();
   if (fileStatusTimer) clearInterval(fileStatusTimer);
@@ -18166,7 +18313,7 @@ function fileText(name, metaText) {
 }
 
 function fileMeta(entry) {
-  const rowsText = entry.largeRead ? largeReadRowsLabel(entry.rowCount, entry.largeRead) : Number.isFinite(entry.rowCount)
+  const rowsText = entry.largeRead ? largeReadRowsLabel(entry.rowCount, entry.largeRead, largeViews.get(entry.documentId)?.status || null) : Number.isFinite(entry.rowCount)
     ? tf(entry.rowCount === 1 ? "file.row" : "file.rows", { count: entry.rowCount.toLocaleString() })
     : t("file.recentFile");
   const flags = [];
@@ -18509,6 +18656,7 @@ async function maybeLoadWindow(row) {
   const generation = windowGeneration;
   const requestedDocumentId = documentId;
   const indexGeneration = largeRead?.generation;
+  const view = largeView;
   const controller = new AbortController();
   windowRequestController = controller;
   let loaded = false;
@@ -18516,14 +18664,18 @@ async function maybeLoadWindow(row) {
   const sourceStart = viewMapped ? displayStart : displayStart + dataStartRow;
   try {
     const indexQuery = indexGeneration ? `&generation=${indexGeneration}` : "";
-    const response = await fetch(`/api/window?id=${encodeURIComponent(requestedDocumentId)}&start=${sourceStart}&count=${windowSize}${indexQuery}`, { signal: controller.signal });
+    const response = view?.active
+      ? await fetch("/api/view/window", { method: "POST", headers: { "Content-Type": "application/json" }, signal: controller.signal,
+        body: JSON.stringify({ ...queryIdentity(view), start: displayStart, count: windowSize }) })
+      : await fetch(`/api/window?id=${encodeURIComponent(requestedDocumentId)}&start=${sourceStart}&count=${windowSize}${indexQuery}`, { signal: controller.signal });
     const payload = await response.json();
     if (generation !== windowGeneration || requestedDocumentId !== documentId || controller !== windowRequestController) return;
     if (!response.ok) {
       if (payload.code === "source-stale" && largeRead) applyLargeReadStatus({ ...largeRead, state: "stale", availableRows: 0, totalRowsFinal: false });
       throw new Error(payload.error ?? "window load failed");
     }
-    if (indexGeneration && (indexGeneration !== largeRead?.generation || payload.generation !== indexGeneration)) return;
+    if (view?.active && (!sameQueryIdentity(view, largeView) || !sameQueryIdentity(view, payload.status))) return;
+    if (indexGeneration && (indexGeneration !== largeRead?.generation || (payload.status?.generation ?? payload.generation) !== indexGeneration)) return;
     payload.rows.forEach((record, index) => {
       const sourceRow = payload.sourceRows?.[index] ?? payload.start + index;
       const displayRow = viewMapped ? payload.start + index : sourceRow - dataStartRow;
@@ -18556,7 +18708,8 @@ async function maybeLoadWindow(row) {
 }
 
 function currentLargeFind(job) {
-  return largeFindJobs.get(job.id) === job && job.id === documentId && job.generation === largeRead?.generation;
+  return largeFindJobs.get(job.id) === job && job.id === documentId && job.generation === largeRead?.generation &&
+    (!job.identity || job.identity.viewVersion === largeView?.viewVersion);
 }
 
 function stopLargeFindJob(id, cancel = true) {
@@ -19014,14 +19167,22 @@ async function refreshFindState(search, key, options = {}) {
 async function selectFindMatch(match, query) {
   const activation = documentActivationVersion;
   const targetId = documentId;
-  if (viewMapped) await clearView();
-  const displayRow = Math.max(0, match.row - dataStartRow);
-  selected = { row: displayRow, col: match.col };
+  const view = largeView;
+  if (viewMapped && !largeRead) await clearView();
+  if (activation !== documentActivationVersion || targetId !== documentId) return;
+  if (largeView?.active && !Number.isInteger(match.viewRow)) return;
+  const displayRow = largeView?.active ? match.viewRow : Math.max(0, match.row - dataStartRow);
+  if (largeRead && hiddenSourceColumns.delete(match.col)) {
+    applyHiddenColumns();
+    saveHiddenColumnsState();
+  }
+  const visibleCol = Math.max(0, visibleColForSource(match.col));
+  selected = { row: displayRow, col: visibleCol };
   selectionAnchor = { ...selected };
-  scrollRangeIntoView({ startRow: displayRow, startCol: match.col });
+  scrollRangeIntoView({ startRow: displayRow, startCol: visibleCol });
   wheelRemainderY = 0;
   await maybeLoadWindow(displayRow);
-  if (activation !== documentActivationVersion || targetId !== documentId) return;
+  if (activation !== documentActivationVersion || targetId !== documentId || (view && !sameQueryIdentity(view, largeView))) return;
   draw();
   updateFindMatchCount();
   updateFindHighlightDataset();
@@ -19311,7 +19472,7 @@ function updateFindHighlightDataset() {
     document.body.dataset.findHighlight = "";
     return;
   }
-  const displayRow = Math.max(0, match.row - dataStartRow);
+  const displayRow = largeView?.active ? match.viewRow : Math.max(0, match.row - dataStartRow);
   const visibleCol = visibleColForSource(match.col);
   const value = visibleCol >= 0 ? valueAt(displayRow, visibleCol) : "";
   const serverRanges = normalizeServerFindRanges(value, match);
@@ -19416,6 +19577,7 @@ function renderViewChips() {
     const sqlButton = document.createElement("button");
     sqlButton.type = "button";
     sqlButton.dataset.command = "view.openFilterInSQL";
+    sqlButton.disabled = Boolean(largeRead);
     setChipButtonText(sqlButton, "view.chip.sql", "view.chip.openSql");
     sqlButton.addEventListener("click", () => executeCommand("view.openFilterInSQL"));
 
@@ -19428,6 +19590,7 @@ function renderViewChips() {
     const saveButton = document.createElement("button");
     saveButton.type = "button";
     saveButton.dataset.command = "view.saveFilter";
+    saveButton.disabled = Boolean(largeRead);
     setChipButtonText(saveButton, "view.chip.save", "view.chip.saveFilter");
     saveButton.addEventListener("click", () => executeCommand("view.saveFilter"));
 
@@ -20249,6 +20412,7 @@ async function filterCurrentQuery() {
 }
 
 async function applyFilterRequest(body, label, preserveCol = selected.col, statusKeys = {}, descriptorOptions = {}) {
+  if (largeRead) return applyLargeFilterRequest(body, label, preserveCol, descriptorOptions);
   if (!ensureWholeDocumentAccess()) return false;
   const response = await fetch("/api/filter", {
     method: "POST",
@@ -20619,6 +20783,12 @@ async function applyColumnValueChecklist() {
 }
 
 async function clearView() {
+  if (largeRead) {
+    if (largeReadControl || largeRead.state === "stale") return;
+    largeViewError = "";
+    await largeViews.change({ documentId, generation: largeRead.generation, preserveCol: selected.col });
+    return;
+  }
   if (!ensureWholeDocumentAccess()) return;
   if (!documentId) return;
   const response = await fetch("/api/view-clear", {
@@ -25972,6 +26142,7 @@ readOnlyButton.addEventListener("click", toggleReadOnly);
 cancelIndexButton.addEventListener("click", () => void controlLargeRead("cancel"));
 retryIndexButton.addEventListener("click", () => void controlLargeRead("retry"));
 largeReadGoButton.addEventListener("click", () => void goToLargeReadRow());
+cancelLargeViewButton.addEventListener("click", () => void largeViews.cancel(documentId));
 largeReadRowInput.addEventListener("keydown", event => {
   if (event.key === "Enter") { event.preventDefault(); void goToLargeReadRow(); }
 });
@@ -26560,6 +26731,7 @@ replaceInput.addEventListener("input", clearReplacePreview);
 window.addEventListener("resize", resize);
 window.addEventListener("pagehide", saveWindowGeometryNow);
 window.addEventListener("pagehide", () => {
+  largeViews.close();
   for (const id of largeFindJobs.keys()) stopLargeFindJob(id);
   for (const transfer of pendingFileTransfers.values()) void transfer.close();
   for (const [id, transfer] of fileTransfers) {

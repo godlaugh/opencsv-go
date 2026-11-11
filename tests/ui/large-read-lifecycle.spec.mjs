@@ -240,7 +240,7 @@ for (const language of ['en', 'zh-cn']) {
       page.on('request', onRequest);
       await expect(page.locator('#cellValueInput')).toBeDisabled();
       await page.locator('#grid').press('x');
-      for (const id of ['applyCellValueButton', 'readOnlyButton', 'saveButton', 'saveAsButton', 'filterButton', 'sortButton', 'exportButton', 'diffButton']) {
+      for (const id of ['applyCellValueButton', 'readOnlyButton', 'saveButton', 'saveAsButton', 'sortButton', 'exportButton', 'diffButton']) {
         await expect(page.locator(`#${id}`)).toBeDisabled();
         await page.locator(`#${id}`).dispatchEvent('click');
       }
