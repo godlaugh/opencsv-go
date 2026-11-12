@@ -7,6 +7,11 @@ accepted yet.
 Scope: [next-goal-large-file-workflows.md](next-goal-large-file-workflows.md).
 Baseline: `bbac755`. The user authorized this goal and progressive commits.
 
+The current [functional closure checklist](large-file-workflows-functional-checklist.md)
+maps LQ-01 through LQ-12 to executable coverage and concrete remaining work.
+It supersedes older generic pending lists as the phase-1 work index, not their
+historical evidence or the goal's acceptance requirements.
+
 The user-approved three-phase sequence now governs remaining execution. Existing
 diagnostic results below are retained evidence, not phase exits. Initial
 long-record previews and bounded long-value grid display are now implemented;
@@ -3706,3 +3711,49 @@ the existing evidence rather than reopening completed slices. Known remaining
 behavior includes selected-value query references beyond request/copy budgets;
 format/options and lifecycle gaps must be identified as specific missing cases.
 No phase exit or LQ/LQP acceptance is claimed by this checkpoint.
+
+## Complete Selected-Value Filter Backend
+
+This checkpoint follows `df53358`. A new optional `queryCell` input to large
+filter and combined-sort requests captures a complete cell from an exact current
+view. The address includes document, generation, worksheet, view and job identity,
+a visible row ordinal and a source column. It is transient: stored filter options
+contain the complete literal, not the address or display prefix. Contains and
+case-sensitive semantics are unchanged; there is no hash-equality substitute.
+
+The read pins the existing view/source epoch outside the source control lock,
+so cancellation, source retry and close can join it. After the read, an identity
+check under that lock rejects a replaced view before retiring current queries.
+Normalized CSV/XLSX storage skips unselected fields; UTF-8 CSV retains only the
+selected string after reading its complete record. Memory still depends on an
+individual complete value/record. Existing copy, display and HTTP request limits
+are unchanged.
+
+New tests use UTF-8/UTF-16 values over 5 MiB with Unicode, embedded newlines,
+quotes and literal `%_`. They distinguish contains from equality and check both
+case modes, sorted visible-to-source coordinates, full result IDs, unchanged
+source hashes and replay of the captured literal after clear. Other tests cover
+worksheet changes, invalid/conflicting references, blocked cancellation,
+filter/sort replacement, retry, close and source invalidation. The API tests use
+sub-1-KiB filter/combined-sort requests with responses bounded to 16 KiB and prove
+that old view references cannot overwrite the resulting current view. The same
+oversized copy remains rejected by its original budget.
+
+All 17 Go packages pass, as do the focused csvcore/document/appserver race tests.
+The native Darwin linker warning remains without a race report. The first new
+workbook case failed because a sparse fixture did not infer a header; the test
+now explicitly requests one, without changing production inference. Tests were
+run only in the background. No frontend files or running preview were changed.
+
+```sh
+GOCACHE=$PWD/.cache/go-build go test ./... -count=1
+GOCACHE=$PWD/.cache/go-build go test -race ./pkg/csvcore ./pkg/document ./pkg/appserver -run 'TestStored(QueryCell|Selection)|TestSelectedCell|TestLargeFilterCell|TestLarge(Filter|Sort|Copy)' -count=1
+```
+
+This is backend groundwork, not completion of the selected-value UI. The current
+button still uses the copy endpoint; large-condition recent/saved/combined-view
+storage and bounded replay remain unfinished. Manager-level literal replay is
+not browser persistence evidence. The functional checklist also records the
+existing XLSX missing-formula-cache presentation gap: counts reach the API, but
+the frontend does not consume them. Phase 1 remains active; no phase exit or
+LQ/LQP acceptance is claimed.

@@ -45,6 +45,7 @@ func cloneLargeFilter(options *LargeFilterOptions) *LargeFilterOptions {
 	}
 	copy := *options
 	copy.Column = cloneOpenOption(options.Column)
+	copy.QueryCell = cloneOpenOption(options.QueryCell)
 	copy.Values = append([]string(nil), options.Values...)
 	return &copy
 }
@@ -80,11 +81,22 @@ func (manager *Manager) StartLargeSort(ctx context.Context, id string, generatio
 	if ctx == nil {
 		ctx = context.Background()
 	}
+	var reference *QueryIdentity
+	if options.Filter != nil {
+		resolved, identity, err := manager.resolveLargeFilterCell(ctx, id, generation, *options.Filter)
+		if err != nil {
+			return LargeSortStatus{}, err
+		}
+		options.Filter, reference = &resolved, identity
+	}
 	large, err := manager.largeControl(id, generation)
 	if err != nil {
 		return LargeSortStatus{}, err
 	}
 	defer large.control.Unlock()
+	if err := manager.validateFilterCellView(reference); err != nil {
+		return LargeSortStatus{}, err
+	}
 	return manager.startLargeSortLocked(ctx, id, large, options)
 }
 

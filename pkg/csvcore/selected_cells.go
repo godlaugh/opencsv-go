@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"io"
+	"math"
 	"sort"
 	"strings"
 	"unicode/utf8"
@@ -32,11 +33,28 @@ func ValidateCellSelection(rows int, columns []int, budget int64) error {
 // ReadSelectedCells skips stored values outside the requested columns. The
 // selected bytes are complete values, never the grid's display fragments.
 func (store *RowStore) ReadSelectedCells(ctx context.Context, index ProgressiveIndex, rows, columns []int, budget int64) ([][]string, int64, error) {
-	if ctx == nil {
-		ctx = context.Background()
-	}
 	if err := ValidateCellSelection(len(rows), columns, budget); err != nil {
 		return nil, 0, err
+	}
+	return store.readSelectedCells(ctx, index, rows, columns, budget)
+}
+
+// ReadQueryCell is internal query preparation, not copy/display transport.
+// It retains one complete value and skips unselected stored cells.
+func (store *RowStore) ReadQueryCell(ctx context.Context, index ProgressiveIndex, row, column int) (string, error) {
+	if column < 0 {
+		return "", ErrIndexStorage
+	}
+	values, _, err := store.readSelectedCells(ctx, index, []int{row}, []int{column}, math.MaxInt64)
+	if err != nil {
+		return "", err
+	}
+	return values[0][0], nil
+}
+
+func (store *RowStore) readSelectedCells(ctx context.Context, index ProgressiveIndex, rows, columns []int, budget int64) ([][]string, int64, error) {
+	if ctx == nil {
+		ctx = context.Background()
 	}
 	order := make([]int, len(columns))
 	for i := range order {

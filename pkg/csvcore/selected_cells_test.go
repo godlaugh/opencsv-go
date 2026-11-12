@@ -68,6 +68,43 @@ func TestStoredSelectionSkipsLargeNeighboursAndPreservesColumnOrder(t *testing.T
 	}
 }
 
+func TestStoredQueryCellDoesNotInheritCopyBudget(t *testing.T) {
+	ctx := context.Background()
+	store, err := NewRowStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	value := strings.Repeat("x", 5<<20) + "\u4e2d\U0001f680\x00\n"
+	if err := store.Append(ctx, []string{strings.Repeat("unselected", 1<<20), value, "tail"}); err != nil {
+		t.Fatal(err)
+	}
+	index, err := store.Publish(ctx, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := store.ReadQueryCell(nil, index, 0, 1)
+	if err != nil || got != value {
+		t.Fatal("query value truncated", len(got), err)
+	}
+	if _, _, err := store.ReadSelectedCells(ctx, index, []int{0}, []int{1}, MaxSelectedCellBytes); !errors.Is(err, ErrSelectedCellLimit) {
+		t.Fatal("copy guard weakened", err)
+	}
+	if got, err := store.ReadQueryCell(ctx, index, 0, 8); err != nil || got != "" {
+		t.Fatal(got, err)
+	}
+	for _, cell := range [][2]int{{-1, 1}, {1, 1}, {0, -1}} {
+		if _, err := store.ReadQueryCell(ctx, index, cell[0], cell[1]); err == nil {
+			t.Fatal("invalid query cell", cell)
+		}
+	}
+	cancelled, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, err := store.ReadQueryCell(cancelled, index, 0, 1); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+}
+
 func TestSelectedCellValidationAndCorruptFraming(t *testing.T) {
 	for _, test := range []struct {
 		rows  int

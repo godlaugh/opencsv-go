@@ -14,14 +14,15 @@ import (
 )
 
 type LargeFilterOptions struct {
-	Mode          string   `json:"mode"`
-	Query         string   `json:"query,omitempty"`
-	Column        *int     `json:"column,omitempty"`
-	CaseSensitive bool     `json:"caseSensitive,omitempty"`
-	Expression    string   `json:"expression,omitempty"`
-	Values        []string `json:"values,omitempty"`
-	IncludeBlank  bool     `json:"includeBlank,omitempty"`
-	ExcludeValues bool     `json:"excludeValues,omitempty"`
+	Mode          string          `json:"mode"`
+	Query         string          `json:"query,omitempty"`
+	QueryCell     *LargeQueryCell `json:"queryCell,omitempty"`
+	Column        *int            `json:"column,omitempty"`
+	CaseSensitive bool            `json:"caseSensitive,omitempty"`
+	Expression    string          `json:"expression,omitempty"`
+	Values        []string        `json:"values,omitempty"`
+	IncludeBlank  bool            `json:"includeBlank,omitempty"`
+	ExcludeValues bool            `json:"excludeValues,omitempty"`
 }
 
 type LargeViewStatus struct {
@@ -60,6 +61,9 @@ type largeView struct {
 }
 
 func compileLargeFilter(options LargeFilterOptions, headers []string) (func([]string) (bool, error), error) {
+	if options.QueryCell != nil {
+		return nil, errors.New("query cell must be resolved before compiling a filter")
+	}
 	if options.Column != nil && *options.Column < 0 {
 		return nil, errors.New("column must be non-negative")
 	}
@@ -134,11 +138,18 @@ func (manager *Manager) StartLargeFilter(ctx context.Context, id string, generat
 	if err := ctx.Err(); err != nil {
 		return LargeViewStatus{}, err
 	}
+	options, reference, err := manager.resolveLargeFilterCell(ctx, id, generation, options)
+	if err != nil {
+		return LargeViewStatus{}, err
+	}
 	large, err := manager.largeControl(id, generation)
 	if err != nil {
 		return LargeViewStatus{}, err
 	}
 	defer large.control.Unlock()
+	if err := manager.validateFilterCellView(reference); err != nil {
+		return LargeViewStatus{}, err
+	}
 	manager.mu.Lock()
 	session := manager.sessions[id]
 	var headers []string

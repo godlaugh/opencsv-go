@@ -9,6 +9,11 @@ Acceptance and Delivery. Phase 1 is active; phases 2/3 have not started. The
 phase exit criteria below govern advancement. Original scope, fixtures, LQ/LQP
 thresholds and applicable legacy gates are unchanged; local optimization is not
 an independent workstream.
+The current [functional closure checklist](large-file-workflows-functional-checklist.md)
+maps each LQ requirement to existing coverage and concrete remaining work. The
+complete selected-value query-cell backend is tested, but the UI and oversized
+condition persistence/replay are not connected. XLSX missing-formula-cache counts
+also still lack user-visible presentation. Phase 1 remains active.
 Ordinary CSV paths/uploads now include streamed encoding/CR normalization with
 full-result correctness tests. The ordinary open dialog now offers automatic or
 explicit CSV encoding for paths, multipart and range uploads. Large CSV sessions
