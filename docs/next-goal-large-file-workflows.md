@@ -70,6 +70,11 @@ All 199,998 many-match coordinates and 10,000 filtered rows / 320,000 cells are
 checked per applicable run. Repeated evidence now covers 216/324 cases; see the
 [million-row checkpoint](large-file-workflows-verification.md#million-row-three-run-search-checkpoint).
 
+The harness now records read-only power/settings and filesystem snapshots before
+measurement and after cleanup. Thirteen helper tests and two short clean-candidate
+UI checks pass; this does not expand the 216-case repeated slice. See the
+[environment checkpoint](large-file-workflows-verification.md#per-run-host-environment-observations).
+
 Next: run the remaining three XM worksheets in the matrix, then complete
 other filter selectivities, first matching pages, global sorts, windows/reuse and
 resource/lifecycle proof. The C1 chooser cleanup audit also shows why session

@@ -5334,3 +5334,56 @@ batch launches no visible browser or additional preview.
 OPENCSV_TEST_MODE=background ALPHA_RUN=workflow-search-x1 npx playwright test --project=large-workflows-perf --grep 'X1 (path|chooser)' --max-failures=1
 node .cache/alpha/summarize-workflow-perf.mjs workflow-search-x1 X1
 ```
+
+### Per-Run Host Environment Observations
+
+Clean test-only commit `07aad657be352b2bd07fbbaa5a742dcb6c515ba9` adds a read-only
+environment snapshot before RSS/query measurement and after document/memory/
+scratch cleanup. Each snapshot retains a timestamp, raw `pmset -g batt` and
+`pmset -g custom` output, and structured `statfs` block/capacity observations for
+the test cache. It does not change settings or equate filesystem blocks with
+Finder/important-usage available capacity. Empty power output, invalid filesystem
+fields and command/filesystem errors fail observably instead of becoming healthy
+defaults. A reported zero remains an observation, not a claim about total macOS
+reclaimable capacity. Earlier runs are not backfilled with later observations.
+
+All **13** focused helper/oracle/native-RSS/scratch tests pass in 0.876 s. Tests
+check the exact read-only command arguments, raw values, byte arithmetic, empty/
+unavailable observations and existing cleanup/sampling/oracle behavior. Production
+code, source preparation, first-use clocks and all thresholds are unchanged.
+
+`host-environment-smoke` then passes **2/2** clean headless cases in 9.238 s, with
+no skips, retries, unexpected/flaky cases or runner errors. Binary SHA256 is
+`9892b881257f29529569b469a9dbbbc8386d73a23623ed7ff4b87855ea9d5806`.
+
+| C100 Case | First Screen ms | Prefix Hit ms | Full First Use ms | Server RSS Increase MiB | Renderer RSS Increase MiB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Path prefix search | 99.9 | 85.9 | 669.8 | 34.469 | 30.125 |
+| Chooser 1% filter | 94.0 | n/a | 720.2 | 34.219 | 36.703 |
+
+The full search locator/EOF and all 7,200 filtered rows / 86,400 cells pass.
+Both sources retain their hashes/modification times; the small tab stays editable,
+all cleanup checks pass and both samplers exit successfully. Maximum RSS gap is
+35.074 ms and sample duration 0.028 ms. An audit verifies that each before-snapshot
+precedes the RSS window and each after-snapshot follows it, with timestamp
+rounding accounted for; synchronous call ordering also keeps these observations
+outside the query clock. All seven recorded worker/server/renderer/sampler PIDs
+are gone and no `performance-scratch-*` directory remains.
+
+All four new snapshots report **Battery Power, 22%, discharging**, unlike the
+AC Power observations at the end of X1. Raw settings retain `powermode 1` and both
+power-source configurations. The source of this external transition is not
+assumed; the task changes no power setting. Observed filesystem available bytes
+range from 121,354,383,360 to 121,361,424,384, not macOS important-usage capacity.
+Sustained power confirmation is still pending before another long batch; low-load
+test/evidence work can continue. This is not a paused or blocked goal.
+
+Records/screenshots/runner JSON are `.cache/alpha/host-environment-smoke-*`.
+These two harness integration checks do not replace any three-run workload,
+expand the 216/324 coverage, or certify a complete LQ/LQP gate. The current
+preview still uses the same unchanged product sources at port 59266.
+
+```sh
+node --test tests/ui/large-read-perf-helpers.test.mjs tests/ui/rss-sampler.test.mjs tests/large-workflows/scratch-sampler.test.mjs tests/large-workflows/performance-oracle.test.mjs
+OPENCSV_TEST_MODE=background ALPHA_RUN=host-environment-smoke npx playwright test --project=large-workflows-perf --grep '(C100 path search-prefix|C100 chooser filter-one-percent) first use run 1$' --max-failures=1
+```
