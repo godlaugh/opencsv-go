@@ -21,6 +21,7 @@ func main() {
 	indexPath := flag.String("index-csv", "", "verify a paged CSV index and random windows")
 	documentSort := flag.String("document-sort", "", "diagnose production document sorting and mapped windows")
 	documentCSV := flag.String("document-csv", "", "fresh production CSV search/filter diagnostic")
+	mappedSearch := flag.String("mapped-search-experiment", "", "isolated source-scan/native-map search experiment on frozen CSV")
 	csvAction := flag.String("csv-action", "search-tail", "search-prefix/middle/tail/many/absent, search-text-tail/absent or filter-none/one-percent/half/all")
 	fullSortOracle := flag.Bool("document-sort-full-oracle", false, "verify every sorted source coordinate and cell after timing")
 	sortedSearch := flag.Bool("document-sort-search", false, "measure tail-only and absent whole-cell searches on the complete sorted view")
@@ -86,6 +87,10 @@ func main() {
 		}
 		if *documentSort != "" {
 			result, err = documentSortCSV(ctx, *documentSort, *keys, manifest, *fullSortOracle, *sortedSearch, *sortedSearchProfile)
+			break
+		}
+		if *mappedSearch != "" {
+			result, err = mappedSearchExperiment(ctx, *mappedSearch, *root, *csvAction, manifest)
 			break
 		}
 		if *documentCSV != "" {

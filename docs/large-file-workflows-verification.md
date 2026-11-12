@@ -2121,6 +2121,118 @@ Retained-code regressions:
 - Both retained full-run artifacts' 117 source hashes match the final tested
   source files. `git diff --check` passed. No LQ/LQP gate is accepted by this slice.
 
+## Sorted-View Search Mapping Experiment (2026-11-12)
+
+Production sorted search still reads source rows in mapped order and retains the
+87.198/87.078 s C10 tail/absent failures above. This checkpoint changes only the
+opt-in workflow probe, not `pkg/document`, `pkg/queryview` or the UI.
+
+`-mapped-search-experiment` evaluates sequential CSV scanning followed by native
+reordering of matched source/column coordinates. It builds a private disk table
+of source IDs and view positions from the frozen three-key fixture oracle.
+**This map is generated, not an output of production sorting.** Map construction
+is timed separately; no arithmetic sum here is a real first-use application run.
+The source matcher is an isolated standard-library CSV/exact/contains loop, not
+the full application matcher, encoding/long-record pipeline or XLSX reader.
+
+### Failed First Variant
+
+The original single `JOIN ... ORDER BY` result completed the C10 one-match case
+in 21.784 s but failed the many-match case with a native out-of-memory error
+(`127.7 MiB/128.0 MiB used`). The serial matrix stopped at that failure; its
+unrun C10 absent/text cases are not counted as passes. Both owned scratch roots
+were cleaned after the success/failure. Artifacts are
+`workflow-c10-native-map-search-{tail,many}-full-1.json`.
+
+The first complete-map oracle also requested all 50 million two-integer rows
+in one driver result. Inspection of the installed duckdb-go v2.5.6 execution path
+shows materialized pending results. The C10 tail process peaked at 878.328 MiB,
+including that oracle, not just the query. DuckDB's
+[out-of-memory guidance](https://duckdb.org/docs/1.4/guides/troubleshooting/oom_errors)
+notes the interaction of blocking operators and recommends breaking queries into
+stages. The engine buffer limit is not a whole-process RSS guarantee.
+
+### Retained Experiment
+
+- Keep the existing native dependency, 128 MiB buffer and one engine thread.
+  Create a spillable joined table, drop input matches, then create an ordered
+  table and drop the joined table. Do not return the full join through the driver.
+- Read results in position ranges bounded by both rows and declared column count:
+  no more than 1,048,576 triples per result under the one-match-per-cell invariant.
+  The complete-map oracle reads at most 262,144 pairs per query, with independent
+  count, coordinate and uniqueness checks. No map rows are skipped for speed.
+- Query timing includes connection setup, full source scan/close, match staging,
+  association, ordering, RowLog publication/writer close and native close.
+  It excludes map construction and all correctness oracles/source hashes. The
+  old first variant stopped its timer before deferred native/source close and
+  is not an identical timing boundary.
+- The attached map is read-only during queries. External access and extension
+  autoload/install remain disabled after attaching owned storage. Map-building
+  allows only its exact private database and known WAL sidecar paths. The
+  installed engine's [question-mark WAL path issue](https://github.com/duckdb/duckdb/issues/27667)
+  requires this experiment to reject a `?` in its **cache database path before
+  I/O**; source filenames containing `?`, quotes and Unicode remain valid. This
+  guard is not a new product filename or size restriction. A production adapter
+  must preserve existing behavior for arbitrary supported cache/source paths.
+
+Retained artifacts:
+`workflow-{c1,c10}-native-map-staged-{action}-full-1.json`, each from a fresh process
+in a serial ten-run matrix. Query time is separate from map-build time below.
+
+| Fixture | Action | Query s | Map Build s | Exact Matches | Peak Process RSS MiB |
+| --- | --- | --- | --- | --- | --- |
+| C1 | search-tail | 2.161 | 0.678 | 1 | 74.609 |
+| C1 | search-many | 2.344 | 0.665 | 416,667 | 104.906 |
+| C1 | search-absent | 2.125 | 0.669 | 0 | 73.781 |
+| C1 | search-text-tail | 4.003 | 0.669 | 1 | 78.328 |
+| C1 | search-text-absent | 4.079 | 0.681 | 0 | 81.984 |
+| C10 | search-tail | 21.982 | 6.619 | 1 | 101.891 |
+| C10 | search-many | 27.681 | 6.602 | 4,166,667 | 342.375 |
+| C10 | search-absent | 21.868 | 6.603 | 0 | 102.063 |
+| C10 | search-text-tail | 40.978 | 6.636 | 1 | 107.500 |
+| C10 | search-text-absent | 41.946 | 6.668 | 0 | 102.891 |
+
+Whole-cell `search-tail` targets the last row of the generated sorted view;
+all-column `search-text-tail` retains the frozen source-tail text query. Both
+scan the complete source and verify all returned coordinates and visible order.
+Every map row is independently checked. Map files are 1,585,152 bytes for C1 and
+13,119,488 bytes for C10; full-map oracles take 0.275-0.281 / 2.654-2.678 s.
+The 25 ms RSS sampler covers build, oracle and query, with maximum observed gap
+35.938 ms. The largest sampled scratch peaks are 711,372,823 logical and
+736,018,432 allocated bytes. Across the matrix, maximum scratch sampling gap is
+254.617 ms; sampled peaks remain lower bounds, not exact high-water proofs.
+All ten runs end with zero owned scratch files/bytes and removed empty roots.
+All 119 source-file hashes per retained artifact match the tested code.
+
+An earlier staged C10 many-match run, before the final count-oracle/metrics
+refactor, took 27.953 s plus 6.712 s map build and peaked at 377.641 MiB. It is
+retained as `workflow-c10-native-map-staged-many-1.json`, not discarded to select
+the lower RSS result. None of these are three-repeat or real-server/renderer
+acceptance trials. Pre/post source hashes warm filesystem data; they are not
+cold-filesystem measurements.
+
+Focused tests cover independent random mappings, every result past 10,000,
+multi-column ordering over 1,190,017 included cells while excluding other source
+rows, native page bounds, unchanged source/map hashes, denied external reads and
+map mutations, precancellation, corrupt/missing/duplicate map records, and result
+closure after a visitor failure. Mid-query cancellation, progressive publication,
+document/source/sheet/view invalidation and complete XLSX behavior still require
+production integration tests.
+
+After the serial matrix finished, `go test ./tests/large-workflows -count=1`
+passed (4.665 s), the focused `TestMappedSearch` race run passed (15.323 s), and
+`go vet ./tests/large-workflows` passed. The existing Darwin `LC_DYSYMTAB` linker
+warning remains; native C/C++ is not race-instrumented. No UI files or product
+packages changed, so this experiment does not claim a new browser acceptance run.
+
+The next implementation slice must reuse the application parser/matcher, retain
+an immediately published sorted-view prefix, report honest source-scan/reorder
+progress, and keep job/view/source ownership and cancellation intact. Map work
+must be charged to the action that creates it; neither a prebuilt fixture map nor
+the isolated matcher can substitute for the unchanged first-use gates. Sparse
+filtered views also need comparison before replacing their mapped scan strategy.
+No LQ/LQP item is accepted by this experiment.
+
 ## Environment and Pending Acceptance
 
 Only generated data and ignored `.cache/large-workflows/` artifacts were used.
@@ -2155,6 +2267,10 @@ A later read-only recheck on 2026-11-12 returned 163,297,710,080 bytes immediate
 free (about 163.3 GB / 152 GiB), independently exceeding the 60 GiB test reserve.
 The cleanup request remains withdrawn. No reclaimable-space estimate is needed
 to claim that this sample has sufficient immediately free space.
+
+The later mapped-search checkpoint's read-only `df -h` recheck reported 125 GiB
+immediately available before and after its completed matrix, still above the
+60 GiB test reserve. No request to clear user files is reinstated.
 
 All LQ-01 through LQ-12 and LQP-01 through LQP-08 remain **pending**. The goal
 remains active; do not stop at these feasibility results or call browsing alone

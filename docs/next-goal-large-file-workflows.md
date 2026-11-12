@@ -19,6 +19,15 @@ verified all 50 million rows/cells; peak process RSS was 694.750 MiB. This is no
 yet the real-server/small-tab acceptance setup. Mapped windows now share one source
 handle per page; full C10 row/cell verification fell from 1,098.165 to 198.062 s.
 Sorted tail/absent search remains slow at 87.198/87.078 s and is not accepted.
+An isolated sequential-scan/native-position-map experiment now passes all ten
+C1/C10 tail, many, absent and default all-column text workloads. Query-only times
+are 2.125-4.079 s for C1 and 21.868-41.946 s for C10, with separately measured
+map construction of 0.665-0.681 / 6.602-6.668 s. C10 peak process RSS is at most
+342.375 MiB in the retained matrix. The initial combined join/sort exhausted its
+128 MiB native budget; staged operators and bounded result reads resolved that
+measured failure. This is not the production matcher, sort, lifecycle or UI path.
+Production integration and its first-use/progressive/cancellation gates remain
+pending; adding these isolated timings cannot establish an end-to-end pass.
 Fresh CSV source-search/filter diagnostics also exist for C1/C10, including
 default all-column text search. Sorted-view scans, repeated browser/resource
 acceptance and the full XLSX matrix remain pending; no gate is accepted here.
