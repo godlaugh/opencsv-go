@@ -1,13 +1,17 @@
 package csvcore
 
 import (
+	"bytes"
 	"context"
 	"encoding/csv"
 	"errors"
 	"io"
 	"reflect"
+	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 type mappedTestReader struct {
@@ -181,5 +185,134 @@ func TestRowStoreMappedRowsPreserveSparseCellsAndSnapshots(t *testing.T) {
 	cancel()
 	if _, err := store.ReadRows(cancelled, prefix, ids); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
+	}
+}
+
+type heldMappedReader struct {
+	source  io.ReaderAt
+	ctx     context.Context
+	gate    <-chan struct{}
+	entered chan struct{}
+	end     int64
+	active  atomic.Int32
+	peak    atomic.Int32
+	bytes   atomic.Int64
+}
+
+func (reader *heldMappedReader) ReadAt(data []byte, offset int64) (int, error) {
+	active := reader.active.Add(1)
+	defer reader.active.Add(-1)
+	for peak := reader.peak.Load(); active > peak; peak = reader.peak.Load() {
+		if reader.peak.CompareAndSwap(peak, active) {
+			break
+		}
+	}
+	if offset < 0 || offset+int64(len(data)) > reader.end {
+		return 0, errors.New("read past published bytes")
+	}
+	if reader.gate != nil {
+		select {
+		case reader.entered <- struct{}{}:
+		default:
+		}
+		select {
+		case <-reader.gate:
+		case <-reader.ctx.Done():
+			return 0, reader.ctx.Err()
+		}
+	}
+	n, err := reader.source.ReadAt(data, offset)
+	reader.bytes.Add(int64(n))
+	return n, err
+}
+
+func TestProgressiveMappedRowsSparseBoundsAndBlockedCancellation(t *testing.T) {
+	var buffer bytes.Buffer
+	buffer.WriteString("\ufeff")
+	writer := csv.NewWriter(&buffer)
+	var oracle [][]string
+	for row := 0; row < 257; row++ {
+		cells := []string{strconv.Itoa(row), "line\nbreak,\"quoted\"\u4e2d\u6587"}
+		if err := writer.Write(cells); err != nil {
+			t.Fatal(err)
+		}
+		oracle = append(oracle, cells)
+	}
+	writer.Flush()
+	if err := writer.Error(); err != nil {
+		t.Fatal(err)
+	}
+	data := strings.TrimSuffix(buffer.String(), "\n")
+	metadata := progressiveMetadata(data, ',')
+	index, err := BuildProgressiveIndex(context.Background(), io.NopCloser(strings.NewReader(data)), metadata, ProgressiveIndexOptions{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []int
+	var expectedBytes int64
+	for row := index.Rows - 1; row >= 0; row -= 2 {
+		ids = append(ids, row)
+		begin, _ := index.offset(row)
+		end := index.IndexedBytes
+		if row+1 < index.Rows {
+			end, _ = index.offset(row + 1)
+		}
+		expectedBytes += end - begin
+	}
+	ids = append(ids, 0)
+	firstEnd, _ := index.offset(1)
+	expectedBytes += firstEnd
+	for _, cancelRead := range []bool{false, true} {
+		t.Run(strconv.FormatBool(cancelRead), func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			gate := make(chan struct{})
+			reader := &heldMappedReader{source: strings.NewReader(data), ctx: ctx, gate: gate, entered: make(chan struct{}, 1), end: index.IndexedBytes}
+			type result struct {
+				rows [][]string
+				err  error
+			}
+			done := make(chan result, 1)
+			go func() { rows, err := ReadProgressiveRows(ctx, reader, metadata, index, ids); done <- result{rows, err} }()
+			select {
+			case <-reader.entered:
+			case <-time.After(5 * time.Second):
+				t.Fatal("bounded read did not start")
+			}
+			if reader.active.Load() != 1 || reader.peak.Load() != 1 {
+				t.Fatal("unexpected parallelism", reader.active.Load(), reader.peak.Load())
+			}
+			if cancelRead {
+				cancel()
+			} else {
+				close(gate)
+			}
+			select {
+			case result := <-done:
+				if reader.active.Load() != 0 || reader.peak.Load() > 1 {
+					t.Fatal("mapped read returned with an active source read")
+				}
+				if cancelRead {
+					if !errors.Is(result.err, context.Canceled) || result.rows != nil {
+						t.Fatal("cancelled mapping published data", result.err)
+					}
+					return
+				}
+				if result.err != nil || len(result.rows) != len(ids) || reader.bytes.Load() != expectedBytes {
+					t.Fatal("mapped bytes/count differ", result.err, reader.bytes.Load(), expectedBytes)
+				}
+				for position, id := range ids {
+					if !reflect.DeepEqual(result.rows[position], oracle[id]) {
+						t.Fatalf("mapped row %d: %q != %q", id, result.rows[position], oracle[id])
+					}
+				}
+			case <-time.After(time.Second):
+				t.Fatal("mapped read did not return promptly")
+			}
+		})
+	}
+	reader := &heldMappedReader{source: strings.NewReader(data[:len(data)-8]), end: index.IndexedBytes}
+	if rows, err := ReadProgressiveRows(context.Background(), reader, metadata, index, ids); !errors.Is(err, ErrIndexSourceChanged) || rows != nil || reader.active.Load() != 0 {
+		t.Fatal("failed mapped read published data or left active reads", err)
 	}
 }

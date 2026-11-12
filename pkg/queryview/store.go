@@ -17,7 +17,7 @@ import (
 	duckdb "github.com/duckdb/duckdb-go/v2"
 )
 
-const NativeMemoryLimitBytes = 256 << 20
+const NativeMemoryLimitBytes = 128 << 20
 const nativeAppendBatchBytes = 2 << 20
 
 type EngineInfo struct {

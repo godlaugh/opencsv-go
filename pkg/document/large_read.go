@@ -490,6 +490,57 @@ func (manager *Manager) largeWindowContextError(ctx context.Context, id string, 
 }
 
 func (manager *Manager) ReadLargeWindow(ctx context.Context, id string, generation uint64, start, count int) (LargeWindow, error) {
+	return manager.readLargeSourceWindow(ctx, id, generation, func(ctx context.Context, source io.ReaderAt, metadata csvcore.FileMetadata, index csvcore.ProgressiveIndex, store *csvcore.RowStore) (csvcore.ProgressiveWindow, error) {
+		if store != nil {
+			return store.Window(ctx, index, start, count)
+		}
+		return csvcore.ReadProgressiveWindow(ctx, source, metadata, index, start, count)
+	})
+}
+
+func (manager *Manager) readLargeMappedWindow(ctx context.Context, id string, generation uint64, rows []int) (LargeWindow, error) {
+	return manager.readLargeSourceWindow(ctx, id, generation, func(ctx context.Context, source io.ReaderAt, metadata csvcore.FileMetadata, index csvcore.ProgressiveIndex, store *csvcore.RowStore) (csvcore.ProgressiveWindow, error) {
+		window := csvcore.ProgressiveWindow{RecordWindow: csvcore.RecordWindow{TotalRows: index.Rows}}
+		var decodedBytes int64
+		for position := 0; position < len(rows); {
+			count := len(rows) - position
+			var records [][]string
+			var err error
+			for {
+				if store != nil {
+					records, err = store.ReadRows(ctx, index, rows[position:position+count])
+				} else {
+					records, err = csvcore.ReadProgressiveRows(ctx, source, metadata, index, rows[position:position+count])
+				}
+				if !errors.Is(err, csvcore.ErrIndexWindowLimit) || count == 1 {
+					break
+				}
+				count = max(1, count/2)
+			}
+			if err != nil {
+				return csvcore.ProgressiveWindow{}, err
+			}
+			if len(records) != count {
+				return csvcore.ProgressiveWindow{}, ErrIncompleteSource
+			}
+			for _, record := range records {
+				for _, value := range record {
+					decodedBytes += int64(len(value))
+				}
+			}
+			if decodedBytes > csvcore.MaxProgressiveWindowBytes {
+				return csvcore.ProgressiveWindow{}, csvcore.ErrIndexWindowLimit
+			}
+			window.Rows = append(window.Rows, records...)
+			position += count
+		}
+		window.SourceRows = rows
+		return window, nil
+	})
+}
+
+// Contiguous and mapped windows share source ownership and generation checks.
+func (manager *Manager) readLargeSourceWindow(ctx context.Context, id string, generation uint64, read func(context.Context, io.ReaderAt, csvcore.FileMetadata, csvcore.ProgressiveIndex, *csvcore.RowStore) (csvcore.ProgressiveWindow, error)) (LargeWindow, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -546,12 +597,7 @@ func (manager *Manager) ReadLargeWindow(ctx context.Context, id string, generati
 	if file != nil && manager.windowSource != nil {
 		source = manager.windowSource(ctx, file)
 	}
-	var window csvcore.ProgressiveWindow
-	if store != nil {
-		window, err = store.Window(ctx, index, start, count)
-	} else {
-		window, err = csvcore.ReadProgressiveWindow(ctx, source, metadata, index, start, count)
-	}
+	window, err := read(ctx, source, metadata, index, store)
 	if err := manager.largeWindowContextError(ctx, id, large); err != nil {
 		return LargeWindow{}, err
 	}

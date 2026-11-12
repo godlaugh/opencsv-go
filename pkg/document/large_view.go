@@ -385,45 +385,22 @@ func (manager *Manager) ReadLargeViewWindow(ctx context.Context, identity QueryI
 			ids = append(ids, int64(source))
 		}
 	}
-	bytes := 0
-	for pos := 0; pos < len(ids); {
-		end := pos + 1
-		direction := int64(1)
-		if end < len(ids) && ids[end] == ids[pos]-1 {
-			direction = -1
+	if len(ids) > 0 {
+		sources := make([]int, len(ids))
+		for position, id := range ids {
+			if id < 0 || int64(int(id)) != id {
+				return window, ErrIncompleteSource
+			}
+			sources[position] = int(id)
 		}
-		for end < len(ids) && ids[end] == ids[end-1]+direction {
-			end++
-		}
-		first := ids[pos]
-		if direction < 0 {
-			first = ids[end-1]
-		}
-		part, err := manager.ReadLargeWindow(ctx, identity.DocumentID, identity.Generation, int(first), end-pos)
+		part, err := manager.readLargeMappedWindow(ctx, identity.DocumentID, identity.Generation, sources)
 		if err != nil {
 			return window, err
 		}
-		if len(part.Rows) != end-pos {
+		if len(part.Rows) != len(ids) {
 			return window, ErrIncompleteSource
 		}
-		for _, record := range part.Rows {
-			for _, value := range record {
-				bytes += len(value)
-			}
-		}
-		if int64(bytes) > csvcore.MaxProgressiveWindowBytes {
-			return window, csvcore.ErrIndexWindowLimit
-		}
-		if direction > 0 {
-			window.Rows = append(window.Rows, part.Rows...)
-			window.SourceRows = append(window.SourceRows, part.SourceRows...)
-		} else {
-			for index := len(part.Rows) - 1; index >= 0; index-- {
-				window.Rows = append(window.Rows, part.Rows[index])
-				window.SourceRows = append(window.SourceRows, part.SourceRows[index])
-			}
-		}
-		pos = end
+		window.Rows, window.SourceRows = part.Rows, part.SourceRows
 	}
 	if _, err := manager.LargeViewStatus(identity); err != nil {
 		return window, err

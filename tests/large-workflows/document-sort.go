@@ -10,6 +10,7 @@ import (
 	"io"
 	"math/rand"
 	"os"
+	"runtime/pprof"
 	"sort"
 	"strconv"
 	"time"
@@ -86,7 +87,10 @@ func frozenSourceHash(ctx context.Context, path string, manifest workflowprobe.C
 	return nil
 }
 
-func documentSortCSV(ctx context.Context, path string, keys int, manifest workflowprobe.CSVManifest, fullOracle, sortedSearch bool) (_ map[string]any, resultErr error) {
+func documentSortCSV(ctx context.Context, path string, keys int, manifest workflowprobe.CSVManifest, fullOracle, sortedSearch bool, profilePath string) (_ map[string]any, resultErr error) {
+	if profilePath != "" && !sortedSearch {
+		return nil, errors.New("search CPU profiling requires sorted-view searches")
+	}
 	if err := manifest.Validate(); err != nil {
 		return nil, err
 	}
@@ -231,7 +235,7 @@ func documentSortCSV(ctx context.Context, path string, keys int, manifest workfl
 	reuseMs := time.Since(reuseStarted).Seconds() * 1000
 	var searches []map[string]any
 	if sortedSearch {
-		searches, err = probeSortedSearch(ctx, manager, *status.Result, oracle(manifest.Rows-1))
+		searches, err = probeSortedSearch(ctx, manager, *status.Result, oracle(manifest.Rows-1), profilePath)
 		if err != nil {
 			return nil, err
 		}
@@ -240,6 +244,7 @@ func documentSortCSV(ctx context.Context, path string, keys int, manifest workfl
 		return nil, err
 	}
 	return map[string]any{"experiment": "document-global-sort", "acceptance": false, "fixture": manifest.Fixture,
+		"cpuProfiled": profilePath != "", "searchCPUProfile": profilePath,
 		"source": path, "sourceBytes": manifest.SourceBytes, "sourceSHA256": manifest.SourceSHA256, "keys": keys, "rows": manifest.Rows,
 		"orderedRowIDsSHA256":  outputDigest,
 		"sourceVerificationMs": hashMs, "previewMs": previewMs, "indexMs": indexMs, "prepareMs": preparedMs, "sealMs": totalMs - preparedMs,
@@ -250,7 +255,20 @@ func documentSortCSV(ctx context.Context, path string, keys int, manifest workfl
 		"timingScope": "fresh document manager; sort submitted immediately after preview, includes pending index work, native setup, projected keys, seal and publication; source hashes outside timing; not cold filesystem or browser acceptance"}, nil
 }
 
-func probeSortedSearch(ctx context.Context, manager *document.Manager, view document.LargeViewStatus, lastSource int64) ([]map[string]any, error) {
+func probeSortedSearch(ctx context.Context, manager *document.Manager, view document.LargeViewStatus, lastSource int64, profilePath string) (_ []map[string]any, resultErr error) {
+	if profilePath != "" {
+		file, err := os.OpenFile(profilePath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+		if err != nil {
+			return nil, err
+		}
+		if err := pprof.StartCPUProfile(file); err != nil {
+			return nil, errors.Join(err, file.Close())
+		}
+		defer func() {
+			pprof.StopCPUProfile()
+			resultErr = errors.Join(resultErr, file.Close())
+		}()
+	}
 	var results []map[string]any
 	for _, sample := range []struct {
 		name, query string

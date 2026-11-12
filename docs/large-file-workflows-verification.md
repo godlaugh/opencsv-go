@@ -1994,6 +1994,133 @@ These correctness regressions ran after the serial natural diagnostics. No
 visible browser, physical input, system clipboard or display change was used.
 All LQ/LQP gates remain pending; the full goal and final trial guide are not done.
 
+## Mapped Windows and Sort Memory Follow-up
+
+The next slice keeps source ownership unchanged but moves it outside a mapped
+window's per-run loop. Every requested filtered/sorted page now opens/checks/closes
+one source handle, uses the existing mapped-row parser, and restores all source
+coordinates. Contiguous and mapped windows share one lifecycle implementation.
+The 4 MiB raw subpage, 4 MiB complete decoded-value and 4,096-row limits remain.
+Raw-page splitting permits sparse quoted records whose raw bytes exceed 4 MiB but
+whose complete decoded values fit. No partial values are published on failure.
+
+New tests cover one source descriptor for 160 sparse rows, exact cells/order,
+same-size modification, truncation, descriptor closure, raw-page splitting and
+aggregate decoded-byte rejection. Additional CSV-core coverage includes reversed
+sparse rows, duplicate BOM headers, quoted/multiline/Unicode cells, no trailing
+newline, exact selected-byte counts, a blocked cancellable read and truncation.
+The dedicated workflow target includes the new mapped-window tests.
+
+The initial oversized-quote test failed at the existing preview-response limit,
+before reaching its intended window checks. Its fixture now has 160 small prefix
+rows followed by the quoted rows, so it tests mapped-page budgets independently.
+That fixture correction does not resolve or waive the long-record/preview gate.
+
+### Diagnostic Alternatives
+
+The opt-in `-document-sort-search-profile` writes an exclusive CPU profile around
+only the sorted searches, not preparation or oracle validation. Results label
+`cpuProfiled` and the profile path; profiled runs are not natural timing evidence.
+The C1 profile (`workflow-c1-sorted-search-profile-128.json`,
+`sorted-search-128-before.cpu`) measured 9.000/8.996 s for tail/absent searches.
+About 69.8% of sampled CPU was in `pread`-related syscalls, including source and
+paged-index reads. This identified a random-read cost, not a CSV-parser bottleneck.
+
+Several bounded candidates were tested serially, then rejected:
+
+| Candidate | C1 Sort | Sorted Tail / Absent | Window P95 | Peak Process RSS |
+| --- | --- | --- | --- | --- |
+| Four parallel source reads, 1,024-row search pages | 14.054 s | 8.204 / 8.270 s | 3.719 ms | 281.359 MiB |
+| Mapped windows plus four reads and 4,096-row search pages | 14.050 s | 9.567 / 9.341 s | 0.440 ms | 269.078 MiB |
+| Mapped windows plus serial buffered reads, 1,024-row search pages | 13.996 s | 8.122 / 8.101 s | 0.493 ms | 249.672 MiB |
+
+Artifacts are `workflow-c1-parallel-sorted-1.json`,
+`workflow-c1-mapped-page-1.json` and `workflow-c1-mapped-serial-1.json` respectively.
+The middle candidate verified all five million rows/cells in 17.862 s and produced
+the unchanged ordered-ID digest
+`d8f0f2eb0d4fba520965283f8d3531e3fd704d68a8909f558abf88e7f9085dd1`.
+The other two checked 200 seeded windows, not the complete output. All searches
+checked exact final counts and source/view coordinates. None establishes a search
+pass: all exceed eight seconds. Four-way reads, larger search pages and the extra
+raw buffer were removed; production retains its previous serial parser and
+1,024-row search pages. Only shared per-window ownership is retained from these
+reader experiments. All original source hashes remained unchanged.
+
+The preliminary 128 MiB C10 run (`workflow-c10-three-128-candidate.json`) took
+166.630 s, with 744.609 MiB peak process RSS and 21.392 ms window P95. It checked
+200 seeded windows only, so it was not accepted as complete output verification.
+This candidate motivated a separate retained-code full C10 run; the intermediate
+256 MiB full result remains recorded above rather than being rewritten.
+
+### Retained C10 Result
+
+`workflow-c10-mapped-128-full-1.json` uses the retained serial parser, 1,024-row
+search pages, shared mapped-window ownership and 128 MiB native buffer setting.
+It ran on AC power (98%, charging), with approximately 125 GiB immediately free
+before starting, no competing tests/builds and no visible browser. Go remained
+1.24.5. The runner records source hashes, the dirty-worktree baseline, binary
+metadata and process ownership. The frozen source hash is checked before and
+after; that pre-read warms filesystem data and is not called a cold-filesystem run.
+
+- API preview: 21 ms; complete index: 29.194 s.
+- Preparation: 109.369 s; ordering/seal/publication: 48.266 s; total: **157.635 s**.
+- All **50,000,000** data rows, all 16 cells per row and every source coordinate
+  matched the independent algebraic oracle in 198.062 s. The complete ordered-ID
+  digest remains `3608e5dc826918a47989c955281ae8170c7b9e85c1a81500e9830dc41d329bc7`.
+- 200 seeded 160-row windows: P95 **17.169 ms**, maximum 20.752 ms; identical-query
+  first-page reuse: 0.564 ms. P95 is higher than the previous 256 MiB run's 3.621 ms,
+  despite lower per-window ownership overhead. This variation is not discarded.
+- Peak process RSS: **694.750 MiB**, idle 17.391 MiB, increase 677.359 MiB. The
+  continuous 25 ms sampler's maximum observed gap was 40.885 ms. Peak RSS is
+  286.969 MiB lower than the recorded 256 MiB full run, while sort latency is higher.
+- Sampled scratch peaks: 8,689,779,720 logical bytes, 8,735,408,128 allocated bytes,
+  including 8,289,779,712 spill bytes. Maximum scratch-sampling gap: 254.236 ms.
+  These sampled peaks are lower bounds, not an exact disk high-water guarantee.
+  After close there were zero files/bytes and the empty owned root was removed.
+- Sorted tail search: **87.198 s**; absent search: **87.078 s**. Both scanned the
+  entire 50-million-row view with exact counts/coordinates, but exceed 60 seconds.
+  The mapped-window improvement is not represented as a sorted-search speedup.
+
+The retained 128 MiB setting has passed this complete-output feasibility check;
+the fixed RSS, disk, browser and three-natural-repeat gates are unchanged. This
+run has no renderer or small editable tab. No LQ/LQP item is accepted here.
+
+### Retained C1 Result
+
+The separate retained-code C1 run (`workflow-c1-mapped-128-full-1.json`) took
+14.012 s (10.520 s preparation, 3.492 s seal), with a 21 ms API preview and
+2.846 s complete index. All five million rows/cells and source coordinates passed
+in 17.646 s with the same C1 ordered-ID digest recorded above. The 200-window
+P95 was **0.477 ms**, maximum 0.759 ms, and reused-query first page 0.563 ms.
+Peak process RSS was 253.406 MiB (idle 17.172, increase 236.234), maximum RSS gap
+35.541 ms, and sampled logical scratch peak 552,425,992 bytes. Sorted tail/absent
+searches remained **8.445/8.484 s**, not passes against eight seconds.
+
+A final audit of all seven new diagnostic artifacts found unchanged source
+hashes, zero after-close owned scratch files/bytes, and all seven empty scratch
+roots removed. This is per-process cleanup evidence, not the required same-server
+five-cycle/restart or real browser-upload resource matrix. Performance diagnostics
+finished before the following regression tests; no competing test CPU was used.
+
+Retained-code regressions:
+
+- `go test ./... -count=1` passed all packages, including document 31.459 s,
+  appserver 10.138 s, queryview 11.516 s and workflow diagnostics 9.238 s.
+- Focused race checks across CSV core, native queryview and document mapped/view/
+  sort/read lifecycles passed (1.520 / 6.192 / 56.326 s). The existing Darwin
+  `LC_DYSYMTAB` linker warning remains. Native C/C++ is not race-instrumented.
+- All 31 scratch-sampler, desktop-policy, large-view-controller and saved-filter
+  Node tests passed. Existing Node module-type warnings were not hidden or fixed
+  through unrelated package metadata changes.
+- Explicit-background `mapped-window-checkpoint` Playwright run: **17 passed**,
+  zero skipped, unexpected or flaky cases, 246.267 s. Covers all ordering modes,
+  CSV/UTF-16/XLSX filtered and sorted windows, English/Chinese flows, stable ties,
+  saved replay, high-cardinality checklist paging, cancellation, stale responses,
+  source invalidation and worksheet isolation. No visible browser, physical input,
+  system clipboard permission or display change was used.
+- Both retained full-run artifacts' 117 source hashes match the final tested
+  source files. `git diff --check` passed. No LQ/LQP gate is accepted by this slice.
+
 ## Environment and Pending Acceptance
 
 Only generated data and ignored `.cache/large-workflows/` artifacts were used.

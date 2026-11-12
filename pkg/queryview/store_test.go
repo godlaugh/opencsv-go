@@ -51,7 +51,7 @@ func TestNativeExactStableOrderAndSourceSafeCleanup(t *testing.T) {
 			t.Fatal("unbounded native window admitted")
 		}
 	}
-	if info := store.Info(); info.Name != "duckdb" || info.Version == "" || info.MemoryLimitBytes != 256<<20 || info.Threads != 1 {
+	if info := store.Info(); info.Name != "duckdb" || info.Version == "" || info.MemoryLimitBytes != 128<<20 || info.Threads != 1 {
 		t.Fatalf("unexpected native engine: %+v", info)
 	}
 	if size, err := store.DiskBytes(); err != nil || size != 6*8 {
@@ -179,7 +179,7 @@ func TestNativeConfigurationIsBoundedAndExternalAccessDisabled(t *testing.T) {
 	values := make([]driver.Value, 5)
 	err = rows.Next(values)
 	err = errors.Join(err, rows.Close())
-	if err != nil || values[0] != "256.0 MiB" || values[1] != int64(1) || values[2] != false || values[3] != false || values[4] != false {
+	if err != nil || values[0] != "128.0 MiB" || values[1] != int64(1) || values[2] != false || values[3] != false || values[4] != false {
 		t.Fatalf("unexpected actual configuration: %v %v", values, err)
 	}
 	if err := store.Close(); err != nil {

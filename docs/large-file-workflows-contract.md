@@ -152,7 +152,7 @@ This is an experiment, not an engine-selection or performance-acceptance result.
 
 Following the comparison and explicit user approval on 2026-11-11, `queryview.New`
 now uses DuckDB; `NewSQLite` retains the baseline. The native sort builder uses a
-256 MiB buffer-manager budget, one worker, private spill storage and approximately
+128 MiB buffer-manager budget, one worker, private spill storage and approximately
 2 MiB commit batches. The buffer setting is not a total RSS guarantee. Engine
 external access and extension loading are disabled after private spill setup.
 Failed builds cannot be reused or published. A successful seal joins/releases
@@ -162,8 +162,11 @@ described below; ordinary UI integration now follows that contract. The complete
 resource/latency gates remain.
 
 The original 64 MiB setting passed C1 feasibility but failed the actual C10
-three-key ordering phase after preparing all 50 million rows. The 256 MiB
-setting is a bounded engine configuration correction, not a change to the
+three-key ordering phase after preparing all 50 million rows. The intermediate
+256 MiB setting completed that workload but approached the process RSS ceiling;
+128 MiB completed a separate full C10 oracle with more process-memory headroom.
+This is still a standalone backend result, not the real-server/small-tab gate. These are
+bounded engine configuration changes, not changes to the
 LQP-07 process RSS budget (idle + 1 GiB), the reading-only 512 MiB budget, or the
 LQP-04 180-second C10 target. Exact result, real RSS and disk-spill measurements
 remain necessary; a memory-limit setting alone does not certify any of them.
@@ -366,8 +369,16 @@ private-candidate path. Identical keys and predicate on the currently accepted,
 same-generation/sheet view reuse that mapping after source validation. Different
 parameters, source generations or worksheets cannot reuse it.
 
-Sorted windows coalesce both ascending and descending contiguous source runs.
-Search, distinct values and a subsequent stable sort now pin one source reader
+Sorted and filtered windows now pin one source handle for the entire requested
+page and use the shared bounded mapped-row reader, rather than reopening and
+revalidating the source for every nonadjacent run. Contiguous and mapped windows
+share the same before/after source checks, epoch ownership and cancellation path.
+Raw subpages remain bounded at 4 MiB; adaptive splitting preserves valid sparse
+pages whose quoted raw bytes exceed that amount, while the complete returned
+page still has the existing 4 MiB decoded-value and 4,096-row limits. Failed or
+stale reads do not publish a partial result.
+
+Search, distinct values and a subsequent stable sort pin one source reader
 and traverse pages of up to 1,024 mapped rows. Within a page, source IDs are ordered
 for physical reads and adjacent source spans are coalesced. The standard CSV parser
 decodes the bounded spans once; XLSX uses its existing normalized binary row store.
