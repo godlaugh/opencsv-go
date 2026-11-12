@@ -4,9 +4,10 @@ import { createReadStream } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { mkdtemp, readFile, readdir, rmdir, stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { test as base, expect, binary, fixture, openFile, cell, snapshot, populatedPixels, editCell } from './helpers.mjs';
+import { test as base, expect, binary, fixture, openFile, cell, snapshot, populatedPixels, editCell, command, clickControl } from './helpers.mjs';
 import { pageRenderer, startMemorySampling, recordPerformance, closeTestDocuments, captureBenchmarkEnvironment } from './large-read-perf-helpers.mjs';
-import { performanceFixtures, performanceRow, searchActions, searchWorkload, filterActions, filterWorkload } from '../large-workflows/performance-oracle.mjs';
+import { performanceFixtures, performanceRow, searchActions, searchWorkload, filterActions, filterWorkload,
+  sortActions, sortWorkload, workbookManifests } from '../large-workflows/performance-oracle.mjs';
 import { startScratchSampler } from '../large-workflows/scratch-sampler.mjs';
 
 const executable = process.env.OPENCSV_PERF_BINARY ? resolve(process.env.OPENCSV_PERF_BINARY) : binary;
@@ -28,10 +29,10 @@ const test = base.extend({
 test.use({ headless: true, permissions: [], trace: 'off', actionTimeout: 30_000 });
 test.beforeEach(async ({ server }) => { await server.restart(); });
 
-async function verifyFiltered(page, server, spec, plan) {
+async function verifyView(page, server, spec, plan) {
   const state = await snapshot(page);
   assert.equal(state.sourceRowCount, plan.count);
-  const digest = createHash('sha256'), size = Buffer.alloc(8);
+  const digest = createHash('sha256'), sources = createHash('sha256'), size = Buffer.alloc(8);
   for (let start = 0; ; start = Math.min(plan.count, start + 1024)) {
     const response = await fetch(`${server.url}/api/view/window`, { method: 'POST',
       headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...identity(state.largeView), start, count: 1024 }) });
@@ -42,10 +43,12 @@ async function verifyFiltered(page, server, spec, plan) {
     assert.equal(result.totalRowsFinal, true);
     assert.equal(result.totalRows, plan.count);
     assert.equal(result.pending, false);
+    assert.deepEqual(identity(result.status), identity(state.largeView));
     for (let index = 0; index < expected.length; index++) {
       assert.deepEqual(result.rows[index], performanceRow(spec, expected[index]));
       size.writeBigUInt64LE(BigInt(expected[index]));
       digest.update(size);
+      sources.update(size);
       for (const value of result.rows[index]) {
         size.writeBigUInt64LE(BigInt(Buffer.byteLength(value)));
         digest.update(size).update(value);
@@ -54,7 +57,28 @@ async function verifyFiltered(page, server, spec, plan) {
     if (start === plan.count) break;
   }
   return { rows: plan.count, cells: plan.count * spec.columns, allRowsAndCells: true, exactEOF: true,
-    sourceAndValuesSHA256: digest.digest('hex') };
+    sourceRowsSHA256: sources.digest('hex'), sourceAndValuesSHA256: digest.digest('hex') };
+}
+
+async function waitSortCompletion(page, spec, plan, started) {
+  await page.waitForFunction(({ count, keys, started }) => {
+    if (document.body.dataset.largeSortState === 'failed') throw new Error(document.querySelector('#largeViewMessage').textContent);
+    const ready = state => state.largeView?.active && state.largeView.state === 'ready' && state.largeView.totalFinal &&
+      state.sourceRowCount === count && state.largeView.processedRows === count + 1 &&
+      ['documentId', 'generation', 'worksheet', 'jobId'].every(key => (state.largeView[key] ?? '') === (started[key] ?? '')) &&
+      state.largeView.viewVersion > started.viewVersion && state.largeView.sortKeys?.length === keys.length &&
+      keys.every((key, index) => Object.entries(key).every(([name, value]) => state.largeView.sortKeys[index][name] === value)) &&
+      state.windowStart === 0 && state.windowEnd >= Math.min(160, count) && !state.loadingWindow;
+    const time = globalThis.__workflowTiming;
+    if (!time.sortPaintPending && !time.queryEnd && ready(__alphaRead())) {
+      time.sortPaintPending = true;
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        if (ready(__alphaRead())) time.queryEnd = performance.now();
+        time.sortPaintPending = false;
+      }));
+    }
+    return Boolean(time.queryEnd);
+  }, { count: spec.rows, keys: plan.keys, started }, { timeout: Math.max(30_000, plan.limitMs * 2) });
 }
 
 async function waitFilterCompletion(page, spec, plan, firstPage, expectedIdentity) {
@@ -154,10 +178,11 @@ async function waitSearchMatch(page, spec, match, recordTiming = false) {
 // This is not the complete LQP matrix. Every action
 // gets its own fresh server/context; result oracles never prepare the timed source.
 for (const spec of performanceFixtures) for (const method of ['path', 'chooser']) {
-  for (const action of [...searchActions, ...filterActions]) for (let run = 1; run <= 3; run++) {
+  for (const action of [...searchActions, ...filterActions, ...sortActions]) for (let run = 1; run <= 3; run++) {
     test(`${spec.label} ${method} ${action} first use run ${run}`, async ({ page, request, server, serverLaunch, browser }, info) => {
       const plan = action.startsWith('search-') ? searchWorkload(spec, action) : null;
-      const filterPlan = plan ? null : filterWorkload(spec, action);
+      const filterPlan = action.startsWith('filter-') ? filterWorkload(spec, action) : null;
+      const sortPlan = action.startsWith('sort-') ? sortWorkload(spec, action) : null;
       const firstFilterPage = filterPlan ? Array.from({ length: filterPlan.firstPageSize }, (_, ordinal) => {
         const source = filterPlan.sourceAt(ordinal);
         return { source, values: performanceRow(spec, source) };
@@ -169,7 +194,7 @@ for (const spec of performanceFixtures) for (const method of ['path', 'chooser']
         expect(oracle.sourceSHA256).toBe(spec.sha256);
       }
       const report = { acceptance: false, fixture: spec, method, action, run, firstRun: run === 1,
-        scope: 'LQP-01/02/03 original-view search/filter first use and first filter pages; sorting and resource/lifecycle gates remain pending',
+        scope: 'LQP-01/02/03/04 original-view search/filter/sort first use; reuse and full resource/lifecycle gates remain pending',
         timing: 'Browser open event to painted correct data and selection; query first-use starts at that selection, includes UI entry, preparation and publication; complete oracle reads follow timing.',
         sourceVerification: 'No source pre-hash or pre-scan; frozen hash checked after measurement. OS cache is not flushed or claimed cold.',
         executable, binarySHA256: await sha256(executable), buildInfo: execFileSync('go', ['version', '-m', executable], { encoding: 'utf8' }),
@@ -178,6 +203,9 @@ for (const spec of performanceFixtures) for (const method of ['path', 'chooser']
         search: plan ? { query: plan.query, options: plan.options, expectedMatches: plan.count } : null,
         filter: filterPlan ? { query: filterPlan.query, expectedRows: filterPlan.count, firstPageSize: filterPlan.firstPageSize,
           firstPageLimitMs: filterPlan.firstPageLimitMs, firstPageScope: filterPlan.firstPageScope } : null,
+        sort: sortPlan ? { keys: sortPlan.keys, expectedRows: sortPlan.count, limitMs: sortPlan.limitMs,
+          submission: 'one normal saved-sort Apply after first screen; semantic keys imported before opening the timed source' } : null,
+        queryStarts: [],
         hostEnvironment: {}, cleanupErrors: [] };
       for (const path of ['tests/ui/large-workflows-perf.spec.mjs', 'tests/ui/large-read-perf-helpers.mjs',
         'tests/ui/helpers.mjs', 'tests/large-workflows/composition-oracle.mjs', 'tests/large-workflows/performance-oracle.mjs',
@@ -186,7 +214,11 @@ for (const spec of performanceFixtures) for (const method of ['path', 'chooser']
         report.webSHA256[path] = await sha256(path);
       }
       const transfers = [], blockPaths = new Set();
-      page.on('request', request => { if (new URL(request.url()).pathname === '/api/upload-open') report.transport.legacyUploads++; });
+      page.on('request', request => {
+        const path = new URL(request.url()).pathname;
+        if (path === '/api/upload-open') report.transport.legacyUploads++;
+        if (/^\/api\/(search|filter|sort)\/start$/.test(path)) report.queryStarts.push({ path, body: request.postDataJSON() });
+      });
       page.on('requestfinished', request => {
         const path = new URL(request.url()).pathname;
         if (/\/api\/sources\/[^/]+\/blocks\/\d+$/.test(path)) transfers.push(request.allHeaders().then(async headers => {
@@ -216,7 +248,7 @@ for (const spec of performanceFixtures) for (const method of ['path', 'chooser']
           }
         }, true);
         document.addEventListener('click', event => {
-          if (event.target.closest?.('#filterButton') && globalThis.__workflowTiming?.interactiveEnd) {
+          if (event.target.closest?.('#filterButton, .saved-sort-chip button') && globalThis.__workflowTiming?.interactiveEnd) {
             globalThis.__workflowTiming.submitted = performance.now();
           }
         }, true);
@@ -238,6 +270,15 @@ for (const spec of performanceFixtures) for (const method of ['path', 'chooser']
       await page.unrouteAll({ behavior: 'wait' });
       report.requestInterceptionDuringMeasurement = false;
       const small = await openFile(page, await fixture(info, 'performance-small.csv', 'id,note\n1,small\n'));
+      if (sortPlan) {
+        await command(page, 'view.importSavedSets');
+        await page.locator('#savedViewImportText').fill(JSON.stringify({ kind: 'opencsv-saved-views', version: 2,
+          sorts: [{ name: action, keys: sortPlan.keys, stable: true }] }));
+        await page.locator('#applySavedViewImportButton').click();
+        await expect(page.locator('body')).toHaveAttribute('data-saved-view-import', '0:1');
+        await clickControl(page, '#gridTabButton');
+        expect(report.queryStarts).toEqual([]);
+      }
       const renderer = await pageRenderer(browser, page, info.outputPath('renderer-before.json'));
       report.renderer = renderer;
       let memory, scratch;
@@ -279,7 +320,7 @@ for (const spec of performanceFixtures) for (const method of ['path', 'chooser']
           const x = state.rowNumberWidth + state.columns.slice(0, column).reduce((sum, item) => sum + item.width, 0) + 20 - state.scrollX;
           await page.locator('#grid').click({ position: { x, y: 15 } });
         }
-        await page.keyboard.press('ControlOrMeta+f');
+        if (!sortPlan) await page.keyboard.press('ControlOrMeta+f');
         if (plan) {
           for (const [name, desired] of [['Case', plan.options.caseSensitive], ['Whole', plan.options.wholeCell], ['Selection', plan.options.column !== undefined]]) {
             const control = page.locator(`#find${name}Button`);
@@ -305,7 +346,7 @@ for (const spec of performanceFixtures) for (const method of ['path', 'chooser']
             globalThis.__workflowTiming.queryEnd = performance.now();
             return true;
           }, { count: plan.count, rows: spec.rows }, { timeout: Math.max(30_000, spec.queryLimitMs * 2) });
-        } else {
+        } else if (filterPlan) {
           await page.locator('#commandInput').fill(filterPlan.query);
           const starting = page.waitForResponse(response => new URL(response.url()).pathname === '/api/filter/start');
           await page.locator('#filterButton').click();
@@ -320,6 +361,23 @@ for (const spec of performanceFixtures) for (const method of ['path', 'chooser']
           expect(report.filter.identity.generation).toBe(report.selectedSource.generation);
           expect(report.filter.identity.worksheet || '').toBe(spec.worksheetPath || '');
           await waitFilterCompletion(page, spec, filterPlan, firstFilterPage, report.filter.identity);
+        } else {
+          const starting = page.waitForResponse(response => new URL(response.url()).pathname === '/api/sort/start');
+          await page.locator('.saved-sort-chip button').first().click();
+          const response = await starting;
+          expect(response.ok()).toBe(true);
+          const options = response.request().postDataJSON().options, started = await response.json();
+          expect(options.filter).toBeUndefined();
+          expect(options.keys.map(({ column, mode, descending }) => ({ column, mode, descending }))).toEqual(sortPlan.keys);
+          expect(report.queryStarts).toHaveLength(1);
+          expect(report.queryStarts[0].path).toBe('/api/sort/start');
+          expect(started.phase).not.toBe('cached');
+          report.sort.sentOptions = options;
+          report.sort.identity = identity(started);
+          expect(started.documentId).toBe(opened.documentId);
+          expect(started.generation).toBe(report.selectedSource.generation);
+          expect(started.worksheet || '').toBe(spec.worksheetPath || '');
+          await waitSortCompletion(page, spec, sortPlan, report.sort.identity);
         }
         report.times = await page.evaluate(() => {
           const time = globalThis.__workflowTiming;
@@ -353,8 +411,28 @@ for (const spec of performanceFixtures) for (const method of ['path', 'chooser']
             await expect(page.locator('#findMatchCount')).toHaveText(`1/${plan.count.toLocaleString('en-US')}`);
             report.navigation = { lastOrdinal: plan.count - 1, wrapToFirst: true };
           }
+        } else if (filterPlan) {
+          report.oracle = await verifyView(page, server, spec, filterPlan);
+          report.oracleMs = performance.now() - verificationStarted;
         } else {
-          report.oracle = await verifyFiltered(page, server, spec, filterPlan);
+          const oracle = sortPlan.prepareOracle();
+          report.sort.oraclePreparationMs = performance.now() - verificationStarted;
+          report.sort.oracleRetainedRowIDs = oracle.retainedRowIDs;
+          report.sort.oracleGroupCount = oracle.groupCount;
+          const firstPage = await snapshot(page, Array.from({ length: Math.min(160, oracle.count) }, (_, index) => index));
+          firstPage.records.forEach((record, index) => {
+            const source = oracle.sourceAt(index);
+            expect(record.source).toBe(source);
+            expect(record.values).toEqual(performanceRow(spec, source));
+          });
+          report.sort.firstPageVerified = true;
+          report.oracle = await verifyView(page, server, spec, oracle);
+          if (spec.format === 'xlsx') {
+            const frozen = workbookManifests[spec.name].actions[action === 'sort-one-key' ? 'sort1' : 'sort3'];
+            expect(report.oracle.rows).toBe(frozen.rows);
+            expect(report.oracle.sourceRowsSHA256).toBe(frozen.sourceRowsSHA256);
+          }
+          expect(report.queryStarts).toHaveLength(1);
           report.oracleMs = performance.now() - verificationStarted;
         }
         report.maxObservedCachedRows = (await snapshot(page)).cacheRows;
@@ -406,7 +484,7 @@ for (const spec of performanceFixtures) for (const method of ['path', 'chooser']
       expect(report.sourceStatUnchanged).toBe(true);
       expect(report.ownedScratchAfterClose).toEqual([]);
       expect.soft(report.times.firstScreenMs, 'LQP-01 first screen').toBeLessThan(spec.firstScreenLimitMs);
-      expect.soft(report.times.firstUseMs, 'LQP-02/03 first use, including UI entry').toBeLessThan(spec.queryLimitMs);
+      expect.soft(report.times.firstUseMs, 'LQP-02/03/04 first use, including UI entry').toBeLessThan(sortPlan?.limitMs ?? spec.queryLimitMs);
       if (action === 'search-prefix') {
         expect(report.times.firstHitFromScreenMs).toBeGreaterThan(0);
         expect.soft(report.times.firstHitFromScreenMs, 'LQP-02 painted prefix hit, including UI entry').toBeLessThan(spec.prefixLimitMs);

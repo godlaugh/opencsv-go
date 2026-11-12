@@ -23,6 +23,8 @@ export const performanceFixtures = [
 
 export const searchActions = ['search-prefix', 'search-middle', 'search-tail', 'search-absent', 'search-many'];
 export const filterActions = ['filter-zero-percent', 'filter-one-percent', 'filter-fifty-percent', 'filter-all'];
+export const sortActions = ['sort-one-key', 'sort-three-key'];
+const sortLimits = { C100: 5000, C1: 20000, C10: 180000, X250: 15000, X1: 90000, XM: 45000, XS: 90000 };
 const mask = (1n << 64n) - 1n;
 function xsShared(index) {
   let value = (BigInt(index + 1) * 0x9e3779b97f4a7c15n) & mask;
@@ -71,6 +73,70 @@ export function filterWorkload(spec, action) {
       if (!Number.isSafeInteger(ordinal) || ordinal < 0 || ordinal >= count) throw new RangeError('filter ordinal out of bounds');
       return sourceAt(ordinal);
     } };
+}
+
+export function sortWorkload(spec, action) {
+  if (!sortActions.includes(action)) throw new Error(`unknown sort workload: ${action}`);
+  if (!sortLimits[spec.name] || !Number.isSafeInteger(spec.rows) || spec.rows <= 0 ||
+      !['csv', 'xlsx'].includes(spec.format) || (spec.format === 'xlsx' && spec.rows > 1048575) ||
+      (spec.name === 'XS' && (!Number.isSafeInteger(spec.sharedStrings) || spec.sharedStrings < spec.rows))) {
+    throw new Error('invalid sort fixture');
+  }
+  const three = action === 'sort-three-key';
+  const descendingID = { column: 0, mode: 'number', descending: true };
+  const keys = !three ? [descendingID] : spec.name === 'XS'
+    ? [{ column: 2, mode: 'date', descending: false }, { column: 3, mode: 'text', descending: false }, descendingID]
+    : [{ column: 1, mode: 'text', descending: false }, { column: 2, mode: 'date', descending: false },
+      spec.format === 'csv' ? descendingID : { column: 7, mode: 'text', descending: false }];
+  return { keys, count: spec.rows, limitMs: sortLimits[spec.name], prepareOracle() {
+    let sourceAt = ordinal => spec.rows - ordinal, retainedRowIDs = 0, groupCount = 0;
+    if (spec.format === 'csv' && three) {
+      const groups = [];
+      let total = 0;
+      for (const segment of [0, 1, 10, 11, 2, 3, 4, 5, 6, 7, 8, 9]) for (let day = 0; day < 28; day++) {
+        for (let residue = 0; residue < 84; residue++) {
+          if (residue % 12 !== segment || residue % 28 !== day || residue + 1 > spec.rows) continue;
+          const first = residue + 1, count = Math.floor((spec.rows - first) / 84) + 1;
+          total += count;
+          groups.push({ first, end: total });
+        }
+      }
+      if (total !== spec.rows) throw new Error('sort oracle count differs');
+      groupCount = groups.length;
+      sourceAt = ordinal => {
+        let low = 0, high = groups.length;
+        while (low < high) {
+          const middle = Math.floor((low + high) / 2);
+          if (groups[middle].end <= ordinal) low = middle + 1;
+          else high = middle;
+        }
+        return groups[low].first + (groups[low].end - ordinal - 1) * 84;
+      };
+    } else if (spec.format === 'xlsx' && (three || spec.name !== 'XS')) {
+      // At most 4 MiB in the test driver, allocated only after product timing.
+      const rows = Uint32Array.from({ length: spec.rows }, (_, index) => index + 1);
+      const id = row => ((row - 1) * 104729 + 31) % spec.rows + 1;
+      const marker = row => row === 1 ? 'prefix-hit' : row === spec.rows / 2 ? 'middle-hit'
+        : row === spec.rows ? 'tail-hit' : row % 5 ? 'ordinary' : 'many-hit';
+      rows.sort((left, right) => {
+        if (!three) return id(right) - id(left);
+        if (spec.name === 'XS') {
+          return (left - 1) % 28 - (right - 1) % 28 ||
+            (left * 37 + 3 * 7919) % spec.sharedStrings - (right * 37 + 3 * 7919) % spec.sharedStrings || right - left;
+        }
+        const group = (left - 1) % 100 - (right - 1) % 100, date = (left - 1) % 365 - (right - 1) % 365;
+        if (group || date) return group || date;
+        const a = marker(left), b = marker(right);
+        return a === b ? left - right : a < b ? -1 : 1;
+      });
+      retainedRowIDs = rows.length;
+      sourceAt = ordinal => rows[ordinal];
+    }
+    return { count: spec.rows, retainedRowIDs, groupCount, sourceAt(ordinal) {
+      if (!Number.isSafeInteger(ordinal) || ordinal < 0 || ordinal >= spec.rows) throw new RangeError('sort ordinal out of bounds');
+      return sourceAt(ordinal);
+    } };
+  } };
 }
 
 // O(1)-space ordinal contracts, not application predicates or returned row maps.

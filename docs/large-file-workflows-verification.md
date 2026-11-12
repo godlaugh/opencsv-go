@@ -5538,3 +5538,40 @@ OPENCSV_TEST_MODE=background ALPHA_RUN=filter-window-affected npx playwright tes
 OPENCSV_TEST_MODE=background ALPHA_RUN=filter-window-sort-regression npx playwright test --project=large-sort --grep 'multi-key UI|late published sort|XLSX filtered sort' --max-failures=1
 OPENCSV_TEST_MODE=background ALPHA_RUN=filter-window-natural-fixed npx playwright test --project=large-workflows-perf --grep '(C100 chooser filter-all|X250 chooser filter-one-percent) first use run [123]$|C100 path filter-fifty-percent first use run 1$'
 ```
+
+### First-Use Global Sort Harness Freeze
+
+The background first-use harness now enumerates two additional actions on all
+nine fixture/worksheet shapes, both normal open routes and three fresh runs:
+**108 sort cases**, bringing the combined search/filter/sort enumeration to 594.
+This is harness coverage, not accepted measurements. Production code is unchanged.
+The frozen sort definitions match the earlier independent native probes:
+
+- One key: numeric ID descending, including shuffled IDs in ordinary XLSX.
+- CSV three keys: segment text ascending, date ascending, numeric ID descending.
+- Ordinary XLSX three keys: segment text, date and marker text ascending; equal
+  triples retain source order.
+- XS three keys: date ascending, shared-string column 4 text ascending, ID
+  descending. Fixed-width shared-string indices determine the text order.
+
+Before opening the timed source, the test imports only those semantic keys through
+the ordinary saved-sort UI on the companion small tab. It does not apply a query
+or read/index the timed source. After the correct interactive first screen, one
+normal saved-sort Apply submits all keys in a single request. Request observation
+rejects hidden preparatory queries or cached results. Completion requires the
+matching document/generation/sheet/job, a newly published final view, exact row
+count and keys, and a loaded first 160-row window after two real animation frames.
+Original LQP-04 limits (5/20/180 s CSV and 15/90/45/90 s X250/X1/XM/XS) include
+UI entry, source preparation, key construction, ordering and publication.
+
+Only after the query clock stops does the independent test-driver oracle prepare
+the expected order. CSV uses arithmetic access and at most 84 residue groups,
+never a C10-sized row array. XLSX uses at most 4 MiB of UInt32 source IDs in the
+test driver, separate from server/renderer RSS. Complete workbook order digests
+are checked against the frozen independent XML manifests for every sheet. Literal
+cell comparisons cover reduced shapes and stable ties across repeated 7300-row
+group/date periods. Every natural run checks all source IDs/cells and exact EOF,
+not just ordered samples; its first UI page is independently checked too. Existing
+source protection, small-tab editing, bounded transfers, RSS/scratch observations
+and cleanup remain in force. Natural sort baselines are pending at this freeze;
+cached reuse, the full LQP-05/06/07/08 proof and final acceptance remain separate.
