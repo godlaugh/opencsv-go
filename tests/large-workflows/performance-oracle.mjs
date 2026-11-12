@@ -1,0 +1,75 @@
+import { readFile } from 'node:fs/promises';
+import { compositionFixtures, compositionRow, compositionFilter, compositionSources } from './composition-oracle.mjs';
+
+export const workbookManifests = JSON.parse(await readFile(new URL('./workbook-manifests.json', import.meta.url)));
+const csvLimits = { C100: [1000, 2000], C1: [2000, 8000], C10: [3000, 60000] };
+const workbookLimits = { X250: [3000, 10000], X1: [5000, 60000], XM: [5000, 30000], XS: [10000, 60000] };
+const csv = [
+  { name: 'C100', path: '.cache/alpha/100mb.csv', format: 'csv', rows: 720000, columns: 12,
+    bytes: 112857510, sha256: 'dd9c9fe8e5b20a223eb49249f2bbd5a3865b0919f5b30d4c5f491bad4a27e535' },
+  ...compositionFixtures.filter(spec => spec.format === 'csv'),
+];
+
+export const performanceFixtures = [
+  ...csv.map(spec => ({ ...spec, label: spec.name, firstScreenLimitMs: csvLimits[spec.name][0],
+    queryLimitMs: csvLimits[spec.name][1], prefixLimitMs: 500 })),
+  ...Object.entries(workbookManifests).flatMap(([name, { manifest }]) => manifest.sheets.map((sheet, sheetIndex) => ({
+    name, label: name === 'XM' ? `${name}-${sheet.name}` : name, path: `.cache/large-workflows/${name}.xlsx`,
+    format: 'xlsx', rows: sheet.rows, columns: sheet.columns, sheet: sheet.name, sheetIndex,
+    bytes: manifest.sourceBytes, sha256: manifest.sourceSHA256, sharedStrings: manifest.sharedStrings,
+    firstScreenLimitMs: workbookLimits[name][0], queryLimitMs: workbookLimits[name][1], prefixLimitMs: 1000,
+  }))),
+];
+
+export const searchActions = ['search-prefix', 'search-middle', 'search-tail', 'search-absent', 'search-many'];
+const mask = (1n << 64n) - 1n;
+function xsShared(index) {
+  let value = (BigInt(index + 1) * 0x9e3779b97f4a7c15n) & mask;
+  value = ((value ^ (value >> 30n)) * 0xbf58476d1ce4e5b9n) & mask;
+  return `shared-${String(index).padStart(7, '0')}-${value.toString(16).padStart(16, '0')}`;
+}
+
+export function performanceRow(spec, row) {
+  if (spec.name !== 'XS') return compositionRow(spec, row, spec.sheetIndex ?? 0);
+  return Array.from({ length: spec.columns }, (_, column) => {
+    if (!row) return `field_${String(column).padStart(2, '0')}`;
+    if (!column) return String(row);
+    if (column % 4 === 2) return `2026-05-${String((row - 1) % 28 + 1).padStart(2, '0')}`;
+    return xsShared(column === 1 ? spec.sharedStrings - row : (row * 37 + column * 7919) % spec.sharedStrings);
+  });
+}
+
+export const performanceFilter = spec => spec.name === 'XS'
+  ? `where CAST(c1 AS number) <= ${spec.rows / 100}` : compositionFilter(spec);
+export const performanceFilterSources = spec => spec.name === 'XS'
+  ? Array.from({ length: spec.rows / 100 }, (_, index) => index + 1) : compositionSources(spec);
+
+// O(1)-space ordinal contracts, not application predicates or returned row maps.
+export function searchWorkload(spec, action) {
+  if (!searchActions.includes(action)) throw new Error(`unknown search workload: ${action}`);
+  const many = action === 'search-many', absent = action === 'search-absent';
+  const row = action === 'search-middle' ? spec.rows / 2 : action === 'search-tail' ? spec.rows : 1;
+  let count = absent ? 0 : 1, column = spec.format === 'csv' ? 3 : 7;
+  let sourceAt = () => row, options = { caseSensitive: false, wholeCell: false };
+  let query = absent ? 'no-such-marker' : spec.format === 'csv' ? `note row ${row} col 4`
+    : { 'search-prefix': 'prefix-hit', 'search-middle': 'middle-hit', 'search-tail': 'tail-hit', 'search-many': 'many-hit' }[action];
+  if (spec.name === 'XS') {
+    column = 1;
+    options = { column, caseSensitive: true, wholeCell: !many };
+    query = absent ? 'no-such-marker' : many ? 'shared-' : performanceRow(spec, row)[column];
+    if (many) { count = spec.rows; sourceAt = ordinal => ordinal + 1; }
+  } else if (many && spec.format === 'csv') {
+    column = 1;
+    options = { column, caseSensitive: true, wholeCell: true };
+    query = 'segment_1';
+    count = Math.floor((spec.rows + 10) / 12);
+    sourceAt = ordinal => 2 + ordinal * 12;
+  } else if (many) {
+    count = spec.rows / 5 - 2;
+    sourceAt = ordinal => (ordinal + 1) * 5 + (ordinal >= spec.rows / 10 - 1 ? 5 : 0);
+  }
+  return { query, options, count, matchAt(ordinal) {
+    if (!Number.isInteger(ordinal) || ordinal < 0 || ordinal >= count) throw new RangeError('match ordinal out of bounds');
+    return { row: sourceAt(ordinal), col: column, ranges: [{ start: 0, end: query.length }] };
+  } };
+}

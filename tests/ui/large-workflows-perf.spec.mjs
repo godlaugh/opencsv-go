@@ -6,17 +6,10 @@ import { mkdtemp, readFile, readdir, rmdir, stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { test as base, expect, binary, fixture, openFile, cell, snapshot, populatedPixels, editCell } from './helpers.mjs';
 import { pageRenderer, startMemorySampling, recordPerformance, closeTestDocuments } from './large-read-perf-helpers.mjs';
-import { compositionFixtures, compositionRow, compositionSources, compositionFilter } from '../large-workflows/composition-oracle.mjs';
+import { performanceFixtures, performanceRow, performanceFilter, performanceFilterSources, searchActions, searchWorkload } from '../large-workflows/performance-oracle.mjs';
 import { startScratchSampler } from '../large-workflows/scratch-sampler.mjs';
 
-const manifests = JSON.parse(await readFile(new URL('../large-workflows/workbook-manifests.json', import.meta.url)));
-const workbook = manifests.X250.manifest;
 const executable = process.env.OPENCSV_PERF_BINARY ? resolve(process.env.OPENCSV_PERF_BINARY) : binary;
-const fixtures = [
-  { ...compositionFixtures[0], firstScreenLimitMs: 2000, queryLimitMs: 8000 },
-  { name: 'X250', path: '.cache/large-workflows/X250.xlsx', format: 'xlsx', rows: 250000, columns: 24,
-    bytes: workbook.sourceBytes, sha256: workbook.sourceSHA256, firstScreenLimitMs: 3000, queryLimitMs: 10000 },
-];
 const identity = value => Object.fromEntries(['documentId', 'generation', 'worksheet', 'viewVersion', 'jobId'].map(key => [key, value[key]]));
 const sha256 = async path => {
   const digest = createHash('sha256');
@@ -36,7 +29,7 @@ test.use({ headless: true, permissions: [], trace: 'off', actionTimeout: 30_000 
 test.beforeEach(async ({ server }) => { await server.restart(); });
 
 async function verifyFiltered(page, server, spec) {
-  const sources = compositionSources(spec);
+  const sources = performanceFilterSources(spec);
   const state = await snapshot(page);
   assert.equal(state.sourceRowCount, sources.length);
   const digest = createHash('sha256'), size = Buffer.alloc(8);
@@ -49,7 +42,7 @@ async function verifyFiltered(page, server, spec) {
     assert.equal(result.rows.length, expected.length);
     assert.equal(result.totalRowsFinal, true);
     for (let index = 0; index < expected.length; index++) {
-      assert.deepEqual(result.rows[index], compositionRow(spec, expected[index]));
+      assert.deepEqual(result.rows[index], performanceRow(spec, expected[index]));
       size.writeBigUInt64LE(BigInt(expected[index]));
       digest.update(size);
       for (const value of result.rows[index]) {
@@ -62,11 +55,60 @@ async function verifyFiltered(page, server, spec) {
     sourceAndValuesSHA256: digest.digest('hex') };
 }
 
-// This is the first performance slice, not the complete LQP matrix. Every action
+async function verifySearch(server, current, spec, plan) {
+  const digest = createHash('sha256'), coordinates = createHash('sha256'), size = Buffer.alloc(8);
+  for (let offset = 0; ; offset = Math.min(plan.count, offset + 200)) {
+    const response = await fetch(`${server.url}/api/search/page`, { method: 'POST',
+      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...current.identity, offset, limit: 200 }) });
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    assert.equal(result.status.totalFinal, true);
+    assert.equal(result.status.matches, plan.count);
+    assert.equal(result.status.processedRows, spec.rows + 1);
+    assert.equal(result.offset, offset);
+    const expected = Array.from({ length: Math.min(200, plan.count - offset) }, (_, index) => plan.matchAt(offset + index));
+    assert.deepEqual((result.matches ?? []).map(({ row, col, ranges }) => ({ row, col, ranges })), expected);
+    assert.ok((result.matches ?? []).every(match => match.viewRow === undefined));
+    for (const match of expected) {
+      size.writeBigUInt64LE(BigInt(match.row)); digest.update(size);
+      coordinates.update(JSON.stringify(match)).update('\n');
+    }
+    // Always request exact EOF as well, including a non-page-aligned final page.
+    if (offset === plan.count) break;
+  }
+  return { allMatches: true, matches: plan.count, sourceRowsSHA256: digest.digest('hex'),
+    coordinatesSHA256: coordinates.digest('hex'), exactEOF: true };
+}
+
+async function waitSearchMatch(page, spec, match, recordTiming = false) {
+  await page.waitForFunction(({ match, value, recordTiming }) => {
+    const valid = () => {
+      const state = __alphaRead([match.row - 1]);
+      if (document.body.dataset.largeFindState === 'failed') throw new Error('search failed');
+      return state.largeFind?.status?.matches > 0 && state.selected.row === match.row - 1 && state.selected.col === match.col &&
+        state.records[0].source === match.row && state.records[0].values?.[match.col] === value &&
+        document.body.dataset.findHighlight === match.ranges.map(range => `${match.row - 1}:${match.col}:${range.start}-${range.end}`).join(',');
+    };
+    if (!valid()) return false;
+    if (!recordTiming) return true;
+    const timing = globalThis.__workflowTiming;
+    if (!timing.firstMatchPending) {
+      timing.firstMatchPending = true;
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        if (valid()) timing.firstMatchPainted = performance.now();
+        else timing.firstMatchPending = false;
+      }));
+    }
+    return timing.firstMatchPainted > 0;
+  }, { match, value: performanceRow(spec, match.row)[match.col], recordTiming }, { timeout: 600_000 });
+}
+
+// This is not the complete LQP matrix. Every action
 // gets its own fresh server/context; result oracles never prepare the timed source.
-for (const spec of fixtures) for (const method of ['path', 'chooser']) {
-  for (const action of ['search-tail', 'filter-one-percent']) for (let run = 1; run <= 3; run++) {
-    test(`${spec.name} ${method} ${action} first use run ${run}`, async ({ page, request, server, serverLaunch, browser }, info) => {
+for (const spec of performanceFixtures) for (const method of ['path', 'chooser']) {
+  for (const action of [...searchActions, 'filter-one-percent']) for (let run = 1; run <= 3; run++) {
+    test(`${spec.label} ${method} ${action} first use run ${run}`, async ({ page, request, server, serverLaunch, browser }, info) => {
+      const plan = action.startsWith('search-') ? searchWorkload(spec, action) : null;
       const source = resolve(spec.path), before = await stat(source);
       expect(before.size).toBe(spec.bytes);
       if (spec.format === 'xlsx') {
@@ -74,15 +116,16 @@ for (const spec of fixtures) for (const method of ['path', 'chooser']) {
         expect(oracle.sourceSHA256).toBe(spec.sha256);
       }
       const report = { acceptance: false, fixture: spec, method, action, run, firstRun: run === 1,
-        scope: 'LQP-01 and tail-search/1%-filter first-use slice; other workloads and gates remain pending',
+        scope: 'LQP-01/02 and 1%-filter first-use matrix; other selectivities, sorting and resource/lifecycle gates remain pending',
         timing: 'Browser open event to painted correct data and selection; query first-use starts at that selection, includes UI entry, preparation and publication; complete oracle reads follow timing.',
         sourceVerification: 'No source pre-hash or pre-scan; frozen hash checked after measurement. OS cache is not flushed or claimed cold.',
         executable, binarySHA256: await sha256(executable), buildInfo: execFileSync('go', ['version', '-m', executable], { encoding: 'utf8' }),
         harnessSHA256: {}, webSHA256: {}, transport: { blocks: 0, bytes: 0, maxBlock: 0, legacyUploads: 0,
           measurement: 'Actual request Content-Length headers plus server received-byte/sealed status; no body interception' },
-        cleanupErrors: [] };
+        search: plan ? { query: plan.query, options: plan.options, expectedMatches: plan.count } : null, cleanupErrors: [] };
       for (const path of ['tests/ui/large-workflows-perf.spec.mjs', 'tests/ui/large-read-perf-helpers.mjs',
-        'tests/ui/helpers.mjs', 'tests/large-workflows/composition-oracle.mjs']) report.harnessSHA256[path] = await sha256(path);
+        'tests/ui/helpers.mjs', 'tests/large-workflows/composition-oracle.mjs', 'tests/large-workflows/performance-oracle.mjs',
+        'tests/large-workflows/workbook-manifests.json']) report.harnessSHA256[path] = await sha256(path);
       for (const path of execFileSync('git', ['ls-files', '-z', 'web'], { encoding: 'utf8' }).split('\0').filter(Boolean)) {
         report.webSHA256[path] = await sha256(path);
       }
@@ -100,7 +143,7 @@ for (const spec of fixtures) for (const method of ['path', 'chooser']) {
           report.transport.maxBlock = Math.max(report.transport.maxBlock, bytes);
         }));
       });
-      await page.addInitScript(({ marker }) => {
+      await page.addInitScript(({ marker, sheet }) => {
         const original = Blob.prototype.arrayBuffer;
         Blob.prototype.arrayBuffer = function(...args) {
           if (this.size > 4 * 1024 * 1024) throw new Error('unbounded Blob.arrayBuffer');
@@ -124,13 +167,14 @@ for (const spec of fixtures) for (const method of ['path', 'chooser']) {
         const fillText = CanvasRenderingContext2D.prototype.fillText;
         CanvasRenderingContext2D.prototype.fillText = function(...args) {
           const result = fillText.apply(this, args), timing = globalThis.__workflowTiming;
-          if (this.canvas.id === 'grid' && args[0] === marker && timing && !timing.paintPending) {
+          if (this.canvas.id === 'grid' && args[0] === marker && timing && !timing.paintPending &&
+              (!sheet || document.body.dataset.workbookSheet === sheet)) {
             timing.paintPending = true;
             requestAnimationFrame(() => requestAnimationFrame(() => { timing.painted = performance.now(); }));
           }
           return result;
         };
-      }, { marker: compositionRow(spec, 1)[1] });
+      }, { marker: performanceRow(spec, 1)[1], sheet: spec.sheet });
       await page.goto('/');
       await page.evaluate(() => document.fonts.ready);
       // Keep the injected read-only observer, but disable Chromium's all-request
@@ -144,7 +188,7 @@ for (const spec of fixtures) for (const method of ['path', 'chooser']) {
       try {
         memory = await startMemorySampling(page, server, renderer.pid);
         scratch = await startScratchSampler(serverLaunch.env.TMPDIR);
-        console.log(`${spec.name}/${method}/${action}/${run}: opening`);
+        console.log(`${spec.label}/${method}/${action}/${run}: opening`);
         await page.evaluate(() => { globalThis.__workflowArmed = true; });
         let opened;
         if (method === 'path') opened = await openFile(page, source);
@@ -160,36 +204,54 @@ for (const spec of fixtures) for (const method of ['path', 'chooser']) {
         report.opened = { documentId: opened.documentId, sourceId: opened.sourceId, largeRead: opened.largeRead,
           metadata: opened.document.metadata, rowIndex: opened.document.rowIndex };
         expect(opened.largeRead).toBeTruthy();
+        if (spec.sheetIndex > 0) {
+          await page.locator('#workbookSheetSelect').selectOption({ label: spec.sheet });
+          await page.waitForFunction(sheet => document.body.dataset.workbookSheet === sheet, spec.sheet);
+        }
         await page.waitForFunction(() => globalThis.__workflowTiming?.painted > 0, null, { timeout: 30_000 });
-        expect((await snapshot(page, [0])).records[0].values).toEqual(compositionRow(spec, 1));
+        const active = await snapshot(page, [0]);
+        expect(active.records[0].values).toEqual(performanceRow(spec, 1));
+        report.selectedSource = { documentId: active.documentId, generation: active.largeRead.generation, worksheet: spec.sheet ?? null };
         await cell(page, 0, 1);
         expect((await snapshot(page)).selected).toEqual({ row: 0, col: 1 });
         expect(await populatedPixels(page)).toBeGreaterThan(10);
         await page.evaluate(() => { globalThis.__workflowTiming.interactiveEnd = performance.now(); });
 
+        if (plan?.options.column !== undefined) {
+          const state = await snapshot(page), column = plan.options.column;
+          const x = state.rowNumberWidth + state.columns.slice(0, column).reduce((sum, item) => sum + item.width, 0) + 20 - state.scrollX;
+          await page.locator('#grid').click({ position: { x, y: 15 } });
+        }
         await page.keyboard.press('ControlOrMeta+f');
-        let search;
-        if (action === 'search-tail') {
-          const query = spec.format === 'csv' ? `note row ${spec.rows} col 4` : 'tail-hit';
-          await page.locator('#commandInput').fill(query);
+        if (plan) {
+          for (const [name, desired] of [['Case', plan.options.caseSensitive], ['Whole', plan.options.wholeCell], ['Selection', plan.options.column !== undefined]]) {
+            const control = page.locator(`#find${name}Button`);
+            if ((await control.getAttribute('aria-pressed') === 'true') !== Boolean(desired)) await control.click();
+          }
+          await page.locator('#commandInput').fill(plan.query);
           const starting = page.waitForResponse(response => new URL(response.url()).pathname === '/api/search/start');
           await page.locator('#commandInput').press('Enter');
           const response = await starting;
           expect(response.ok()).toBe(true);
-          search = await response.json();
-          await page.waitForFunction(({ row, col, value }) => {
-            const state = __alphaRead([row]);
+          const options = response.request().postDataJSON().options;
+          for (const [key, value] of Object.entries(plan.options)) expect(options[key]).toBe(value);
+          expect(options.regex).toBe(false);
+          expect(options.scope).toBe('view');
+          report.search.sentOptions = options;
+          if (plan.count) await waitSearchMatch(page, spec, plan.matchAt(0), true);
+          await page.waitForFunction(({ count, rows }) => {
+            const state = __alphaRead();
             if (document.body.dataset.largeFindState === 'failed') throw new Error('search failed');
             if (document.body.dataset.largeFindState !== 'ready' || document.body.dataset.largeFindFinal !== 'true' ||
                 state.largeFind?.status?.state !== 'ready' || !state.largeFind.status.totalFinal ||
-                state.selected.row !== row || state.selected.col !== col || state.records[0].values?.[col] !== value) return false;
+                state.largeFind.status.matches !== count || state.largeFind.status.processedRows !== rows + 1) return false;
             globalThis.__workflowTiming.queryEnd = performance.now();
             return true;
-          }, { row: spec.rows - 1, col: spec.format === 'csv' ? 3 : 7, value: query }, { timeout: 600_000 });
+          }, { count: plan.count, rows: spec.rows }, { timeout: 600_000 });
         } else {
-          await page.locator('#commandInput').fill(compositionFilter(spec));
+          await page.locator('#commandInput').fill(performanceFilter(spec));
           await page.locator('#filterButton').click();
-          const first = compositionSources(spec)[0];
+          const first = performanceFilterSources(spec)[0];
           await page.waitForFunction(({ count, first }) => {
             const state = __alphaRead([0]);
             if (state.largeView?.state === 'failed') throw new Error(JSON.stringify(state.largeView));
@@ -203,28 +265,29 @@ for (const spec of fixtures) for (const method of ['path', 'chooser']) {
           const time = globalThis.__workflowTiming;
           return { ...time, firstScreenMs: time.interactiveEnd - time.openStart, firstPaintMs: time.painted - time.openStart,
             firstUseMs: time.queryEnd - time.interactiveEnd, submittedMs: time.queryEnd - time.submitted,
-            dispatchGapMs: time.submitted - time.interactiveEnd };
+            dispatchGapMs: time.submitted - time.interactiveEnd,
+            firstHitMs: time.firstMatchPainted ? time.firstMatchPainted - time.submitted : null,
+            firstHitFromScreenMs: time.firstMatchPainted ? time.firstMatchPainted - time.interactiveEnd : null };
         });
-        console.log(`${spec.name}/${method}/${action}/${run}: ${JSON.stringify(report.times)}`);
+        console.log(`${spec.label}/${method}/${action}/${run}: ${JSON.stringify(report.times)}`);
         expect(report.times.submitted).toBeGreaterThan(report.times.interactiveEnd);
-        if (search) {
+        if (plan) {
           // Typing may start a debounced job before Enter replaces it. Verify the
           // final job selected by the UI, not a superseded first start response.
           const current = (await snapshot(page)).largeFind;
           expect(current.identity.documentId).toBe(opened.documentId);
-          expect(current.identity.generation).toBe(opened.largeRead.generation);
+          expect(current.identity.generation).toBe(report.selectedSource.generation);
           report.searchIdentity = current.identity;
-          const response = await request.post('/api/search/page', { data: { ...current.identity, offset: 0, limit: 200 } });
-          expect(response.ok()).toBe(true);
-          const result = await response.json();
-          expect(result.status.totalFinal).toBe(true);
-          expect(result.status.matches).toBe(1);
-          expect(result.matches.map(({ row, col, ranges }) => ({ row, col, ranges }))).toEqual([
-            { row: spec.rows, col: spec.format === 'csv' ? 3 : 7,
-              ranges: [{ start: 0, end: spec.format === 'csv' ? `note row ${spec.rows} col 4`.length : 8 }] },
-          ]);
-          await response.dispose();
-          report.oracle = { allMatches: true, matches: 1, sourceRow: spec.rows };
+          report.oracle = await verifySearch(server, current, spec, plan);
+          if (plan.count > 10000) {
+            await page.locator('#findPrevButton').click();
+            await waitSearchMatch(page, spec, plan.matchAt(plan.count - 1));
+            await expect(page.locator('#findMatchCount')).toHaveText(`${plan.count.toLocaleString('en-US')}/${plan.count.toLocaleString('en-US')}`);
+            await page.locator('#findNextButton').click();
+            await waitSearchMatch(page, spec, plan.matchAt(0));
+            await expect(page.locator('#findMatchCount')).toHaveText(`1/${plan.count.toLocaleString('en-US')}`);
+            report.navigation = { lastOrdinal: plan.count - 1, wrapToFirst: true };
+          }
         } else report.oracle = await verifyFiltered(page, server, spec);
         report.maxObservedCachedRows = (await snapshot(page)).cacheRows;
         await page.screenshot({ path: info.outputPath('query-complete.png') });
@@ -259,7 +322,7 @@ for (const spec of fixtures) for (const method of ['path', 'chooser']) {
         report.sourceSHA256After = await sha256(source);
         report.sourceStatUnchanged = before.mtimeMs === (await stat(source)).mtimeMs;
         report.ownedScratchAfterClose = await readdir(serverLaunch.env.TMPDIR);
-        await recordPerformance(info, `${spec.name}-${method}-${action}-${run}`, browser, report);
+        await recordPerformance(info, `${spec.label}-${method}-${action}-${run}`, browser, report);
       }
       expect(report.cleanupErrors).toEqual([]);
       expect(report.sourceSHA256After).toBe(spec.sha256);
@@ -267,6 +330,10 @@ for (const spec of fixtures) for (const method of ['path', 'chooser']) {
       expect(report.ownedScratchAfterClose).toEqual([]);
       expect.soft(report.times.firstScreenMs, 'LQP-01 first screen').toBeLessThan(spec.firstScreenLimitMs);
       expect.soft(report.times.firstUseMs, 'LQP-02/03 first use, including UI entry').toBeLessThan(spec.queryLimitMs);
+      if (action === 'search-prefix') {
+        expect(report.times.firstHitFromScreenMs).toBeGreaterThan(0);
+        expect.soft(report.times.firstHitFromScreenMs, 'LQP-02 painted prefix hit, including UI entry').toBeLessThan(spec.prefixLimitMs);
+      }
       expect.soft(report.memory.maxIntervalMs, 'continuous RSS sampling gap').toBeLessThanOrEqual(100);
       expect.soft(report.memory.maxSampleDurationMs).toBeLessThanOrEqual(100);
       expect.soft(report.memory.serverIncreaseBytes).toBeLessThanOrEqual(1024 ** 3);

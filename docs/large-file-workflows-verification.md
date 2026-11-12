@@ -4742,3 +4742,50 @@ the other search/selectivity/sort workloads, larger-fixture browser measurements
 window/reuse/cancellation and five-cycle/restart resource gates, applicable legacy
 gates and freshly authorized real-display/clipboard checks. No complete LQ/LQP
 gate or final acceptance/trial delivery is claimed by this checkpoint.
+
+## Expanded Search Performance Matrix
+
+2026-11-13. The actual-server/browser harness now enumerates **324** independent
+first-use cases: C100, C1, C10, X250, X1, all three XM sheets and XS; path and
+chooser; prefix/middle/tail/absent/many search plus the existing 1% filter;
+three natural runs each. This is executable coverage, not a claim that all 324
+have run or passed. Other filter selectivities, global sorting, prepared windows,
+reuse, cancellation, full resource/lifecycle and real-display gates remain open.
+
+`performance-oracle.mjs` evaluates the frozen generator contracts independently
+of application code. Search results are verified in bounded pages through exact
+EOF, with every row/column/highlight and final processed-row count checked. It
+retains only ordinal formulas and running digests, not complete match maps.
+Workbook search row digests agree with the pre-existing independent ZIP/XML
+manifests. CSV prefix/middle/tail/absent use default all-column literal search;
+CSV many uses the frozen case-sensitive whole-cell `segment_1` column workload.
+XS uses its frozen shared-string column, not the other workbook's marker values.
+Search flags and actual submitted options are recorded. Many-match UI checks
+wrap to the last result beyond 10,000 and back to the first.
+
+Prefix-hit measurement requires the correct selected value/source/highlight and
+two real animation frames. Both submission-to-hit and first-screen-to-hit are
+recorded; the stricter latter is checked against the original 500/1,000 ms limit.
+Complete-scan timing still starts at the first interactive screen and includes
+UI entry, preparation and final count publication. XM later-sheet trials open
+normally and switch through the worksheet selector; their first-screen timing
+includes the initial open and switch, without preparing the target sheet first.
+Every source is hashed after measurement, never before; OS-cold caching is not
+claimed. The existing C100 source was frozen at 112,857,510 bytes, SHA256
+`dd9c9fe8e5b20a223eb49249f2bbd5a3865b0919f5b30d4c5f491bad4a27e535`.
+
+All 48 Node tests pass, including four new matrix/oracle tests. The seven-case
+`workflow-search-preflight` passes in 73.511 s against the unchanged clean
+`4391ffb` preview binary (`41c52c4da0f71b0156804d21c5456564c115cd7354ad71c004e7b73cd70f1ea5`).
+It covers C100 path prefix/absent/many, X250 path prefix and chooser absent,
+XM-Central path prefix and XS path prefix. All source/oracle/cleanup checks pass;
+maximum native RSS gap is 35.157 ms. C100 many verifies all 60,000 locators. XM
+Central first screen is 3.254 s, first prefix hit 87.0 ms and complete scan
+24.386 s; XS first screen is 2.239 s, first prefix hit 219.7 ms and complete scan
+9.302 s. XS screenshot inspection confirms populated correct shared strings and
+selection. These are single preflight runs, not the three-run acceptance matrix.
+
+```sh
+node --test tests/ui/*.test.mjs tests/large-workflows/*.test.mjs
+OPENCSV_TEST_MODE=background ALPHA_RUN=workflow-search-preflight OPENCSV_PERF_BINARY=.cache/large-workflows/opencsv-pgo-preview npx playwright test --project=large-workflows-perf --grep '(C100 path search-(prefix|many|absent)|X250 path search-prefix|X250 chooser search-absent|XS path search-prefix|XM-Central path search-prefix) first use run 1$' --max-failures=1
+```
