@@ -31,9 +31,23 @@ optimization, not parsing semantics, cache limits or runtime dependencies.
 See the [first-use evidence](large-file-workflows-verification.md#phase-2-first-use-harness)
 and [PGO checkpoint](large-file-workflows-verification.md#profile-guided-build-checkpoint).
 
-Next: extend the actual first-use server/browser timing and resource matrix
-beyond this initial slice, including the remaining X250 queries and all larger
-CSV/XLSX workloads. This slice does not close a complete LQP gate.
+The expanded harness enumerates 324 original-view search/1%-filter cases across
+all required main fixtures and worksheets. Clean candidate `05b0fd0` now passes
+the 108-case C100/C1/X250 slice: both ordinary opening routes, beginning/middle/
+tail/absent/many searches and 1% filters, three fresh sessions per workload.
+Maximum first use is 0.722 / 5.539 / 9.620 s respectively, under unchanged limits.
+This run exposed and repaired search navigation ahead of delivered index progress;
+six deterministic cases, 45 affected UI cases and the natural three-run matrix
+revalidate that repair. The earlier interrupted run remains in the ledger.
+See the [core search checkpoint](large-file-workflows-verification.md#core-search-three-run-checkpoint).
+
+Next: run the remaining C10/X1/every-XM/XS portion of that matrix, then complete
+other filter selectivities, first matching pages, global sorts, windows/reuse and
+resource/lifecycle proof. The C1 chooser cleanup audit also shows why session
+removal is not proof of worker/descriptor termination: 18 earliest snapshots
+retain an index file before later checks find empty storage. Dedicated close/
+cancellation timing remains required; this is not an established timeout failure
+or a passed subsecond cleanup gate. This slice closes no complete LQP gate.
 The five-cycle/restart query-resource matrix, valid continuous RSS/temp sampling,
 three natural repeats, applicable legacy performance gates and fresh authorized
 60 Hz/system-clipboard acceptance remain mandatory. Do not add features or call

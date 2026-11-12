@@ -4862,3 +4862,131 @@ OPENCSV_TEST_MODE=background ALPHA_RUN=search-progress-after npx playwright test
 OPENCSV_TEST_MODE=background ALPHA_RUN=search-progress-regression npx playwright test --project=search-scope --project=search-options --project=large-read --project=workbench
 OPENCSV_TEST_MODE=background ALPHA_RUN=search-middle-natural npx playwright test --project=large-workflows-perf --grep 'X250 (path|chooser) search-middle first use run 1$' --max-failures=1
 ```
+
+## Core Search Three-Run Checkpoint
+
+`workflow-search-core-fixed` passes **108/108** cases in 733.383 s on clean
+`05b0fd09b808b649ce58c7a87844864dfb475b79`, with no skips, unexpected/flaky cases,
+retries or runner errors. Every case uses one identical binary/web/harness set;
+the binary SHA256 is
+`c276610ea6a4f675a04207904f9e9d54eb5b5772563d216f027343940a1ac2a2`.
+Go build metadata records the default PGO profile, Go 1.24.5, CGO and
+`vcs.modified=false`. The actual environment is macOS 26.6.2 / M2 Max / 64 GiB /
+Chromium 158.0.8127.18, headless 1440 x 900. No visible browser, display setting,
+system clipboard or physical input was used. At the final environment check,
+`pmset` reported AC Power, battery 53% discharging and `powermode 1`; these are
+raw values, not an inferred power profile. Immediate free storage was 114 GiB.
+
+The slice covers C100, C1 and X250 through direct path and actual file input,
+with prefix/middle/tail/absent/many searches and 1% filters, three fresh sessions
+each. Sources are not pre-hashed or pre-scanned before timing, and browser
+request interception is disabled before measurement. OS caches are neither
+flushed nor claimed cold. These are qualifying slice observations, not completion
+of an entire LQP gate or Phase 2.
+
+| Fixture | Cases | First Screen Max ms | Prefix Hit Max ms | Full First Use Max ms | Server RSS Increase Max MiB | Renderer RSS Increase Max MiB | RSS Gap Max ms | Cached Rows Max |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| C100 | 36 | 102.9 | 303.9 | 722.0 | 39.953 | 51.250 | 35.089 | 319 |
+| C1 | 36 | 105.6 | 104.0 | 5538.7 | 45.563 | 70.750 | 55.469 | 319 |
+| X250 | 36 | 390.3 | 104.1 | 9619.5 | 41.734 | 87.625 | 37.988 | 481 |
+
+All first-use figures below include UI entry, source preparation, complete result
+publication and (for matches) correct selected/highlighted values. The prefix
+column above measures the first painted hit from the interactive first screen;
+middle and tail hits use the full-scan limit. Complete oracle reads occur after
+timing and their separate duration is retained in each record.
+
+| Fixture / Open | Action | Run 1 ms | Run 2 ms | Run 3 ms | Max ms |
+| --- | --- | ---: | ---: | ---: | ---: |
+| C100 / path | search-prefix | 669.5 | 669.3 | 672.9 | 672.9 |
+| C100 / path | search-middle | 670.8 | 688.6 | 688.2 | 688.6 |
+| C100 / path | search-tail | 705.2 | 707.6 | 707.6 | 707.6 |
+| C100 / path | search-absent | 671.5 | 671.8 | 672.3 | 672.3 |
+| C100 / path | search-many | 571.7 | 573.5 | 573.6 | 573.6 |
+| C100 / path | filter-one-percent | 722.0 | 722.0 | 705.6 | 722.0 |
+| C100 / chooser | search-prefix | 673.0 | 670.1 | 671.3 | 673.0 |
+| C100 / chooser | search-middle | 672.6 | 690.1 | 671.4 | 690.1 |
+| C100 / chooser | search-tail | 705.8 | 705.5 | 707.8 | 707.8 |
+| C100 / chooser | search-absent | 672.7 | 670.3 | 674.1 | 674.1 |
+| C100 / chooser | search-many | 573.7 | 588.6 | 573.3 | 588.6 |
+| C100 / chooser | filter-one-percent | 720.5 | 720.7 | 721.0 | 721.0 |
+| C1 / path | search-prefix | 5356.1 | 5339.9 | 5340.9 | 5356.1 |
+| C1 / path | search-middle | 5139.8 | 5137.3 | 5138.2 | 5139.8 |
+| C1 / path | search-tail | 5173.5 | 5173.9 | 5173.6 | 5173.9 |
+| C1 / path | search-absent | 5339.4 | 5338.2 | 5341.0 | 5341.0 |
+| C1 / path | search-many | 2988.1 | 3020.8 | 3007.5 | 3020.8 |
+| C1 / path | filter-one-percent | 3972.1 | 3972.6 | 3988.9 | 3988.9 |
+| C1 / chooser | search-prefix | 5538.7 | 5322.7 | 5321.4 | 5538.7 |
+| C1 / chooser | search-middle | 5320.8 | 5339.3 | 5321.5 | 5339.3 |
+| C1 / chooser | search-tail | 5355.9 | 5355.6 | 5356.3 | 5356.3 |
+| C1 / chooser | search-absent | 5320.7 | 5522.9 | 5321.4 | 5522.9 |
+| C1 / chooser | search-many | 4020.7 | 4002.0 | 4004.8 | 4020.7 |
+| C1 / chooser | filter-one-percent | 3970.2 | 3971.0 | 3956.5 | 3971.0 |
+| X250 / path | search-prefix | 9388.3 | 9387.4 | 9388.0 | 9388.3 |
+| X250 / path | search-middle | 9384.9 | 9403.3 | 9388.9 | 9403.3 |
+| X250 / path | search-tail | 9420.2 | 9421.7 | 9420.2 | 9421.7 |
+| X250 / path | search-absent | 9370.1 | 9387.7 | 9385.2 | 9387.7 |
+| X250 / path | search-many | 9388.5 | 9404.6 | 9389.2 | 9404.6 |
+| X250 / path | filter-one-percent | 9304.3 | 9304.6 | 9519.5 | 9519.5 |
+| X250 / chooser | search-prefix | 9587.6 | 9588.4 | 9387.8 | 9588.4 |
+| X250 / chooser | search-middle | 9588.4 | 9388.0 | 9386.8 | 9588.4 |
+| X250 / chooser | search-tail | 9606.1 | 9423.2 | 9619.5 | 9619.5 |
+| X250 / chooser | search-absent | 9388.1 | 9387.0 | 9388.7 | 9388.7 |
+| X250 / chooser | search-many | 9387.0 | 9387.9 | 9386.2 | 9387.9 |
+| X250 / chooser | filter-one-percent | 9504.2 | 9503.2 | 9505.3 | 9505.3 |
+
+All match coordinates/ranges and exact EOF pages agree with the independent
+oracle. Many-result cases check every 60,000 / 416,667 / 49,998 locator and UI
+wraparound beyond 10,000; every filtered row and cell is verified. Exact source
+hashes/stat metadata remain unchanged. The small companion tab remains editable,
+renderer identities remain stable and native RSS samplers exit successfully.
+Inspected X250 middle-hit pixels show row 125,000 visibly selected/highlighted,
+not a source-preview fallback. This natural repeat matrix plus the prior six
+deterministic and 45 affected UI cases restores the affected navigation closure.
+
+### Cleanup Evidence Boundary
+
+A separate aggregation audit initially assumed the sampler's `afterClose` entry
+must be empty. That additional assumption failed for all 18 C1 chooser cases:
+the earliest snapshot contains one 40,000,008-byte file. Their later
+`ownedScratchAfterClose` lists are empty, and final worker shutdown verifies and
+removes the empty owned directory. Other 90 earliest snapshots are empty.
+No record is discarded or rewritten, and these 18 are not proof of immediate
+physical cleanup.
+
+Code inspection explains the observation boundary: browser `pagehide` starts an
+asynchronous close for uploaded sources. `closeLarge` removes the session before
+joining work and closing ranges/offsets; an overlapping cleanup request can
+receive `document not found` while that first close still owns cleanup. The
+current helper accepts that response, then verifies storage again after source
+hashing. Thus session absence and later empty storage prove neither the exact
+release time nor the <1 s cancellation gate. Dedicated joined-worker/descriptor/
+storage timing remains required in LQP-06/08; no production cleanup failure or
+timeout has yet been established by these observations.
+
+Sampled scratch peaks are lower bounds, not exact high-water proof. All 327
+recorded runner/worker/server/renderer/sampler PIDs were gone after this run;
+there were no remaining `performance-scratch-*` directories. Existing previews
+and unrelated processes were left untouched.
+
+Raw per-run records, screenshots and final runner JSON are retained under
+`.cache/alpha/workflow-search-core-fixed-*`. A local aggregation audit checks the
+108 unique titles, all three repeats, exact implementation identity, original
+timing/RSS limits, full-result/source checks and eventual cleanup; generated
+`workflow-search-core-fixed-summary.json`/`.md` retain the above table and explicit
+initial cleanup residuals. Neither this aggregation nor the runner labels the
+full goal accepted.
+
+The tested binary is also served at **http://127.0.0.1:62618**, PID 26618, from
+`.cache/large-workflows/opencsv-search-progress-preview`. The manifest
+`search-progress-preview.json` records matching binary SHA256 and clean source
+revision. API health plus exact HTML/JS contents are verified without opening a
+browser. This is an interim functional/performance checkpoint preview, not final
+delivery. Goal/checklist status remains Phase 2 active; the remaining 216
+search/1%-filter cases, other selectivities/first pages, global sort/reuse/windows,
+precise resource/lifecycle accounting and authorized desktop gates remain open.
+
+```sh
+OPENCSV_TEST_MODE=background ALPHA_RUN=workflow-search-core-fixed npx playwright test --project=large-workflows-perf --grep '(C100|C1|X250) (path|chooser)' --max-failures=1
+node .cache/alpha/summarize-workflow-perf.mjs workflow-search-core-fixed C100 C1 X250
+```

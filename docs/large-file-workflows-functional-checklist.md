@@ -53,6 +53,15 @@ all-request test interception; the corrected harness removes it before
 measurement. Product read-ahead and larger dictionary-page experiments were
 discarded. See the [performance checkpoint](large-file-workflows-verification.md#phase-2-first-use-harness)
 and [PGO evidence](large-file-workflows-verification.md#profile-guided-build-checkpoint).
+The expanded search harness now enumerates 324 cases. Clean `05b0fd0` passes
+108 C100/C1/X250 path/chooser cases, covering beginning/middle/tail/absent/many
+searches plus 1% filters with three fresh sessions each. A newly exposed
+progressive-navigation defect is repaired and revalidated by six deterministic
+CSV/XLSX cases, 45 affected UI regressions and these natural repeated workflows.
+Full results, source hashes and eventual owned cleanup pass. Eighteen C1 chooser
+records retain an index file in the earliest post-session-removal snapshot, then
+show empty storage later; they do not establish subsecond physical cleanup.
+See the [core checkpoint](large-file-workflows-verification.md#core-search-three-run-checkpoint).
 The full matrix and final report/trial/milestone delivery remain phase-2/3 work.
 A new functional defect invalidates the affected closure until repaired and
 revalidated.
