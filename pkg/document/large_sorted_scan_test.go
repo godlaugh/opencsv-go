@@ -138,12 +138,26 @@ func TestLargeSortedScanFullOrderSearchAndReaderLifecycle(t *testing.T) {
 		created <- reader
 		return reader
 	}
-	search, err = manager.StartLargeSearch(ctx, session.ID, 1, FindOptions{Query: "read-only-value", Column: &column})
+	// Change options so cancellation exercises a fresh scan, not completed-result reuse.
+	previous := search.QueryIdentity
+	search, err = manager.StartLargeSearch(ctx, session.ID, 1, FindOptions{Query: "read-only-value", Column: &column, CaseSensitive: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	held := <-created
-	<-held.entered
+	if search.QueryIdentity == previous {
+		t.Fatal("changed search options reused the completed result")
+	}
+	var held *heldWindowReader
+	select {
+	case held = <-created:
+	case <-time.After(5 * time.Second):
+		t.Fatal("fresh search did not open its source")
+	}
+	select {
+	case <-held.entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("fresh search did not enter its source read")
+	}
 	started := time.Now()
 	cancelled, err := manager.CancelLargeSearch(search.QueryIdentity)
 	if err != nil || cancelled.State != "cancelled" || cancelled.TotalFinal || cancelled.Matches != 0 || time.Since(started) > time.Second {
@@ -152,12 +166,20 @@ func TestLargeSortedScanFullOrderSearchAndReaderLifecycle(t *testing.T) {
 	if _, err := held.file.Stat(); !errors.Is(err, os.ErrClosed) {
 		t.Fatal("cancelled sorted scan retained its source", err)
 	}
-	search, err = manager.StartLargeSearch(ctx, session.ID, 1, FindOptions{Query: "read-only-value", Column: &column})
+	search, err = manager.StartLargeSearch(ctx, session.ID, 1, FindOptions{Query: "read-only-value", Column: &column, CaseSensitive: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	held = <-created
-	<-held.entered
+	select {
+	case held = <-created:
+	case <-time.After(5 * time.Second):
+		t.Fatal("cancelled search did not restart")
+	}
+	select {
+	case <-held.entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("restarted search did not enter its source read")
+	}
 	manager.mu.Lock()
 	worker := manager.sessions[session.ID].large.search
 	manager.mu.Unlock()

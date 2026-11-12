@@ -3,6 +3,7 @@ package document
 import (
 	"context"
 	"errors"
+	"reflect"
 	"sync"
 
 	"github.com/opencsv/opencsv/pkg/queryview"
@@ -59,6 +60,9 @@ func (manager *Manager) StartLargeSearch(ctx context.Context, id string, generat
 	if ctx == nil {
 		ctx = context.Background()
 	}
+	if err := ctx.Err(); err != nil {
+		return SearchStatus{}, err
+	}
 	if options.Query == "" {
 		return SearchStatus{}, errors.New("search query is required")
 	}
@@ -73,6 +77,7 @@ func (manager *Manager) StartLargeSearch(ctx context.Context, id string, generat
 			return SearchStatus{}, errors.New("invalid search cell coordinate")
 		}
 	}
+	options.Column, options.Cells = cloneOpenOption(options.Column), append([]Cell(nil), options.Cells...)
 	match, err := newMatcher(options)
 	if err != nil {
 		return SearchStatus{}, err
@@ -82,16 +87,43 @@ func (manager *Manager) StartLargeSearch(ctx context.Context, id string, generat
 		return SearchStatus{}, err
 	}
 	defer large.control.Unlock()
-	manager.retireSearch(large)
-	if err := ctx.Err(); err != nil {
+	if _, err := manager.IndexStatus(id); err != nil {
 		return SearchStatus{}, err
 	}
 	manager.mu.Lock()
+	session := manager.sessions[id]
+	if session == nil || session.large != large || large.closing || large.restarting || session.LargeRead.Generation != generation {
+		manager.mu.Unlock()
+		return SearchStatus{}, ErrIndexGeneration
+	}
+	if session.LargeRead.State == "stale" {
+		manager.mu.Unlock()
+		return SearchStatus{}, ErrLargeSourceStale
+	}
+	if err := ctx.Err(); err != nil {
+		manager.mu.Unlock()
+		return SearchStatus{}, err
+	}
 	view := large.view
 	if options.Scope == SearchSource {
 		view = nil
 	}
+	if job := large.search; job != nil {
+		_, _, valid := manager.searchLocked(job.status.QueryIdentity)
+		if valid == nil && job.status.State == "ready" && job.status.TotalFinal && job.view == view &&
+			job.readContext.Err() == nil && reflect.DeepEqual(options, job.options) {
+			// Completed logs are immutable. A late work cancellation does not
+			// invalidate their independently owned readers or accepted result.
+			status := job.status
+			manager.mu.Unlock()
+			return status, nil
+		}
+	}
 	manager.mu.Unlock()
+	manager.retireSearch(large)
+	if err := ctx.Err(); err != nil {
+		return SearchStatus{}, err
+	}
 	width := 2
 	if view != nil {
 		width = 3
@@ -102,7 +134,7 @@ func (manager *Manager) StartLargeSearch(ctx context.Context, id string, generat
 	}
 	manager.mu.Lock()
 	defer manager.mu.Unlock()
-	session := manager.sessions[id]
+	session = manager.sessions[id]
 	if large.closing || session == nil || session.LargeRead.State == "stale" || ctx.Err() != nil {
 		_ = log.Close()
 		return SearchStatus{}, errors.New("source is unavailable for search")
@@ -110,7 +142,6 @@ func (manager *Manager) StartLargeSearch(ctx context.Context, id string, generat
 	large.nextQuery++
 	jobContext, cancel := context.WithCancel(context.Background())
 	readContext, cancelReaders := context.WithCancel(context.Background())
-	options.Column, options.Cells = cloneOpenOption(options.Column), append([]Cell(nil), options.Cells...)
 	identity := QueryIdentity{DocumentID: id, Generation: generation, JobID: large.nextQuery, ViewVersion: large.viewVersion}
 	if workbook := session.Document.Metadata.Workbook; workbook != nil {
 		identity.Worksheet = workbook.SelectedSheetPath

@@ -5811,3 +5811,51 @@ unrelated selection-seeded query, and full search-page oracles assert exact quer
 identity as well. Production code has not changed in this harness checkpoint;
 the current backend still retires and rebuilds every repeated search. Natural
 baseline and source/parameter/lifecycle regressions precede its repair.
+
+The first clean harness baseline (`search-reuse-baseline`, `0fc2de7`) confirms
+replacement identities and 663.6/663.8 ms repeats for C100 prefix/absent searches.
+The many-match case instead catches nonidentical input: navigation replaces the
+whole-column selection with the selected match, and an explicit Search correctly
+captures that current selection. Before the timed repeat, the harness now restores
+the original column via its real header and asserts that this setup submits no
+query. Actual replay options must still be exactly identical. No production
+selection behavior or timing threshold changes; the initial mismatch is retained.
+
+The corrected many-match baseline (`search-reuse-many-baseline-v2`) reaches its
+verified first 100 locators in 464.7 ms with a replacement identity, failing both
+unchanged reuse gates. All four baseline trials preserve source hashes/times,
+complete owned cleanup, and all 16 recorded worker/server/renderer/sampler PIDs
+are gone. The mismatched-scope trial is not counted as an identical-query timing.
+
+### Completed Search Reuse Repair
+
+Search start now validates the source fingerprint and reuses only the current
+ready/final immutable search log with exactly equal normalized/cloned options,
+a live reader context and the correct source/view identity. Whole-source searches
+may retain their existing identity across view-only changes; current-view searches
+must match the actual view object/version. Running, cancelled-prefix and failed
+jobs are replaced. No additional cached-query history or unbounded result array
+is introduced. Already-cancelled requests no longer retire an accepted result.
+
+An explicit UI rerun cancels previous work before starting again. For an already
+completed search this cannot invalidate its independently owned reader context;
+the completed log remains reusable even if that work cancellation arrives late.
+New tests cover cancellation both before and after the reused response, verify
+the old page remains readable, and assert the job pointer/query sequence remain
+unchanged. They also cover contains/regex/cell/column scopes, empty results,
+sorted/filtered/whole-source searches, all options, same-size edits, same-size/
+same-mtime replacements, deletion, incomplete/failed prefixes, retry and worksheet
+generation isolation. Six missing-reuse cases, three synchronous source-validation
+cases and whole-source reuse across a view change first fail against old code.
+
+The existing blocked sorted-scan test now changes case-sensitivity explicitly to
+exercise a new scan rather than an intentionally reused completed result. It
+asserts the identity changes and uses bounded read barriers; its cancellation,
+descriptor-close and stale-source checks remain unchanged.
+
+All Go search/find tests pass: 28 document top-level tests / 74 pass events in
+21.325 s and six HTTP tests in 1.457 s. Focused race validation with the retained
+production PGO profile passes nine document top-level tests / 34 pass events in
+41.758 s and two HTTP tests in 4.947 s. No race is reported. These are correctness
+checks, not first-use or cached-performance acceptance; clean browser repetitions
+follow next.

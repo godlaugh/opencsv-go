@@ -41,6 +41,14 @@ func TestLargeSearchAPICompactPagesAndIdentity(t *testing.T) {
 	if !status.TotalFinal || status.Matches != largeAPIRows {
 		t.Fatal(status)
 	}
+	postJSON(t, server.Handler(), "/api/search/cancel", status.QueryIdentity)
+	repeated := postJSON(t, server.Handler(), "/api/search/start", map[string]any{"documentId": session.ID, "generation": 1,
+		"options": map[string]any{"query": "x", "scope": "view", "cells": []any{}}})
+	encoded, _ = json.Marshal(repeated)
+	var reused docstore.SearchStatus
+	if err := json.Unmarshal(encoded, &reused); err != nil || reused != status {
+		t.Fatal("completed HTTP search was not reused after work cancellation", reused, err)
+	}
 	page := postJSON(t, server.Handler(), "/api/search/page", struct {
 		docstore.QueryIdentity
 		Offset int64 `json:"offset"`

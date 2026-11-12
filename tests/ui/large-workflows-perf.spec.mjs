@@ -141,6 +141,15 @@ async function measureSearchReuse(page, spec, plan, report) {
   const first = expected[0], value = first ? performanceRow(spec, first.row)[first.col] : null;
   const queryCountBefore = report.queryStarts.length;
   report.reuse = { kind: 'search', beforeIdentity: before, expectedMatches: plan.count, expectedFirstPageMatches: expected.length };
+  if (plan.options.column !== undefined) {
+    // An explicit Search captures the current selection, which navigation has
+    // moved to a match. Restore the same column before the timed replay click.
+    const state = await snapshot(page), column = plan.options.column;
+    const x = state.rowNumberWidth + state.columns.slice(0, column).reduce((sum, item) => sum + item.width, 0) + 20 - state.scrollX;
+    await page.locator('#grid').click({ position: { x, y: 15 } });
+    report.reuse.restoredColumn = column;
+    expect(report.queryStarts).toHaveLength(queryCountBefore);
+  }
   const starting = page.waitForResponse(response => new URL(response.url()).pathname === '/api/search/start');
   await page.evaluate(() => { globalThis.__workflowReuseArmed = true; });
   await page.locator('#findButton').click();
@@ -629,7 +638,7 @@ for (const spec of performanceFixtures) for (const method of ['path', 'chooser']
         expect.soft(report.preparedWindows.p95Ms, 'LQP-05 200 prepared 160-row windows').toBeLessThan(100);
       }
       if (report.reuse) {
-        expect.soft(report.reuse.identityReused, 'reuse the already fully verified immutable view').toBe(true);
+        expect.soft(report.reuse.identityReused, 'reuse the already fully verified immutable query result').toBe(true);
         expect(report.reuse.firstPageVerified).toBe(true);
         expect(report.reuse.timing.elapsedMs).toBeGreaterThan(0);
         expect.soft(report.reuse.timing.elapsedMs, 'LQP-05 identical-query first page').toBeLessThan(200);
