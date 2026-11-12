@@ -5652,3 +5652,35 @@ node --test tests/large-workflows/performance-sort-oracle.test.mjs tests/large-w
 OPENCSV_TEST_MODE=background ALPHA_RUN=workflow-sort-baseline npx playwright test --project=large-workflows-perf --grep '(C100|X250) (path sort-one-key|chooser sort-three-key) first use run 1$' --max-failures=1
 OPENCSV_TEST_MODE=background ALPHA_RUN=workflow-sort-repeats npx playwright test --project=large-workflows-perf --grep '(C100|X250) (path sort-one-key|chooser sort-three-key) first use run [23]$|C100 path search-prefix first use run 1$|C100 chooser filter-zero-percent first use run 1$' --max-failures=1
 ```
+
+### Prepared Windows and Current-View Reuse Freeze
+
+The next harness slice adds LQP-05 observations after first-use timing on each
+filter/sort trial. Before the full-result oracle reads the source, it requests
+**200 distinct 160-row windows**, using frozen seed `0x50c05`. The first two
+requests cover the first/last complete pages; each subsequent page is distinct
+and does not overlap its immediately preceding page. This is not a claim that
+all 200 pages are mutually disjoint (small 1% views cannot contain 32,000 disjoint
+rows). Every returned ID, cell, count, finality and view identity is checked.
+The Node monotonic clock includes HTTP fetch and JSON decoding, with expected
+value calculation/comparison outside each request clock. The nearest-rank P95
+(190th of 200) retains the original **<100 ms** gate. Empty views have no 160-row
+page and record that explicit non-applicability; exact empty EOF is still checked.
+
+After the initial result's complete oracle succeeds, the same UI filter/saved-sort
+is applied once more, with exactly the same actual request options. The reuse
+clock starts on its real click and ends after the correct first page and final
+count are observed across two real animation frames. It retains the original
+**<200 ms** gate, including empty results. Reuse must return the already fully
+verified immutable accepted-view identity; a sort also returns its existing
+`cached` phase. This prevents an untouched old grid or an unverified replacement
+map from masquerading as reuse. The test neither prebuilds an index nor modifies
+source data; all operations occur after the separately recorded first-use clock.
+Search-result reuse and changed-parameter/source invalidation coverage are still
+separate outstanding work, so this slice does not certify all of LQP-05.
+
+Current sort code has an explicit accepted-map reuse branch; ordinary filtering
+currently starts a replacement scan. Natural baselines are recorded before any
+production change. The shared window verifier also retains complete-result and
+exact-EOF checks. Historical first-use records are not backfilled with these new
+window/reuse observations.

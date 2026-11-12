@@ -9,6 +9,7 @@ import { pageRenderer, startMemorySampling, recordPerformance, closeTestDocument
 import { performanceFixtures, performanceRow, searchActions, searchWorkload, filterActions, filterWorkload,
   sortActions, sortWorkload, workbookManifests } from '../large-workflows/performance-oracle.mjs';
 import { startScratchSampler } from '../large-workflows/scratch-sampler.mjs';
+import { preparedWindowStarts, preparedWindowRows, preparedWindowSeed, preparedWindowP95 } from '../large-workflows/prepared-window-oracle.mjs';
 
 const executable = process.env.OPENCSV_PERF_BINARY ? resolve(process.env.OPENCSV_PERF_BINARY) : binary;
 const identity = value => Object.fromEntries(['documentId', 'generation', 'worksheet', 'viewVersion', 'jobId'].map(key => [key, value[key]]));
@@ -29,23 +30,39 @@ const test = base.extend({
 test.use({ headless: true, permissions: [], trace: 'off', actionTimeout: 30_000 });
 test.beforeEach(async ({ server }) => { await server.restart(); });
 
+async function readVerifiedViewWindow(server, spec, view, plan, start, count) {
+  const expected = Array.from({ length: Math.min(count, plan.count - start) }, (_, index) => plan.sourceAt(start + index));
+  const began = performance.now();
+  const response = await fetch(`${server.url}/api/view/window`, { method: 'POST',
+    headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...identity(view), start, count }) });
+  const result = await response.json(), elapsedMs = performance.now() - began;
+  assert.equal(response.status, 200);
+  assert.deepEqual(result.sourceRows ?? [], expected);
+  assert.equal(result.rows.length, expected.length);
+  assert.equal(result.totalRowsFinal, true);
+  assert.equal(result.totalRows, plan.count);
+  assert.equal(result.pending, false);
+  assert.deepEqual(identity(result.status), identity(view));
+  result.rows.forEach((row, index) => assert.deepEqual(row, performanceRow(spec, expected[index])));
+  return { result, expected, elapsedMs };
+}
+
+async function measurePreparedWindows(page, server, spec, plan) {
+  if (!plan.count) return { applicable: false, reason: 'empty accepted view has no 160-row windows' };
+  const view = (await snapshot(page)).largeView, starts = preparedWindowStarts(plan.count), timingsMs = [];
+  for (const start of starts) timingsMs.push((await readVerifiedViewWindow(server, spec, view, plan, start, preparedWindowRows)).elapsedMs);
+  return { applicable: true, identity: identity(view), seed: preparedWindowSeed, starts, timingsMs,
+    requestCount: starts.length, windowRows: preparedWindowRows, p95Ms: preparedWindowP95(timingsMs), maxMs: Math.max(...timingsMs),
+    allSourceRowsAndCells: true, timing: 'Node monotonic fetch through JSON decode; correctness outside each clock; before full-result oracle scan' };
+}
+
 async function verifyView(page, server, spec, plan) {
   const state = await snapshot(page);
   assert.equal(state.sourceRowCount, plan.count);
   const digest = createHash('sha256'), sources = createHash('sha256'), size = Buffer.alloc(8);
   for (let start = 0; ; start = Math.min(plan.count, start + 1024)) {
-    const response = await fetch(`${server.url}/api/view/window`, { method: 'POST',
-      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...identity(state.largeView), start, count: 1024 }) });
-    assert.equal(response.status, 200);
-    const result = await response.json(), expected = Array.from({ length: Math.min(1024, plan.count - start) }, (_, index) => plan.sourceAt(start + index));
-    assert.deepEqual(result.sourceRows ?? [], expected);
-    assert.equal(result.rows.length, expected.length);
-    assert.equal(result.totalRowsFinal, true);
-    assert.equal(result.totalRows, plan.count);
-    assert.equal(result.pending, false);
-    assert.deepEqual(identity(result.status), identity(state.largeView));
+    const { result, expected } = await readVerifiedViewWindow(server, spec, state.largeView, plan, start, 1024);
     for (let index = 0; index < expected.length; index++) {
-      assert.deepEqual(result.rows[index], performanceRow(spec, expected[index]));
       size.writeBigUInt64LE(BigInt(expected[index]));
       digest.update(size);
       sources.update(size);
@@ -58,6 +75,61 @@ async function verifyView(page, server, spec, plan) {
   }
   return { rows: plan.count, cells: plan.count * spec.columns, allRowsAndCells: true, exactEOF: true,
     sourceRowsSHA256: sources.digest('hex'), sourceAndValuesSHA256: digest.digest('hex') };
+}
+
+async function measureViewReuse(page, spec, plan, sort, report) {
+  const before = identity((await snapshot(page)).largeView);
+  const firstPage = Array.from({ length: Math.min(160, plan.count) }, (_, index) => {
+    const source = plan.sourceAt(index);
+    return { source, values: performanceRow(spec, source) };
+  });
+  const path = sort ? '/api/sort/start' : '/api/filter/start';
+  report.reuse = { beforeIdentity: before, expectedRows: plan.count, expectedFirstPageRows: firstPage.length };
+  const starting = page.waitForResponse(response => new URL(response.url()).pathname === path);
+  await page.evaluate(() => { globalThis.__workflowReuseArmed = true; });
+  await page.locator(sort ? '.saved-sort-chip button' : '#filterButton').first().click();
+  const response = await starting, started = await response.json();
+  expect(response.ok()).toBe(true);
+  report.reuse.response = started;
+  report.reuse.sentOptions = response.request().postDataJSON().options;
+  expect(report.reuse.sentOptions).toEqual(sort ? report.sort.sentOptions : report.filter.sentOptions);
+  if (sort) expect(started.phase).toBe('cached');
+  const returned = identity(sort ? started.result : started);
+  report.reuse.returnedIdentity = returned;
+  report.reuse.identityReused = Object.entries(before).every(([key, value]) => value === returned[key]);
+  await page.waitForFunction(({ returned, count, firstPage, sourceCount }) => {
+    const timing = globalThis.__workflowReuseTiming;
+    if (timing.error) throw new Error(timing.error);
+    const ready = state => Object.entries(returned).every(([key, value]) => (state.largeView?.[key] ?? '') === (value ?? '')) &&
+      state.largeView?.active && state.largeView.state === 'ready' && state.largeView.totalFinal &&
+      state.largeView.processedRows === sourceCount && state.sourceRowCount === count &&
+      (count ? state.windowStart === 0 && state.windowEnd >= firstPage.length : !state.cacheRows && !state.mappingRows);
+    if (!timing.end && !timing.paintPending && ready(__alphaRead())) {
+      timing.paintPending = true;
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        const state = __alphaRead(firstPage.map((_, index) => index));
+        if (ready(state)) {
+          for (let index = 0; index < firstPage.length; index++) {
+            const actual = state.records[index], expected = firstPage[index];
+            if (actual.source !== expected.source || actual.values?.length !== expected.values.length ||
+                expected.values.some((value, column) => actual.values[column] !== value)) {
+              timing.error = `Incorrect reused first page at ordinal ${index}`;
+              break;
+            }
+          }
+          if (!timing.error) timing.end = performance.now();
+        }
+        timing.paintPending = false;
+      }));
+    }
+    return Boolean(timing.end);
+  }, { returned, count: plan.count, firstPage, sourceCount: spec.rows + 1 }, { timeout: Math.max(30_000, spec.queryLimitMs * 2) });
+  report.reuse.timing = await page.evaluate(() => {
+    globalThis.__workflowReuseArmed = false;
+    return { ...__workflowReuseTiming, elapsedMs: __workflowReuseTiming.end - __workflowReuseTiming.clicked };
+  });
+  report.reuse.firstPageVerified = true;
+  expect(report.queryStarts).toHaveLength(2);
 }
 
 async function waitSortCompletion(page, spec, plan, started) {
@@ -194,7 +266,7 @@ for (const spec of performanceFixtures) for (const method of ['path', 'chooser']
         expect(oracle.sourceSHA256).toBe(spec.sha256);
       }
       const report = { acceptance: false, fixture: spec, method, action, run, firstRun: run === 1,
-        scope: 'LQP-01/02/03/04 original-view search/filter/sort first use; reuse and full resource/lifecycle gates remain pending',
+        scope: 'LQP-01/02/03/04 first use plus LQP-05 filter/sort windows and exact-current-view reuse; search reuse and full resource/lifecycle gates remain pending',
         timing: 'Browser open event to painted correct data and selection; query first-use starts at that selection, includes UI entry, preparation and publication; complete oracle reads follow timing.',
         sourceVerification: 'No source pre-hash or pre-scan; frozen hash checked after measurement. OS cache is not flushed or claimed cold.',
         executable, binarySHA256: await sha256(executable), buildInfo: execFileSync('go', ['version', '-m', executable], { encoding: 'utf8' }),
@@ -209,7 +281,7 @@ for (const spec of performanceFixtures) for (const method of ['path', 'chooser']
         hostEnvironment: {}, cleanupErrors: [] };
       for (const path of ['tests/ui/large-workflows-perf.spec.mjs', 'tests/ui/large-read-perf-helpers.mjs',
         'tests/ui/helpers.mjs', 'tests/large-workflows/composition-oracle.mjs', 'tests/large-workflows/performance-oracle.mjs',
-        'tests/large-workflows/workbook-manifests.json']) report.harnessSHA256[path] = await sha256(path);
+        'tests/large-workflows/workbook-manifests.json', 'tests/large-workflows/prepared-window-oracle.mjs']) report.harnessSHA256[path] = await sha256(path);
       for (const path of execFileSync('git', ['ls-files', '-z', 'web'], { encoding: 'utf8' }).split('\0').filter(Boolean)) {
         report.webSHA256[path] = await sha256(path);
       }
@@ -249,7 +321,8 @@ for (const spec of performanceFixtures) for (const method of ['path', 'chooser']
         }, true);
         document.addEventListener('click', event => {
           if (event.target.closest?.('#filterButton, .saved-sort-chip button') && globalThis.__workflowTiming?.interactiveEnd) {
-            globalThis.__workflowTiming.submitted = performance.now();
+            if (globalThis.__workflowReuseArmed) globalThis.__workflowReuseTiming = { clicked: performance.now() };
+            else globalThis.__workflowTiming.submitted = performance.now();
           }
         }, true);
         const fillText = CanvasRenderingContext2D.prototype.fillText;
@@ -412,8 +485,11 @@ for (const spec of performanceFixtures) for (const method of ['path', 'chooser']
             report.navigation = { lastOrdinal: plan.count - 1, wrapToFirst: true };
           }
         } else if (filterPlan) {
+          report.preparedWindows = await measurePreparedWindows(page, server, spec, filterPlan);
+          const fullOracleStarted = performance.now();
           report.oracle = await verifyView(page, server, spec, filterPlan);
-          report.oracleMs = performance.now() - verificationStarted;
+          report.oracleMs = performance.now() - fullOracleStarted;
+          await measureViewReuse(page, spec, filterPlan, false, report);
         } else {
           const oracle = sortPlan.prepareOracle();
           report.sort.oraclePreparationMs = performance.now() - verificationStarted;
@@ -426,6 +502,8 @@ for (const spec of performanceFixtures) for (const method of ['path', 'chooser']
             expect(record.values).toEqual(performanceRow(spec, source));
           });
           report.sort.firstPageVerified = true;
+          report.preparedWindows = await measurePreparedWindows(page, server, spec, oracle);
+          const fullOracleStarted = performance.now();
           report.oracle = await verifyView(page, server, spec, oracle);
           if (spec.format === 'xlsx') {
             const frozen = workbookManifests[spec.name].actions[action === 'sort-one-key' ? 'sort1' : 'sort3'];
@@ -433,7 +511,8 @@ for (const spec of performanceFixtures) for (const method of ['path', 'chooser']
             expect(report.oracle.sourceRowsSHA256).toBe(frozen.sourceRowsSHA256);
           }
           expect(report.queryStarts).toHaveLength(1);
-          report.oracleMs = performance.now() - verificationStarted;
+          report.oracleMs = performance.now() - fullOracleStarted;
+          await measureViewReuse(page, spec, oracle, true, report);
         }
         report.maxObservedCachedRows = (await snapshot(page)).cacheRows;
         await page.screenshot({ path: info.outputPath('query-complete.png') });
@@ -483,6 +562,15 @@ for (const spec of performanceFixtures) for (const method of ['path', 'chooser']
       expect(report.sourceSHA256After).toBe(spec.sha256);
       expect(report.sourceStatUnchanged).toBe(true);
       expect(report.ownedScratchAfterClose).toEqual([]);
+      if (report.preparedWindows?.applicable) {
+        expect.soft(report.preparedWindows.p95Ms, 'LQP-05 200 prepared 160-row windows').toBeLessThan(100);
+      }
+      if (report.reuse) {
+        expect.soft(report.reuse.identityReused, 'reuse the already fully verified immutable view').toBe(true);
+        expect(report.reuse.firstPageVerified).toBe(true);
+        expect(report.reuse.timing.elapsedMs).toBeGreaterThan(0);
+        expect.soft(report.reuse.timing.elapsedMs, 'LQP-05 identical-query first page').toBeLessThan(200);
+      }
       expect.soft(report.times.firstScreenMs, 'LQP-01 first screen').toBeLessThan(spec.firstScreenLimitMs);
       expect.soft(report.times.firstUseMs, 'LQP-02/03/04 first use, including UI entry').toBeLessThan(sortPlan?.limitMs ?? spec.queryLimitMs);
       if (action === 'search-prefix') {
