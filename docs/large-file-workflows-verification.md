@@ -5183,3 +5183,76 @@ are left untouched. This is an interim preview, not final delivery.
 OPENCSV_TEST_MODE=background ALPHA_RUN=closeall-ui-regression npx playwright test --project=large-read-lifecycle --project=large-read --project=large-filter --project=large-sort
 OPENCSV_TEST_MODE=background ALPHA_RUN=closeall-natural npx playwright test --project=large-workflows-perf --grep '(C10 chooser search-prefix|X250 chooser filter-one-percent) first use run 1$' --max-failures=1
 ```
+
+## Shared-String Three-Run Search Checkpoint
+
+`workflow-search-xs` passes **36/36** headless cases in 477.532 s on clean
+`07056df86498fe06b0a76f3cc298883e5f16e7f3`, with no skips, retries, unexpected/
+flaky cases or runner errors. Product/module/web/harness sources are unchanged
+from `208c1be`; the intervening commit only records repair evidence. Binary SHA256
+is `c7860b4e262645124a543adb757bf5752f6c0a7b2eb5a54c9197bcba0557820f`.
+All 36 records share the same build/web/harness identity, default PGO, Go 1.24.5,
+M2 Max/64 GiB, macOS 26.6.2 and Chromium 158.0.8127.18 at 1440 x 900.
+
+The frozen XS workbook is 71,424,731 compressed bytes, with 250,000 data rows x
+24 columns and 2,000,000 shared strings, including far-end strings in the initial
+preview. Its source SHA256 is
+`bc71c2dac780c126e26fac7e9cb63778beb0ced6b3cdbbab60b141f506e2b4f0`.
+The independent manifest records 262,542,840 worksheet XML bytes, 94,000,099
+shared-string XML bytes, 148,139,087 decoded sheet-value bytes and 47,727,445
+relevant shared-string-value bytes. These dimensions are not an input limit.
+
+| Cases | First Screen Max ms | Prefix Hit Max ms | Full First Use Max ms | Server RSS Increase Max MiB | Renderer RSS Increase Max MiB | RSS Gap Max ms | Cached Rows Max |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 36 | 2305.8 | 404.4 | 9523.3 | 44.531 | 84.359 | 40.112 | 481 |
+
+| Fixture / Open | Action | Run 1 ms | Run 2 ms | Run 3 ms | Max ms |
+| --- | --- | ---: | ---: | ---: | ---: |
+| XS / path | search-prefix | 9303.7 | 9305.0 | 9289.1 | 9305.0 |
+| XS / path | search-middle | 9288.3 | 9287.3 | 9289.3 | 9289.3 |
+| XS / path | search-tail | 9321.8 | 9322.3 | 9320.7 | 9322.3 |
+| XS / path | search-absent | 9271.2 | 9288.3 | 9088.2 | 9288.3 |
+| XS / path | search-many | 9256.0 | 9254.4 | 9252.9 | 9256.0 |
+| XS / path | filter-one-percent | 9304.2 | 9307.0 | 9305.2 | 9307.0 |
+| XS / chooser | search-prefix | 9289.1 | 9288.5 | 9486.8 | 9486.8 |
+| XS / chooser | search-middle | 9506.4 | 9320.8 | 9505.4 | 9506.4 |
+| XS / chooser | search-tail | 9523.3 | 9323.9 | 9321.9 | 9523.3 |
+| XS / chooser | search-absent | 9289.2 | 9286.6 | 9303.7 | 9303.7 |
+| XS / chooser | search-many | 9452.6 | 9255.9 | 9470.2 | 9470.2 |
+| XS / chooser | filter-one-percent | 9301.8 | 9304.4 | 9304.6 | 9304.6 |
+
+Each action starts from its own fresh server/context and interactive preview,
+without a source pre-scan/hash or all-request interception. OS cache is neither
+flushed nor claimed cold. Every many-match case checks all 250,000 coordinates/
+highlight ranges and exact EOF, then navigates to the last result and wraps to
+the first. Each filter checks all 2,500 source rows and 60,000 cell values. The
+tail-search screenshot shows the correct selected/highlighted row 250,000.
+Source hashes/stat metadata remain unchanged; the small tab remains editable.
+All chooser cases transfer exactly 71,424,731 bytes in 18 distinct blocks no
+larger than 4 MiB, confirmed received and sealed by the server, with no legacy
+whole-file upload. Complete result-oracle checks follow query timing.
+
+RSS sampler exits are successful, with maximum sample duration 0.612 ms and
+no sampling gap above 100 ms. Sampled logical scratch reaches 341,973,376 bytes;
+this is still a lower bound, not exact high-water certification. All earliest
+post-close snapshots, later owned-directory checks and final worker teardown
+are empty. All 109 recorded worker/server/renderer/sampler PIDs are gone, and
+no `performance-scratch-*` directory remains. Immediate free storage is 113 GiB
+before/after. `pmset` reports AC Power with battery 32% then 31% discharging,
+raw `powermode 1`; no power/display setting is changed.
+
+Raw records, screenshots and runner JSON are retained as
+`.cache/alpha/workflow-search-xs-*`. The summary audit verifies all unique cases,
+three repeats, identical clean implementation, original thresholds, complete
+results, unchanged sources and cleanup. Together with the preceding C100/C1/
+X250/C10 slices, 180/324 original-view search/1%-filter cases have three-run
+evidence. The remaining 144 cover X1 and all three XM sheets. Other selectivities/
+first pages, full sorts, windows/reuse, precise lifecycle/resource gates and
+authorized desktop acceptance remain open. This closes no complete LQ/LQP gate.
+The existing `208c1be` preview at port 59266 has the same product sources and is
+left running; no additional visible browser or preview is launched for this run.
+
+```sh
+OPENCSV_TEST_MODE=background ALPHA_RUN=workflow-search-xs npx playwright test --project=large-workflows-perf --grep 'XS (path|chooser)' --max-failures=1
+node .cache/alpha/summarize-workflow-perf.mjs workflow-search-xs XS
+```

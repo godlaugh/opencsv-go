@@ -72,6 +72,10 @@ affected background UI cases and two natural chooser checks: C10 prefix search
 eventual owned cleanup. This restores that affected functional closure. Earlier
 three-run query timings are not relabelled as measurements of the repair; these
 two confirmation cases do not replace three repeats or prove subsecond cleanup.
+Clean `07056df`, with unchanged product/harness sources, then passes all 36 XS
+path/chooser cases with two million shared strings, including complete 250,000-
+match navigation and full filtered values. This brings repeated original-view
+search/1%-filter evidence to 180/324 cases; X1 and every XM sheet remain pending.
 The full matrix and final report/trial/milestone delivery remain phase-2/3 work.
 A new functional defect invalidates the affected closure until repaired and
 revalidated.

@@ -56,7 +56,14 @@ restores the affected functional closure, not the natural shutdown/cancellation
 timing or original resource gates. Its interim preview is
 **http://127.0.0.1:59266**; existing previews remain untouched.
 
-Next: run the remaining X1/every-XM/XS portion of the matrix, then complete
+Clean `07056df`, with the same product/harness sources as `208c1be`, additionally
+passes all 36 XS cases: the 250,000 x 24 workbook with two million shared strings.
+Maximum first screen is 2.306 s, prefix hit 404.4 ms and full first use 9.523 s.
+All 250,000 many-match locators and every filtered row/cell are checked per run.
+Three-run evidence now covers 180/324 cases; see the
+[shared-string checkpoint](large-file-workflows-verification.md#shared-string-three-run-search-checkpoint).
+
+Next: run the remaining X1/every-XM portion of the matrix, then complete
 other filter selectivities, first matching pages, global sorts, windows/reuse and
 resource/lifecycle proof. The C1 chooser cleanup audit also shows why session
 removal is not proof of worker/descriptor termination: 18 earliest snapshots
