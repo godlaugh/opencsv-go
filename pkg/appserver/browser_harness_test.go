@@ -271,6 +271,7 @@ func TestLargeReadBrowserHarness(t *testing.T) {
 	server.documents.SetBrowserTestOffsets(faults.source)
 	server.documents.SetBrowserTestRows(faults.rows)
 	server.documents.SetBrowserTestWorkbooks(faults.workbook)
+	server.documents.SetBrowserTestSorts(faults.sort)
 	faults.routes(server.mux)
 	httpServer := &http.Server{Handler: server.Handler()}
 	done := make(chan error, 1)

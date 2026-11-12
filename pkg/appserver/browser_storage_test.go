@@ -15,6 +15,7 @@ import (
 	"testing"
 
 	"github.com/opencsv/opencsv/pkg/csvcore"
+	"github.com/opencsv/opencsv/pkg/queryview"
 	"github.com/opencsv/opencsv/pkg/xlsx"
 )
 
@@ -27,13 +28,15 @@ type browserOffsetPlan struct {
 
 type browserOffsetProbe struct {
 	browserOffsetPlan
-	ID      int   `json:"id"`
-	Started bool  `json:"started"`
-	Failed  bool  `json:"failed"`
-	Closed  bool  `json:"closed"`
-	Removed bool  `json:"removed"`
-	Bytes   int64 `json:"bytes"`
-	Writes  int   `json:"writes"`
+	ID           int   `json:"id"`
+	Started      bool  `json:"started"`
+	Failed       bool  `json:"failed"`
+	Closed       bool  `json:"closed"`
+	Removed      bool  `json:"removed"`
+	Bytes        int64 `json:"bytes"`
+	Writes       int   `json:"writes"`
+	NativeClosed bool  `json:"nativeClosed,omitempty"`
+	ScratchBytes int64 `json:"scratchBytes,omitempty"`
 }
 
 type browserOffsetFault struct {
@@ -68,7 +71,9 @@ func (fault *browserOffsetFault) snapshot() browserOffsetProbe {
 	if fault.file != nil {
 		_, err := fault.file.Stat()
 		probe.Closed = errors.Is(err, os.ErrClosed)
-		_, err = os.Stat(fault.dir)
+	}
+	if fault.dir != "" {
+		_, err := os.Stat(fault.dir)
 		probe.Removed = errors.Is(err, os.ErrNotExist)
 	}
 	return probe
@@ -131,12 +136,36 @@ func (faults *browserOffsetFaults) workbook(ctx context.Context, path string, so
 	})
 }
 
+func (faults *browserOffsetFaults) sort(ctx context.Context, id string, keys int) (*queryview.Store, error) {
+	selected := faults.take(id, "sort-spill")
+	var wrap func(*os.File) io.Writer
+	failure := ""
+	if selected != nil {
+		failure = selected.probe.Failure
+	} else if selected = faults.take(id, "sort-rows"); selected != nil {
+		wrap = selected.attach
+	} else {
+		return queryview.New(ctx, "", keys)
+	}
+	return queryview.NewBrowserTestStore(ctx, "", keys, failure, wrap, func(state queryview.BrowserTestStoreState) {
+		selected.mu.Lock()
+		defer selected.mu.Unlock()
+		selected.dir, selected.probe.Started = state.Dir, true
+		selected.probe.Closed, selected.probe.NativeClosed = state.Closed, state.NativeClosed
+		selected.probe.ScratchBytes = max(selected.probe.ScratchBytes, state.DiskBytes)
+	})
+}
+
 func (faults *browserOffsetFaults) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /__test/offset-plan", func(w http.ResponseWriter, r *http.Request) {
 		var plan browserOffsetPlan
-		if err := json.NewDecoder(r.Body).Decode(&plan); err != nil || plan.Path == "" || plan.AfterBytes < 0 ||
-			(plan.Kind != "" && plan.Kind != "row-data" && plan.Kind != "row-offsets" && plan.Kind != "shared-data" && plan.Kind != "shared-offsets") ||
-			(plan.Failure != "disk-full" && plan.Failure != "permission") {
+		err := json.NewDecoder(r.Body).Decode(&plan)
+		valid := (plan.Kind == "" || plan.Kind == "row-data" || plan.Kind == "row-offsets" || plan.Kind == "shared-data" || plan.Kind == "shared-offsets" || plan.Kind == "sort-rows") &&
+			(plan.Failure == "disk-full" || plan.Failure == "permission")
+		if plan.Kind == "sort-spill" {
+			valid = plan.AfterBytes == 0 && (plan.Failure == "quota" || plan.Failure == "permission")
+		}
+		if err != nil || plan.Path == "" || plan.AfterBytes < 0 || !valid {
 			http.Error(w, "invalid offset plan", http.StatusBadRequest)
 			return
 		}
@@ -155,6 +184,47 @@ func (faults *browserOffsetFaults) routes(mux *http.ServeMux) {
 		faults.mu.Unlock()
 		writeJSON(w, http.StatusOK, probes)
 	})
+}
+
+func TestBrowserSortPlanConsumedOnce(t *testing.T) {
+	ctx := context.Background()
+	fault := &browserOffsetFault{probe: browserOffsetProbe{browserOffsetPlan: browserOffsetPlan{
+		Path: "document", Kind: "sort-rows", AfterBytes: 5, Failure: "permission"}}}
+	faults := &browserOffsetFaults{all: []*browserOffsetFault{fault}, pending: []*browserOffsetFault{fault}}
+	other, err := faults.sort(ctx, "other", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := other.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if fault.snapshot().Started || len(faults.pending) != 1 {
+		t.Fatal("unrelated sort consumed plan")
+	}
+	for attempt := 0; attempt < 2; attempt++ {
+		store, err := faults.sort(ctx, "document", 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer store.Close()
+		if len(faults.pending) != 0 {
+			t.Fatal("sort plan not consumed")
+		}
+		if err := store.Append(ctx, 9, []byte("x")); err != nil {
+			t.Fatal(err)
+		}
+		err = store.Seal(ctx)
+		if attempt == 0 && !errors.Is(err, syscall.EACCES) || attempt == 1 && err != nil {
+			t.Fatal(attempt, err)
+		}
+		if err := store.Close(); err != nil {
+			t.Fatal(err)
+		}
+		probe := fault.snapshot()
+		if !probe.Failed || probe.Bytes != 5 || !probe.Closed || !probe.Removed || !probe.NativeClosed {
+			t.Fatal(probe)
+		}
+	}
 }
 
 func TestBrowserRowPlanConsumedOnce(t *testing.T) {

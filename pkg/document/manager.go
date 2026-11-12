@@ -135,6 +135,7 @@ type Manager struct {
 	newOffsets    func(string) (*csvcore.PagedOffsets, error)
 	newRows       func(string) (*csvcore.RowStore, error)
 	openWorkbook  func(context.Context, string, io.ReaderAt, int64) (*xlsx.StreamWorkbook, error)
+	newSort       func(context.Context, string, int) (*queryview.Store, error)
 	windowSource  func(context.Context, *os.File) io.ReaderAt
 	previewSource func(*os.File) io.ReaderAt
 }

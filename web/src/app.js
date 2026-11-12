@@ -13,6 +13,7 @@ const largeFindJobs = new Map();
 const largeFindStarts = new Map();
 const largeValueStarts = new Map();
 const largeViews = createLargeViews({
+  sortFailureMessage: () => t("largeView.sortFailed"),
   onChange: job => applyLargeViewStatus(job),
   onPending: id => { if (id === documentId) syncLargeViewUI(); },
   onError: (id, generation, error) => {
@@ -1356,6 +1357,7 @@ const localeCatalog = {
     "large.indexError": "Indexing failed. Check the source format, then retry.",
     "large.storageError": "Unable to write the index. Check free space and permissions, then retry. Indexed data remains readable.",
     "large.prepareStorageError": "Unable to create the file cache. Check free space and permissions, then retry.",
+    "largeView.sortFailed": "Sorting failed. Check available memory, free space and cache permissions, then retry. The previous view is unchanged.",
     "file.new": "New",
     "file.export": "Export",
     "export.formatAria": "Export format",
@@ -3090,6 +3092,7 @@ const localeCatalog = {
     "large.indexError": "索引失败，请检查源文件格式后重试。",
     "large.storageError": "无法写入索引，请检查可用空间和写入权限后重试。已完成索引的数据仍可读取。",
     "large.prepareStorageError": "无法创建文件缓存，请检查可用空间和写入权限后重试。",
+    "largeView.sortFailed": "排序失败，请检查可用内存、磁盘空间和缓存写入权限后重试。原视图保持不变。",
     "file.new": "新建",
     "file.export": "导出",
     "export.formatAria": "导出格式",

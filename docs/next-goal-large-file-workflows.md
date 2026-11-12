@@ -1,7 +1,7 @@
 # Next Goal: Fast Large-File CSV and Excel Workflows
 
-Status: active, started by the user on 2026-11-11. Checkpoints 1/2/3 and checkpoint
-4's backend and ordinary sort-UI slices are in progress; no LQ/LQP gate is accepted yet.
+Status: active, started by the user on 2026-11-11. Checkpoints 1/2/3/4 and checkpoint
+5's functional recovery slices are in progress; no LQ/LQP gate is accepted yet.
 No acceptance item has passed under this goal.
 Execution update approved by the user on 2026-11-12: remaining work proceeds
 sequentially through Functional Completion, Performance Stabilization, then
@@ -28,8 +28,12 @@ failed second preview and failed sheet switch preserving the previous data/view.
 XLSX shared-string cache writes also have partial-write/cleanup tests and ordinary
 open recovery, with failed retry/sheet switching preserving a complete sorted
 view. Cache creation failures now carry actionable localized messages. Native
-query-spill failures remain separate; this is not phase-1 exit or completion of
-the full failure matrix.
+spill permission/quota and partial row-map writes now also have recovery tests,
+preserving the prior sorted view. A demonstrated complete-key native sort OOM
+can migrate committed keys to the existing bounded SQLite sorter, preserving
+stable ordinals; permission, quota and cancellation failures do not trigger that
+path. Ordinary DuckDB memory/thread limits and frozen acceptance workloads are
+unchanged. This is not phase-1 exit or completion of the full failure matrix.
 Long records now have bounded initial previews and opt-in grid display windows;
 the complete format/performance/resource matrix remains pending.
 Backend indexing/decoding no longer imposes the

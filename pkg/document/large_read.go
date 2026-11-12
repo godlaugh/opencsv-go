@@ -109,12 +109,18 @@ func closeFileOnCancel(ctx context.Context, file *os.File) func() {
 }
 
 func (manager *Manager) prepareLargePreview(ctx context.Context, path string, options csvcore.OpenOptions) (csvcore.Document, *normalizedCSVState, csvcore.ProgressiveIndex, os.FileInfo, error) {
+	if err := ctx.Err(); err != nil {
+		return csvcore.Document{}, nil, csvcore.ProgressiveIndex{}, nil, err
+	}
 	file, err := os.Open(path)
 	if err != nil {
 		return csvcore.Document{}, nil, csvcore.ProgressiveIndex{}, nil, err
 	}
 	defer closeFileOnCancel(ctx, file)()
 	info, err := file.Stat()
+	if ctx.Err() != nil {
+		err = ctx.Err()
+	}
 	if err != nil {
 		return csvcore.Document{}, nil, csvcore.ProgressiveIndex{}, nil, err
 	}
@@ -717,11 +723,17 @@ func (manager *Manager) restartLargeContext(ctx context.Context, id string, gene
 	if ctx == nil {
 		ctx = context.Background()
 	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	large, err := manager.largeControl(id, generation)
 	if err != nil {
 		return nil, err
 	}
 	defer large.control.Unlock()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if sheet != nil && large.workbook == nil {
 		return nil, errors.New("streaming workbook session required")
 	}

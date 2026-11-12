@@ -8,6 +8,7 @@ import (
 	"os"
 
 	"github.com/opencsv/opencsv/pkg/csvcore"
+	"github.com/opencsv/opencsv/pkg/queryview"
 	"github.com/opencsv/opencsv/pkg/xlsx"
 )
 
@@ -30,4 +31,9 @@ func (manager *Manager) SetBrowserTestRows(factory func(string) (*csvcore.RowSto
 // SetBrowserTestWorkbooks installs the workbook factory before serving requests.
 func (manager *Manager) SetBrowserTestWorkbooks(factory func(context.Context, string, io.ReaderAt, int64) (*xlsx.StreamWorkbook, error)) {
 	manager.openWorkbook = factory
+}
+
+// SetBrowserTestSorts installs the native store factory before serving requests.
+func (manager *Manager) SetBrowserTestSorts(factory func(context.Context, string, int) (*queryview.Store, error)) {
+	manager.newSort = factory
 }

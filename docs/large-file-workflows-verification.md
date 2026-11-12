@@ -31,7 +31,7 @@ on one record, so this is not complete resource or long-record UI acceptance.
 | 2. Unified fast opening | In progress | CSV ranges, streamed encoding/quote decoding, explicit encoding/re-read UI, bounded long-record display, legacy upload/stdin routing and XLSX path/range/worksheet cache connected; full format/XLSX matrix and formal acceptance remain |
 | 3. Search/filter | In progress | CSV/XLSX view/source search, contains/SQL/Builder filters and paged checklists connected; full format/workload/resource oracles remain |
 | 4. Global sort/composition | In progress | Native views, five explicit UI modes and combined saved views implemented; C1/C10/X1/every-XM headless composition checkpoint recorded; full option/frozen-candidate correctness and performance acceptance remain |
-| 5. Reliability/regression | Not started | Source/job lifecycle, failure matrix and applicable legacy acceptance |
+| 5. Reliability/regression | In progress | Partial cache/native-spill recovery and retained-view coverage; complete lifecycle/resource/failure matrix and applicable legacy acceptance remain |
 | 6. Formal acceptance/handoff | Not started | Every LQ/LQP gate, approved desktop interval, final trial guide and cleanup |
 
 The [contract](large-file-workflows-contract.md) freezes source/view ownership,
@@ -3557,3 +3557,152 @@ probe attachments and the first-run failure trace remain under the corresponding
 Native query-spill faults, the remaining functional closure matrix, complete
 lifecycle resource acceptance and all formal performance/desktop gates remain
 pending. Phase 1 stays active; no LQ/LQP acceptance or phase exit is claimed.
+
+## Native Sort Storage Recovery Checkpoint
+
+This checkpoint follows `b86b8ad`. Native spill failures now exercise actual
+permission denial on a test-owned spill directory and an engine-local 4 MiB
+quota, without filling the volume or modifying another task's files. These
+failures exposed a redundant rollback after a failed native COMMIT. The store
+now consumes transaction state before COMMIT, matching the pinned driver's
+transaction ownership, and still closes its native connection/connector. Failed
+stores remain unreadable and cannot be appended or sealed again.
+
+The new 20,000-row CSV/XLSX fixture has three columns and a common 8 KiB text-key
+prefix, with the actual ordering distinction beyond that prefix. CSV is
+164,328,911 bytes; XLSX is compressed below 10 MB but its selected-sheet XML/value
+data exceeds 160 MB. Both are streamed into the fixture writer, and a core test
+checks every complete generated cell and refuses overwrite. These adversarial
+functional fixtures do not replace C1/C10/X1/XM/XS or change their thresholds.
+
+This fixture revealed a genuine native OOM in the production 128 MiB, one-thread
+configuration. Two isolated configuration hypotheses also failed: reducing the
+buffer limit to 64 MiB, and forcing external execution. Neither change is in the
+application. This tuning direction stopped after those two hypotheses. The
+existing SQLite implementation independently sorted and verified the same
+20,000 complete keys in about 1.87 s, motivating a restricted recovery path,
+not a new dependency or replacement of DuckDB for ordinary workloads.
+
+Only after the entire native key table commits, a typed native sort OOM may
+migrate encoded keys, source IDs and explicit stable ordinals to the existing
+SQLite store. The migration scans without another wide ORDER BY, uses the
+existing 2 MiB append batching and 8 MiB SQLite page cache, and closes DuckDB
+before SQLite's final ordering. It never truncates/reinterprets source or display
+values. Native permission errors, cancellation, append/commit failures and the
+pinned engine's OOM-classified `max_temp_directory_size` error do not invoke the
+recovery. Failed recovery retains both original and recovery errors. Only a
+complete flushed row map is published; native spill and SQLite key/index files
+are removed. The API and probe record `recoveryEngine: sqlite`, including cached
+sort reuse. This field is not a claim that the configured buffer budget bounds
+total process RSS.
+
+Core coverage includes actual native spill errors followed by a fresh successful
+retry of all 300,000 1 KiB keys; all sorted source IDs are checked. A successful
+20,000-key recovery leaves only its 160,000-byte row map before search-map
+preparation. Separate tests reorder stored ordinals independently of physical
+scan order, verify complete stable multikey output, reject duplicate SQLite
+ordinals, and keep normal native-sort metadata free of a recovery claim. Twelve
+row-map cases cover native/recovery engines, 200/40,000 rows (final flush/buffer
+flush), ENOSPC/EACCES/cancellation, actual 515-byte writes, unreadable incomplete
+maps, closed descriptors/native handles and empty owned roots. A separate
+10,000-wide-key sort-time quota case proves that an OOM-classified disk limit is
+not bypassed. Browser fault hooks are excluded from normal builds and a tagged
+test verifies document-specific, one-use plans.
+
+The ordinary browser cases use CSV path opening and XLSX file selection, with
+large whole-file `arrayBuffer()` forbidden. Each builds a filtered/id-descending
+view, then fails four candidate sorts: native spill permission, native spill
+quota, partial output disk-full, partial output permission. Fresh backend head
+and tail windows still return the previous view's full values/source IDs/final
+flags. The last two faults occur in the recovery writer for this wide-key
+fixture; native-writer failures are separately covered by the core tests. The
+final retry checks all 20,000 rows and every complete cell/source coordinate,
+current-view tail search, page-only row copy, clear, source hashes and close.
+Errors are localized and actionable while raw diagnostics remain in the API.
+English/light and Chinese/dark screenshots at 1440/390 pixels were inspected;
+the error text fits, and populated canvas checks pass. No desktop input, display
+setting or system clipboard was used.
+
+Failed attempts are retained, not counted as passes:
+
+- The initial native fault tests failed cleanup because of the redundant rollback.
+- `native-storage-first` failed 2/2: CSV exposed the real wide-key OOM before the
+  planned output write, and XLSX hit a 10 s indexing wait in the race-enabled
+  functional server. The fixture, native budget and performance gates were kept.
+- `native-storage-recovery` failed 2/2 when final retries exceeded the shared
+  10 s helper wait. Only these adversarial functional waits were made explicit
+  (60 s), with a 240 s whole-test budget. Existing tests and formal timing
+  thresholds are unchanged.
+- The fixture unit test initially confused 160 MB with 160 MiB; its byte-unit
+  assertion was corrected without changing the data. Both fixture cases pass.
+- The first all-package regression failed an existing cancelled-retry lifecycle
+  case: a pre-cancelled request opened a file whose cancellation callback could
+  close it before Stat, yielding `os.ErrClosed`. Restart now checks cancellation
+  before taking control or stopping existing work, and preview Stat errors defer
+  to cancellation. A deterministic held-reader test verifies the old index keeps
+  running; both lifecycle cases pass 20 consecutive runs after the correction.
+
+`native-storage-retained` passes **2/2 in 289.181 s**, with no skips, unexpected
+or flaky cases, console errors or harness errors. Its eight fault probes show
+closed native handles and removed owned directories; native quota probes record
+3,997,696 / 4,161,536 bytes of actual spill before failure. The four output-fault
+writers each fail after 515 bytes. The race-enabled server exits cleanly. This
+run predates the additional cached-recovery assertion in the final regression.
+
+An isolated production-runtime diagnostic (`native-wide-recovery.json`) records
+the same 20,000-key recovery, not source parsing/server/renderer work:
+
+| Measurement | Observed |
+| --- | --- |
+| Append preparation / seal including recovery | 408.344 ms / 1,963.740 ms |
+| Total timed work / complete output checked | 2,372.198 ms / 20,000 source IDs |
+| Native version / configured buffer / threads | v1.4.5 / 128 MiB / 1 |
+| Runtime | Go 1.24.5, application GOGC=400 |
+| Idle / peak RSS | 17.438 / 448.766 MiB |
+| RSS sampler interval / maximum observed gap | 25 / 35.336 ms |
+| Sampled owned logical / allocated scratch peak | 332,341,248 / 341,880,832 bytes |
+| Sampled native spill peak | 37,978,112 bytes |
+| Scratch after close | 0 bytes, 0 files |
+
+The report includes source hashes for the dirty checkpoint, binary/build identity
+and process ownership. Scratch samples have a maximum 253.754 ms gap and are
+lower bounds; directory scans do not account for already-unlinked SQLite temp
+files. Thus this is diagnostic evidence, not LQP-07/08 acceptance or an exact
+temporary-storage high-water claim. End-to-end three-sample workloads, renderer
+RSS, five-cycle/restart resources and formal desktop gates remain pending.
+
+All 17 packages pass the final `go test ./... -count=1`. Focused native/document/
+appserver race tests pass; the two cancelled-retry lifecycle cases additionally
+pass five repetitions under race after their fix. The localized sort-state and
+existing preset/oracle/scratch JavaScript tests pass 29/29. `go vet` for queryview,
+document, appserver and the workload tools, formatting, JavaScript syntax and
+diff checks pass. Normal `go list` excludes the exported browser storage hooks.
+The existing Darwin `LC_DYSYMTAB` linker warning remains, without a race report.
+The final combined run, `native-storage-final`, passes **42/42 in 695.765 s**:
+workbench 7, filter 7, sort 8 and read lifecycle 20. There are no skipped,
+unexpected or flaky cases, console errors or harness errors. All three
+race-enabled browser servers exit cleanly, without race reports. Both new cases
+also verify cached recovery metadata/result identity. Their eight fault probes
+again show closed native handles and removed owned directories; the four output
+writers each record the intended 515-byte partial write. The complete earlier
+row/shared-cache and source invalidation regressions remain passing. These
+instrumented functional durations are not performance acceptance measurements.
+
+```sh
+GOCACHE=$PWD/.cache/go-build go test ./... -count=1
+GOCACHE=$PWD/.cache/go-build go test -race -tags=opencsv_browser_test ./pkg/queryview ./pkg/document ./pkg/appserver -run 'TestNative|TestSortRowMap|TestSQLiteRecoveryOrdinal|TestLargeSort|TestLargeMapped|TestBrowser(Read|Offset|Row|Sort)PlanConsumedOnce|TestLargeReadSocket' -count=1
+GOCACHE=$PWD/.cache/go-build go test ./pkg/document -run 'TestLargeReadPagedIndexLifecycle|TestLargeReadAlreadyCancelledRetry' -count=20
+GOCACHE=$PWD/.cache/go-build go test -race ./pkg/document -run 'TestLargeReadPagedIndexLifecycle|TestLargeReadAlreadyCancelledRetry' -count=5
+OPENCSV_TEST_MODE=background ALPHA_RUN=native-storage-final npx playwright test --project=workbench --project=large-read-lifecycle --project=large-filter --project=large-sort
+WORKFLOW_ENGINE=native WORKFLOW_RUN=native-wide-recovery node tests/large-workflows/run-probe.mjs -wide-sort-recovery
+```
+
+Reports/screenshots/fault probes and the failed attempts remain under the named
+`.cache/alpha/native-storage-*-ui-results*` paths; clean harness logs use the final
+run name. The resource diagnostic is `.cache/large-workflows/native-wide-recovery.json`.
+
+Next phase-1 work is a requirement-by-requirement functional closure audit, using
+the existing evidence rather than reopening completed slices. Known remaining
+behavior includes selected-value query references beyond request/copy budgets;
+format/options and lifecycle gaps must be identified as specific missing cases.
+No phase exit or LQ/LQP acceptance is claimed by this checkpoint.

@@ -670,6 +670,37 @@ func TestLargeReadMidScanCancellationRetainsPublishedPrefix(t *testing.T) {
 	}
 }
 
+func TestLargeReadAlreadyCancelledRetryKeepsIndexRunning(t *testing.T) {
+	path := largeTestFixture(t)
+	manager := largeTestManager(t)
+	created := holdIndexFiles(manager)
+	session, err := manager.OpenLargePathContext(context.Background(), path, "", csvcore.OpenOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	held := nextHeldFile(t, created)
+	before, err := manager.IndexStatus(session.ID)
+	if err != nil || before.State != "indexing" {
+		t.Fatal(before, err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := manager.RetryIndexContext(ctx, session.ID, 1); !errors.Is(err, context.Canceled) {
+		t.Fatal("expected cancelled request", err)
+	}
+	select {
+	case <-held.closed:
+		t.Fatal("cancelled retry stopped the existing reader")
+	default:
+	}
+	after, err := manager.IndexStatus(session.ID)
+	if err != nil || after.State != "indexing" || after.Generation != before.Generation || after.IndexedRows != before.IndexedRows {
+		t.Fatal("cancelled retry changed the current index", before, after, err)
+	}
+	close(held.release)
+	waitIndexState(t, manager, session.ID, "ready")
+}
+
 func TestLargeReadPagedIndexLifecycle(t *testing.T) {
 	path := largeTestFixture(t)
 	root := t.TempDir()

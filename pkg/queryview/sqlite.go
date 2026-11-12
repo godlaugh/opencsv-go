@@ -8,6 +8,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -19,7 +20,7 @@ const CacheKiB = 8192
 const MaxWindowRows = 4096
 const insertBatchRows = 128
 
-// SQLiteStore retains the original feasibility baseline, not the default engine.
+// SQLiteStore provides the feasibility baseline and bounded native OOM recovery.
 type SQLiteStore struct {
 	dir          string
 	db           *sql.DB
@@ -34,6 +35,7 @@ type SQLiteStore struct {
 	sealed       bool
 	closed       bool
 	failed       error
+	wrapView     func(*os.File) io.Writer
 }
 
 func NewSQLite(ctx context.Context, root string, keys int) (*SQLiteStore, error) {
@@ -90,10 +92,14 @@ func NewSQLite(ctx context.Context, root string, keys int) (*SQLiteStore, error)
 }
 
 func (store *SQLiteStore) Append(ctx context.Context, sourceRow int64, keys ...[]byte) error {
+	return store.appendOrdinal(ctx, store.rows, sourceRow, keys...)
+}
+
+func (store *SQLiteStore) appendOrdinal(ctx context.Context, ordinal, sourceRow int64, keys ...[]byte) error {
 	if store.closed || store.sealed || store.failed != nil {
 		return errors.New("sort store is not writable")
 	}
-	if len(keys) != store.keys || sourceRow < 0 {
+	if len(keys) != store.keys || sourceRow < 0 || ordinal < 0 {
 		return errors.New("invalid sort row")
 	}
 	for _, key := range keys {
@@ -104,7 +110,7 @@ func (store *SQLiteStore) Append(ctx context.Context, sourceRow int64, keys ...[
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	store.pending = append(store.pending, store.rows, sourceRow)
+	store.pending = append(store.pending, ordinal, sourceRow)
 	for _, key := range keys {
 		store.pending = append(store.pending, bytes.Clone(key))
 		store.pendingBytes += len(key)
@@ -186,7 +192,11 @@ func (store *SQLiteStore) seal(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	writer := bufio.NewWriterSize(store.view, 256<<10)
+	var output io.Writer = store.view
+	if store.wrapView != nil {
+		output = store.wrapView(store.view)
+	}
+	writer := bufio.NewWriterSize(output, 256<<10)
 	var raw [8]byte
 	var count int64
 	for rows.Next() {

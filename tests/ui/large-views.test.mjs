@@ -28,15 +28,16 @@ test('late search pages cannot regress a fixed view prefix, source cursor or pha
 const deferred = () => { let resolve; const promise = new Promise(done => { resolve = done; }); return { promise, resolve }; };
 const state = (version, extra = {}) => ({ documentId: 'a', generation: 1, worksheet: '', viewVersion: version,
   jobId: version, active: true, state: 'ready', rows: 10, processedRows: 20, totalFinal: true, ...extra });
-function harness(handler, pollDelay = 60_000) {
+function harness(handler, pollDelay = 60_000, sortFailureMessage) {
   const events = [], errors = [], calls = [];
-  const views = createLargeViews({ pollDelay, onChange: job => events.push(job.status), onPending() {},
+  const views = createLargeViews({ pollDelay, sortFailureMessage, onChange: job => events.push(job.status), onPending() {},
     onError: (_id, _generation, error) => errors.push(error.message),
     request: async (url, init) => {
       const body = JSON.parse(init.body);
       calls.push({ url, body });
       const value = await handler(url, body);
-      return { ok: !value.error, status: value.status || (value.error ? 400 : 200), json: async () => value };
+      const status = value.status || (value.error && !value.state ? 400 : 200);
+      return { ok: status < 400, status, json: async () => value };
     },
   });
   return { views, events, errors, calls };
@@ -340,17 +341,19 @@ test('a lost publishing response is retried and reconciled with its committed re
   } finally { h.views.close(); }
 });
 
-test('failed background sorting retains both the accepted map and an error on tab restoration', async () => {
+test('failed background sorting localizes its error and retains the accepted map on tab restoration', async () => {
   let failed = true;
   const h = harness(async url => !failed ? sorted() : url === '/api/sort/status'
-    ? sorting({ state: 'failed', error: 'scratch write failed' }) : sorting());
+    ? sorting({ state: 'failed', error: 'scratch write failed' }) : sorting(), 60_000,
+    message => `translated: ${message}`);
   try {
     h.views.restore(state(1)).descriptor = { query: 'accepted' };
     await startSort(h.views);
     await flush();
     const restored = h.views.restore(state(1));
     assert.equal(restored.status.viewVersion, 1);
-    assert.equal(restored.error, 'scratch write failed');
+    assert.equal(restored.error, 'translated: scratch write failed');
+    assert.deepEqual(h.errors, ['translated: scratch write failed']);
     assert.equal(restored.descriptor.query, 'accepted');
     assert.equal(h.views.sorting('a'), undefined);
     failed = false;

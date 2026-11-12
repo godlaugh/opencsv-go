@@ -51,7 +51,7 @@ func TestNativeExactStableOrderAndSourceSafeCleanup(t *testing.T) {
 			t.Fatal("unbounded native window admitted")
 		}
 	}
-	if info := store.Info(); info.Name != "duckdb" || info.Version == "" || info.MemoryLimitBytes != 128<<20 || info.Threads != 1 {
+	if info := store.Info(); info.Name != "duckdb" || info.Version == "" || info.MemoryLimitBytes != 128<<20 || info.Threads != 1 || info.RecoveryEngine != "" {
 		t.Fatalf("unexpected native engine: %+v", info)
 	}
 	if size, err := store.DiskBytes(); err != nil || size != 6*8 {

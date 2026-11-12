@@ -16,12 +16,13 @@ type LargeSortOptions struct {
 
 type LargeSortStatus struct {
 	QueryIdentity
-	State         string           `json:"state"`
-	Phase         string           `json:"phase"`
-	ProcessedRows int              `json:"processedRows"`
-	Rows          int64            `json:"rows"`
-	Error         string           `json:"error,omitempty"`
-	Result        *LargeViewStatus `json:"result,omitempty"`
+	State          string           `json:"state"`
+	Phase          string           `json:"phase"`
+	ProcessedRows  int              `json:"processedRows"`
+	Rows           int64            `json:"rows"`
+	Error          string           `json:"error,omitempty"`
+	RecoveryEngine string           `json:"recoveryEngine,omitempty"`
+	Result         *LargeViewStatus `json:"result,omitempty"`
 }
 
 type largeSort struct {
@@ -144,7 +145,8 @@ func (manager *Manager) startLargeSortLocked(ctx context.Context, id string, lar
 		result := cloneLargeViewStatus(current.status)
 		jobContext, cancel := context.WithCancel(context.Background())
 		job := &largeSort{ctx: jobContext, cancel: cancel, done: make(chan struct{}), keys: keys, filter: filter,
-			status: LargeSortStatus{QueryIdentity: identity, State: "ready", Phase: "cached", Rows: result.Rows, Result: &result}}
+			status: LargeSortStatus{QueryIdentity: identity, State: "ready", Phase: "cached", Rows: result.Rows, Result: &result,
+				RecoveryEngine: current.sorted.Info().RecoveryEngine}}
 		close(job.done)
 		large.sort = job
 		return cloneLargeSortStatus(job.status), nil
@@ -183,7 +185,11 @@ func (manager *Manager) runLargeSort(epoch *windowEpoch, job *largeSort, header 
 	select {
 	case manager.sortSlots <- struct{}{}:
 		defer func() { <-manager.sortSlots }()
-		job.store, err = queryview.New(job.ctx, "", len(job.keys))
+		if manager.newSort != nil {
+			job.store, err = manager.newSort(job.ctx, job.status.DocumentID, len(job.keys))
+		} else {
+			job.store, err = queryview.New(job.ctx, "", len(job.keys))
+		}
 	case <-job.ctx.Done():
 		err = job.ctx.Err()
 	}
@@ -249,6 +255,7 @@ func (manager *Manager) runLargeSort(epoch *windowEpoch, job *largeSort, header 
 	switch {
 	case err == nil:
 		job.status.State, job.status.Phase = "ready", "prepared"
+		job.status.RecoveryEngine = job.store.Info().RecoveryEngine
 	case errors.Is(err, context.Canceled):
 		job.status.State = "cancelled"
 	default:

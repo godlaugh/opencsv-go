@@ -25,6 +25,7 @@ type EngineInfo struct {
 	Version          string `json:"version"`
 	MemoryLimitBytes int64  `json:"memoryLimitBytes"`
 	Threads          int    `json:"threads"`
+	RecoveryEngine   string `json:"recoveryEngine,omitempty"`
 }
 
 // Store owns disposable native sort storage. Append/Seal/Close have one owner;
@@ -45,6 +46,9 @@ type Store struct {
 	sealed       bool
 	closed       bool
 	failed       error
+	wrapView     func(*os.File) io.Writer
+	observeClose func(bool)
+	recovered    bool
 }
 
 func New(ctx context.Context, root string, keys int) (_ *Store, err error) {
@@ -129,7 +133,11 @@ func New(ctx context.Context, root string, keys int) (_ *Store, err error) {
 }
 
 func (s *Store) Info() EngineInfo {
-	return EngineInfo{Name: "duckdb", Version: s.version, MemoryLimitBytes: NativeMemoryLimitBytes, Threads: 1}
+	info := EngineInfo{Name: "duckdb", Version: s.version, MemoryLimitBytes: NativeMemoryLimitBytes, Threads: 1}
+	if s.recovered {
+		info.RecoveryEngine = "sqlite"
+	}
+	return info
 }
 
 func (s *Store) Append(ctx context.Context, source int64, keys ...[]byte) error {
@@ -195,10 +203,12 @@ func (s *Store) finishBatch(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	// COMMIT consumes the transaction even when spilling prevents the commit.
+	// The disposable connection still closes if cancellation prevents execution.
+	s.inTx = false
 	if _, err := s.conn.ExecContext(ctx, "COMMIT", nil); err != nil {
 		return err
 	}
-	s.inTx = false
 	s.pendingBytes = 0
 	return nil
 }
@@ -208,7 +218,21 @@ func (s *Store) Seal(ctx context.Context) error {
 	if s.closed || s.sealed || s.failed != nil {
 		return errors.New("sort store cannot be sealed")
 	}
-	if err := s.seal(ctx); err != nil {
+	err := s.finishBatch(ctx)
+	if err == nil {
+		err = s.seal(ctx)
+		var native *duckdb.Error
+		// The pinned engine also classifies its disk quota as OOM; never bypass it.
+		if err != nil && ctx.Err() == nil && s.conn != nil && errors.As(err, &native) &&
+			native.Type == duckdb.ErrorTypeOutOfMemory && !strings.Contains(native.Msg, "max_temp_directory_size") {
+			if recoveryErr := s.recoverMemorySort(ctx); recoveryErr != nil {
+				err = errors.Join(err, fmt.Errorf("disk sort recovery: %w", recoveryErr))
+			} else {
+				err = nil
+			}
+		}
+	}
+	if err != nil {
 		s.failed = err
 		return err
 	}
@@ -218,9 +242,6 @@ func (s *Store) Seal(ctx context.Context) error {
 
 func (s *Store) seal(ctx context.Context) (err error) {
 	if err := ctx.Err(); err != nil {
-		return err
-	}
-	if err := s.finishBatch(ctx); err != nil {
 		return err
 	}
 	order := make([]string, s.keys)
@@ -241,7 +262,11 @@ func (s *Store) seal(ctx context.Context) (err error) {
 	if err != nil {
 		return err
 	}
-	writer := bufio.NewWriterSize(s.view, 256<<10)
+	var output io.Writer = s.view
+	if s.wrapView != nil {
+		output = s.wrapView(s.view)
+	}
+	writer := bufio.NewWriterSize(output, 256<<10)
 	values := make([]driver.Value, 1)
 	var encoded [8]byte
 	var written int64
@@ -322,6 +347,10 @@ func (s *Store) DiskBytes() (int64, error) {
 func (s *Store) Close() error {
 	if s.closed {
 		return nil
+	}
+	if s.observeClose != nil {
+		s.observeClose(false)
+		defer s.observeClose(true)
 	}
 	s.closed = true
 	err := s.closeNative()

@@ -126,8 +126,36 @@ retry and UI sheet switch while a filtered/sorted view exists, then verify every
 cell and source coordinate of that retained view with fresh backend reads. A
 successful switch uses the other sheet's dictionary values and retires the old
 query. The two-sheet, 40,000-shared-string fixture includes unused ZIP padding;
-it is functional evidence, not a performance workload. Native query-spill failure
-coverage and complete lifecycle resource acceptance remain separate work.
+it is functional evidence, not a performance workload. Complete lifecycle resource
+acceptance remains separate work.
+
+The `large-sort` project also exercises native spill permission and 4 MiB quota
+failures, then actual partial row-map writes (ENOSPC/EACCES). CSV uses the ordinary
+path route; XLSX uses the file chooser with a compressed file below 10 MB but more
+than 160 MB of uncompressed cell data. Each fixture has 20,000 rows with identical
+8 KiB key prefixes. Only test-owned native directories/quotas change; the harness
+does not fill the volume. Failed candidates must close their native handles and
+remove their directories while fresh backend reads still return the previous
+filtered/sorted view. A retry checks all complete cells/source coordinates,
+current-view tail search, page-only copy, clear and source hashes. The wide-key
+case also verifies automatic SQLite recovery from a real native memory error,
+with recovery metadata retained on cached sort reuse. Core tests separately cover
+native and recovery writers, buffered/final flush failures, cancellation, stable
+multikey ordinals and refusing recovery for a sort-time disk quota error.
+
+Run just this functional slice with:
+
+```sh
+OPENCSV_TEST_MODE=background ALPHA_RUN=native-storage npx playwright test --project=large-sort --grep 'native spill and partial'
+WORKFLOW_ENGINE=native WORKFLOW_RUN=wide-recovery node tests/large-workflows/run-probe.mjs -wide-sort-recovery
+```
+
+The probe records production-runtime RSS, sampled owned scratch, complete row-ID
+order and the actual recovery engine. It is not LQP acceptance: it excludes the
+server, source parsing and renderer; sampled file peaks cannot prove an exact
+high-water mark or account for already-unlinked engine temporary files. Browser
+tests use a race-enabled server and longer waits only for this adversarial
+functional workload; no formal performance threshold is changed.
 
 ## Quoted CSV Workflows
 

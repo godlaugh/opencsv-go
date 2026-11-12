@@ -19,7 +19,7 @@ export function acceptLargeSearchProgress(previous, next) {
 
 // Starts are serialized per document and consumed even after a tab closes, so a
 // late response always has an owner that can join its server-side worker.
-export function createLargeViews({ onChange, onPending, onError, request = fetch, pollDelay = 200 }) {
+export function createLargeViews({ onChange, onPending, onError, request = fetch, pollDelay = 200, sortFailureMessage = message => message }) {
   const jobs = new Map();
   const sorts = new Map();
   const changes = new Map();
@@ -108,7 +108,7 @@ export function createLargeViews({ onChange, onPending, onError, request = fetch
     } else if (["failed", "cancelled"].includes(next.state)) {
       retireSort(next.documentId);
       const accepted = jobs.get(next.documentId);
-      if (next.error) reportError(next.documentId, next.generation, new Error(next.error));
+      if (next.error) reportError(next.documentId, next.generation, new Error(sortFailureMessage(next.error)));
       else if (accepted) accepted.error = "";
       if (accepted && !changes.has(next.documentId)) onChange(accepted);
     }

@@ -44,11 +44,13 @@ func main() {
 	generateWorkbookUI := flag.String("generate-workbook-ui", "", "create a small multi-sheet UI fixture with unused ZIP padding; not a performance workload")
 	workbookUICSV := flag.String("workbook-ui-csv", "", "optional UTF-8 CSV cell data for the UI-only workbook fixture")
 	workbookUIShared := flag.Bool("workbook-ui-shared", false, "use a two-sheet shared-string fixture for UI storage tests, not performance acceptance")
+	nativeStorageUI := flag.String("generate-native-storage-ui", "", "create streamed CSV/XLSX with full-value native spill keys; not a performance workload")
+	wideRecovery := flag.Bool("wide-sort-recovery", false, "diagnose production wide-key OOM recovery and full row-ID order; not performance acceptance")
 	generateWorkbook := flag.String("generate-workbook", "", "X250, X1 or XM deterministic workbook workload")
 	workbookOutput := flag.String("workbook-output", "", "new workload workbook path; refuses overwrite")
 	wait := flag.Bool("wait", false, "wait for sampler handshakes")
 	flag.Parse()
-	applicationRuntime := *workbookPath != "" || *documentSort != "" || *documentCSV != ""
+	applicationRuntime := *workbookPath != "" || *documentSort != "" || *documentCSV != "" || *wideRecovery
 	if applicationRuntime {
 		appruntime.Configure()
 	}
@@ -65,6 +67,10 @@ func main() {
 	var result map[string]any
 	var err error
 	switch {
+	case *wideRecovery:
+		result, err = diagnoseWideRecovery(ctx, *root)
+	case *nativeStorageUI != "":
+		result, err = generateNativeStorageUIFixture(*nativeStorageUI)
 	case *workbookPath != "":
 		result, err = documentWorkbook(ctx, *workbookPath, *workbookOracle, *workbookSheet, *workbookAction, *workbookProfile)
 	case *generateWorkbook != "":
@@ -107,13 +113,11 @@ func main() {
 			result, err = documentCSVQuery(ctx, *documentCSV, *csvAction, manifest)
 			break
 		}
-		var info queryview.EngineInfo
+		var nativeStore *queryview.Store
 		result, err = workflowprobe.SortCSVFixture(ctx, *path, *root, *keys, manifest, func(ctx context.Context, root string, keys int) (workflowprobe.Store, error) {
 			if *engine == "native" {
 				store, err := queryview.New(ctx, root, keys)
-				if err == nil {
-					info = store.Info()
-				}
+				nativeStore = store
 				return store, err
 			}
 			if *engine != "sqlite" {
@@ -126,7 +130,7 @@ func main() {
 			result["cacheKiB"] = queryview.CacheKiB
 			if *engine == "native" {
 				delete(result, "cacheKiB")
-				result["experiment"], result["engine"] = "integrated-native-projected-key-sort", info
+				result["experiment"], result["engine"] = "integrated-native-projected-key-sort", nativeStore.Info()
 			}
 		}
 	}
