@@ -138,6 +138,7 @@ type Manager struct {
 	newSort       func(context.Context, string, int) (*queryview.Store, error)
 	windowSource  func(context.Context, *os.File) io.ReaderAt
 	previewSource func(*os.File) io.ReaderAt
+	largeSessions sync.WaitGroup // Includes sessions removed from the map but still cleaning up.
 }
 
 const defaultTransposeCellLimit = 1_000_000

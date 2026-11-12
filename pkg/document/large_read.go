@@ -283,6 +283,7 @@ func (manager *Manager) admitLarge(ctx context.Context, path, displayName string
 		setNormalizedCSVStatus(session, large.normalized)
 	}
 	session.recordKnownFileState()
+	manager.largeSessions.Add(1)
 	manager.sessions[id] = session
 	large.viewVersion = 1
 	manager.notifyLargeLocked(large)
@@ -874,6 +875,7 @@ func (manager *Manager) closeLarge(id string, large *largeReadSession) (*Session
 		return nil, errors.New("document not found")
 	}
 	snapshot := cloneSession(session)
+	defer manager.largeSessions.Done()
 	delete(manager.sessions, id)
 	manager.mu.Unlock()
 	manager.stopLargeWork(large, false)

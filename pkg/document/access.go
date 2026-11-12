@@ -144,4 +144,6 @@ func (manager *Manager) CloseAll() {
 	for _, id := range ids {
 		_, _ = manager.Close(id, true)
 	}
+	// Admission is closed, so no new session can enter this lifetime count.
+	manager.largeSessions.Wait()
 }

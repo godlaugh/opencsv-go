@@ -5079,3 +5079,53 @@ OPENCSV_TEST_MODE=background ALPHA_RUN=workflow-search-c10 npx playwright test -
 node .cache/alpha/summarize-workflow-perf.mjs workflow-search-c10 C10
 GOCACHE=$PWD/.cache/go-build go test -overlay=.cache/alpha/closeall-overlay.json ./pkg/document -run '^TestCloseAllJoinsAlreadyRemovingLargeSession$' -count=1 -json > .cache/alpha/closeall-before.jsonl
 ```
+
+### In-Flight Close Repair Checkpoint
+
+The manager now counts each large session from guarded admission until its
+physical cleanup completes. `CloseAll` closes admission, closes visible sessions
+and waits for that lifetime count, including sessions another request has already
+removed from the public map. Add and the admission-closed check share the manager
+mutex; no new count can enter once shutdown starts. Close completion is recorded
+only for the unique owner that successfully removes the live session. Concurrent
+and repeated shutdown callers therefore join the same cleanup. This follows the
+existing browser-source lifetime ownership pattern; it changes five production
+lines across the manager/admission/shutdown code, not parsing, queries, native
+engine settings, cache budgets, response schemas or frontend code.
+
+The retained manager test holds actual source-reader closure after session removal
+and starts two shutdown callers; both must wait. The additional build-tagged HTTP
+test sends an actual loopback `/api/close` request while the source is held, starts
+server shutdown, then verifies joined cleanup, the closed file descriptor and the
+successful close response. All gates/readers/requests are released and joined in
+test cleanup, including assertion failures. These held tests prove ordering and
+ownership, not the natural <1 s latency gate.
+
+Fresh results before the clean-candidate UI run:
+
+- `closeall-after`: the new manager regression and existing routing/CloseAll test
+  each pass 50 repeats (100 passes, 9.693 s).
+- `closeall-http-after`: the actual HTTP/shutdown regression passes 10 repeats
+  (3.153 s).
+- `closeall-full-pgo` and `closeall-full-default`: all 17 Go packages pass in each
+  build mode, 1763 test/subtest pass events each; document package 41.689 / 42.587 s.
+- `closeall-race`: four top-level tests, including actual socket open/retry
+  disconnects, pass 10 repeats each with the production PGO profile and race
+  instrumentation. Document/appserver packages finish in 28.815 / 82.679 s;
+  no failure or data-race report is present. Race times are not performance data.
+- Formatting and `git diff --check` pass. No new runtime dependency, visible
+  browser, desktop input or system clipboard access is involved.
+
+Raw structured results are `.cache/alpha/closeall-*.jsonl`. The original red
+overlay result is retained; it is not replaced by the passing runs. The 51-case
+affected headless UI rerun against a clean committed repair is next. Full
+five-cycle/restart resource proof, exact temporary high-water and natural
+worker/descriptor cancellation timing remain pending, even after this repair.
+
+```sh
+GOCACHE=$PWD/.cache/go-build go test ./pkg/document -run '^(TestCloseAllJoinsAlreadyRemovingLargeSession|TestLargeReadRoutingAndCloseAll)$' -count=50 -json > .cache/alpha/closeall-after.jsonl
+GOCACHE=$PWD/.cache/go-build go test -tags=opencsv_browser_test ./pkg/appserver -run '^TestServerShutdownJoinsInflightLargeClose$' -count=10 -json > .cache/alpha/closeall-http-after.jsonl
+GOCACHE=$PWD/.cache/go-build go test -pgo=$PWD/cmd/opencsv/default.pgo ./... -count=1 -json > .cache/alpha/closeall-full-pgo.jsonl
+GOCACHE=$PWD/.cache/go-build go test ./... -count=1 -json > .cache/alpha/closeall-full-default.jsonl
+GOCACHE=$PWD/.cache/go-build go test -race -tags=opencsv_browser_test -pgo=$PWD/cmd/opencsv/default.pgo ./pkg/document ./pkg/appserver -run 'TestCloseAllJoinsAlreadyRemovingLargeSession|TestLargeReadRoutingAndCloseAll|TestServerShutdownJoinsInflightLargeClose|TestLargeReadSocket' -count=10 -json > .cache/alpha/closeall-race.jsonl
+```
