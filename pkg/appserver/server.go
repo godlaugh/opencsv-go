@@ -86,6 +86,7 @@ func (server *Server) routes() {
 	server.mux.HandleFunc("POST /api/close", server.handleClose)
 	server.mux.HandleFunc("GET /api/window", server.handleWindow)
 	server.mux.HandleFunc("POST /api/cell/page", server.handleLargeCellPage)
+	server.mux.HandleFunc("POST /api/copy/window", server.handleLargeCopyWindow)
 	server.mux.HandleFunc("GET /api/index-status", server.handleIndexStatus)
 	server.mux.HandleFunc("POST /api/index-cancel", server.handleIndexCancel)
 	server.mux.HandleFunc("POST /api/index-retry", server.handleIndexRetry)

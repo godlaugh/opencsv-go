@@ -16843,37 +16843,40 @@ async function largeCopyMatrix(ranges) {
   const id = documentId;
   const generation = largeRead.generation;
   const activation = documentActivationVersion;
-  const view = largeView;
+  let view = largeView;
   const selection = selectionSummary();
   const current = () => id === documentId && generation === largeRead?.generation && activation === documentActivationVersion &&
-    (!view || sameQueryIdentity(view, largeView)) && selection === selectionSummary();
+    (sameQueryIdentity(view, largeView) || (!largeView && !view?.active)) && selection === selectionSummary();
   largeCopyController?.abort();
   const controller = new AbortController();
   largeCopyController = controller;
   const matrix = [];
   let bytes = 0;
   try {
+    if (!view) {
+      const response = await fetch(`/api/view?id=${encodeURIComponent(id)}&generation=${generation}`, { signal: controller.signal });
+      const payload = await response.json();
+      if (!current()) return null;
+      if (!response.ok || payload.documentId !== id || payload.generation !== generation || payload.active) {
+        throw new Error(payload.error || t("large.copyUnloaded"));
+      }
+      view = payload;
+    }
     for (const range of ranges) {
+      const selectedColumns = columns.slice(range.startCol, range.endCol + 1).map(column => column.sourceCol);
       for (let row = range.startRow; row <= range.endRow;) {
-        let records;
-        if (rows.has(row)) records = [rows.get(row)];
-        else {
-          const count = Math.min(windowSize, range.endRow - row + 1);
-          const response = view?.active
-            ? await fetch("/api/view/window", { method: "POST", headers: { "Content-Type": "application/json" }, signal: controller.signal,
-              body: JSON.stringify({ ...queryIdentity(view), start: row, count }) })
-            : await fetch(`/api/window?id=${encodeURIComponent(id)}&generation=${generation}&start=${row + dataStartRow}&count=${count}`, { signal: controller.signal });
-          const payload = await response.json();
-          if (!current()) return null;
-          const valid = view?.active ? sameQueryIdentity(view, payload.status) : payload.generation === generation;
-          if (!response.ok || !valid || payload.pending || payload.rows.length !== count) {
-            if (payload.code === "source-stale") applyLargeReadStatus({ ...largeRead, state: "stale", availableRows: 0, totalRowsFinal: false });
-            throw new Error(payload.error || t("large.copyUnloaded"));
-          }
-          records = payload.rows;
+        const count = Math.min(windowSize, range.endRow - row + 1);
+        const response = await fetch("/api/copy/window", { method: "POST", headers: { "Content-Type": "application/json" }, signal: controller.signal,
+          body: JSON.stringify({ ...queryIdentity(view), start: row, count, columns: selectedColumns, maxBytes: (1 << 20) - bytes }) });
+        const payload = await response.json();
+        if (!current()) return null;
+        if (!response.ok || !sameQueryIdentity(view, payload.status) || payload.pending || payload.rows?.length !== count ||
+            payload.columns?.length !== selectedColumns.length || payload.columns.some((column, i) => column !== selectedColumns[i])) {
+          if (payload.code === "source-stale") applyLargeReadStatus({ ...largeRead, state: "stale", availableRows: 0, totalRowsFinal: false });
+          throw new Error(payload.code === "copy-limit" ? t("large.copyLimit") : payload.error || t("large.copyUnloaded"));
         }
-        for (const record of records) {
-          const values = columns.slice(range.startCol, range.endCol + 1).map(column => record[column.sourceCol] ?? "");
+        for (const values of payload.rows) {
+          if (values.length !== selectedColumns.length || values.some(value => typeof value !== "string")) throw new Error(t("large.copyUnloaded"));
           for (const value of values) bytes += new TextEncoder().encode(value).length;
           if (bytes > 1 << 20) throw new Error(t("large.copyLimit"));
           matrix.push(values);

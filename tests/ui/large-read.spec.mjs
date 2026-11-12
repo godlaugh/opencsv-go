@@ -197,20 +197,20 @@ test('large-read bounded copy fetches missing rows and discards late results wit
   expect((await snapshot(page, [500])).records[0].values).toBeUndefined();
   const copyWindows = [];
   page.on('request', request => {
-    if (request.url().includes('/api/window?')) copyWindows.push(new URL(request.url()));
+    if (request.url().endsWith('/api/copy/window')) copyWindows.push(request.postDataJSON());
   });
   await clickControl(page, '#copyFormatButton');
   const expected = Array.from({ length: 2001 }, (_, i) => `${i + 1}\t${note}`).join('\n');
   await expect.poll(() => page.evaluate(() => copyWrites.at(-1))).toBe(expected);
   expect(copyWindows.length).toBeGreaterThan(5);
-  expect(copyWindows.every(url => Number(url.searchParams.get('count')) <= 160 && url.searchParams.get('generation') === '1')).toBe(true);
+  expect(copyWindows.every(body => body.count <= 160 && body.generation === 1 && JSON.stringify(body.columns) === '[0,1]')).toBe(true);
   expect((await snapshot(page, [500])).records[0].values).toBeUndefined();
   expect((await snapshot(page)).cacheRows).toBeLessThanOrEqual(4096);
 
   const held = deferred();
   const release = deferred();
   let holdOnce = true;
-  await page.route('**/api/window?*', async route => {
+  await page.route('**/api/copy/window', async route => {
     if (!holdOnce) return route.continue();
     holdOnce = false;
     const response = await route.fetch();
@@ -225,6 +225,55 @@ test('large-read bounded copy fetches missing rows and discards late results wit
   await expect.poll(async () => (await snapshot(page)).documentId).toBe(small.documentId);
   expect((await snapshot(page)).largeReadCopying).toBe(false);
   expect(await page.evaluate(() => copyWrites.length)).toBe(2);
+});
+
+test('large copy transports only selected columns and rejects an oversized selection without partial writes', async ({ page }, info) => {
+  const value = 'prefix-\u4e2d\u{1f680}-"quoted"-' + 'x'.repeat(12000) + '-tail';
+  const quoted = `"${value.replaceAll('"', '""')}"`;
+  const path = await fixture(info, 'wide-copy.csv', 'id,note\n' + Array.from({ length: 1000 }, (_, i) => `${i + 1},${quoted}\n`).join(''));
+  await page.addInitScript(() => {
+    globalThis.copyWrites = [];
+    Object.defineProperty(navigator, 'clipboard', { value: {
+      writeText: async text => { copyWrites.push(text); },
+      write: async items => { copyWrites.push(await (await items[0].getType('text/plain')).text()); },
+    } });
+  });
+  const copies = [];
+  page.on('response', async response => {
+    if (response.url().endsWith('/api/copy/window') && response.ok()) {
+      copies.push({ request: response.request().postDataJSON(), body: await response.json() });
+    }
+  });
+  await page.goto('/');
+  const opened = await openFile(page, path);
+  await expect.poll(async () => (await snapshot(page)).largeRead.state).toBe('ready');
+  await cell(page, 0, 0);
+  await command(page, 'edit.copy');
+  await expect.poll(() => page.evaluate(() => copyWrites.at(-1))).toBe('1');
+  await expect.poll(() => copies.length).toBe(1);
+  expect(copies[0].request.columns).toEqual([0]);
+  expect(copies[0].body.rows).toEqual([['1']]);
+  expect(copies[0].body.sourceRows).toEqual([1]);
+  expect(copies[0].body.bytes).toBe(1);
+  expect(JSON.stringify(copies[0].body).length).toBeLessThan(1024);
+  await cell(page, 0, 1);
+  await command(page, 'edit.copyRaw');
+  await expect.poll(() => page.evaluate(() => copyWrites.at(-1))).toBe(value);
+  await expect.poll(() => copies.length).toBe(2);
+  expect(copies[1].request.columns).toEqual([1]);
+  expect(copies[1].body.rows).toEqual([[value]]);
+  expect(copies[1].body.bytes).toBe(Buffer.byteLength(value));
+  const { rowHeight } = await snapshot(page);
+  await page.locator('#grid').dispatchEvent('wheel', { deltaX: 0, deltaY: 100 * rowHeight });
+  await expect.poll(async () => (await snapshot(page)).scrollY).toBe(100 * rowHeight);
+  await cell(page, 100, 1, { modifiers: ['Shift'] });
+  await clickControl(page, '#copyFormatButton');
+  await expect(page.locator('#largeReadMessage')).toContainText('1 MiB');
+  expect(await page.evaluate(() => copyWrites.length)).toBe(2);
+  expect((await snapshot(page)).cacheRows).toBeLessThanOrEqual(4096);
+  await tab(page, opened.documentId).locator('.file-tab-close').click();
+  await expect.poll(async () => (await snapshot(page)).documentId).toBe('');
+  expect((await page.request.get(`/api/index-status?id=${opened.documentId}`)).status()).toBe(400);
 });
 
 test('large-read stale source clears rows, retry changes generation and restores new values', async ({ page }, info) => {

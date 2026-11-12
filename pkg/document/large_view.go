@@ -321,6 +321,12 @@ func (manager *Manager) CancelLargeFilter(identity QueryIdentity) (LargeViewStat
 }
 
 func (manager *Manager) ReadLargeViewWindow(ctx context.Context, identity QueryIdentity, start, count int) (LargeViewWindow, error) {
+	return manager.readLargeViewWindow(ctx, identity, start, count, func(ctx context.Context, rows []int) (LargeWindow, error) {
+		return manager.readLargeMappedWindow(ctx, identity.DocumentID, identity.Generation, rows)
+	})
+}
+
+func (manager *Manager) readLargeViewWindow(ctx context.Context, identity QueryIdentity, start, count int, read func(context.Context, []int) (LargeWindow, error)) (LargeViewWindow, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -393,7 +399,7 @@ func (manager *Manager) ReadLargeViewWindow(ctx context.Context, identity QueryI
 			}
 			sources[position] = int(id)
 		}
-		part, err := manager.readLargeMappedWindow(ctx, identity.DocumentID, identity.Generation, sources)
+		part, err := read(ctx, sources)
 		if err != nil {
 			return window, err
 		}

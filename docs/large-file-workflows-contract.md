@@ -313,6 +313,35 @@ it. This API is a long-value prerequisite, not a completed long-record workflow:
 the 1 MiB CSV record cap, preview/window budgets, grid cache and full-value copy
 semantics still need coordinated work. No parser limit is raised by this slice.
 
+### Selected-Cell Copy Transport
+
+Large-file copy commands now use `POST /api/copy/window`, including when rows
+are already cached. Each request carries the full current-view query identity,
+zero-based view `start`, `count` (1..160), ordered unique source `columns`, and
+remaining decoded `maxBytes` (0..1 MiB). At most 5,000 selected cells are allowed
+per request. The response contains complete selected values, their source rows,
+the exact requested column order, decoded byte count and the pinned view status.
+Missing sparse cells are empty; unpublished rows, stale versions and partially
+available ranges are errors, never a successful partial copy.
+
+Copy shares the ordinary mapped window's view/source pinning, cancellation and
+final identity checks. Normalized CSV/XLSX reads length prefixes and seeks over
+unrequested values, so a small selection can be read from a row larger than the
+whole-row window budget. Direct UTF-8 CSV still uses the existing bounded CSV
+record decoder, then retains only selected strings. It does not yet solve the
+separate CSV record cap or record-size-independent parsing.
+
+Requests are limited to 64 KiB. Responses are non-cacheable and capped at 8 MiB
+to allow JSON's worst-case sixfold escaping of at most 1 MiB selected text plus
+bounded metadata. This is not a larger clipboard budget: the UI retains the
+existing 4,096-row/5,000-cell/1 MiB selection limits, carries the remaining byte
+budget across pages, and checks the final formatted output before writing once.
+No partial clipboard write occurs on overflow, cancellation or an identity
+change. Copy pages do not populate the grid cache. The existing synchronous
+native copy-event path still uses complete cached values; it must be coordinated
+with any future display-fragment cache. This change does not enable truncated
+grid values, complete long-record support or certify the system clipboard.
+
 ### Filter Map Slice
 
 The backend now accepts contains, exact-value/blank and existing SQL-predicate

@@ -1,9 +1,20 @@
 # Large-File Workflow Verification
 
-Status: active, checkpoints 1/2/3 and backend/ordinary sort-UI slices of checkpoint 4 in progress,
-2026-11-12. No LQ/LQP case accepted yet.
+Status: active, phase 1 (Functional Completion), 2026-11-12. Phase-1 exit is not
+met; phases 2 (Performance Stabilization) and 3 (Acceptance and Delivery) have not
+started. The original checkpoints remain a traceability index. No LQ/LQP case
+accepted yet.
 Scope: [next-goal-large-file-workflows.md](next-goal-large-file-workflows.md).
 Baseline: `bbac755`. The user authorized this goal and progressive commits.
+
+The user-approved three-phase sequence now governs remaining execution. Existing
+diagnostic results below are retained evidence, not phase exits. Long CSV records,
+encoding ambiguity/overrides, bounded long-value grid display and synchronous
+copy-event coordination remain functional gaps, alongside the full ordinary-UI
+composition/oracle and failure matrix. No further performance tuning is an
+independent workstream during phase 1; formal resource and display acceptance
+remain pending. This selected-copy checkpoint advances LQ-06/08/09/10/12 coverage,
+but does not close any of those requirements or freeze a functional candidate.
 
 ## Checkpoint Ledger
 
@@ -2712,6 +2723,70 @@ instrumentation only; they are not formal LP/AP/LQP performance acceptance.
 All LQ/LQP gates remain pending. X250's search/filter target still fails, and the
 remaining long-record, encoding-override, full-operation/browser, lifecycle and
 formal repeated resource/display matrix must still be completed.
+
+## Selected-Cell Copy Transport
+
+Large-file copy commands now read complete selected source values through
+`POST /api/copy/window`, even for cached grid rows. Each <=160-row page pins the
+current source/sheet/view identity, requests only ordered selected columns, and
+carries the remaining decoded byte budget. The whole command retains its existing
+4,096-row/5,000-cell/1 MiB limits and performs one final formatted-output check
+before writing. It neither fills the row cache nor publishes a partial copy.
+Invalid, pending, superseded, cancelled and source-stale selections fail closed.
+
+Normalized CSV/XLSX storage seeks past unselected fields after reading their
+length prefixes. Tests prove a small selection does not allocate or transport a
+10 MiB unselected field. A real XLSX fixture opened by the ordinary path contains
+a 256-column row with 254 x 32,767-character values: its whole-row window still
+exceeds the existing budget, while selected first/last values are copied exactly
+in requested column order, with the original source hash unchanged. Sparse cells, CRLF,
+Unicode, reordered columns and repeated/reordered source rows are covered.
+Direct UTF-8 CSV still uses the existing bounded record decoder and clones only
+selected strings; the separate CSV record cap is explicitly **not fixed** here.
+
+The request body is capped at 64 KiB; JSON responses at 8 MiB accommodate the
+worst-case escaping of <=1 MiB selected text plus bounded metadata. An API test
+copies 900,000 NUL characters exactly through a >4 MiB escaped response, while a
+selection of only its adjacent ID stays below 1 KiB. The larger wire envelope is
+not a raised clipboard or file-size limit. Over-budget and partial ranges return
+errors without rows. Cancellation, filter replacement, clear, retry, sheet
+switch, close and source changes reject old identities; blocked-read tests join
+owned readers and check that their source descriptors close.
+
+Verification on the checkpoint's final production code:
+
+- `go test -p 1 ./... -count=1`: all packages passed. The later-added real wide-XLSX
+  fixture test also passed separately under the race detector (5.096 s).
+- Focused selected-cell/copy/view-retirement race tests passed for csvcore,
+  document and appserver (1.628/20.010/3.844 s). Vet passed for these packages;
+  JavaScript syntax and whitespace checks passed. The existing Darwin
+  `LC_DYSYMTAB` linker warning remains.
+- Seven focused headless tests passed in 23.4 s (`selected-copy-2`). The first
+  restricted launch (`selected-copy-1`) failed at socket setup with EPERM, not
+  application behavior; its artifacts are retained.
+- The broader nine-project run (`selected-copy-full-1`) finished in 392.6 s with
+  69 passes and one failure. The new copy test had left its document open in the
+  worker, causing the later five-cycle test to reach the session cap. The new
+  test now explicitly closes its own tab and verifies the session is gone; the
+  service limit and lifecycle assertions were not weakened.
+- The complete affected `large-read` project was rerun after that test-only
+  cleanup fix: **12/12 passed in 24.2 s**, including the five natural 1 GB
+  open/cancel/close cycles (`selected-copy-read-2`). The other 58 tests passed in
+  the broader run and were not gratuitously repeated. This is combined evidence,
+  not a claim that the original 70-test run was all green.
+
+Evidence is under `.cache/alpha/{selected-copy-1,selected-copy-2,
+selected-copy-full-1,selected-copy-read-2}-ui-results*`. English desktop and Chinese
+narrow screenshots from the final affected-project run were inspected. Browser
+copy tests use page-only clipboard stubs, never the system clipboard. An initial
+sparse-XLSX test expectation was corrected to honor that fixture's detected
+no-header layout; production header semantics were unchanged.
+
+The native synchronous copy event still reads complete cached values. It must be
+coordinated before any display-fragment cache is introduced. Long-record parsing,
+bounded grid rendering, full long-value queries and the remaining functional
+matrix are still open. **Phase 1 stays active; no phase exit or formal LQ/LQP pass
+is claimed.**
 
 ## Environment and Pending Acceptance
 

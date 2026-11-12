@@ -213,8 +213,11 @@ func TestLargeWorkbookFilterBlanksAndWorksheetIsolation(t *testing.T) {
 }
 
 func TestLargeViewRetirementInterruptsBlockedReader(t *testing.T) {
-	for _, action := range []string{"clear", "close"} {
-		t.Run(action, func(t *testing.T) {
+	for _, action := range []struct {
+		name        string
+		copy, clear bool
+	}{{"clear", false, true}, {"close", false, false}, {"copy-clear", true, true}, {"copy-close", true, false}} {
+		t.Run(action.name, func(t *testing.T) {
 			manager := largeTestManager(t)
 			session, err := manager.OpenPath(largeTestFixture(t), SourceFile, "", csvcore.OpenOptions{})
 			if err != nil {
@@ -233,7 +236,12 @@ func TestLargeViewRetirementInterruptsBlockedReader(t *testing.T) {
 			}
 			readDone := make(chan error, 1)
 			go func() {
-				_, err := manager.ReadLargeViewWindow(context.Background(), status.QueryIdentity, 10, 20)
+				var err error
+				if action.copy {
+					_, err = manager.ReadLargeCopyWindow(context.Background(), status.QueryIdentity, 10, 20, []int{0}, 1000)
+				} else {
+					_, err = manager.ReadLargeViewWindow(context.Background(), status.QueryIdentity, 10, 20)
+				}
 				readDone <- err
 			}()
 			var reader *heldWindowReader
@@ -250,7 +258,7 @@ func TestLargeViewRetirementInterruptsBlockedReader(t *testing.T) {
 			retired := make(chan error, 1)
 			go func() {
 				var err error
-				if action == "clear" {
+				if action.clear {
 					_, err = manager.ClearLargeView(session.ID, 1)
 				} else {
 					_, err = manager.Close(session.ID, true)
@@ -267,6 +275,9 @@ func TestLargeViewRetirementInterruptsBlockedReader(t *testing.T) {
 			}
 			if err := <-readDone; err == nil {
 				t.Fatal("retired view window succeeded")
+			}
+			if _, err := reader.file.Stat(); !errors.Is(err, os.ErrClosed) {
+				t.Fatal("retired view reader retained its source", err)
 			}
 		})
 	}

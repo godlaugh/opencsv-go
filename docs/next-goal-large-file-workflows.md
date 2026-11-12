@@ -3,12 +3,26 @@
 Status: active, started by the user on 2026-11-11. Checkpoints 1/2/3 and checkpoint
 4's backend and ordinary sort-UI slices are in progress; no LQ/LQP gate is accepted yet.
 No acceptance item has passed under this goal.
+Execution update approved by the user on 2026-11-12: remaining work proceeds
+sequentially through Functional Completion, Performance Stabilization, then
+Acceptance and Delivery. Phase 1 is active; phases 2/3 have not started. The
+phase exit criteria below govern advancement. Original scope, fixtures, LQ/LQP
+thresholds and applicable legacy gates are unchanged; local optimization is not
+an independent workstream.
 Ordinary CSV paths/uploads now include a streamed encoding/CR normalization
 slice with full-result correctness tests. Long records, ambiguous encoding
 overrides and the complete performance/resource matrix remain pending.
 A generation-aware bounded cell-fragment API now serves whole-source search
 previews. It avoids whole-row transport but does not remove the CSV record cap
 or complete the long-value rendering/copy workflow.
+Copy commands now fetch only selected source columns through a current-view-bound
+endpoint, rather than trusting cached display values or transferring whole rows.
+Normalized CSV/XLSX storage skips unselected fields; a real 256-column XLSX row
+larger than the whole-row window budget now permits complete small selections.
+Original copy limits, source protection and late-response rejection remain.
+This is a long-value prerequisite: the CSV record cap, bounded grid display,
+synchronous copy-event coordination and complete long-record queries are still
+pending. No long-record or formal LQ/LQP acceptance is implied.
 All five ordering modes are now selectable in the column menu, including stable
 multi-key and saved-view composition. Workbook previews adapt their whole-row
 count to the existing response budget; individual oversized rows remain pending.
@@ -81,9 +95,11 @@ a special large-file mode. Benchmark sizes are test workloads, not product caps.
 Resource budgets constrain memory, concurrency and temporary storage, not which
 file sizes the product is allowed to attempt.
 
-This is a substantial engine/workflow goal with six implementation checkpoints,
-not an error-message fix or a framework replacement. It advances the original
-M1, M4 and M6; M0-M7 numbering remains unchanged. It does not declare all those
+This is a substantial engine/workflow goal, not an error-message fix or a
+framework replacement. Its original six checkpoints remain a requirements and
+evidence index; remaining execution follows the three sequential phases below.
+It advances the original M1, M4 and M6; M0-M7 numbering remains unchanged.
+It does not declare all those
 milestones complete or start M7.
 
 ## Baseline and Gaps
@@ -292,10 +308,106 @@ or other files to manufacture space. Run large fixtures serially and reuse them.
 Do not delete unrelated files or silently skip C10/XLSX for lack of disk space;
 record an environment blocker and request the needed space/volume.
 
-## Execution Checkpoints
+## Remaining Execution: Three Sequential Phases
 
-Each checkpoint ends with focused tests and a small commit. Partial completion
-does not complete the goal. Execution was explicitly started by the user.
+This sequencing was explicitly approved by the user on 2026-11-12. Complete and
+record a phase's exit criteria before entering the next phase. Do not add scope,
+open a replacement goal, or reinterpret the goal as browsing-only acceptance.
+The full CSV/TSV and XLSX opening/search/filter/global-sort workflow remains the
+product outcome. Existing completed work and evidence are retained, not restarted.
+
+### Phase 1: Functional Completion
+
+Complete the required behavior before further performance tuning:
+
+- Resolve remaining in-scope functional gaps, including valid long CSV records,
+  encoding ambiguity and explicit overrides, bounded long-value grid display,
+  complete-value copy and synchronous copy-event coordination. Display fragments
+  must never become query keys, predicates, copied source values or stored data.
+- Through ordinary file selection and direct paths, complete open, search,
+  filter, global sort, tail-match navigation, bounded copy, condition replacement,
+  clearing and saved-view replay. Exercise C1, C10, X1 and every XM worksheet;
+  retain the other required fixtures, formats and edge cases in the matrix.
+- Verify complete results and source coordinates with independent oracles,
+  including search options, filter selectivities, stable typed multi-key sorting,
+  worksheet semantics and no hidden truncation or loaded-prefix substitution.
+- Implement and test cancellation/retry, query supersession, sheet/tab isolation,
+  source-version protection and recoverable failures. Keep applicable small-file
+  behavior covered. Use headless English/Chinese and light/dark/system UI checks;
+  actual desktop/clipboard acceptance remains explicitly reserved for phase 3.
+
+Exit: no known unimplemented behavior or primary workflow blocker within the
+existing scope; a functional candidate commit, passing focused tests/race checks
+and headless composition evidence, and a requirement-by-requirement functional
+closure checklist in the verification report. Do not confuse this phase exit
+with final LQ/LQP acceptance. After exit, add no features; fix only existing-scope
+regressions or acceptance failures.
+
+### Phase 2: Performance Stabilization
+
+Optimize only unresolved performance/resource gates or demonstrated regressions:
+
+- Keep frozen fixtures, queries, source/result oracles and first-use timing
+  boundaries. Ingestion, preparation and publication cannot move outside timing.
+- Close the remaining latency failures, including X250 search/filter, without
+  losing the achieved C1/C10/XLSX behavior. Measure the actual server and headless
+  browser paths; isolated engine or CLI timings cannot stand in for product gates.
+- Meet the unchanged non-display LQP requirements for opening, search/filter,
+  sorting, windows/reuse, cancellation, RSS/cache/transport and temporary storage.
+  Retain the old 1 GB reading budget. Invalid sampling gaps cannot certify peaks.
+  Demonstrate repeatability under the original three-natural-run rule where
+  applicable; report every result and the maximum, not a selected fastest run.
+
+Exit: a frozen acceptance-candidate implementation and a performance/resource
+matrix with no unresolved non-display gate failure. Real 60 Hz and system
+clipboard checks remain explicit phase-3 items, not silently waived gates.
+Record exact implementation/runtime/environment identities so qualifying evidence
+can be reused in phase 3 rather than rerunning the same valid matrix gratuitously.
+
+### Phase 3: Acceptance and Delivery
+
+- Audit every LQ-01 through LQ-12 and LQP-01 through LQP-08 against the frozen
+  implementation, including the full reliability/failure/lifecycle matrix and
+  unchanged applicable Alpha/workbench/progressive-read regression gates.
+- Complete missing formal runs and the original three-run timing requirements.
+  Reuse evidence only when its implementation, environment, workload, timing and
+  oracle coverage meet the exact requirement; stale, partial, isolated-engine or
+  calibration-only evidence does not qualify. Preserve failures and remediation.
+- Arrange fresh user consent and a verified task-owned Yomado/60 Hz environment
+  for real-display/system-clipboard checks. Background work remains the default;
+  a previous desktop permission is not reusable authorization.
+- Deliver the verification report, `docs/large-file-workflows-trial.md`, accurate
+  milestone updates, a verified launch command/URL and final commits. Close owned
+  test processes and reclaim owned temporary resources without affecting user data.
+
+Exit: all required gates proven, no known in-scope blocker, final artifacts and
+usable version delivered. Only then complete the goal and stop for user feedback.
+If a failure invalidates an earlier phase exit, repair and revalidate that phase
+before advancing again; do not use acceptance as a new feature/optimization loop.
+
+### Convergence Rules
+
+- Each phase exit records the candidate commit, requirement IDs, evidence paths,
+  failed/pending items and an explicit exit decision. No advancement on intent or
+  a partially green checklist. Keep progressive focused tests and small commits.
+- Every optimization must name a failing gate, a measured bottleneck, a concrete
+  hypothesis and a before/after result. Stop tuning an area once its gate is met.
+- After two consecutive hypothesis-driven changes without material improvement,
+  stop that optimization direction, summarize the evidence and choose a bounded
+  alternative. Seek approval before a major dependency/scope/threshold change;
+  this rule does not authorize weaker gates or mean the entire goal is blocked.
+- Run tests proportional to the change. Do not repeatedly run unrelated green
+  large-file matrices after every local edit; retain required affected regressions
+  and final acceptance. No new formats, MyGo, desktop shell, M7, generic large-file
+  editing, redesign or speculative engine/parser experiments are added here.
+
+## Original Checkpoint Traceability
+
+The six original checkpoints below retain their requirements and evidence mapping;
+they are not six parallel tracks or permission to bypass the phase exits above.
+Checkpoints 1-4 feed phase 1's functional closure and phase 2's performance work;
+checkpoint 5 spans implemented safeguards and final reliability verification;
+checkpoint 6 maps to phase 3. Partial completion does not complete the goal.
 
 1. **Contracts, fixtures and feasibility.** Record failing baseline for normal
    selection and all four operations; freeze fixture manifests, typed ordering,
@@ -365,7 +477,9 @@ guards, with old-to-new acceptance mapping in the report.
 普通打开入口自动处理大小文件，不设置 10 MB 产品门槛，不要求用户切换大文件模式。
 通过 LQ-01～LQ-12、LQP-01～LQP-08，包括 100 MB/1 GB/10 GB CSV、
 百万行及多工作表/高基数共享字符串 XLSX；首屏、首次查询、完整结果、内存和磁盘均验收。
-按六个检查点渐进测试并提交，保留适用的 Alpha/大文件读取回归门槛。
+剩余工作按“功能补齐、性能稳定、验收交付”三个阶段依次推进，每阶段达标后再进入下一阶段。
+保留原六个检查点的需求追踪，渐进测试并提交，保留适用的 Alpha/大文件读取回归门槛。
+不扩展范围；只优化未达标项或实测回归，达标即冻结，不无限进行局部优化。
 不以“只能浏览”、只排序已加载行、只完成 CSV 或只测试预热查询作为完成。
 不引入 MyGo，不扩展到桌面壳、M7 或通用大文件编辑；重大引擎依赖变更先给出实测依据。
 默认后台测试，不抢用户屏幕；正式桌面验收另行协调。

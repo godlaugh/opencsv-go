@@ -202,6 +202,8 @@ func largeReadErrorCode(err error) string {
 		return "index-generation"
 	case errors.Is(err, csvcore.ErrProgressiveFormat):
 		return "large-format-unsupported"
+	case errors.Is(err, csvcore.ErrSelectedCellLimit):
+		return "copy-limit"
 	case errors.Is(err, csvcore.ErrIndexRecordLimit), errors.Is(err, csvcore.ErrIndexWindowLimit),
 		errors.Is(err, csvcore.ErrIndexOffsetLimit), errors.Is(err, csvcore.ErrProgressivePreviewLimit):
 		return "large-resource-limit"

@@ -340,16 +340,17 @@ test('mapped copy pages missing rows and drops a late copy after filter replacem
   await cell(page, 1000, 2, { modifiers: ['Shift'] });
   expect((await snapshot(page, [500])).records[0].values).toBeUndefined();
   const windows = [];
-  page.on('request', req => { if (req.url().endsWith('/api/view/window')) windows.push(req.postDataJSON()); });
+  page.on('request', req => { if (req.url().endsWith('/api/copy/window')) windows.push(req.postDataJSON()); });
   await clickControl(page, '#copyFormatButton');
   const expected = Array.from({ length: 1001 }, (_, i) => record(i * 4 + 1).join('\t')).join('\n');
   await expect.poll(() => page.evaluate(() => copyWrites.at(-1))).toBe(expected);
   expect(windows.length).toBeGreaterThan(4);
   expect(windows.every(body => body.count <= 160 && body.viewVersion === 2)).toBe(true);
+  expect(windows.every(body => JSON.stringify(body.columns) === '[0,1,2]' && body.maxBytes <= (1 << 20))).toBe(true);
   expect((await snapshot(page, [500])).records[0].values).toBeUndefined();
   const held = deferred(), release = deferred();
   let hold = true;
-  await page.route('**/api/view/window', async route => {
+  await page.route('**/api/copy/window', async route => {
     const response = await route.fetch();
     if (hold) { hold = false; held.resolve(); await release.promise; }
     await route.fulfill({ response }).catch(() => {});
