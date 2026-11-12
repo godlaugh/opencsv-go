@@ -13,7 +13,7 @@ func generateSemanticsUIFixture(path string, large, date1904 bool) (_ map[string
 	if date1904 {
 		serial, epoch = 39267, 0
 	}
-	headers := []string{"id", "date", "amount", "name", "flag", "error", "cached", "missing", "merged", "sparse", "time", "custom", "number", "iso", "month", "elapsed", "conditional", "literal"}
+	headers := []string{"id", "date", "amount", "name", "flag", "error", "cached", "missing", "merged", "sparse", "time", "custom", "number", "iso", "month", "elapsed", "conditional", "literal", "regional_date", "regional_time", "thai_datetime", "thai_elapsed", "ambiguous"}
 	var header, sheet strings.Builder
 	header.WriteString(`<row r="1">`)
 	for column, name := range headers {
@@ -67,6 +67,11 @@ func generateSemanticsUIFixture(path string, large, date1904 bool) (_ map[string
 		}
 		cell(16, ` s="8"`, fmt.Sprintf(`<v>%d</v>`, conditional))
 		cell(17, ` s="9"`, `<v>123.4500</v>`)
+		cell(18, ` s="10"`, fmt.Sprintf(`<v>%d</v>`, day))
+		cell(19, ` s="11"`, `<v>0.5</v>`)
+		cell(20, ` s="12"`, fmt.Sprintf(`<v>%d.5</v>`, day))
+		cell(21, ` s="13"`, fmt.Sprintf(`<v>%d.25</v>`, id%7-3))
+		cell(22, ` s="14"`, `<v>42.1250</v>`)
 		sheet.WriteString(`</row>`)
 	}
 	sheet.WriteString(`</sheetData><mergeCells><mergeCell ref="I2:J2"/></mergeCells></worksheet>`)
@@ -75,7 +80,7 @@ func generateSemanticsUIFixture(path string, large, date1904 bool) (_ map[string
 	for _, part := range []struct{ name, body string }{
 		{"xl/workbook.xml", fmt.Sprintf(`<workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><workbookPr date1904="%t"/><sheets><sheet name="Data" sheetId="1" r:id="rId1"/><sheet name="Other" sheetId="2" r:id="rId2"/><sheet name="Unused" sheetId="3" r:id="rId3"/></sheets></workbook>`, date1904)},
 		{"xl/_rels/workbook.xml.rels", `<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Target="worksheets/sheet2.xml"/><Relationship Id="rId3" Target="worksheets/sheet3.xml"/></Relationships>`},
-		{"xl/styles.xml", `<styleSheet><numFmts><numFmt numFmtId="164" formatCode="yyyy/mm/dd hh:mm:ss"/><numFmt numFmtId="165" formatCode="0.000 &quot;days&quot;"/><numFmt numFmtId="166" formatCode="mmmm"/><numFmt numFmtId="167" formatCode="[h]:mm:ss"/><numFmt numFmtId="168" formatCode="[&gt;=30000]yyyy-mm-dd;0.000"/><numFmt numFmtId="169" formatCode="0.00_d*m"/></numFmts><cellXfs><xf numFmtId="0"/><xf numFmtId="14"/><xf numFmtId="21"/><xf numFmtId="164"/><xf numFmtId="165"/><xf numFmtId="10"/><xf numFmtId="166"/><xf numFmtId="167"/><xf numFmtId="168"/><xf numFmtId="169"/></cellXfs></styleSheet>`},
+		{"xl/styles.xml", `<styleSheet><numFmts><numFmt numFmtId="164" formatCode="yyyy/mm/dd hh:mm:ss"/><numFmt numFmtId="165" formatCode="0.000 &quot;days&quot;"/><numFmt numFmtId="166" formatCode="mmmm"/><numFmt numFmtId="167" formatCode="[h]:mm:ss"/><numFmt numFmtId="168" formatCode="[&gt;=30000]yyyy-mm-dd;0.000"/><numFmt numFmtId="169" formatCode="0.00_d*m"/></numFmts><cellXfs><xf numFmtId="0"/><xf numFmtId="14"/><xf numFmtId="21"/><xf numFmtId="164"/><xf numFmtId="165"/><xf numFmtId="10"/><xf numFmtId="166"/><xf numFmtId="167"/><xf numFmtId="168"/><xf numFmtId="169"/><xf numFmtId="31"/><xf numFmtId="32"/><xf numFmtId="77"/><xf numFmtId="79"/><xf numFmtId="34"/></cellXfs></styleSheet>`},
 		{"xl/sharedStrings.xml", `<sst><si><r><t>Tokyo</t></r><rPh><t>annotation-only</t></rPh><r><t xml:space="preserve"> city</t></r></si></sst>`},
 		{"xl/worksheets/sheet1.xml", sheet.String()},
 		{"xl/worksheets/sheet2.xml", fmt.Sprintf(`<worksheet><sheetData>%s<row r="2"><c r="A2"><v>900</v></c><c r="B2" s="1"><v>%d</v></c><c r="D2" t="str"><v>Other</v></c></row></sheetData></worksheet>`, header.String(), epoch)},

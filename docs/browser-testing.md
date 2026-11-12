@@ -117,8 +117,9 @@ OPENCSV_TEST_MODE=background ALPHA_RUN=workbook-semantics npx playwright test --
 
 The semantic fixture checks both Excel epochs through ordinary small/large path
 and chooser opens, complete row IDs/values, sparse/merged cells, rich strings,
-date/numeric predicates, month-only/conditional formats, numeric elapsed values,
-stable date/elapsed ordering, paged checklist replacement and failed
+date/numeric predicates, month-only/conditional formats, invariant regional
+date/time IDs, numeric elapsed values, unresolved-format notices and partial/final
+counts, stable date/regional-date/elapsed ordering, paged checklist replacement and failed
 sheet isolation. Date Builder SQL handoff and saved-view tie isolation protect
 affected small-file paths. Padding selects a route, not a performance workload;
 copy capture is page-only and never accesses the system clipboard.

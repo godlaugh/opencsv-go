@@ -4149,3 +4149,71 @@ FC-04's implicit regional format audit and FC-05's frozen single-candidate
 composition remain open; Phase 1 has not exited. No latency/resource, three-run,
 60 Hz or system-clipboard gate is accepted. All work in this checkpoint remained
 headless, without taking the user's screen or system clipboard.
+
+## Invariant Regional XLSX Number Formats
+
+Functional checkpoint after `2c1d222`, 2026-11-13. Both XLSX readers now classify
+23 additional implicit builtin date/time IDs whose kinds are invariant in the
+published regional table. Explicit formatCode still takes precedence. Builtin
+79 remains an exact numeric elapsed-day quantity, like builtin 46, rather than
+wrapping at 24 hours. Query values use the workbook's 1900/1904 epoch and existing
+canonical Gregorian representation; no era/digit display renderer is added.
+
+IDs 34/35/52/53/55/56 remain unresolved without an explicit formatCode because
+their date/time kinds differ by region. Their exact numeric values are retained.
+Both readers count affected finite numeric cells in the selected source sheet,
+excluding strings, booleans, errors, unavailable formula results and explicit
+overrides. The streaming path accumulates only a counter after successful row
+storage, with no per-cell retained index. Ordinary styles skip that check.
+
+The source-sheet notice now combines unavailable formula results and unresolved
+regional formats. Counts are partial during indexing and final only after the
+source completes; filtering does not turn them into view counts. Tests hold
+index-status responses to verify the preview's "at least 158" notice, then check
+319 final cells. Retry stays at 319 rather than double counting, and switching
+to an unaffected worksheet clears the notice. A file-level region selector is
+still a pending preference proposal, not an implemented or accepted capability.
+
+Unit coverage exercises 40 builtin/raw IDs across both epochs through both
+decoders, including cached numeric formulas and text cells. Additional cases
+check explicit overrides, raw precision, invalid values and selected-sheet
+warning isolation. The expanded 23-column semantic fixture verifies all values,
+whole-source search counts, regional-date sorting and subsequent filtering,
+stable source coordinates, and unchanged source bytes through ordinary
+small/large path/chooser opens. These are functional fixtures, not substitutes
+for frozen C1/C10/X1/XM acceptance workloads.
+
+The initial new unit cases reproduced missing invariant regional classifications
+in both readers. Focused Go tests passed after the change. The first semantic UI
+run passed 11/11 in 66.012 s; the combined semantic/formula notice run passed
+17/17 in 78.357 s. The final regression, including partial-count/retry assertions,
+passes **74 cases in 688.825 s**, with three desktop-only Alpha cases skipped.
+There are no unexpected/flaky cases, harness errors or errors in the 74 browser
+console attachments. Both race-enabled large-filter/large-sort servers exit with
+PASS. Final English/light desktop and Chinese/dark narrow screenshots were
+inspected: canonical regional dates render in the grid, and the combined notices
+wrap above the grid without overlapping controls or horizontal page overflow.
+
+All 17 packages passed the full Go suite. Focused xlsx/document/workload race
+tests, vet, formatting, JavaScript syntax and diff checks passed. A final focused
+decoder/semantic-fixture rerun also passed. Evidence remains under
+`.cache/alpha/regional-formats-final-ui-results*` and the corresponding worker
+logs; earlier focused browser evidence remains under `regional-format*-ui-results*`.
+
+```sh
+go test ./pkg/xlsx ./tests/large-workflows -run 'TestImplicitRegionalNumberFormats|TestRegionalNumberFormatOverridesAndRawPrecision|TestAmbiguousNumberFormatsCountOnlySelectedNumericCells|TestSemanticFixtureOrdinaryOpenAndWorksheetIsolation' -count=1
+OPENCSV_TEST_MODE=background ALPHA_RUN=regional-formats-final npx playwright test --project=workbook-semantics --project=formula-cache --project=workbench --project=workflows --project=search-options --project=search-scope --project=large-filter --project=large-sort
+```
+
+The read-only capacity recheck reports 118 GiB immediately available on the
+project volume, above the 60 GiB test reserve. The earlier 39 GiB reading is not
+a current blocker and the cleanup request remains withdrawn. The historical
+Foundation reading of 183.3 decimal GB available for important usage also
+explains the user's Finder observation; it is not presented as a fresh reading.
+No user files or snapshots were deleted and no visible desktop was used.
+
+FC-04 remains open for explicit regional interpretation of the six ambiguous
+IDs; preserving numeric text with a warning is not full regional-date support.
+FC-05's frozen single-candidate composition and all formal LQ/LQP gates remain
+pending. Phase 1 is active; no performance/resource, 60 Hz or system-clipboard
+gate is accepted by this checkpoint.

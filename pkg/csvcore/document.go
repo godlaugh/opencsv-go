@@ -23,11 +23,12 @@ type FileMetadata struct {
 }
 
 type WorkbookInfo struct {
-	Sheets               []WorkbookSheetInfo `json:"sheets"`
-	SelectedSheetIndex   int                 `json:"selectedSheetIndex"`
-	SelectedSheetName    string              `json:"selectedSheetName"`
-	SelectedSheetPath    string              `json:"selectedSheetPath,omitempty"`
-	MissingFormulaCaches int64               `json:"missingFormulaCaches,omitempty"`
+	Sheets                 []WorkbookSheetInfo `json:"sheets"`
+	SelectedSheetIndex     int                 `json:"selectedSheetIndex"`
+	SelectedSheetName      string              `json:"selectedSheetName"`
+	SelectedSheetPath      string              `json:"selectedSheetPath,omitempty"`
+	MissingFormulaCaches   int64               `json:"missingFormulaCaches,omitempty"`
+	AmbiguousNumberFormats int64               `json:"ambiguousNumberFormats,omitempty"`
 }
 
 type WorkbookSheetInfo struct {

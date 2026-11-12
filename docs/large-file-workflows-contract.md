@@ -88,7 +88,7 @@ and normal second/third-section fallback. Classification is compiled once per
 style. Malformed/unknown formats preserve stored text rather than fabricating a
 date or hiding a value.
 
-Elapsed `[h]`, `[m]`, `[s]` formats and builtin 46 retain their stored numeric day
+Elapsed `[h]`, `[m]`, `[s]` formats and builtins 46/79 retain their stored numeric day
 value, including sign and decimal precision. They are quantities, not a time of
 day, and must not wrap at 24 hours. Numeric filtering/sorting therefore uses the
 complete quantity, like existing percentage/currency values. This is a canonical
@@ -100,11 +100,25 @@ and [format-code grammar](https://learn.microsoft.com/en-us/openspecs/office_sta
 conditional fallback was cross-checked against the primary
 [SheetJS SSF implementation](https://github.com/SheetJS/ssf/blob/master/ssf.js).
 
-The remaining audit includes implicit regional builtin IDs without an explicit
-formatCode. Microsoft's [numbering-format table](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.spreadsheet.numberingformat)
-assigns different date/time meanings to some IDs across locales. These must not
-be guessed from browser UI language or silently change query values on locale
-switch. The current explicit-format coverage does not close that path or LQ-07.
+Implicit regional builtin IDs follow the invariant kinds in Microsoft's
+[numbering-format table](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.spreadsheet.numberingformat):
+27-31, 36, 50, 51, 54, 57, 58, 71-74 and 81 are dates; 32, 33, 75, 76, 78 and 80
+are times; 77 is datetime. The canonical query values use the workbook's epoch
+and Gregorian conversion, not localized era/digit decoration. An explicit
+formatCode always takes precedence, including one attached to a builtin ID.
+
+IDs 34, 35, 52, 53, 55 and 56 have date/time meanings that differ across locales.
+Without an explicit formatCode they retain exact stored numeric text, never a
+guess from browser UI language. Both readers count affected finite numeric cells
+in the selected sheet. Strings, booleans, errors, unavailable formula results and
+explicit-format overrides do not add to that count. Large-read status carries
+`ambiguousNumberFormats` as a partial/final source-sheet count; the localized
+notice is independent of filtered row counts and clears with sheet/source state.
+The counter adds no per-cell retained index and is skipped when styles contain
+no ambiguous IDs. A file-level region selector has been proposed to resolve these
+six IDs explicitly; it is not implemented or accepted by the current checkpoint.
+FC-04 and LQ-07 remain open rather than calling preserved numeric values full
+regional-date support.
 
 Rich-string base runs are concatenated; phonetic annotations are not cell text.
 Merges do not synthesize or overwrite cell values. Omitted worksheet rows keep

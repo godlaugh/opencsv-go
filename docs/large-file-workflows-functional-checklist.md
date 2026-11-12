@@ -1,6 +1,6 @@
 # Large-File Functional Closure Checklist
 
-Updated: 2026-11-13, after `1ef128d` and the cross-format search-options checkpoint.
+Updated: 2026-11-13, after `2c1d222` and the invariant regional-format checkpoint.
 Phase 1 remains active. This is a source/test audit, not a phase-exit decision,
 final acceptance report, or claim that the current browser implements every API.
 The [goal](next-goal-large-file-workflows.md) and its thresholds are unchanged.
@@ -19,7 +19,7 @@ merely because an older ledger paragraph still says they were pending.
 | FC-01 | Functional checkpoint covered | The selected-value UI now uses the exact-view cell reference, reads the captured literal in bounded byte pages, and persists complete recent/saved/combined conditions in IndexedDB. Large replays use sealed purpose-specific block uploads, not larger filter requests. UTF-8/UTF-16/XLSX browser cases cover complete results, export/import, server restart/reopen, storage failure/retry and unchanged sources. Migration/concurrent writes and capture/transport cancellation have coverage. Retain these tests in FC-05; this is not resource or formal gate acceptance. |
 | FC-02 | Functional checkpoint covered | Both XLSX decoders preserve missing formula results as blanks, separately count unavailable caches and retain real zero/FALSE/empty-string results. The localized source-sheet notice distinguishes partial/final counts and clears on sheet/tab/source invalidation. Small/large path/chooser cases cover preview, complete window/filter results, search, sorting, page-only copy, retry and generation isolation. No formulas are calculated. Retain these cases in FC-05; this is not formal gate acceptance. |
 | FC-03 | Functional checkpoint covered | A shared independent oracle checks 13 option/position cases in original, filtered/sorted and whole-source scopes on small/large CSV/XLSX. Every match coordinate/range is verified. The 20,050-row matrix checks all 10,025 filtered and 20,050 source matches, wraparound and both directions across the 10,000/10,001 boundary. Compact full-column requests no longer depend on cached mapped rows; small replace retains captured column/partial-cell scopes. Existing late-response, long-value, generation and header cases remain in regression. Retain this matrix in FC-05; it is not a performance/resource or formal LQ gate. |
-| FC-04 | Targeted coverage audit open | Complete small/large CSV/XLSX results cover blank/zero/formula caches, nested date/numeric predicates, 0%/100%, paged checklist replacement, error/boolean/rich strings and sparse/merged coordinates. Ordinary 1900/1904 path/chooser parity, month-only fields, numeric elapsed quantities, literal padding and conditional number-format sections now have full-value query tests. Remaining: audit implicit regional builtin IDs without formatCode; the published date/time meaning differs by locale for some IDs, so do not infer from UI locale or count explicit-format coverage as that proof. |
+| FC-04 | Regional interpretation still open | Complete small/large CSV/XLSX results cover blank/zero/formula caches, nested date/numeric predicates, 0%/100%, paged checklist replacement, error/boolean/rich strings and sparse/merged coordinates. Both epochs, custom-format sections and 23 invariant regional builtin date/time IDs have full-value query tests. Six ambiguous IDs retain exact numeric text with selected-sheet counts/notices. A file-level region selector has been proposed but is not yet implemented/accepted; do not infer their date/time kind from UI language or treat raw fallback as full regional-date support. |
 | FC-05 | Candidate not frozen | After FC-01/02 and affected tests are complete, identify one functional candidate and validate the ordinary path/chooser C1/C10/X1/every-XM composition against it. Reconcile the existing English/Chinese, system/light/dark, narrow/desktop and small-file regressions, plus blocked/queued/late work and source-version protections. The historical eight-pair composition aggregate spans pre/post-fix implementations and is not this candidate. |
 
 The five-cycle/restart query-resource matrix, continuous server/renderer RSS,
@@ -191,3 +191,23 @@ hidden rows and original source bytes remain protected.
 FC-03 has functional checkpoint coverage. FC-04's implicit regional format audit
 and FC-05's frozen candidate composition are still open. Phase 1 has not exited,
 and no LQ/LQP, performance/resource or desktop gate is accepted.
+
+## Invariant Regional Format Checkpoint
+
+Both decoders now classify the 23 additional invariant regional builtin IDs from
+the published table, while explicit formatCode still overrides the ID. Thai
+elapsed format 79 remains a numeric day quantity like format 46. Unit tests cover
+each ID, both date epochs, cached numeric formula results, string cells, raw
+precision, invalid values, explicit overrides and ambiguous/unknown IDs.
+
+The semantic fixture has 23 columns. The extra regional date/time/datetime,
+elapsed and unresolved-format values participate in complete source/mapped value
+checks and search counts. The regional date column is also globally sorted and
+filtered with stable full-result verification. The source-sheet notice can show
+formula-cache and unresolved-format counts together, without turning a filtered
+count into a source count. Both readers ignore nonnumeric and explicitly resolved
+cells when counting ambiguity.
+
+FC-04 remains open for explicit interpretation of IDs 34/35/52/53/55/56. The
+proposed file-level selector is a user preference request, not an approved scope
+reduction or an implemented capability. FC-05 and all formal gates remain open.

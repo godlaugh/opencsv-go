@@ -16,13 +16,13 @@ import (
 
 func expectedSemanticRow(id int) []string {
 	if id == 0 {
-		return []string{"id", "date", "amount", "name", "flag", "error", "cached", "missing", "merged", "sparse", "time", "custom", "number", "iso", "month", "elapsed", "conditional", "literal"}
+		return []string{"id", "date", "amount", "name", "flag", "error", "cached", "missing", "merged", "sparse", "time", "custom", "number", "iso", "month", "elapsed", "conditional", "literal", "regional_date", "regional_time", "thai_datetime", "thai_elapsed", "ambiguous"}
 	}
 	if id == 2 {
-		return make([]string, 18)
+		return make([]string, 23)
 	}
 	date := time.Date(2011, 7, 5, 0, 0, 0, 0, time.UTC).AddDate(0, 0, (id-1)%10).Format("2006-01-02")
-	row := []string{fmt.Sprint(id), date, fmt.Sprintf("%d.25", id%7-3), "\u4e2d\u6587 name", "FALSE", "ok", fmt.Sprint(id + 1), "present", "", "", "12:00:00", date + " 12:00:00", "0.125", "2011-07-05T01:02:03Z", date, fmt.Sprintf("%d.25", id%7-3), date, "123.4500"}
+	row := []string{fmt.Sprint(id), date, fmt.Sprintf("%d.25", id%7-3), "\u4e2d\u6587 name", "FALSE", "ok", fmt.Sprint(id + 1), "present", "", "", "12:00:00", date + " 12:00:00", "0.125", "2011-07-05T01:02:03Z", date, fmt.Sprintf("%d.25", id%7-3), date, "123.4500", date, "12:00:00", date + " 12:00:00", fmt.Sprintf("%d.25", id%7-3), "42.1250"}
 	if id%2 == 0 {
 		row[3], row[4] = "Tokyo city", "TRUE"
 		row[16] = "42"
@@ -78,7 +78,13 @@ func TestSemanticFixtureOrdinaryOpenAndWorksheetIsolation(t *testing.T) {
 				checkRows(session.Document.Preview, 0)
 				if large {
 					waitFormulaIndex(t, manager, session.ID, 1, 24)
+					status, err := manager.IndexStatus(session.ID)
+					if err != nil || status.AmbiguousNumberFormats != 319 {
+						t.Fatal(status, err)
+					}
 				} else if session.Document.Metadata.Workbook.MissingFormulaCaches != 24 {
+					t.Fatal(session.Document.Metadata.Workbook)
+				} else if session.Document.Metadata.Workbook.AmbiguousNumberFormats != 319 {
 					t.Fatal(session.Document.Metadata.Workbook)
 				}
 				for start := 0; start < 321; start += 80 {

@@ -13,20 +13,41 @@ type numberFormatSection struct {
 	text      bool
 }
 
+func ambiguousNumberFormat(style cellStyle) bool {
+	if style.FormatCode != "" {
+		return false
+	}
+	switch style.NumFmtID {
+	case 34, 35, 52, 53, 55, 56:
+		return true
+	}
+	return false
+}
+
+func hasAmbiguousNumberFormats(styles []cellStyle) bool {
+	for _, style := range styles {
+		if ambiguousNumberFormat(style) {
+			return true
+		}
+	}
+	return false
+}
+
 func compileNumberFormat(style cellStyle) []numberFormatSection {
 	if style.FormatCode != "" {
 		return parseNumberFormatSections(style.FormatCode)
 	}
 	kind := ""
 	switch style.NumFmtID {
-	case 14, 15, 16, 17:
+	case 14, 15, 16, 17, 27, 28, 29, 30, 31, 36, 50, 51, 54, 57, 58, 71, 72, 73, 74, 81:
 		kind = "date"
-	case 18, 19, 20, 21, 45, 47:
+	case 18, 19, 20, 21, 32, 33, 45, 47, 75, 76, 78, 80:
 		kind = "time"
-	case 22:
+	case 22, 77:
 		kind = "datetime"
 	}
-	// Builtin 46 is elapsed time, not a clock; retain its numeric day value.
+	// Only locale-invariant kinds are inferred. IDs 34/35/52/53/55/56 are ambiguous.
+	// Builtins 46 and 79 are elapsed quantities; retain their numeric day values.
 	return []numberFormatSection{{kind: kind}}
 }
 

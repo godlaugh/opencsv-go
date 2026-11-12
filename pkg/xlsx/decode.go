@@ -22,7 +22,8 @@ type WorksheetInfo struct {
 	Path           string `json:"path,omitempty"`
 	RelationshipID string `json:"-"`
 	// Populated only for the selected, fully decoded worksheet.
-	MissingFormulaCaches int64 `json:"missingFormulaCaches,omitempty"`
+	MissingFormulaCaches   int64 `json:"missingFormulaCaches,omitempty"`
+	AmbiguousNumberFormats int64 `json:"ambiguousNumberFormats,omitempty"`
 }
 
 type DecodeOptions struct {
@@ -85,11 +86,12 @@ func DecodeWorkbookWithOptions(data []byte, options DecodeOptions) ([][]string, 
 	if !ok {
 		return nil, nil, WorksheetInfo{}, fmt.Errorf("worksheet %q not found", selected.Path)
 	}
-	records, missing, err := parseSheet(sheet, sharedStrings, styles, date1904)
+	records, missing, ambiguous, err := parseSheet(sheet, sharedStrings, styles, date1904)
 	if err != nil {
 		return nil, nil, WorksheetInfo{}, err
 	}
 	selected.MissingFormulaCaches = missing
+	selected.AmbiguousNumberFormats = ambiguous
 	return records, sheets, selected, nil
 }
 
@@ -421,10 +423,11 @@ func parseStyles(data []byte) ([]cellStyle, error) {
 	return styles, nil
 }
 
-func parseSheet(data []byte, sharedStrings []string, styles []cellStyle, date1904 bool) ([][]string, int64, error) {
+func parseSheet(data []byte, sharedStrings []string, styles []cellStyle, date1904 bool) ([][]string, int64, int64, error) {
 	decoder := xml.NewDecoder(bytes.NewReader(data))
 	var records [][]string
-	var missing int64
+	var missing, ambiguous int64
+	checkAmbiguous := hasAmbiguousNumberFormats(styles)
 	currentRow := -1
 	nextRow := 0
 	for {
@@ -433,7 +436,7 @@ func parseSheet(data []byte, sharedStrings []string, styles []cellStyle, date190
 			break
 		}
 		if err != nil {
-			return nil, 0, err
+			return nil, 0, 0, err
 		}
 		start, ok := token.(xml.StartElement)
 		if !ok {
@@ -453,15 +456,39 @@ func parseSheet(data []byte, sharedStrings []string, styles []cellStyle, date190
 			col := columnIndexFromStart(start, len(records[currentRow]))
 			value, unavailable, err := parseCell(decoder, start, sharedStrings, styles, date1904)
 			if err != nil {
-				return nil, 0, err
+				return nil, 0, 0, err
 			}
 			if unavailable {
 				missing++
 			}
+			if checkAmbiguous && ambiguousFormatCell(start, value, styles) {
+				ambiguous++
+			}
 			records[currentRow] = setCell(records[currentRow], col, value)
 		}
 	}
-	return trimTrailingEmptyRows(records), missing, nil
+	return trimTrailingEmptyRows(records), missing, ambiguous, nil
+}
+
+func ambiguousFormatCell(start xml.StartElement, value string, styles []cellStyle) bool {
+	styleIndex := -1
+	for _, attr := range start.Attr {
+		if attr.Name.Local == "t" && attr.Value != "n" && attr.Value != "" {
+			return false
+		}
+		if attr.Name.Local == "s" {
+			index, err := strconv.Atoi(attr.Value)
+			if err != nil {
+				return false
+			}
+			styleIndex = index
+		}
+	}
+	if styleIndex < 0 || styleIndex >= len(styles) || !ambiguousNumberFormat(styles[styleIndex]) {
+		return false
+	}
+	number, err := strconv.ParseFloat(strings.TrimSpace(value), 64)
+	return err == nil && !math.IsNaN(number) && !math.IsInf(number, 0)
 }
 
 func rowIndexFromStart(start xml.StartElement, fallback int) int {

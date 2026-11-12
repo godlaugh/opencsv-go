@@ -34,10 +34,11 @@ type StreamWorkbook struct {
 }
 
 type StreamRow struct {
-	Index               int
-	Values              []string
-	MissingFormulaCache []int
-	ProcessedBytes      int64
+	Index                  int
+	Values                 []string
+	MissingFormulaCache    []int
+	AmbiguousNumberFormats int64
+	ProcessedBytes         int64
 }
 
 type SharedStringStats struct {
@@ -197,6 +198,7 @@ func (book *StreamWorkbook) WalkSheet(ctx context.Context, options DecodeOptions
 	defer reader.Close()
 	decoder := xml.NewDecoder(contextInput{ctx, reader})
 	var row StreamRow
+	checkAmbiguous := hasAmbiguousNumberFormats(book.styles)
 	inRow, nextRow := false, 0
 	widthHint := 0
 	for {
@@ -240,6 +242,9 @@ func (book *StreamWorkbook) WalkSheet(ctx context.Context, options DecodeOptions
 				row.Values = setCell(row.Values, column, text)
 				if missing {
 					row.MissingFormulaCache = append(row.MissingFormulaCache, column)
+				}
+				if checkAmbiguous && ambiguousFormatCell(value, text, book.styles) {
+					row.AmbiguousNumberFormats++
 				}
 			}
 		case xml.EndElement:

@@ -23,8 +23,12 @@ coverage, including sparse coordinates, rich strings, nested date/numeric
 predicates, 0%/100% replacement and retained stable sorting. This closes that
 specific parity gap. Explicit custom number-format sections now also have
 month-only, elapsed-quantity and conditional-format query coverage. Remaining
-format audit: implicit regional builtin IDs without formatCode, whose date/time
-meaning may vary by locale. FC-03's search-option audit now has functional
+format work: 23 locale-invariant regional builtin IDs now produce canonical
+dates/times, with both-epoch and small/large query coverage. Six ambiguous IDs
+retain exact numbers and report selected-sheet partial/final counts. A file-level
+region selector has been proposed to resolve those IDs explicitly; the choice
+and implementation are still open. This does not close FC-04 or LQ-07.
+FC-03's search-option audit now has functional
 checkpoint coverage: the small/large CSV/XLSX matrix checks complete match
 coordinates and UTF-16 highlights for all declared options across original,
 filtered/sorted and whole-source scopes, including navigation across 10,000.

@@ -1335,6 +1335,8 @@ const localeCatalog = {
     "large.counts": "{{done}} / {{size}} · {{rows}} indexed rows",
     "workbook.missingResults": "Source worksheet \"{{sheet}}\": {{count}} formula results unavailable (no cached value); shown as blanks.",
     "workbook.missingResultsPartial": "Source worksheet \"{{sheet}}\": at least {{count}} formula results unavailable (no cached value); shown as blanks.",
+    "workbook.ambiguousFormats": "Source worksheet \"{{sheet}}\": {{count}} cells have unresolved regional number formats; stored numbers retained.",
+    "workbook.ambiguousFormatsPartial": "Source worksheet \"{{sheet}}\": at least {{count}} cells have unresolved regional number formats; stored numbers retained.",
     "large.rowsPartial": "{{rows}}+ rows (index incomplete)",
     "largeView.rowsPartial": "{{rows}}+ rows (filter incomplete)",
     "largeView.starting": "Starting filter",
@@ -3076,6 +3078,8 @@ const localeCatalog = {
     "large.counts": "{{done}} / {{size}} · 已索引 {{rows}} 行",
     "workbook.missingResults": "源工作表“{{sheet}}”有 {{count}} 个公式结果不可用（缺少缓存值），显示为空白。",
     "workbook.missingResultsPartial": "源工作表“{{sheet}}”至少有 {{count}} 个公式结果不可用（缺少缓存值），显示为空白。",
+    "workbook.ambiguousFormats": "源工作表“{{sheet}}”有 {{count}} 个单元格的地区数值格式不明确，保留原始数值。",
+    "workbook.ambiguousFormatsPartial": "源工作表“{{sheet}}”至少有 {{count}} 个单元格的地区数值格式不明确，保留原始数值。",
     "large.rowsPartial": "至少 {{rows}} 行（索引未完成）",
     "largeView.rowsPartial": "至少 {{rows}} 行（过滤未完成）",
     "largeView.starting": "正在启动过滤",
@@ -16040,9 +16044,15 @@ function syncLargeReadUI() {
   refreshLargeReadRangeNote();
   const workbook = metadata?.workbook;
   const missing = largeRead ? largeRead.missingFormulaCaches || 0 : workbook?.missingFormulaCaches || 0;
-  workbookNotice.hidden = !documentId || !workbook || missing === 0 || largeRead?.state === "stale";
-  workbookNotice.textContent = workbookNotice.hidden ? "" : tf(largeRead && !largeRead.totalRowsFinal
-    ? "workbook.missingResultsPartial" : "workbook.missingResults", { sheet: workbook.selectedSheetName, count: formatCount(missing) });
+  const ambiguous = largeRead ? largeRead.ambiguousNumberFormats || 0 : workbook?.ambiguousNumberFormats || 0;
+  const partial = largeRead && !largeRead.totalRowsFinal;
+  const notices = [];
+  if (workbook && missing) notices.push(tf(partial ? "workbook.missingResultsPartial" : "workbook.missingResults",
+    { sheet: workbook.selectedSheetName, count: formatCount(missing) }));
+  if (workbook && ambiguous) notices.push(tf(partial ? "workbook.ambiguousFormatsPartial" : "workbook.ambiguousFormats",
+    { sheet: workbook.selectedSheetName, count: formatCount(ambiguous) }));
+  workbookNotice.hidden = !documentId || !workbook || notices.length === 0 || largeRead?.state === "stale";
+  workbookNotice.textContent = workbookNotice.hidden ? "" : notices.join(" ");
   largeReadBar.hidden = !largeRead;
   document.body.dataset.largeReadState = largeRead?.state || "";
   document.body.dataset.largeReadGeneration = String(largeRead?.generation || "");

@@ -82,3 +82,122 @@ func TestBuiltinElapsedTimePreservesNumericSerial(t *testing.T) {
 		}
 	}
 }
+
+func TestImplicitRegionalNumberFormats(t *testing.T) {
+	for _, group := range []struct {
+		kind string
+		ids  []int
+	}{
+		{"date", []int{27, 28, 29, 30, 31, 36, 50, 51, 54, 57, 58, 71, 72, 73, 74, 81}},
+		{"time", []int{32, 33, 75, 76, 78, 80}},
+		{"datetime", []int{77}},
+		{"raw", []int{34, 35, 52, 53, 55, 56, 59, 60, 61, 62, 67, 68, 69, 70, 79, 99, 200}},
+	} {
+		for _, id := range group.ids {
+			for _, epoch1904 := range []bool{false, true} {
+				t.Run(fmt.Sprintf("id=%d/1904=%t", id, epoch1904), func(t *testing.T) {
+					raw := "40729.5"
+					if epoch1904 {
+						raw = "39267.5"
+					}
+					want := map[string]string{"date": "2011-07-05", "time": "12:00:00", "datetime": "2011-07-05 12:00:00", "raw": raw}[group.kind]
+					parts := streamTestParts()
+					parts["xl/workbook.xml"] = strings.ReplaceAll(parts["xl/workbook.xml"], `date1904="1"`, fmt.Sprintf(`date1904="%t"`, epoch1904))
+					parts["xl/styles.xml"] = fmt.Sprintf(`<styleSheet><cellXfs><xf numFmtId="%d"/></cellXfs></styleSheet>`, id)
+					parts["xl/worksheets/sheet1.xml"] = fmt.Sprintf(`<worksheet><sheetData><row><c r="A1" s="0"><v>%s</v></c><c r="B1" s="0" t="str"><v>%s</v></c><c r="C1" s="0"><f>1+1</f><v>%s</v></c></row></sheetData></worksheet>`, raw, raw, raw)
+					data := zippedWorkbook(t, parts)
+					expected := [][]string{{want, raw, want}}
+					rows, _, selected, err := DecodeWorkbookWithOptions(data, DecodeOptions{})
+					if err != nil || !reflect.DeepEqual(rows, expected) {
+						t.Errorf("small: %q, want %q; %v", rows, expected, err)
+					}
+					ambiguous := int64(0)
+					if id == 34 || id == 35 || id == 52 || id == 53 || id == 55 || id == 56 {
+						ambiguous = 2
+					}
+					if selected.AmbiguousNumberFormats != ambiguous || selected.MissingFormulaCaches != 0 {
+						t.Fatal("small worksheet warnings", selected)
+					}
+					book, err := OpenStream(context.Background(), bytes.NewReader(data), int64(len(data)), t.TempDir())
+					if err != nil {
+						t.Fatal(err)
+					}
+					defer book.Close()
+					var streamed [][]string
+					var ambiguousCells int64
+					err = book.WalkSheet(context.Background(), DecodeOptions{}, func(row StreamRow) error {
+						streamed = append(streamed, row.Values)
+						ambiguousCells += row.AmbiguousNumberFormats
+						return nil
+					})
+					if err != nil || !reflect.DeepEqual(streamed, expected) {
+						t.Errorf("stream: %q, want %q; %v", streamed, expected, err)
+					}
+					if ambiguousCells != ambiguous {
+						t.Fatal("stream worksheet warnings", ambiguousCells, ambiguous)
+					}
+				})
+			}
+		}
+	}
+}
+
+func TestAmbiguousNumberFormatsCountOnlySelectedNumericCells(t *testing.T) {
+	parts := streamTestParts()
+	parts["xl/styles.xml"] = `<styleSheet><numFmts><numFmt numFmtId="52" formatCode="yyyy-mm-dd"/></numFmts><cellXfs><xf numFmtId="34"/><xf numFmtId="52"/><xf numFmtId="79"/></cellXfs></styleSheet>`
+	parts["xl/worksheets/sheet1.xml"] = `<worksheet><sheetData><row><c r="A1" s="0"><v>42.1250</v></c><c r="B1" s="0" t="n"><f>1+1</f><v>2</v></c><c r="C1" s="0"><f>1+1</f></c><c r="D1" s="0" t="str"><v>42</v></c><c r="E1" s="0" t="b"><v>1</v></c><c r="F1" s="0" t="e"><v>#N/A</v></c><c r="G1" s="0" t="d"><v>2011-07-05</v></c><c r="H1" s="0"><v>invalid</v></c><c r="I1" s="1"><v>39267</v></c><c r="J1" s="2"><v>1.5000</v></c><c r="K1" s="0"><v>NaN</v></c><c r="L1" s="0"><v>Inf</v></c><c r="M1" s="0" t="inlineStr"><is><t>42</t></is></c><c r="N1" s="0" t="s"><v>0</v></c></row></sheetData></worksheet>`
+	data := zippedWorkbook(t, parts)
+	rows, _, selected, err := DecodeWorkbookWithOptions(data, DecodeOptions{})
+	if err != nil || selected.AmbiguousNumberFormats != 2 || selected.MissingFormulaCaches != 1 {
+		t.Fatal(selected, err)
+	}
+	if rows[0][0] != "42.1250" || rows[0][8] != "2011-07-05" || rows[0][9] != "1.5000" {
+		t.Fatal(rows)
+	}
+	book, err := OpenStream(context.Background(), bytes.NewReader(data), int64(len(data)), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer book.Close()
+	var streamed []StreamRow
+	err = book.WalkSheet(context.Background(), DecodeOptions{}, func(row StreamRow) error { streamed = append(streamed, row); return nil })
+	if err != nil || len(streamed) != 1 || streamed[0].AmbiguousNumberFormats != 2 || !reflect.DeepEqual(streamed[0].MissingFormulaCache, []int{2}) || !reflect.DeepEqual(streamed[0].Values, rows[0]) {
+		t.Fatal(streamed, err)
+	}
+	_, _, other, err := DecodeWorkbookWithOptions(data, DecodeOptions{SheetName: "Other"})
+	if err != nil || other.AmbiguousNumberFormats != 0 {
+		t.Fatal("another sheet inherited warnings", other, err)
+	}
+}
+
+func TestRegionalNumberFormatOverridesAndRawPrecision(t *testing.T) {
+	for _, sample := range []struct {
+		id          int
+		code, value string
+		want        string
+	}{
+		{31, "0.000", "40729.5000", "40729.5000"},
+		{32, "yyyy-mm-dd", "40729.5", "2011-07-05"},
+		{34, "hh:mm:ss", "40729.5", "12:00:00"},
+		{34, "yyyy-mm-dd", "40729.5", "2011-07-05"},
+		{77, "[h]:mm:ss", "40729.5000", "40729.5000"},
+		{79, "", "-1.0000000000000000002", "-1.0000000000000000002"},
+		{34, "", "40729.0000000000000002", "40729.0000000000000002"},
+		{31, "", "invalid", "invalid"},
+		{31, "", "-1", "-1"},
+	} {
+		t.Run(fmt.Sprintf("%d/%s/%s", sample.id, sample.code, sample.value), func(t *testing.T) {
+			var escaped bytes.Buffer
+			if err := xml.EscapeText(&escaped, []byte(sample.code)); err != nil {
+				t.Fatal(err)
+			}
+			styles, err := parseStyles([]byte(fmt.Sprintf(`<styleSheet><numFmts><numFmt numFmtId="%d" formatCode="%s"/></numFmts><cellXfs><xf numFmtId="%d"/></cellXfs></styleSheet>`, sample.id, escaped.String(), sample.id)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := cellValue("n", sample.value, "", nil, styles, 0, false); got != sample.want {
+				t.Fatalf("got %q, want %q", got, sample.want)
+			}
+		})
+	}
+}

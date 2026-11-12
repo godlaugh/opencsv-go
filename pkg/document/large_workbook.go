@@ -16,6 +16,7 @@ type workbookReadState struct {
 	store                                      *csvcore.RowStore
 	prepared                                   *preparedWorkbook
 	workBytes, processed, missingFormulaCaches int64
+	ambiguousNumberFormats                     int64
 }
 
 // The preview transfers this single-owner reader/cache bundle to its index job.
@@ -171,6 +172,7 @@ func (manager *Manager) prepareWorkbookPreview(ctx context.Context, large *large
 		}
 		state.processed = row.ProcessedBytes
 		state.missingFormulaCaches += int64(len(row.MissingFormulaCache))
+		state.ambiguousNumberFormats += row.AmbiguousNumberFormats
 		if store.Rows() >= limit {
 			stopped = true
 			return xlsx.ErrStopRows
@@ -221,6 +223,7 @@ func setWorkbookStatus(session *Session, state *workbookReadState) {
 	status.Phase, status.ProcessedBytes = "worksheet", 0
 	status.WorkBytes, status.ProcessedWorkBytes = state.workBytes, state.processed
 	status.Columns, status.MissingFormulaCaches = state.store.Columns(), state.missingFormulaCaches
+	status.AmbiguousNumberFormats = state.ambiguousNumberFormats
 	session.Document.Metadata.Dialect.EstimatedColumns = max(session.Document.Metadata.Dialect.EstimatedColumns, status.Columns)
 }
 
@@ -310,6 +313,7 @@ func (manager *Manager) runWorkbookIndex(id string, large *largeReadSession, job
 		}
 		state.processed = row.ProcessedBytes
 		state.missingFormulaCaches += int64(len(row.MissingFormulaCache))
+		state.ambiguousNumberFormats += row.AmbiguousNumberFormats
 		if state.processed-lastBytes >= 256<<10 || state.store.Rows()-lastRows >= 4096 {
 			return publish(false)
 		}

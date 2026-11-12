@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
-const headers = ['id', 'date', 'amount', 'name', 'flag', 'error', 'cached', 'missing', 'merged', 'sparse', 'time', 'custom', 'number', 'iso', 'month', 'elapsed', 'conditional', 'literal'];
+const headers = ['id', 'date', 'amount', 'name', 'flag', 'error', 'cached', 'missing', 'merged', 'sparse', 'time', 'custom', 'number', 'iso', 'month', 'elapsed', 'conditional', 'literal', 'regional_date', 'regional_time', 'thai_datetime', 'thai_elapsed', 'ambiguous'];
 const sources = Array.from({ length: 320 }, (_, i) => i + 1);
 const hash = data => createHash('sha256').update(data).digest('hex');
 const identity = view => Object.fromEntries(['documentId', 'generation', 'worksheet', 'viewVersion', 'jobId'].map(key => [key, view[key]]));
@@ -16,7 +16,7 @@ function record(source) {
   return [String(source), date, `${source % 7 - 3}.25`, source % 2 ? '\u4e2d\u6587 name' : 'Tokyo city',
     source % 2 ? 'FALSE' : 'TRUE', source % 7 ? 'ok' : '#N/A', String(source + 1), source % 13 ? 'present' : '',
     source === 1 ? 'merged' : '', source > 1 && source % 2 ? 'stored' : '', '12:00:00', `${date} 12:00:00`, '0.125', '2011-07-05T01:02:03Z',
-    date, `${source % 7 - 3}.25`, source % 2 ? date : '42', '123.4500'];
+    date, `${source % 7 - 3}.25`, source % 2 ? date : '42', '123.4500', date, '12:00:00', `${date} 12:00:00`, `${source % 7 - 3}.25`, '42.1250'];
 }
 
 test('date Builder conditions exclude invalid values and retain SQL handoff parity', async ({ page, request }, info) => {
@@ -141,17 +141,38 @@ test(`${variant} preserves worksheet values through nested predicates and stable
     await clickControl(page, '#settingsTabButton');
     await page.locator('#localeSelect').selectOption('zh-cn');
     await clickControl(page, '#gridTabButton');
-    await page.keyboard.press('ControlOrMeta+o');
-    await page.locator('#fileInput').setInputFiles(path);
-    await expect.poll(async () => (await snapshot(page)).documentId).toBeTruthy();
-  } else await openFile(page, path);
+  }
+  let releaseIndex;
+  const indexGate = new Promise(done => { releaseIndex = done; });
+  if (workbook && large) await page.route('**/api/index-status?*', async route => { await indexGate; await route.continue(); });
+  try {
+    if (chooser) {
+      await page.keyboard.press('ControlOrMeta+o');
+      await page.locator('#fileInput').setInputFiles(path);
+      await expect.poll(async () => (await snapshot(page)).documentId).toBeTruthy();
+    } else await openFile(page, path);
+    if (workbook && large) {
+      expect((await snapshot(page)).largeRead.ambiguousNumberFormats).toBe(158);
+      await expect(page.locator('#workbookNotice')).toContainText(chooser ? '\u81f3\u5c11\u6709 158 \u4e2a\u5355\u5143\u683c' : 'at least 158 cells');
+    }
+  } finally { releaseIndex(); }
   expect(Boolean((await snapshot(page)).largeRead)).toBe(large);
   if (large) await expect.poll(async () => (await snapshot(page)).largeRead?.state).toBe('ready');
   await assertRows(page, request, sources, csvPadding);
-  if (workbook) await expect(page.locator('#workbookNotice')).toContainText(chooser ? '24 \u4e2a' : '24 formula');
+  if (workbook) {
+    await expect(page.locator('#workbookNotice')).toContainText(chooser ? '24 \u4e2a' : '24 formula');
+    await expect(page.locator('#workbookNotice')).toContainText(chooser ? '319 \u4e2a\u5355\u5143\u683c' : '319 cells');
+    await expect(page.locator('#workbookNotice')).not.toContainText(chooser ? '\u81f3\u5c11' : 'at least');
+    if (large) {
+      await page.locator('#retryIndexButton').click();
+      await expect.poll(async () => (await snapshot(page)).largeRead?.generation).toBe(2);
+      await expect.poll(async () => (await snapshot(page)).largeRead?.state).toBe('ready');
+      expect((await snapshot(page)).largeRead.ambiguousNumberFormats).toBe(319);
+    }
+  }
   await page.keyboard.press('ControlOrMeta+f');
   await page.locator('#findWholeButton').click();
-  for (const [query, count] of [['2011-07-05', 96], ['Tokyo city', 159], ['#N/A', 45], ['annotation-only', 0]]) {
+  for (const [query, count] of [['2011-07-05', 128], ['2011-07-05 12:00:00', 64], ['12:00:00', 638], ['Tokyo city', 159], ['#N/A', 45], ['annotation-only', 0]]) {
     await page.locator('#commandInput').fill(query);
     await page.locator('#commandInput').press('Enter');
     await expect(page.locator('#findMatchCount')).toHaveText(count ? `1/${count}` : '0/0');
@@ -205,6 +226,13 @@ test(`${variant} preserves worksheet values through nested predicates and stable
   if (workbook && epoch1904) {
     for (const width of [1440, 390]) {
       await page.setViewportSize({ width, height: 900 });
+      const notice = await page.locator('#workbookNotice').evaluate(node => {
+        const box = node.getBoundingClientRect(), grid = document.querySelector('#grid').getBoundingClientRect();
+        return { right: box.right, bottom: box.bottom, gridTop: grid.top, width: node.clientWidth, scroll: node.scrollWidth };
+      });
+      expect(notice.right).toBeLessThanOrEqual(width);
+      expect(notice.bottom).toBeLessThanOrEqual(notice.gridTop);
+      expect(notice.scroll).toBeLessThanOrEqual(notice.width);
       expect(await populatedPixels(page)).toBeGreaterThan(10);
       await page.screenshot({ path: info.outputPath(`semantics-${width}.png`) });
     }
@@ -240,6 +268,28 @@ test(`${variant} preserves worksheet values through nested predicates and stable
     await clickControl(page, '#filterButton');
   });
   await assertRows(page, request, elapsedOrder.filter(id => Number(record(id)[15]) >= 1), csvPadding);
+  await command(page, 'view.clear');
+  await expect.poll(async () => (await snapshot(page)).viewMapped).toBe(false);
+  await assertRows(page, request, sources, csvPadding);
+  const beforeRegional = await snapshot(page);
+  await openColumn(page, 18);
+  await page.locator('#columnSortMode').selectOption('date');
+  const sortedRegional = page.waitForResponse(response => new URL(response.url()).pathname === (large ? '/api/sort/start' : '/api/sort'));
+  await page.locator('#columnSortDesc').click();
+  expect((await sortedRegional).ok()).toBe(true);
+  if (large) {
+    await expect.poll(async () => (await snapshot(page)).largeView?.viewVersion).toBeGreaterThan(beforeRegional.largeView.viewVersion);
+    await expect(page.locator('body')).toHaveAttribute('data-large-sort-state', 'ready');
+  }
+  await assertRows(page, request, ordered(sources, true), csvPadding);
+  await expect.poll(async () => (await snapshot(page, [0])).records[0].values?.[18]).toBe('2011-07-14');
+  await page.screenshot({ path: info.outputPath('regional-columns.png') });
+  await changeFilter(page, async () => {
+    await page.locator('#commandInput').fill("where regional_date >= '2011-07-10'");
+    await clickControl(page, '#filterButton');
+  });
+  await assertRows(page, request, ordered(sources, true).filter(id => record(id)[18] >= '2011-07-10'), csvPadding);
+  if (workbook) await expect(page.locator('#workbookNotice')).toContainText(chooser ? '319 \u4e2a\u5355\u5143\u683c' : '319 cells');
   await command(page, 'view.clear');
   await expect.poll(async () => (await snapshot(page)).viewMapped).toBe(false);
   await assertRows(page, request, sources, csvPadding);

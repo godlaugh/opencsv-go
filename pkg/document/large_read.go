@@ -23,22 +23,23 @@ var (
 )
 
 type LargeReadStatus struct {
-	Mode                 string `json:"mode"`
-	Reason               string `json:"reason"`
-	Generation           uint64 `json:"generation"`
-	State                string `json:"state"`
-	ProcessedBytes       int64  `json:"processedBytes"`
-	FileBytes            int64  `json:"fileBytes"`
-	IndexedRows          int    `json:"indexedRows"`
-	AvailableRows        int    `json:"availableRows"`
-	TotalRowsFinal       bool   `json:"totalRowsFinal"`
-	ErrorCode            string `json:"errorCode,omitempty"`
-	Error                string `json:"error,omitempty"`
-	Phase                string `json:"phase,omitempty"`
-	WorkBytes            int64  `json:"workBytes,omitempty"`
-	ProcessedWorkBytes   int64  `json:"processedWorkBytes,omitempty"`
-	Columns              int    `json:"columns,omitempty"`
-	MissingFormulaCaches int64  `json:"missingFormulaCaches,omitempty"`
+	Mode                   string `json:"mode"`
+	Reason                 string `json:"reason"`
+	Generation             uint64 `json:"generation"`
+	State                  string `json:"state"`
+	ProcessedBytes         int64  `json:"processedBytes"`
+	FileBytes              int64  `json:"fileBytes"`
+	IndexedRows            int    `json:"indexedRows"`
+	AvailableRows          int    `json:"availableRows"`
+	TotalRowsFinal         bool   `json:"totalRowsFinal"`
+	ErrorCode              string `json:"errorCode,omitempty"`
+	Error                  string `json:"error,omitempty"`
+	Phase                  string `json:"phase,omitempty"`
+	WorkBytes              int64  `json:"workBytes,omitempty"`
+	ProcessedWorkBytes     int64  `json:"processedWorkBytes,omitempty"`
+	Columns                int    `json:"columns,omitempty"`
+	MissingFormulaCaches   int64  `json:"missingFormulaCaches,omitempty"`
+	AmbiguousNumberFormats int64  `json:"ambiguousNumberFormats,omitempty"`
 }
 
 type largeReadSession struct {
