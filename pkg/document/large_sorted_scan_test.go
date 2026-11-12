@@ -14,19 +14,6 @@ import (
 	"github.com/opencsv/opencsv/pkg/csvcore"
 )
 
-type heldSortedPageReader struct {
-	*heldWindowReader
-	reads int
-}
-
-func (reader *heldSortedPageReader) ReadAt(data []byte, offset int64) (int, error) {
-	reader.reads++
-	if reader.reads <= 1024 {
-		return reader.file.ReadAt(data, offset)
-	}
-	return reader.heldWindowReader.ReadAt(data, offset)
-}
-
 func TestLargeSortedScanFullOrderSearchAndReaderLifecycle(t *testing.T) {
 	manager := largeTestManager(t)
 	path := largeFilterFixture(t)
@@ -80,14 +67,17 @@ func TestLargeSortedScanFullOrderSearchAndReaderLifecycle(t *testing.T) {
 		t.Fatal("scan retained its source descriptor", err)
 	}
 	pageCreated := make(chan *heldWindowReader, 1)
-	var claimed atomic.Bool
+	if !view.sorted.HasSearchMap() {
+		t.Fatal("production sort did not prepare its search map")
+	}
+	var scanOpens atomic.Int32
 	manager.windowSource = func(ctx context.Context, file *os.File) io.ReaderAt {
-		if claimed.Swap(true) {
+		if scanOpens.Add(1) != 2 {
 			return file
 		}
 		held := &heldWindowReader{file: file, ctx: ctx, entered: make(chan struct{}), release: make(chan struct{})}
 		pageCreated <- held
-		return &heldSortedPageReader{heldWindowReader: held}
+		return held
 	}
 	column := 2
 	search, err := manager.StartLargeSearch(ctx, session.ID, 1, FindOptions{Query: "read-only-value", Column: &column})
@@ -98,10 +88,10 @@ func TestLargeSortedScanFullOrderSearchAndReaderLifecycle(t *testing.T) {
 	select {
 	case <-pageHeld.entered:
 	case <-time.After(5 * time.Second):
-		t.Fatal("sorted search did not reach its second page")
+		t.Fatal("sorted search did not reach its sequential source scan")
 	}
 	partial, err := manager.LargeSearchStatus(search.QueryIdentity)
-	if err != nil || partial.Matches != 1024 || partial.ProcessedRows != 1024 || partial.TotalFinal || partial.State != "running" {
+	if err != nil || partial.Matches != 1024 || partial.ProcessedRows != 1024 || partial.TotalFinal || partial.State != "running" || partial.Phase != "scanning-source" {
 		t.Fatal("sorted prefix was not progressively published", partial, err)
 	}
 	prefix, err := manager.LargeSearchPage(ctx, search.QueryIdentity, 1000, 24)

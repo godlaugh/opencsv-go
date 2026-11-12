@@ -1,6 +1,29 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createLargeViews, queryIdentity } from '../../web/src/large-views.js';
+import { createLargeViews, queryIdentity, acceptLargeSearchProgress } from '../../web/src/large-views.js';
+
+test('late search pages cannot regress a fixed view prefix, source cursor or phase', () => {
+  const prefix = { state: 'running', matches: 1024, processedRows: 1024 };
+  const queued = { ...prefix, phase: 'queued' };
+  const scanning = { ...prefix, phase: 'scanning-source', sourceRowsScanned: 8192 };
+  const ordering = { ...scanning, phase: 'ordering', sourceRowsScanned: 100000 };
+  assert.equal(acceptLargeSearchProgress(null, prefix), true);
+  assert.equal(acceptLargeSearchProgress(prefix, queued), true);
+  assert.equal(acceptLargeSearchProgress(queued, scanning), true);
+  assert.equal(acceptLargeSearchProgress(scanning, ordering), true);
+  assert.equal(acceptLargeSearchProgress(scanning, prefix), false);
+  assert.equal(acceptLargeSearchProgress(scanning, { ...scanning, sourceRowsScanned: 4096 }), false);
+  assert.equal(acceptLargeSearchProgress(ordering, { ...ordering, phase: 'scanning-source' }), false);
+  assert.equal(acceptLargeSearchProgress(scanning, { ...scanning, phase: 'queued' }), false);
+  assert.equal(acceptLargeSearchProgress(ordering, { ...ordering, matches: 1023 }), false);
+  assert.equal(acceptLargeSearchProgress(ordering, { ...ordering, processedRows: 1023 }), false);
+  for (const state of ['ready', 'failed', 'stale', 'cancelled']) {
+    const terminal = { ...ordering, state };
+    assert.equal(acceptLargeSearchProgress(ordering, terminal), true);
+    assert.equal(acceptLargeSearchProgress(terminal, ordering), false);
+  }
+  assert.equal(acceptLargeSearchProgress(ordering, { state: 'failed', matches: 1024, error: 'request failed' }), true);
+});
 
 const deferred = () => { let resolve; const promise = new Promise(done => { resolve = done; }); return { promise, resolve }; };
 const state = (version, extra = {}) => ({ documentId: 'a', generation: 1, worksheet: '', viewVersion: version,

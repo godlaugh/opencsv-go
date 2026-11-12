@@ -12,22 +12,23 @@ or complete the long-value rendering/copy workflow.
 All five ordering modes are now selectable in the column menu, including stable
 multi-key and saved-view composition. Workbook previews adapt their whole-row
 count to the existing response budget; individual oversized rows remain pending.
-Actual C10 three-key sorting now completes with a bounded 128 MiB native buffer
-after the 64 MiB configuration failed and the intermediate 256 MiB setting
-approached the process RSS ceiling. A fresh retained-code run took 157.635 s and
-verified all 50 million rows/cells; peak process RSS was 694.750 MiB. This is not
-yet the real-server/small-tab acceptance setup. Mapped windows now share one source
-handle per page; full C10 row/cell verification fell from 1,098.165 to 198.062 s.
-Sorted tail/absent search remains slow at 87.198/87.078 s and is not accepted.
-An isolated sequential-scan/native-position-map experiment now passes all ten
-C1/C10 tail, many, absent and default all-column text workloads. Query-only times
-are 2.125-4.079 s for C1 and 21.868-41.946 s for C10, with separately measured
-map construction of 0.665-0.681 / 6.602-6.668 s. C10 peak process RSS is at most
-342.375 MiB in the retained matrix. The initial combined join/sort exhausted its
-128 MiB native budget; staged operators and bounded result reads resolved that
-measured failure. This is not the production matcher, sort, lifecycle or UI path.
-Production integration and its first-use/progressive/cancellation gates remain
-pending; adding these isolated timings cannot establish an end-to-end pass.
+Actual C10 three-key sorting now completes with a bounded 128 MiB native buffer.
+The sequential-source/native-position-map search strategy is integrated into the
+production parser, matcher, sorted-view lifecycle and UI. A real first 1,024-row
+view prefix remains searchable before the source scan; sparse filtered views
+retain the existing mapped scanner. Native searches share the sort concurrency
+slot, and source-scan/reorder progress cannot regress on late page responses.
+Fresh retained-code backend runs took 14.836 s for C1 and 166.306 s for C10
+three-key sorting, including search-map construction. All 5/50 million rows and
+cells were verified. Sorted tail/absent search fell from 8.445/8.484 s to
+2.691/2.685 s on C1 and from 87.198/87.078 s to 27.358/27.292 s on C10.
+Default all-column text tail/absent searches took 5.026/5.211 s and
+51.230/52.628 s respectively; every many-match locator was also verified.
+C10 peak process RSS was 700.984 MiB and owned scratch was removed after close.
+CSV/XLSX matching and cancellation tests, race checks, and 27 headless browser
+regressions pass. These are not three-repeat, real-server/small-tab/renderer or
+60 Hz acceptance trials; all LQ/LQP gates remain pending. The verification ledger
+retains the isolated experiment, earlier failures and complete timing boundaries.
 Fresh CSV source-search/filter diagnostics also exist for C1/C10, including
 default all-column text search. Sorted-view scans, repeated browser/resource
 acceptance and the full XLSX matrix remain pending; no gate is accepted here.

@@ -130,7 +130,7 @@ type Manager struct {
 	sessions      map[string]*Session
 	closed        bool
 	indexSlots    chan struct{}
-	sortSlots     chan struct{}
+	sortSlots     chan struct{} // Serializes native sorts and mapped searches across documents.
 	indexSource   func(*os.File) io.ReadCloser
 	newOffsets    func() (*csvcore.PagedOffsets, error)
 	windowSource  func(context.Context, *os.File) io.ReaderAt

@@ -233,6 +233,9 @@ func (manager *Manager) runLargeSort(epoch *windowEpoch, job *largeSort, header 
 		job.status.Phase = "ordering"
 		manager.mu.Unlock()
 		err = job.store.Seal(job.ctx)
+		if err == nil && job.store.Rows() >= queryview.MaxWindowRows {
+			err = job.store.PrepareSearchMap(job.ctx)
+		}
 	}
 	if job.ctx.Err() != nil {
 		err = job.ctx.Err()

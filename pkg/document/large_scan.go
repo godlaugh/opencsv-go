@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"os"
 
 	"github.com/opencsv/opencsv/pkg/csvcore"
 )
@@ -20,6 +22,10 @@ func (manager *Manager) notifyLargeLocked(large *largeReadSession) {
 // scanLargeRows follows published prefixes through EOF, rather than treating the
 // currently indexed row count as a complete source. Its epoch pins sheet storage.
 func (manager *Manager) scanLargeRows(ctx context.Context, id string, generation uint64, handle func(int, []string) error, progress func(int) error) error {
+	return manager.scanLargeRowsWithSource(ctx, id, generation, handle, progress, nil)
+}
+
+func (manager *Manager) scanLargeRowsWithSource(ctx context.Context, id string, generation uint64, handle func(int, []string) error, progress func(int) error, wrap func(context.Context, *os.File) io.ReaderAt) error {
 	manager.mu.Lock()
 	session := manager.sessions[id]
 	if session == nil || session.large == nil || session.LargeRead.Generation != generation || session.large.restarting || session.large.closing {
@@ -41,6 +47,10 @@ func (manager *Manager) scanLargeRows(ctx context.Context, id string, generation
 	defer reader.Close()
 	if file != nil {
 		defer closeFileOnCancel(ctx, file)()
+	}
+	var source io.ReaderAt = reader
+	if file != nil && wrap != nil {
+		source = wrap(ctx, file)
 	}
 	cursor := 0
 	for {
@@ -80,7 +90,7 @@ func (manager *Manager) scanLargeRows(ctx context.Context, id string, generation
 				window, err = store.Window(ctx, index, cursor, count)
 				scanned = len(window.Rows)
 			} else {
-				scanned, err = csvcore.ScanProgressiveWindow(ctx, reader, metadata, index, cursor, count, handle)
+				scanned, err = csvcore.ScanProgressiveWindow(ctx, source, metadata, index, cursor, count, handle)
 			}
 			if !errors.Is(err, csvcore.ErrIndexWindowLimit) || count <= 1 || scanned > 0 {
 				break

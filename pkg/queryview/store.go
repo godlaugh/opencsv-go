@@ -40,6 +40,7 @@ type Store struct {
 	rows         int64
 	pendingBytes int
 	version      string
+	searchMap    string
 	inTx         bool
 	sealed       bool
 	closed       bool

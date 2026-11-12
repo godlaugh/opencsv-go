@@ -2233,6 +2233,129 @@ the isolated matcher can substitute for the unchanged first-use gates. Sparse
 filtered views also need comparison before replacing their mapped scan strategy.
 No LQ/LQP item is accepted by this experiment.
 
+## Production Mapped-Search Integration
+
+The sequential-source/position-map strategy is now in `pkg/queryview` and
+`pkg/document`, using the existing CSV/XLSX source reader and search matcher.
+It does not use the experiment's generated position map or simplified matcher.
+Sorting builds a private source-to-view position table from the actual sealed
+sort output before publishing the view; all map construction is charged to sort
+time. Sealed views retain files, not live native connections.
+
+Sorted views of at least 4,096 rows have a map when their cache path supports the
+native engine. Searches use it when the view contains at least half the source
+data rows; sparse views retain the previous mapped scan. The first 1,024 real
+sorted rows are searched and published immediately. The subsequent sequential
+source scan reuses the same column, case, whole-cell, regex and source-cell scope
+semantics. Native association/order excludes that published prefix, preserving
+view/cell order without duplicate results or a premature final count.
+
+Native map queries share the manager's sort slot. A queued search keeps its
+usable prefix but does not allocate another engine. Source-scan and ordering
+phases distinguish physical scan progress from the published view prefix; late
+result pages cannot regress the UI's cursor or phase. Native handles and scratch
+are closed before the worker finishes and releases its slot. The existing
+source/sheet/view ownership and retirement rules remain in force.
+
+The map is attached read-only, with extension auto-install/loading and external
+access disabled. Builders allow only their owned database/WAL paths. A `?` in a
+cache directory keeps the ordinary scan fallback rather than rejecting the
+document; source filenames with quotes, Unicode and `?` remain supported.
+Separate spillable join/order stages and bounded driver result pages preserve
+the 128 MiB native buffer setting. Page sizing uses actual matches per source row,
+not the highest column number; a sparse high column cannot force one query per
+view row. Single rows exceeding 1,048,576 matches use bounded column partitions.
+
+### Retained Product Measurements
+
+Artifacts are `workflow-c1-product-map-matrix-2.json` and
+`workflow-c10-product-map-matrix-2.json`. They ran serially after tests ended,
+without profiling or edits between runs. Both record 123 source-file hashes, all
+matching the retained code, and a 64,220,034-byte diagnostic binary. The C10 run
+explicitly uses `-csv-manifest .cache/large-workflows/C10.csv.manifest.json`.
+
+| Measurement | C1 | C10 |
+| --- | --- | --- |
+| Backend preview / index ms | 22 / 2,913 | 21 / 29,299 |
+| Three-key sort, including map s | 14.836 | 166.306 |
+| Key preparation / seal-map-publication s | 10.720 / 4.116 | 111.497 / 54.809 |
+| Full row/cell oracle s | 18.023 | 195.713 |
+| 200 x 160-row window P95 / maximum ms | 0.509 / 0.667 | 16.139 / 27.681 |
+| Cached query plus first window ms | 0.558 | 0.572 |
+| Sorted exact tail / absent search s | 2.691 / 2.685 | 27.358 / 27.292 |
+| Prefix first hit / complete search ms | 10 / 2,688 | 12 / 27,347 |
+| Many-match search s | 2.892 | 32.589 |
+| Exact many-match count | 416,667 | 4,166,667 |
+| Many-match public-page oracle s | 8.632 | 87.740 |
+| Default all-column text tail / absent s | 5.026 / 5.211 | 51.230 / 52.628 |
+| Process idle / peak RSS MiB | 17.266 / 275.375 | 17.500 / 700.984 |
+| Maximum RSS sampling gap ms | 40.610 | 37.208 |
+| Sampled scratch logical / allocated bytes | 542,628,360 / 557,305,856 | 8,597,242,888 / 8,637,374,464 |
+| Sampled scratch spill bytes | 502,628,352 | 8,197,242,880 |
+| Maximum scratch sampling gap ms | 253.670 | 291.242 |
+
+All 5/50 million sorted rows, all 16 cells per row and source coordinates were
+checked against the independent frozen fixture oracle. Ordered source-ID digests
+remain `d8f0f2eb0d4fba520965283f8d3531e3fd704d68a8909f558abf88e7f9085dd1`
+and `3608e5dc826918a47989c955281ae8170c7b9e85c1a81500e9830dc41d329bc7`.
+Every match, not just the first 10,000, was read through public 200-match pages
+and checked for source/column/view coordinates and nonempty highlights. Exact
+counts and terminal empty pages were also checked. Unicode tests below separately
+verify exact UTF-16 highlight offsets. Source hashes match before and after both
+runs. Both samplers are valid; after close there are zero owned files/bytes and
+the empty scratch roots are removed. Sampled scratch peaks remain lower bounds,
+not proof of an exact instantaneous high-water mark.
+
+The backend preview is not a rendered first screen. Sort starts immediately
+after preview in a fresh manager and includes pending index work; searches run
+after the completed sort and complete row/cell oracle. Search time ends at the
+worker's final status, including owned native cleanup, and excludes the separate
+public-page oracle. Pre/post source hashes warm filesystem data. These are not
+cold-filesystem, fresh-source search, browser-input, three-repeat, small-tab or
+renderer measurements and do not accept any LQ/LQP gate.
+
+An earlier integration run, `workflow-c1-product-map-matrix-1.json`, before the
+shared native-slot change, took 15.009 s to sort, 2.715/2.700 s for tail/absent
+search, 5.019/5.139 s for text tail/absent, and peaked at 253.656 MiB RSS. It is
+retained rather than selecting the smaller peak. The first C10 invocation,
+`workflow-c10-product-map-matrix-1.json`, omitted its explicit manifest and thus
+used C1's default. Frozen-source verification correctly rejected it before the
+document opened; it has no sort/search performance result and left no scratch.
+
+### Regression Evidence
+
+- Queryview tests use an independent random sealed mapping and verify 1,190,017
+  included cells, excluded source rows, all bounded pages, immutable map hashes,
+  denied external access/map mutations, failed/cancelled map construction and
+  retry, publication cancellation, empty/poisoned inputs, sparse high columns,
+  and 1,048,579 column matches in one row.
+- Document tests cover cancellation, clear, close, replacement and source change
+  during a held source scan after the real 1,024-row prefix. They assert worker
+  join/descriptor closure within one second, no false finality, retired identities
+  and removed native scratch. Queued cancellation/retry preserves another worker's
+  slot and does not allocate native query storage while waiting.
+- CSV with/without headers and XLSX verify Chinese, regex, case, whole-cell,
+  column/cell scopes, empty results, dense/sparse filtered views, full-source
+  searches, every match past 10,000, exact UTF-16 highlights, sheet invalidation
+  and unchanged source hashes.
+- Full `go test ./... -count=1` passed after the native-slot change (document
+  35.245 s, queryview 11.122 s). The later changes were JS progress handling only.
+  Focused queryview/document race tests passed (19.229 / 50.244 s), and vet passed
+  for queryview, document and the workflow probe. Native C/C++ is not race-instrumented.
+- All 32 selected Node policy/state/sampler tests passed, as did the app syntax
+  check. The final headless run `mapped-search-integration-3` passed all 27
+  search-scope, sort-mode, large-filter and large-sort browser tests in 4.1 minutes.
+  Desktop/narrow light/dark screenshots were inspected and canvas checks passed.
+  Copy tests use a mocked clipboard, not the system clipboard.
+
+The first browser integration run also passed all 27 cases. The intervening
+`mapped-search-integration-2` attempt failed at local-server setup with sandbox
+`listen EPERM`; no application assertions ran. The authorized headless rerun above
+resolved that environment restriction. Existing Darwin `LC_DYSYMTAB`, Node
+color and typeless-module warnings remain. No visible browser, screen control or
+formal 60 Hz acceptance was used. Complete XLSX performance, long-record support,
+the broader query/ingestion/resource matrix and final acceptance remain pending.
+
 ## Environment and Pending Acceptance
 
 Only generated data and ignored `.cache/large-workflows/` artifacts were used.

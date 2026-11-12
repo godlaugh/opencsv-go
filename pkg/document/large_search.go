@@ -21,12 +21,14 @@ type QueryIdentity struct {
 
 type SearchStatus struct {
 	QueryIdentity
-	Scope         SearchScope `json:"scope"`
-	State         string      `json:"state"`
-	ProcessedRows int         `json:"processedRows"`
-	Matches       int64       `json:"matches"`
-	TotalFinal    bool        `json:"totalFinal"`
-	Error         string      `json:"error,omitempty"`
+	Scope             SearchScope `json:"scope"`
+	State             string      `json:"state"`
+	ProcessedRows     int         `json:"processedRows"`
+	Matches           int64       `json:"matches"`
+	TotalFinal        bool        `json:"totalFinal"`
+	Error             string      `json:"error,omitempty"`
+	Phase             string      `json:"phase,omitempty"`
+	SourceRowsScanned int         `json:"sourceRowsScanned,omitempty"`
 }
 
 type SearchPage struct {
@@ -162,7 +164,7 @@ func (manager *Manager) runLargeSearch(large *largeReadSession, epoch *windowEpo
 	stopEpoch := context.AfterFunc(epoch.ctx, job.cancel)
 	stopWriter := context.AfterFunc(job.ctx, func() { _ = job.log.CloseWriter() })
 	scope := cellScope(job.options.Cells)
-	handle := func(ordinal, row int, record []string) error {
+	visit := func(row int, record []string, appendMatch func(int, int) error) error {
 		if header && row == 0 {
 			return nil
 		}
@@ -181,18 +183,23 @@ func (manager *Manager) runLargeSearch(large *largeReadSession, epoch *windowEpo
 				continue
 			}
 			if job.matcher.matches(record[col]) {
-				var err error
-				if job.view == nil {
-					err = job.log.Append(job.ctx, int64(row), int64(col))
-				} else {
-					err = job.log.Append(job.ctx, int64(row), int64(col), int64(ordinal))
-				}
-				if err != nil {
+				if err := appendMatch(row, col); err != nil {
 					return err
 				}
 			}
 		}
 		return nil
+	}
+	var ordinal int
+	appendLog := func(row, col int) error {
+		if job.view == nil {
+			return job.log.Append(job.ctx, int64(row), int64(col))
+		}
+		return job.log.Append(job.ctx, int64(row), int64(col), int64(ordinal))
+	}
+	handle := func(position, row int, record []string) error {
+		ordinal = position
+		return visit(row, record, appendLog)
 	}
 	progress := func(rows int) error {
 		count, err := job.log.Publish(job.ctx)
@@ -205,7 +212,16 @@ func (manager *Manager) runLargeSearch(large *largeReadSession, epoch *windowEpo
 		return nil
 	}
 	var err error
-	if job.view != nil {
+	manager.mu.Lock()
+	sourceRows := large.index.Rows
+	if header {
+		sourceRows--
+	}
+	mapped := job.view != nil && job.view.sorted != nil && job.view.sorted.HasSearchMap() && job.view.status.Rows >= int64((sourceRows+1)/2)
+	manager.mu.Unlock()
+	if mapped {
+		err = manager.scanMappedSearch(job, handle, visit, progress)
+	} else if job.view != nil {
 		err = manager.scanFilteredRows(job.ctx, job.view, handle, progress)
 	} else {
 		err = manager.scanLargeRows(job.ctx, job.status.DocumentID, job.status.Generation,
@@ -221,7 +237,7 @@ func (manager *Manager) runLargeSearch(large *largeReadSession, epoch *windowEpo
 	}
 	switch {
 	case err == nil:
-		job.status.State, job.status.TotalFinal = "ready", true
+		job.status.State, job.status.TotalFinal, job.status.Phase = "ready", true, "complete"
 	case errors.Is(err, context.Canceled):
 		job.status.State = "cancelled"
 	case errors.Is(err, ErrLargeSourceStale):

@@ -496,6 +496,13 @@ func (manager *Manager) scanFilteredRows(ctx context.Context, view *largeView, h
 // Sorted scans pin one source handle and decode bounded mapped pages. Physical
 // read order is local to a page; visitors always see the original visible order.
 func (manager *Manager) scanSortedRows(ctx context.Context, view *largeView, handle func(int, int, []string) error, progress func(int) error) error {
+	return manager.scanSortedRowsRange(ctx, view, 0, int(view.status.Rows), handle, progress)
+}
+
+func (manager *Manager) scanSortedRowsRange(ctx context.Context, view *largeView, start, end int, handle func(int, int, []string) error, progress func(int) error) error {
+	if start < 0 || end < start || int64(end) > view.status.Rows {
+		return errors.New("invalid sorted scan range")
+	}
 	identity := view.status.QueryIdentity
 	manager.mu.Lock()
 	session := manager.sessions[identity.DocumentID]
@@ -555,8 +562,8 @@ func (manager *Manager) scanSortedRows(ctx context.Context, view *largeView, han
 	if err := validate(); err != nil {
 		return err
 	}
-	for start := 0; int64(start) < view.status.Rows; {
-		count := 1024
+	for start < end {
+		count := min(1024, end-start)
 		ids, err := view.sorted.Window(int64(start), count)
 		if err != nil {
 			return err
@@ -615,5 +622,5 @@ func (manager *Manager) scanSortedRows(ctx context.Context, view *largeView, han
 	if _, err := manager.LargeViewStatus(view.status.QueryIdentity); err != nil {
 		return err
 	}
-	return progress(int(view.status.Rows))
+	return progress(end)
 }

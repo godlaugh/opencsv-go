@@ -4,6 +4,19 @@ export const queryIdentity = status => Object.fromEntries(identityKeys.map(key =
 export const sameQueryIdentity = (left, right) => Boolean(left && right) &&
   identityKeys.every(key => (left[key] ?? "") === (right[key] ?? ""));
 
+const searchPhases = { queued: 1, "scanning-source": 2, ordering: 3, complete: 4 };
+
+// A match page can carry an older snapshot than the latest status poll. The
+// physical source cursor advances while the published view prefix stays fixed.
+export function acceptLargeSearchProgress(previous, next) {
+  if (!previous) return true;
+  if (previous.state !== "running" && next.state === "running") return false;
+  if (next.matches < previous.matches || next.processedRows < previous.processedRows) return false;
+  if (next.state === "running" && (next.sourceRowsScanned || 0) < (previous.sourceRowsScanned || 0)) return false;
+  return previous.state !== "running" || next.state !== "running" ||
+    (searchPhases[next.phase] || 0) >= (searchPhases[previous.phase] || 0);
+}
+
 // Starts are serialized per document and consumed even after a tab closes, so a
 // late response always has an owner that can join its server-side worker.
 export function createLargeViews({ onChange, onPending, onError, request = fetch, pollDelay = 200 }) {

@@ -1,7 +1,7 @@
 import { recoveryStore } from "./recovery-store.js";
 import { mountWorkbench } from "./workbench.js";
 import { createRangeUpload } from "./range-upload.js";
-import { createLargeViews, queryIdentity, sameQueryIdentity } from "./large-views.js";
+import { createLargeViews, queryIdentity, sameQueryIdentity, acceptLargeSearchProgress } from "./large-views.js";
 import { normalizeFilterBody, storedFilterBody, filterBodySignature } from "./filter-presets.js";
 import { replaySortOrder } from "./sort-replay.js";
 
@@ -1048,6 +1048,10 @@ const localeCatalog = {
     "find.status.running": "Finding {{query}}...",
     "find.status.runningElapsed": "Finding {{query}}... {{seconds}}s",
     "find.status.partial": "Finding {{query}}... {{matches}} matches, {{rows}} rows scanned",
+    "find.status.sourceScan": "Finding {{query}}... {{rows}} source rows scanned, {{matches}} matches available",
+    "find.status.ordering": "Ordering matches for {{query}}... {{matches}} matches available",
+    "find.status.queued": "Search queued for {{query}}... {{matches}} matches available",
+    "find.status.complete": "Found {{matches}} matches for {{query}} in {{seconds}}s",
     "find.status.canceled": "Find canceled.",
     "find.status.canceledElapsed": "Find canceled after {{seconds}}s.",
     "find.status.noMatches": "No matches for {{query}}",
@@ -2774,6 +2778,10 @@ const localeCatalog = {
     "find.status.running": "正在查找 {{query}}...",
     "find.status.runningElapsed": "正在查找 {{query}}... {{seconds}} 秒",
     "find.status.partial": "正在查找 {{query}}：已匹配 {{matches}} 项，已扫描 {{rows}} 行",
+    "find.status.sourceScan": "正在查找 {{query}}：已扫描源文件 {{rows}} 行，已可查看 {{matches}} 项匹配",
+    "find.status.ordering": "正在按当前视图排列 {{query}} 的匹配结果：已可查看 {{matches}} 项",
+    "find.status.queued": "等待继续查找 {{query}}：已可查看 {{matches}} 项匹配",
+    "find.status.complete": "用时 {{seconds}} 秒，找到 {{query}} 的 {{matches}} 项匹配",
     "find.status.canceled": "查找已取消。",
     "find.status.canceledElapsed": "查找已在 {{seconds}} 秒后取消。",
     "find.status.noMatches": "没有找到 {{query}} 的匹配项",
@@ -19100,8 +19108,7 @@ async function startLargeFind(job, options) {
 }
 
 function applyLargeFindStatus(job, next) {
-  if (job.status && job.status.state !== "running" && next.state === "running") return;
-  if (job.status && (next.matches < job.status.matches || next.processedRows < job.status.processedRows)) return;
+  if (!acceptLargeSearchProgress(job.status, next)) return;
   if (!job.status || job.status.state === "running") job.findState.elapsedMs = performance.now() - job.started;
   job.status = next;
   job.findState.total = next.matches;
@@ -19112,6 +19119,8 @@ function applyLargeFindStatus(job, next) {
   document.body.dataset.largeFindState = next.state;
   document.body.dataset.largeFindMatches = String(next.matches);
   document.body.dataset.largeFindFinal = String(next.totalFinal);
+  document.body.dataset.largeFindPhase = next.phase || "scanning";
+  document.body.dataset.largeFindSourceRows = String(next.sourceRowsScanned || 0);
   document.body.dataset.findStreamed = "true";
   document.body.dataset.findProgress = next.state;
   document.body.dataset.findElapsedMs = String(Math.round(job.findState.elapsedMs));
@@ -19119,13 +19128,19 @@ function applyLargeFindStatus(job, next) {
   cancelFindButton.disabled = job.cancelRequested || next.state !== "running";
   updateFindMatchCount();
   if (next.state === "running") {
-    status.textContent = tf("find.status.partial", { query: job.search.query, matches: formatCount(next.matches), rows: formatCount(next.processedRows) });
+    const key = next.phase === "scanning-source" ? "find.status.sourceScan" : next.phase === "ordering" ? "find.status.ordering"
+      : next.phase === "queued" ? "find.status.queued" : "find.status.partial";
+    status.textContent = tf(key, { query: job.search.query, matches: formatCount(next.matches),
+      rows: formatCount(next.phase === "scanning-source" ? next.sourceRowsScanned : next.processedRows) });
   } else if (next.state === "failed" || next.state === "stale") {
     status.textContent = tf("find.status.failed", { message: next.error || next.state });
   } else if (next.state === "cancelled") {
     status.textContent = tf("find.status.canceledElapsed", { seconds: formatElapsedSeconds(job.findState.elapsedMs) });
   } else if (!next.matches) {
     status.textContent = tf("find.status.noMatchesTimed", { query: job.search.query, seconds: formatElapsedSeconds(job.findState.elapsedMs) });
+  } else {
+    status.textContent = tf("find.status.complete", { query: job.search.query, matches: formatCount(next.matches),
+      seconds: formatElapsedSeconds(job.findState.elapsedMs) });
   }
 }
 

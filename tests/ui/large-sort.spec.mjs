@@ -81,6 +81,13 @@ test(`CSV global sort cancels, composes with filters and search, and restores sa
     value: { write: async () => {}, writeText: async () => {} } }));
   await command(page, 'edit.copyRowCsv');
   await expect.poll(() => page.evaluate(() => window.__opencsvLastCopiedText)).toBe(record(1).join(','));
+  await page.locator('#commandInput').fill('100000');
+  await page.locator('#commandInput').press('Enter');
+  await expect(page.locator('body')).toHaveAttribute('data-large-find-state', 'ready');
+  await expect(page.locator('body')).toHaveAttribute('data-large-find-phase', 'complete');
+  await expect(page.locator('body')).toHaveAttribute('data-large-find-source-rows', '100001');
+  await expect.poll(async () => (await snapshot(page)).selected.row).toBe(0);
+  await expect(page.locator('#status')).not.toContainText(locale === 'en' ? 'Ordering matches' : '\u6b63\u5728\u6309\u5f53\u524d\u89c6\u56fe\u6392\u5217');
   await command(page, 'view.clear');
   await expect.poll(async () => (await snapshot(page)).largeView.active).toBe(false);
   await page.locator('.saved-sort-chip button').first().click();

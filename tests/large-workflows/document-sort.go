@@ -87,7 +87,7 @@ func frozenSourceHash(ctx context.Context, path string, manifest workflowprobe.C
 	return nil
 }
 
-func documentSortCSV(ctx context.Context, path string, keys int, manifest workflowprobe.CSVManifest, fullOracle, sortedSearch bool, profilePath string) (_ map[string]any, resultErr error) {
+func documentSortCSV(ctx context.Context, path string, keys int, manifest workflowprobe.CSVManifest, fullOracle, sortedSearch, searchMatrix bool, profilePath string) (_ map[string]any, resultErr error) {
 	if profilePath != "" && !sortedSearch {
 		return nil, errors.New("search CPU profiling requires sorted-view searches")
 	}
@@ -235,7 +235,7 @@ func documentSortCSV(ctx context.Context, path string, keys int, manifest workfl
 	reuseMs := time.Since(reuseStarted).Seconds() * 1000
 	var searches []map[string]any
 	if sortedSearch {
-		searches, err = probeSortedSearch(ctx, manager, *status.Result, oracle(manifest.Rows-1), profilePath)
+		searches, err = probeSortedSearch(ctx, manager, *status.Result, oracle, searchMatrix, profilePath)
 		if err != nil {
 			return nil, err
 		}
@@ -255,7 +255,7 @@ func documentSortCSV(ctx context.Context, path string, keys int, manifest workfl
 		"timingScope": "fresh document manager; sort submitted immediately after preview, includes pending index work, native setup, projected keys, seal and publication; source hashes outside timing; not cold filesystem or browser acceptance"}, nil
 }
 
-func probeSortedSearch(ctx context.Context, manager *document.Manager, view document.LargeViewStatus, lastSource int64, profilePath string) (_ []map[string]any, resultErr error) {
+func probeSortedSearch(ctx context.Context, manager *document.Manager, view document.LargeViewStatus, sourceAt func(int64) int64, matrix bool, profilePath string) (_ []map[string]any, resultErr error) {
 	if profilePath != "" {
 		file, err := os.OpenFile(profilePath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 		if err != nil {
@@ -270,18 +270,31 @@ func probeSortedSearch(ctx context.Context, manager *document.Manager, view docu
 		}()
 	}
 	var results []map[string]any
-	for _, sample := range []struct {
-		name, query string
-		matches     int64
-	}{{"tail", strconv.FormatInt(lastSource, 10), 1}, {"absent", "absent-id", 0}} {
-		column := 0
+	actions := []string{"tail", "absent"}
+	if matrix {
+		actions = append(actions, "prefix", "many", "text-tail", "text-absent")
+	}
+	for _, action := range actions {
+		plan, err := csvQueryPlan(view.Rows, "search-"+action)
+		if err != nil {
+			return nil, err
+		}
+		if action == "tail" || action == "prefix" {
+			position := view.Rows - 1
+			if action == "prefix" {
+				position = 0
+			}
+			plan.first = sourceAt(position)
+			plan.search.Query = strconv.FormatInt(plan.first, 10)
+		}
+		plan.search.Scope = document.SearchView
 		started := time.Now()
-		status, err := manager.StartLargeSearch(ctx, view.DocumentID, view.Generation, document.FindOptions{
-			Query: sample.query, Column: &column, CaseSensitive: true, WholeCell: true})
+		status, err := manager.StartLargeSearch(ctx, view.DocumentID, view.Generation, *plan.search)
 		if err != nil {
 			return nil, err
 		}
 		var firstMatchMs int64 = -1
+		var phases []string
 		for status.State == "running" {
 			if err := ctx.Err(); err != nil {
 				return nil, err
@@ -293,27 +306,56 @@ func probeSortedSearch(ctx context.Context, manager *document.Manager, view docu
 			if status.Matches > 0 && firstMatchMs < 0 {
 				firstMatchMs = time.Since(started).Milliseconds()
 			}
+			if len(phases) == 0 || phases[len(phases)-1] != status.Phase {
+				phases = append(phases, status.Phase)
+			}
 			if status.State == "running" {
 				time.Sleep(10 * time.Millisecond)
 			}
 		}
 		elapsed := time.Since(started).Milliseconds()
-		if status.State != "ready" || !status.TotalFinal || status.Matches != sample.matches || int64(status.ProcessedRows) != view.Rows {
-			return nil, fmt.Errorf("sorted %s search incomplete: %+v", sample.name, status)
+		if status.State != "ready" || !status.TotalFinal || status.Matches != plan.count || int64(status.ProcessedRows) != view.Rows {
+			return nil, fmt.Errorf("sorted %s search incomplete: %+v", action, status)
 		}
-		page, err := manager.LargeSearchPage(ctx, status.QueryIdentity, 0, 200)
-		if err != nil || int64(len(page.Matches)) != sample.matches {
-			return nil, fmt.Errorf("sorted %s search page: %+v, %v", sample.name, page, err)
-		}
-		if sample.matches == 1 {
-			match := page.Matches[0]
-			if int64(match.Row) != lastSource || match.Col != 0 || match.ViewRow == nil || int64(*match.ViewRow) != view.Rows-1 {
-				return nil, fmt.Errorf("sorted tail locator differs: %+v", match)
+		verifiedAt := time.Now()
+		var page document.SearchPage
+		var matched int64
+		position := 0
+		for ordinal := int64(0); ordinal < view.Rows && plan.count > 0; ordinal++ {
+			if ordinal%4096 == 0 {
+				if err := ctx.Err(); err != nil {
+					return nil, err
+				}
 			}
+			source := sourceAt(ordinal)
+			if source < plan.first || (source-plan.first)%plan.step != 0 || (source-plan.first)/plan.step >= plan.count {
+				continue
+			}
+			if position == len(page.Matches) {
+				page, err = manager.LargeSearchPage(ctx, status.QueryIdentity, matched, 200)
+				if err != nil || int64(len(page.Matches)) != min(200, plan.count-matched) {
+					return nil, fmt.Errorf("sorted %s page is incomplete at %d: %v", action, matched, err)
+				}
+				position = 0
+			}
+			match := page.Matches[position]
+			if int64(match.Row) != source || match.Col != plan.column || match.ViewRow == nil || int64(*match.ViewRow) != ordinal || len(match.Ranges) == 0 {
+				return nil, fmt.Errorf("sorted %s locator differs at %d: %+v", action, ordinal, match)
+			}
+			position++
+			matched++
 		}
-		result := map[string]any{"workload": sample.name, "query": sample.query, "totalMs": elapsed,
+		if matched != plan.count {
+			return nil, errors.New("incomplete sorted match oracle")
+		}
+		page, err = manager.LargeSearchPage(ctx, status.QueryIdentity, plan.count, 200)
+		if err != nil || len(page.Matches) != 0 {
+			return nil, fmt.Errorf("sorted %s page extended past EOF: %v", action, err)
+		}
+		result := map[string]any{"workload": action, "query": plan.search.Query, "totalMs": elapsed,
 			"firstMatchMs": firstMatchMs, "matches": status.Matches, "processedRows": status.ProcessedRows,
-			"oracle": "complete unique-ID scan; exact count and tail source/view coordinate; no-match requires EOF"}
+			"sourceRowsScanned": status.SourceRowsScanned, "phases": phases, "oracleMs": time.Since(verifiedAt).Milliseconds(),
+			"oracle": "every source/column/view coordinate and nonempty highlight through public pages; exact count and terminal empty page"}
 		results = append(results, result)
 		emit(map[string]any{"phase": "sorted-search-complete", "result": result})
 	}
