@@ -44,15 +44,34 @@ func BenchmarkFrozenX250Stream(b *testing.B) {
 		}
 		b.ReportMetric(1250000, "lookups/op")
 	})
-	b.Run("worksheet", func(b *testing.B) {
-		b.ReportAllocs()
-		for iteration := 0; iteration < b.N; iteration++ {
-			rows, cells := 0, 0
-			err := book.WalkSheet(context.Background(), DecodeOptions{SheetName: "Data"}, func(row StreamRow) error { rows++; cells += len(row.Values); return nil })
-			if err != nil || rows != 250001 || cells != 6000024 {
-				b.Fatal(rows, cells, err)
+	for _, name := range []string{"worksheet", "worksheet-reads"} {
+		b.Run(name, func(b *testing.B) {
+			var dataReads, offsetReads int64
+			data, offsets := book.shared.dataPages.source, book.shared.offsetPages.source
+			if name == "worksheet-reads" {
+				book.shared.dataPages.source = sharedReaderFunc(func(p []byte, offset int64) (int, error) {
+					dataReads++
+					return data.ReadAt(p, offset)
+				})
+				book.shared.offsetPages.source = sharedReaderFunc(func(p []byte, offset int64) (int, error) {
+					offsetReads++
+					return offsets.ReadAt(p, offset)
+				})
+				defer func() { book.shared.dataPages.source, book.shared.offsetPages.source = data, offsets }()
 			}
-		}
-		b.ReportMetric(6000024, "cells/op")
-	})
+			b.ReportAllocs()
+			for iteration := 0; iteration < b.N; iteration++ {
+				rows, cells := 0, 0
+				err := book.WalkSheet(context.Background(), DecodeOptions{SheetName: "Data"}, func(row StreamRow) error { rows++; cells += len(row.Values); return nil })
+				if err != nil || rows != 250001 || cells != 6000024 {
+					b.Fatal(rows, cells, err)
+				}
+			}
+			b.ReportMetric(6000024, "cells/op")
+			if name == "worksheet-reads" {
+				b.ReportMetric(float64(dataReads)/float64(b.N), "shared-data-reads/op")
+				b.ReportMetric(float64(offsetReads)/float64(b.N), "shared-offset-reads/op")
+			}
+		})
+	}
 }

@@ -4581,3 +4581,67 @@ still serves the unchanged product and `/api/health` returns OK. `df -h` reports
 to clear 21 GiB remains withdrawn. No user files, snapshots or unrelated caches
 were deleted. All browser work was headless, with no desktop input or system
 clipboard access. Final acceptance/trial delivery is not complete.
+
+## Profile-Guided Build Checkpoint
+
+2026-11-13. The X250 first-use failure led to a fresh isolated worksheet CPU and
+allocation profile on the unchanged parser. The unprofiled decoder takes
+9.379 s, with 2,219 shared-data and 1,229 shared-offset backing reads. XML token
+allocation remains dominant allocation traffic (about 4.26 GB, not peak RSS).
+A 32 KiB dictionary-page trial halved backing reads to 1,114/619 but took 9.459 s;
+it was discarded. The original 16 KiB pages and 4 MiB combined payload ceiling
+remain unchanged. An optional `worksheet-reads` microbenchmark now exposes these
+read counts without instrumenting the separate `worksheet` training workload.
+
+Go 1.24.5 PGO reduces isolated worksheet decode to 8.613 s. The original CPU
+profile is `.cache/large-workflows/phase2-x250-worksheet.cpu`, SHA256
+`548ae9bf76387d7bc11b659bf3425e13ea4171bfcdeba895cb18078ce32e707a`.
+It was collected from the frozen X250 worksheet benchmark at `f0c666f`, before
+adding read counters, with GOGC=400; it is training/diagnostic evidence, not a
+natural product timing. The retained `cmd/opencsv/default.pgo` is the same sampled
+profile serialized by `go tool pprof -proto`, SHA256
+`e99f15917890b559e9d0beea1d5da56d11e06e1832379a29f0541ed9e402e63b`.
+It contains sampled code stacks, not worksheet values. Normal Go build/run
+automatically selects it for the application and its transitive dependencies.
+`make test-pgo` explicitly applies it across all Go test packages.
+
+The first attempt to store Go's internal preprofile text was rejected by the
+Go command (`unknown wire type: 7`); no tests ran in that attempt. The supported
+pprof input above replaces it. Fresh `GOFLAGS=-count=1 make test-pgo` then passes
+all 17 packages, including complete XLSX semantics and query/lifecycle tests
+(document: 44.081 s). No new dependency, XML parser, runtime GC setting, fixture,
+memory budget or acceptance threshold is introduced.
+
+The explicit-PGO candidate passes `workflow-pgo-x250-candidate` **12/12** actual
+server/headless-browser cases, without skips or flaky cases. Binary SHA256:
+`fc572b512bde3c655080b679aec7324d1a78d8b64a55d31edf49c07b5e1b2040`.
+This candidate uses the original raw profile explicitly; the default-build
+confirmation and wider regression follow this implementation checkpoint.
+
+| Route / Action | Run 1 (s) | Run 2 (s) | Run 3 (s) | Maximum (s) |
+| --- | ---: | ---: | ---: | ---: |
+| Path tail search | 9.3867 | 9.3865 | 9.3871 | 9.3871 |
+| Path 1% filter | 9.3045 | 9.3050 | 9.3034 | 9.3050 |
+| Chooser tail search | 9.3870 | 9.3876 | 9.3874 | 9.3876 |
+| Chooser 1% filter | 9.3021 | 9.5196 | 9.4879 | 9.5196 |
+
+The original <10 s first-use limit and full transfer/preparation boundary remain.
+All exact match/filter/source/transport/cleanup checks pass. Maximum first
+screen: 373.9 ms; maximum native RSS sample gap: 35.36 ms; peak increases:
+41.203125 MiB server / 82.046875 MiB renderer. This is the X250 tail/1%-filter
+slice, not full XLSX or LQP acceptance. The CSV, larger workbook, sort/window,
+resource/lifecycle and real-display matrix remains required.
+
+Reproduce training on the frozen fixture, never on private user workbooks:
+
+```sh
+GOCACHE=$PWD/.cache/go-build GOGC=400 OPENCSV_XLSX_BENCH_SOURCE=$PWD/.cache/large-workflows/X250.xlsx go test -pgo=off ./pkg/xlsx -run '^$' -bench 'BenchmarkFrozenX250Stream/worksheet$' -benchtime=1x -count=1 -cpuprofile /tmp/opencsv-xlsx-training.cpu -o /tmp/opencsv-xlsx-training.test
+go tool pprof -proto -output=cmd/opencsv/default.pgo /tmp/opencsv-xlsx-training.cpu
+GOFLAGS=-count=1 make test-pgo
+OPENCSV_TEST_MODE=background ALPHA_RUN=pgo-recheck make test-large-workflows-perf
+```
+
+A regenerated profile must repeat the full affected correctness/performance
+checks before adoption; do not manually edit profile weights or train outside
+the measured first-use boundary to waive a gate. `-pgo=off` remains available for
+controlled compiler comparisons, not as a hidden change to acceptance builds.

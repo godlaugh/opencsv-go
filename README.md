@@ -38,7 +38,17 @@ Format and test:
 ```sh
 make fmt
 make test
+make test-pgo
 ```
+
+Normal `go build ./cmd/opencsv`, `go run ./cmd/opencsv` and `make serve` use the
+checked-in `cmd/opencsv/default.pgo` compiler profile automatically. It improves
+the existing XLSX decoder without changing file semantics, cache limits or
+dependencies. `go build -pgo=off ./cmd/opencsv` provides an unoptimized comparison;
+performance records must identify which build was measured. The profile contains
+sampled Go call stacks, not workbook data or a runtime cache. Regeneration
+and measured scope are documented in the
+[PGO checkpoint](docs/large-file-workflows-verification.md#profile-guided-build-checkpoint).
 
 Generate and inspect a CSV:
 

@@ -2,11 +2,16 @@
 
 GO_BUILD_CACHE ?= $(CURDIR)/.cache/go-build
 
+.PHONY: test-pgo
+
 fmt:
 	gofmt -w cmd pkg
 
 test:
 	GOCACHE=$(GO_BUILD_CACHE) go test ./...
+
+test-pgo:
+	GOCACHE=$(GO_BUILD_CACHE) go test -pgo=$(CURDIR)/cmd/opencsv/default.pgo ./...
 
 test-ui:
 	npx playwright test --project=workflows
