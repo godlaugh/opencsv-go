@@ -189,6 +189,7 @@ for (const spec of compositionFixtures) for (const method of ['path', 'chooser']
         });
         await step(`${label}: save semantic view`, async () => {
           await command(page, 'view.saveCombined');
+          await expect(page.locator('.saved-view-chip')).toHaveCount(1);
           const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('opencsv-saved-sorts')));
           expect(saved).toHaveLength(1);
           expect(semanticKeys(saved[0].keys)).toEqual(compositionKeys);

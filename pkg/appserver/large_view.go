@@ -3,6 +3,7 @@ package appserver
 import (
 	"errors"
 	"net/http"
+	"reflect"
 	"strconv"
 
 	docstore "github.com/opencsv/opencsv/pkg/document"
@@ -12,11 +13,22 @@ func (server *Server) handleLargeFilterStart(w http.ResponseWriter, r *http.Requ
 	r.Body = http.MaxBytesReader(w, r.Body, 256<<10)
 	var request struct {
 		indexControlRequest
-		Options docstore.LargeFilterOptions `json:"options"`
+		Options       docstore.LargeFilterOptions `json:"options"`
+		OptionsSource string                      `json:"optionsSource,omitempty"`
 	}
 	if err := readJSON(r, &request); err != nil {
 		writeError(w, http.StatusBadRequest, err)
 		return
+	}
+	if request.OptionsSource != "" {
+		if !reflect.DeepEqual(request.Options, docstore.LargeFilterOptions{}) {
+			writeError(w, http.StatusBadRequest, errors.New("query options and optionsSource are mutually exclusive"))
+			return
+		}
+		if err := server.readQueryOptions(r, request.OptionsSource, &request.Options); err != nil {
+			writeError(w, requestContextStatus(err, http.StatusBadRequest), err)
+			return
+		}
 	}
 	status, err := server.documents.StartLargeFilter(r.Context(), request.DocumentID, request.Generation, request.Options)
 	if err != nil {

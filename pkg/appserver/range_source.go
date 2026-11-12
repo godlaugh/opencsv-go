@@ -17,6 +17,7 @@ import (
 type browserSource struct {
 	data            *bytesource.Ranges
 	name            string
+	purpose         string
 	mu              sync.Mutex
 	opening, opened bool
 	expiry          *time.Timer
@@ -35,15 +36,17 @@ func (server *Server) rangeSource(r *http.Request) (*browserSource, error) {
 func (server *Server) handleCreateSource(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 4096)
 	var request struct {
-		Name string `json:"name"`
-		Size int64  `json:"size"`
+		Name    string `json:"name"`
+		Size    int64  `json:"size"`
+		Purpose string `json:"purpose,omitempty"`
 	}
 	if err := readJSON(r, &request); err != nil {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
 	request.Name = filepath.Base(request.Name)
-	if request.Name == "." || request.Name == "" || request.Size <= docstore.LargeFileThreshold {
+	if (request.Purpose != "" && request.Purpose != "query-options") || request.Size <= 0 ||
+		(request.Purpose == "" && (request.Name == "." || request.Name == "" || request.Size <= docstore.LargeFileThreshold)) {
 		writeError(w, http.StatusBadRequest, errors.New("range upload requires a large CSV/TSV/XLSX file"))
 		return
 	}
@@ -59,7 +62,7 @@ func (server *Server) handleCreateSource(w http.ResponseWriter, r *http.Request)
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	entry := &browserSource{data: source, name: request.Name}
+	entry := &browserSource{data: source, name: request.Name, purpose: request.Purpose}
 	entry.expiry = time.AfterFunc(30*time.Second, func() {
 		entry.mu.Lock()
 		unused := !entry.opening && !entry.opened
@@ -126,11 +129,22 @@ func (server *Server) handleSourceBlock(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, bytesource.BlockBytes+1)
+	if source.purpose == "query-options" {
+		if err := source.data.RequestBlock(block); err != nil {
+			writeError(w, http.StatusBadRequest, err)
+			return
+		}
+	}
 	err = source.data.Write(r.Context(), block, r.Body)
 	if err != nil && !errors.Is(err, bytesource.ErrAvailable) {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
+	source.mu.Lock()
+	if source.purpose == "query-options" && !source.opening {
+		source.expiry.Reset(30 * time.Second)
+	}
+	source.mu.Unlock()
 	writeJSON(w, http.StatusOK, source.data.Status())
 }
 
@@ -146,7 +160,7 @@ func (server *Server) handleOpenSource(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	source.mu.Lock()
-	if source.opening || source.opened {
+	if source.purpose != "" || source.opening || source.opened {
 		source.mu.Unlock()
 		writeError(w, http.StatusConflict, errors.New("source already opening or opened"))
 		return

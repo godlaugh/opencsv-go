@@ -49,6 +49,32 @@ const sorted = () => sorting({ state: 'ready', result: state(2, { jobId: 99, sor
 const startSort = views => views.change({ documentId: 'a', generation: 1, sortKeys });
 const flush = () => new Promise(setImmediate);
 
+test('literal capture failure retains the accepted view and a retryable descriptor', async () => {
+  const h = harness(async () => state(2));
+  const fallback = { captureOptions: { column: 1 }, body: null };
+  try {
+    assert.equal(await h.views.change({ documentId: 'a', generation: 1, options: { queryCell: {} }, descriptor: fallback,
+      resolveDescriptor: async () => { throw new Error('literal unavailable'); } }), true);
+    assert.equal(h.views.get('a').descriptor, fallback);
+    assert.equal(h.views.get('a').status.viewVersion, 2);
+    assert.deepEqual(h.errors, ['literal unavailable']);
+  } finally { h.views.close(); }
+});
+
+test('close during literal capture cancels the started query without publishing its condition', async () => {
+  const gate = deferred(), entered = deferred();
+  const h = harness(async url => state(2, { state: url.endsWith('cancel') ? 'cancelled' : 'running' }));
+  const pending = h.views.change({ documentId: 'a', generation: 1, options: { queryCell: {} },
+    resolveDescriptor: async () => { entered.resolve(); await gate.promise; return { body: { query: 'full' } }; } });
+  await entered.promise;
+  h.views.forget('a');
+  gate.resolve();
+  assert.equal(await pending, false);
+  assert.equal(h.views.get('a'), undefined);
+  assert.deepEqual(h.events, []);
+  assert.deepEqual(h.calls.map(call => call.url), ['/api/filter/start', '/api/filter/cancel']);
+});
+
 test('combined replay sends one atomic request and publishes its filter only with completion', async () => {
   const gate = deferred();
   const h = harness(async url => url === '/api/sort/status' ? gate.promise : sorting());

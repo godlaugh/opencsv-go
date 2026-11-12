@@ -1,6 +1,6 @@
 # Large-File Functional Closure Checklist
 
-Updated: 2026-11-12, after `df53358` and the query-cell backend checkpoint.
+Updated: 2026-11-12, after `add0f03` and the complete-literal UI/persistence checkpoint.
 Phase 1 remains active. This is a source/test audit, not a phase-exit decision,
 final acceptance report, or claim that the current browser implements every API.
 The [goal](next-goal-large-file-workflows.md) and its thresholds are unchanged.
@@ -16,7 +16,7 @@ merely because an older ledger paragraph still says they were pending.
 
 | ID | State | Remaining Behavior or Evidence |
 | --- | --- | --- |
-| FC-01 | Backend slice tested; UI/persistence incomplete | `filterColumnBySelectedValue` still obtains truncated cells through the 1 MiB copy endpoint and sends a literal through the 256 KiB filter request. Use the new transient exact-view cell reference for the initial filter. Then preserve the full captured condition for recent/saved filters, combined views and replay after clear/reopen, without storing row IDs, a display prefix or approximate SQL. Cover storage/transport failures without claiming a successful save. Current manager-level literal replay is not browser persistence evidence. |
+| FC-01 | Functional checkpoint covered | The selected-value UI now uses the exact-view cell reference, reads the captured literal in bounded byte pages, and persists complete recent/saved/combined conditions in IndexedDB. Large replays use sealed purpose-specific block uploads, not larger filter requests. UTF-8/UTF-16/XLSX browser cases cover complete results, export/import, server restart/reopen, storage failure/retry and unchanged sources. Migration/concurrent writes and capture/transport cancellation have coverage. Retain these tests in FC-05; this is not resource or formal gate acceptance. |
 | FC-02 | Known presentation gap | `xlsx.StreamRow.MissingFormulaCache` becomes only `LargeReadStatus.MissingFormulaCaches`; the frontend does not consume that field. Report unavailable formula results to the user, distinguish them from computed zero, and verify preview/window/query/copy behavior and sheet-generation isolation. Do not calculate formulas or invent cached values. |
 | FC-03 | Targeted coverage audit open | Enumerate the declared search options on CSV and XLSX in source and filtered/sorted views: case, whole cell, regex, column scope, Chinese, beginning/middle/tail/absent, complete match locators/highlights and navigation beyond 10,000. Existing CSV paging and workbook regex/scope tests are not the complete cross-format option matrix. Add only missing combinations that protect distinct behavior. |
 | FC-04 | Targeted coverage audit open | Check full filter-result oracles for date/numeric nested predicates, blanks/missing cells, 0%/100%, and high-cardinality checklist replacement on both formats. Check XLSX 1900/1904, custom formats, error/boolean/rich strings, sparse/merged cells and cached/missing formulas through document/UI routes, not only the XML reader. Record exact missing assertions before adding tests. |
@@ -38,17 +38,17 @@ Paths are relative to the repository root. No LQ/LQP gate is marked passed.
 | LQ-01 Ordinary opening | `pkg/appserver/legacy_import_test.go`, `range_source_test.go`, `encoding_open_test.go`; `tests/ui/encoded-csv.spec.mjs`, `quoted-csv.spec.mjs`, `large-composition.spec.mjs`. Routing, path/chooser, multipart/stdin, source ownership and frozen large workloads have checkpoint evidence. | FC-05 candidate evidence; retain exact threshold-boundary assertions and transport limits. No new size restriction is authorized. |
 | LQ-02 Early preview/far windows | `pkg/csvcore/progressive_preview_test.go`, `paged_offsets_test.go`; `pkg/document/large_read_test.go`, `large_workbook_test.go`; `pkg/xlsx/stream_test.go`; range-opening and held-index browser evidence. | FC-05 regression reconciliation; natural preview latency belongs to LQP acceptance, not held-reader proof. |
 | LQ-03 Search | `pkg/document/large_search_test.go`, `search_scope_test.go`, `large_search_mapped_test.go`, `large_sorted_scan_test.go`, `large_cell_test.go`; `tests/ui/search-scope.spec.mjs`, `large-read.spec.mjs`. CSV full paging, worksheet regex/whole-cell/column scopes, mapped/source navigation, late replies and long-value fragments are covered. | FC-03; FC-02 for unavailable formula results. |
-| LQ-04 Filters | `pkg/document/large_view_test.go`, `large_values_test.go`, `large_csv_test.go`, `large_filter_cell_test.go`; `tests/ui/large-filter.spec.mjs`. Full mapped row checks, nested predicates, blanks, paged distinct values, cancellation and replacement have coverage. | FC-01 and FC-04; the new query-cell endpoint does not fix the existing UI on its own. |
+| LQ-04 Filters | `pkg/document/large_view_test.go`, `large_values_test.go`, `large_csv_test.go`, `large_filter_cell_test.go`; `tests/ui/large-filter.spec.mjs`, `long-display.spec.mjs`. Full mapped row checks, nested predicates, blanks, paged distinct values, complete selected-cell literals, cancellation and replacement have coverage. | FC-04 and FC-05 candidate reconciliation. |
 | LQ-05 Global stable sorting | `pkg/document/large_sort_test.go`, `sort_replay_test.go`; `pkg/queryview/key_test.go`, `sqlite_test.go`, `storage_test.go`; `tests/ui/sort-modes.spec.mjs`, `large-sort.spec.mjs`. Independent rank/full-order oracles cover precision, typed modes, ties and both directions; native spill and restricted complete-key recovery are tested. | FC-05 affected regression/candidate evidence. Do not replace complete order checks with head/tail samples. |
-| LQ-06 Composition and replay | `tests/ui/large-composition.spec.mjs`, `saved-views.spec.mjs`, `encoded-csv.spec.mjs`; `tests/large-workflows/composition-oracle.mjs`. Historical eight path/chooser pairs check 72 complete result sets across C1/C10/X1/all XM sheets. | FC-01 full-literal saved/replayed conditions and FC-05 single-candidate composition. Page-only clipboard capture is not system clipboard acceptance. |
+| LQ-06 Composition and replay | `tests/ui/large-composition.spec.mjs`, `saved-views.spec.mjs`, `encoded-csv.spec.mjs`, `long-display.spec.mjs`; `tests/large-workflows/composition-oracle.mjs`. Historical eight path/chooser pairs check 72 complete result sets across C1/C10/X1/all XM sheets. Oversized literal browser persistence/restart replay has a separate fresh functional checkpoint. | FC-05 single-candidate composition. Page-only clipboard capture is not system clipboard acceptance. |
 | LQ-07 XLSX semantics | `pkg/xlsx/stream_test.go`, `shared_pages_test.go`, `xlsx_test.go`; `pkg/document/large_workbook_test.go`, `large_workbook_handoff_test.go`; `tests/ui/workflows.spec.mjs`, `large-filter.spec.mjs`, `large-sort.spec.mjs`. Selected-sheet streaming, rich/shared/inline values, sparse coordinates, dates, cache metadata and generation isolation have coverage. | FC-02 and FC-04. Dictionary/reader tests alone do not prove user-visible unavailable-value behavior. |
-| LQ-08 Cancellation/retry | `pkg/document/large_read_test.go`, `large_search_mapped_test.go`, `large_view_test.go`, `large_sort_test.go`, `large_filter_cell_test.go`; `pkg/appserver/large_read_disconnect_test.go`; `tests/ui/large-read-lifecycle.spec.mjs`, `large-filter.spec.mjs`, `large-sort.spec.mjs`. Blocked readers, queued native jobs, retry, sort retained views, tab/close and late responses have coverage. | FC-01 request/persistence cancellation and FC-05 regression reconciliation. Resource high-water/long-run proof is separate. |
-| LQ-09 Source/version protection | `pkg/document/large_read_test.go`, `large_csv_test.go`, `large_workbook_handoff_test.go`, `large_filter_cell_test.go`; `pkg/appserver/range_source_test.go`; stale/late browser cases and composition source hashes. | FC-01 replay must be an immutable literal, never a stale cell address; FC-05 affected verification. |
-| LQ-10 Bounded ownership/recovery | `pkg/csvcore/row_store_test.go`, `paged_offsets_test.go`; `pkg/xlsx/stream_storage_test.go`; `pkg/queryview/storage_test.go`; `tests/ui/large-read-lifecycle.spec.mjs`, native-spill browser cases. Partial writes, permission/quota faults, retry, previous-view retention and owned cleanup have checkpoint evidence. | FC-01 large-condition storage failure handling. Full five-cycle/restart query-resource proof and LQP-07/08 remain open; configured buffers are not RSS measurements. |
-| LQ-11 UI states/layout | `tests/ui/workbench.spec.mjs`, `large-read.spec.mjs`, `large-filter.spec.mjs`, `large-sort.spec.mjs`, `sort-modes.spec.mjs`, `long-display.spec.mjs`; inspected narrow/desktop error states. | FC-01/02 localized states and FC-05 locale/theme/layout reconciliation. Default tests stay headless. |
+| LQ-08 Cancellation/retry | `pkg/document/large_read_test.go`, `large_search_mapped_test.go`, `large_view_test.go`, `large_sort_test.go`, `large_filter_cell_test.go`; `pkg/appserver/large_read_disconnect_test.go`; `tests/ui/large-read-lifecycle.spec.mjs`, `large-filter.spec.mjs`, `large-sort.spec.mjs`, `large-views.test.mjs`, `query-transport.test.mjs`. Blocked readers, queued native jobs, retry, sort retained views, capture/transfer cancellation, tab/close and late responses have coverage. | FC-05 regression reconciliation. Resource high-water/long-run proof is separate. |
+| LQ-09 Source/version protection | `pkg/document/large_read_test.go`, `large_csv_test.go`, `large_workbook_handoff_test.go`, `large_filter_cell_test.go`; `pkg/appserver/range_source_test.go`, `query_options_test.go`; stale/late browser cases, immutable complete-literal replay and composition source hashes. | FC-05 affected verification. |
+| LQ-10 Bounded ownership/recovery | `pkg/csvcore/row_store_test.go`, `paged_offsets_test.go`; `pkg/xlsx/stream_storage_test.go`; `pkg/queryview/storage_test.go`; `tests/ui/large-read-lifecycle.spec.mjs`, native-spill and long-condition storage/browser cases. Partial writes, permission/quota faults, retry, previous-view retention and owned cleanup have checkpoint evidence. | Full five-cycle/restart query-resource proof and LQP-07/08 remain open; configured buffers are not RSS measurements. |
+| LQ-11 UI states/layout | `tests/ui/workbench.spec.mjs`, `large-read.spec.mjs`, `large-filter.spec.mjs`, `large-sort.spec.mjs`, `sort-modes.spec.mjs`, `long-display.spec.mjs`; inspected narrow/desktop error states, including complete-condition save/read failures. | FC-02 localized states and FC-05 locale/theme/layout reconciliation. Default tests stay headless. |
 | LQ-12 Legacy regressions | `pkg/appserver/alpha_test.go`; `tests/ui/workflows.spec.mjs`, `workbench.spec.mjs`, `large-read.spec.mjs`, `large-read-lifecycle.spec.mjs`; retained Alpha/performance contracts. | FC-05 targeted functional regressions, then unchanged applicable formal gates. LF-06 query-disable expectations are deliberately replaced by LQ-03/04/05/06, not its mutation/source-safety guards. |
 
-## Current Checkpoint Evidence
+## Previous Backend Checkpoint (`add0f03`)
 
 The query-cell backend uses an exact document/generation/worksheet/view/job
 identity plus a visible row and source column. Reads happen outside the source
@@ -76,6 +76,32 @@ or acceptance threshold changed. The current change does not alter frontend
 code, launch a visible browser or supersede the preview at port 51723. That
 preview still uses the `df53358` backend.
 
-Exit decision: **not met**. FC-01/02 are known behavior gaps, FC-03/04 need the
-specific coverage audit, and FC-05 has no frozen candidate. Continue Phase 1;
-do not start independent performance tuning or mark the goal complete.
+## Complete-Literal UI/Persistence Checkpoint
+
+The initial selected-value filter sends a transient exact-view reference. The
+browser then retrieves the already captured condition in pages of at most
+256 KiB, reconstructing UTF-8 only after every byte arrives. Saved replay above
+128 KiB uses immutable 4 MiB blocks in a sealed `query-options` source; file
+sources cannot be consumed as options, nor can options sources be opened as files.
+Sources are single-use, expire when abandoned and are released on failure/cancel.
+Existing filter request, copy, display, source-slot and pending-block limits remain.
+
+IndexedDB is authoritative after a collection is written. Small legacy
+localStorage mirrors remain readable; oversized conditions never enter that
+limited store. Failed writes do not advance the saved count or report success.
+Transactional read-modify-write protects concurrent additions, including separate
+connections. Non-array damaged collections remain recoverable. Conditions retain
+literal contains/case/column semantics without row identities or approximate SQL.
+
+`long-display` covers UTF-8/UTF-16 values over 5 MiB and a real 256-column XLSX
+with rows exceeding the display budget. Complete selected-filter result IDs,
+filter/combined persistence, export/import, restart/reopen replay, bounded transfer,
+source hashes, populated canvases and narrow/desktop screenshots are checked.
+An injected literal-read failure retains the accepted filter and can retry Save;
+an injected IndexedDB quota failure does not claim a save. The verification ledger
+records passing regression runs and earlier failures without rewriting history.
+
+Exit decision: **not met**. FC-01 now has functional checkpoint coverage, but
+FC-02 remains a known presentation gap, FC-03/04 need the specific coverage audit,
+and FC-05 has no frozen candidate. Continue Phase 1; do not start independent
+performance tuning or mark the goal complete.

@@ -11,9 +11,12 @@ thresholds and applicable legacy gates are unchanged; local optimization is not
 an independent workstream.
 The current [functional closure checklist](large-file-workflows-functional-checklist.md)
 maps each LQ requirement to existing coverage and concrete remaining work. The
-complete selected-value query-cell backend is tested, but the UI and oversized
-condition persistence/replay are not connected. XLSX missing-formula-cache counts
-also still lack user-visible presentation. Phase 1 remains active.
+complete selected-value query-cell backend is now connected to the UI, bounded
+literal transport, IndexedDB saved conditions and restart/reopen replay for
+UTF-8/UTF-16 CSV and XLSX. This closes FC-01's functional checkpoint, not any
+LQ/LQP gate. XLSX missing-formula-cache counts still lack user-visible presentation;
+the cross-format coverage audit and single-candidate composition remain open.
+Phase 1 remains active.
 Ordinary CSV paths/uploads now include streamed encoding/CR normalization with
 full-result correctness tests. The ordinary open dialog now offers automatic or
 explicit CSV encoding for paths, multipart and range uploads. Large CSV sessions

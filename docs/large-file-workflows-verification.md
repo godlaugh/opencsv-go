@@ -3757,3 +3757,100 @@ not browser persistence evidence. The functional checklist also records the
 existing XLSX missing-formula-cache presentation gap: counts reach the API, but
 the frontend does not consume them. Phase 1 remains active; no phase exit or
 LQ/LQP acceptance is claimed.
+
+## Complete-Literal UI, Persistence and Replay
+
+This checkpoint follows `add0f03` and connects its exact-view selected-cell
+capture to ordinary column filtering. Truncated display cells no longer enter
+the copy endpoint or become approximate filter prefixes. The initial request is
+below 1 KiB in the oversized fixtures. The frontend reads the captured immutable
+literal through `/api/filter/literal` in byte pages of at most 256 KiB and decodes
+UTF-8 only after reconstruction. Old view/job identities are rejected; this
+endpoint never rereads a potentially replaced source-row address.
+
+Recent filters, saved filters and combined filter/sort views now use IndexedDB.
+The complete body retains contains semantics, case behavior and source-column
+scope, not mutable row IDs or a generated SQL approximation. Large conditions
+have bounded display labels and do not populate the command input with a false
+prefix. Existing legacy collections migrate on write; small localStorage mirrors
+remain available for older builds. Non-array damaged collections are ignored and
+can be replaced. Read-modify-write runs inside a single transaction, preventing
+lost concurrent additions even across database connections. A failed transaction
+does not update the saved count or report success. Persistence belongs to the
+browser profile and origin, not to a new server-side preset directory.
+
+Replays above 128 KiB are staged as JSON through the existing immutable 4 MiB
+block transport with a dedicated `query-options` purpose. The server accepts
+only unused, sealed options sources, consumes them once, rejects extra/unknown
+JSON fields, and releases them after success or failure. File sources cannot be
+consumed as options; options sources cannot be opened as documents. Cancellation
+releases the owned upload, and abandoned sources retain the existing idle expiry.
+The original 256 KiB start-request limit, source-slot limit, 32 pending blocks,
+four-request demand batches, file upload policy and copy/display budgets remain.
+This avoids a product file-size restriction; complete individual conditions and
+records still require memory proportional to their size, and storage can fail.
+No resource or latency guarantee is inferred from the transport bounds.
+
+Fresh coverage includes:
+
+- UTF-8/UTF-16 values over 5 MiB containing Unicode, newlines, quotes and literal
+  `%_`, plus real 256-column XLSX rows exceeding the display budget. A sorted
+  visible selection resolves to the correct source row. Full result IDs distinguish
+  contains from equality and a near-match with the same displayed prefix.
+- Complete saved filter/combined bodies, export/import, server restart on the
+  same origin, document reopen, and full replayed order. Requests/pages/blocks
+  remain bounded; consumed option sources disappear and original hashes remain.
+- Injected IndexedDB quota failure with no successful-save claim, followed by
+  retry; a captured-condition read failure retaining the accepted filter, followed
+  by successful Save retry. Legacy/corrupt collections and concurrent transactions
+  have browser coverage. Controller tests cover close during capture and no late
+  publication; transport tests cover failed/cancelled upload cleanup.
+- Proactive block admission retains bounds, duplicate retries, queue limits,
+  immutable publication, pending-slot release and rejection after close. The first
+  new queue test incorrectly expected all 32 pending requests in one `Next` call;
+  it now checks the existing four-request batch and the separate 32-slot queue.
+
+The earlier `query-literal-retained` run passes 30/30 in 156.561 s. The expanded
+`query-literal-final` run passes 31/35; four old test assertions read the
+localStorage mirror before the new asynchronous save completed. They now wait
+for an actual saved-view/sort chip before reading, without weakening order or
+saved-body checks. `query-literal-persisted` passes 35/35 in 200.558 s, with no
+skips, flakes or harness errors. The final `query-literal-complete` run, including
+damaged-collection migration, passes **35/35 in 198.729 s**: workbench 7, saved
+views 9, sort modes 4, long display 8 and large filter 7. There are no skipped,
+unexpected or flaky cases, page/console errors or harness errors. Its race-enabled
+filter server exits cleanly without a race report. The new 390-pixel CSV and
+1440-pixel XLSX screenshots were inspected: canvases contain the expected result,
+labels fit and the existing horizontal chip strip does not overlap the grid.
+Reports, failure traces and screenshots remain under the named
+`.cache/alpha/query-literal-*-ui-results*` paths; the final filter harness log is
+`.cache/alpha/query-literal-complete-large-filter-worker-4.log`.
+
+Earlier development failures are retained: the initial proactive upload did not
+admit query-only blocks into the demand-driven source, causing failed PUTs (and
+one connection/header error); purpose-specific bounded admission fixes this.
+Another replay test observed the old unfiltered first two rows before the new
+filter completed; it now waits for the exact filtered row count before asserting
+the complete result and block count. No acceptance threshold was relaxed.
+
+All 17 Go packages pass `go test ./... -count=1`, and focused bytesource/document/
+appserver race checks pass. The full bytesource race suite also passes after the
+new admission-boundary test. The existing Darwin native linker warning remains,
+without a race report. Query transport, filter-presets and view-controller Node
+tests pass 30/30. Formatting, JavaScript syntax, focused `go vet` and diff checks
+pass. Browser runs remain headless, with page-only clipboard fixtures; no screen,
+keyboard, display setting or system clipboard was used.
+
+```sh
+GOCACHE=$PWD/.cache/go-build go test ./... -count=1
+GOCACHE=$PWD/.cache/go-build go test -race ./pkg/bytesource ./pkg/document ./pkg/appserver -run 'TestRanges|TestLargeFilterCell|TestLargeFilterLiteral|TestQueryOptions|TestSelectedCell' -count=1
+GOCACHE=$PWD/.cache/go-build go test -race ./pkg/bytesource -count=1
+node --test tests/ui/query-transport.test.mjs tests/ui/filter-presets.test.mjs tests/ui/large-views.test.mjs
+OPENCSV_TEST_MODE=background ALPHA_RUN=query-literal-complete npx playwright test --project=long-display --project=saved-views --project=workbench --project=large-filter --project=sort-modes
+```
+
+FC-01 has functional checkpoint coverage. Phase 1 remains active: FC-02's missing
+formula-cache presentation, FC-03/04's specific cross-format audit and FC-05's
+single-candidate complete composition are still pending. No LQ/LQP gate, formal
+resource run, three-repeat performance target, 60 Hz gate or system clipboard
+acceptance is marked complete here.

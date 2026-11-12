@@ -4,6 +4,10 @@ import { createRangeUpload } from "./range-upload.js";
 import { createLargeViews, queryIdentity, sameQueryIdentity, acceptLargeSearchProgress } from "./large-views.js";
 import { normalizeFilterBody, storedFilterBody, filterBodySignature } from "./filter-presets.js";
 import { replaySortOrder } from "./sort-replay.js";
+import { openPresetStore } from "./preset-store.js";
+import { readFilterLiteral } from "./query-transport.js";
+
+const presetStore = await openPresetStore();
 
 const fileTransfers = new Map();
 const pendingFileTransfers = new Map();
@@ -774,6 +778,9 @@ const localeCatalog = {
     "view.status.exportedSavedViews": "Exported {{filters}} filters, {{sorts}} sorts.",
     "view.status.importedSavedViews": "Imported {{filters}} filters, {{sorts}} sorts.",
     "view.status.savedViewImportFailed": "Saved view import failed: {{message}}",
+    "view.status.savedViewWriteFailed": "Saved view was not stored: {{message}}",
+    "view.status.conditionReadFailed": "Filter applied, but its condition could not be read. Retry Save: {{message}}",
+    "view.selectedValue": "selected value",
     "view.status.filterHistoryOff": "Recent filter history is off.",
     "view.status.filterHistoryKeep": "Recent filter history will keep {{count}} queries.",
     "view.status.clearedRecentFilters": "Cleared recent filter history.",
@@ -1329,6 +1336,7 @@ const localeCatalog = {
     "largeView.rowsPartial": "{{rows}}+ rows (filter incomplete)",
     "largeView.starting": "Starting filter",
     "largeView.running": "Filtering",
+    "largeView.queued": "Waiting",
     "largeView.ready": "Filter complete",
     "largeView.cancelled": "Filter cancelled",
     "largeView.failed": "Filter failed",
@@ -2517,6 +2525,9 @@ const localeCatalog = {
     "view.status.exportedSavedViews": "已导出 {{filters}} 个筛选、{{sorts}} 个排序。",
     "view.status.importedSavedViews": "已导入 {{filters}} 个筛选、{{sorts}} 个排序。",
     "view.status.savedViewImportFailed": "保存视图导入失败：{{message}}",
+    "view.status.savedViewWriteFailed": "视图未保存：{{message}}",
+    "view.status.conditionReadFailed": "筛选已应用，但完整条件读取失败。请重试保存：{{message}}",
+    "view.selectedValue": "选中值",
     "view.status.filterHistoryOff": "最近筛选历史已关闭。",
     "view.status.filterHistoryKeep": "最近筛选历史将保留 {{count}} 个查询。",
     "view.status.clearedRecentFilters": "已清除最近筛选历史。",
@@ -3064,6 +3075,7 @@ const localeCatalog = {
     "largeView.rowsPartial": "至少 {{rows}} 行（过滤未完成）",
     "largeView.starting": "正在启动过滤",
     "largeView.running": "正在过滤",
+    "largeView.queued": "等待中",
     "largeView.ready": "过滤完成",
     "largeView.cancelled": "过滤已取消",
     "largeView.failed": "过滤失败",
@@ -6117,25 +6129,24 @@ function updateFilterHistoryLimitFromSettings() {
     : tf("view.status.filterHistoryKeep", { count: formatCount(filterHistoryLimit) });
 }
 
-function clearRecentFilters() {
-  saveRecentFilters([]);
+async function clearRecentFilters() {
+  if (!await saveRecentFilters([])) return;
   refreshFilterDropdown();
   renderSettingsPanel();
   status.textContent = t("view.status.clearedRecentFilters");
 }
 
-function resetSavedViewsSettings() {
+async function resetSavedViewsSettings() {
   const before = {
     filters: savedFilters().length,
     recent: recentFilters().length,
     sorts: savedSorts().length,
     history: filterHistoryLimit,
   };
-  saveSavedFilters([]);
-  saveSavedSorts([]);
+  if (!await saveSavedFilters([]) || !await saveSavedSorts([])) return;
   filterHistoryLimit = defaultFilterHistoryLimit;
   localStorage.setItem(filterHistoryLimitStorageKey, String(filterHistoryLimit));
-  saveRecentFilters([]);
+  if (!await saveRecentFilters([])) return;
   if (savedViewImportPanel) savedViewImportPanel.hidden = true;
   if (savedViewImportText) savedViewImportText.value = "";
   document.body.dataset.savedViewImportPanel = "closed";
@@ -14195,13 +14206,13 @@ async function executeCommand(commandID, options = {}) {
       removeConditionRow(activeConditionRowIndex);
       break;
     case "view.saveFilter":
-      saveActiveFilter();
+      await saveActiveFilter();
       break;
     case "view.saveSort":
-      saveActiveSort();
+      await saveActiveSort();
       break;
     case "view.saveCombined":
-      saveActiveSort(true);
+      await saveActiveSort(true);
       break;
     case "view.removeLastSortKey":
       await removeLastSortKey();
@@ -15978,10 +15989,19 @@ function applyLargeViewStatus(job, restoring = false) {
 async function applyLargeFilterRequest(body, label, preserveCol, descriptorOptions) {
   if (largeReadControl || largeRead.state === "stale") return false;
   largeViewError = "";
-  const descriptor = filterDescriptorFromRequest(body, label, descriptorOptions);
+  let descriptor = filterDescriptorFromRequest(body, label, descriptorOptions);
+  if (body.queryCell) descriptor.captureOptions = { mode: "contains", column: body.column, caseSensitive: Boolean(body.caseSensitive) };
   const { documentId: id, ...options } = body;
-  const applied = await largeViews.change({ documentId: id, generation: largeRead.generation, options, descriptor, preserveCol });
-  if (applied) rememberRecentFilter(body, descriptor);
+  const resolveDescriptor = body.queryCell ? async (next, signal) => {
+    let query;
+    try { query = await readFilterLiteral(queryIdentity(next.pendingSort || next), Boolean(next.pendingSort), { signal }); }
+    catch (error) { if (error.name === "AbortError") throw error; throw new Error(tf("view.status.conditionReadFailed", { message: error.message })); }
+    const { captureOptions, ...display } = descriptor;
+    descriptor = { ...display, body: normalizeFilterBody({ ...captureOptions, query }) };
+    return descriptor;
+  } : undefined;
+  const applied = await largeViews.change({ documentId: id, generation: largeRead.generation, options, descriptor, resolveDescriptor, preserveCol });
+  if (applied && descriptor?.body) await rememberRecentFilter(descriptor.body, descriptor);
   return applied;
 }
 
@@ -20211,7 +20231,7 @@ function renderViewChips() {
     const sqlButton = document.createElement("button");
     sqlButton.type = "button";
     sqlButton.dataset.command = "view.openFilterInSQL";
-    sqlButton.disabled = Boolean(largeRead);
+    sqlButton.disabled = Boolean(largeRead) || !activeFilter.sqlQuery;
     setChipButtonText(sqlButton, "view.chip.sql", "view.chip.openSql");
     sqlButton.addEventListener("click", () => executeCommand("view.openFilterInSQL"));
 
@@ -20340,7 +20360,7 @@ function renderViewChips() {
 function recentFilters() {
   if (filterHistoryLimit === 0) return [];
   try {
-    const parsed = JSON.parse(localStorage.getItem(recentFiltersStorageKey) || "[]");
+    const parsed = presetStore.read(recentFiltersStorageKey);
     if (!Array.isArray(parsed)) return [];
     return parsed
       .map(normalizeRecentFilter)
@@ -20357,7 +20377,7 @@ function normalizeRecentFilter(filter) {
   const expression = typeof filter.expression === "string" && filter.expression.trim()
     ? filter.expression.trim()
     : (body?.expression || "");
-  if (!body || !expression) return null;
+  if (!body) return null;
   const display = typeof filter.display === "string" && filter.display.trim()
     ? filter.display.trim()
     : `Filter: where ${expression}`;
@@ -20377,31 +20397,24 @@ function normalizeRecentFilterBody(body) {
 }
 
 function recentFilterInput(body, expression) {
+  if (body?.query?.length > 4096) return "";
   if (body?.mode === "sql") return `where ${expression}`;
   return body?.query || `where ${expression}`;
 }
 
-function saveRecentFilters(filters) {
-  const unique = [];
-  const seen = new Set();
-  for (const filter of filters) {
-    const normalized = normalizeRecentFilter(filter);
-    if (!normalized) continue;
-    const signature = recentFilterSignature(normalized.body, normalized.expression);
-    if (seen.has(signature)) continue;
-    seen.add(signature);
-    unique.push(normalized);
-  }
-  const next = filterHistoryLimit === 0 ? [] : unique.slice(0, filterHistoryLimit);
-  localStorage.setItem(recentFiltersStorageKey, JSON.stringify(next));
+async function saveRecentFilters(filters) {
+  const next = await writeSavedViewCollection(recentFiltersStorageKey, filters, normalizeRecentFilter,
+    filter => filterBodySignature(filter.body), filterHistoryLimit);
+  if (!next) return false;
   document.body.dataset.recentFilterCount = String(next.length);
   syncFilterHistoryControls();
   refreshFilterDropdown(savedFilters(), next);
   if (viewMode === "settings") renderSettingsPanel();
+  return true;
 }
 
-function rememberRecentFilter(body, descriptor) {
-  if (filterHistoryLimit === 0 || !descriptor?.expression) return;
+async function rememberRecentFilter(body, descriptor) {
+  if (filterHistoryLimit === 0 || !descriptor?.body) return;
   const normalizedBody = normalizeRecentFilterBody(body);
   if (!normalizedBody) return;
   const expression = descriptor.expression;
@@ -20414,7 +20427,7 @@ function rememberRecentFilter(body, descriptor) {
     builderRows: normalizeConditionBuilderRows(descriptor.builderRows),
     createdAt: new Date().toISOString(),
   };
-  saveRecentFilters([saved, ...recentFilters()]);
+  if (!await saveRecentFilters(current => [saved, ...current])) return;
   document.body.dataset.recentFilterPreview = `${saved.input}|${saved.expression}`;
 }
 
@@ -20492,7 +20505,7 @@ async function applyFilterDropdownSelection() {
 
 function savedFilters() {
   try {
-    const parsed = JSON.parse(localStorage.getItem(savedFiltersStorageKey) || "[]");
+    const parsed = presetStore.read(savedFiltersStorageKey);
     if (!Array.isArray(parsed)) return [];
     return parsed
       .map(normalizeSavedFilterImport)
@@ -20503,25 +20516,64 @@ function savedFilters() {
   }
 }
 
-function saveSavedFilters(filters) {
-  const unique = [];
-  const seen = new Set();
-  for (const filter of filters) {
-    const normalized = normalizeSavedFilterImport(filter);
-    const signature = normalized && filterBodySignature(normalized.body);
-    if (!signature || seen.has(signature)) continue;
-    seen.add(signature);
-    unique.push(normalized);
+async function writeSavedViewCollection(key, values, normalize, signature, limit) {
+  try {
+    let next;
+    await presetStore.write(key, current => {
+      const seen = new Set();
+      const unique = [];
+      for (const item of typeof values === "function" ? values(current) : values) {
+        const normalized = normalize(item);
+        const id = normalized && signature(normalized);
+        if (!id || seen.has(id)) continue;
+        seen.add(id);
+        unique.push(normalized);
+      }
+      next = unique.slice(0, limit);
+      return next;
+    });
+    return next;
+  } catch (error) {
+    status.textContent = tf("view.status.savedViewWriteFailed", { message: error.message });
+    return false;
   }
-  const next = unique.slice(0, savedFiltersLimit);
-  localStorage.setItem(savedFiltersStorageKey, JSON.stringify(next));
+}
+
+async function saveSavedFilters(filters) {
+  const next = await writeSavedViewCollection(savedFiltersStorageKey, filters, normalizeSavedFilterImport,
+    filter => filterBodySignature(filter.body), savedFiltersLimit);
+  if (!next) return false;
   document.body.dataset.savedFilterCount = String(next.length);
   refreshFilterDropdown(next, recentFilters());
   if (viewMode === "settings") renderSettingsPanel();
+  return true;
 }
 
-function saveActiveFilter() {
-  if (!activeFilter?.expression) {
+async function materializeActiveFilter() {
+  const filter = activeFilter, view = largeView, id = documentId;
+  if (!filter?.captureOptions) return true;
+  try {
+    const query = await readFilterLiteral(queryIdentity(view), false);
+    if (id !== documentId || activeFilter !== filter || !sameQueryIdentity(view, largeView)) return false;
+    const { captureOptions, ...display } = filter;
+    const resolved = { ...display, body: normalizeFilterBody({ ...captureOptions, query }) };
+    const job = largeViews.get(id);
+    if (!job || !sameQueryIdentity(job.status, view)) return false;
+    job.descriptor = resolved;
+    job.error = "";
+    largeViewError = "";
+    setActiveFilter(resolved);
+    syncLargeViewUI();
+    return true;
+  } catch (error) {
+    if (id === documentId && activeFilter === filter) status.textContent = tf("view.status.conditionReadFailed", { message: error.message });
+    return false;
+  }
+}
+
+async function saveActiveFilter() {
+  if (!await materializeActiveFilter()) return;
+  if (!storedFilterBody(activeFilter)) {
     status.textContent = t("view.status.saveFilterFirst");
     return;
   }
@@ -20534,8 +20586,7 @@ function saveActiveFilter() {
     builderRows: normalizeConditionBuilderRows(activeFilter.builderRows),
     createdAt: new Date().toISOString(),
   };
-  const next = [saved, ...savedFilters()];
-  saveSavedFilters(next);
+  if (!await saveSavedFilters(current => [saved, ...current])) return;
   renderViewChips();
   document.body.dataset.savedFilterPreview = `${saved.name}|${saved.expression}`;
   status.textContent = tf("view.status.savedFilter", { name: saved.name });
@@ -20560,17 +20611,17 @@ async function applySavedFilter(filterID) {
   );
 }
 
-function deleteSavedFilter(filterID) {
+async function deleteSavedFilter(filterID) {
   const before = savedFilters();
   const next = before.filter((filter) => filter.id !== filterID);
-  saveSavedFilters(next);
+  if (!await saveSavedFilters(current => current.filter(filter => filter.id !== filterID))) return;
   renderViewChips();
   status.textContent = before.length === next.length ? t("view.status.savedFilterNotFound") : t("view.status.deletedSavedFilter");
 }
 
 function savedSorts() {
   try {
-    const parsed = JSON.parse(localStorage.getItem(savedSortsStorageKey) || "[]");
+    const parsed = presetStore.read(savedSortsStorageKey);
     if (!Array.isArray(parsed)) return [];
     return parsed
       .map(normalizeSavedSortImport)
@@ -20597,28 +20648,21 @@ function normalizeStoredSortKey(key) {
   };
 }
 
-function saveSavedSorts(sorts) {
-  const unique = [];
-  const seen = new Set();
-  for (const sort of sorts) {
-    const normalized = normalizeSavedSortImport(sort);
-    if (!normalized) continue;
-    const signature = savedSortSignature(normalized.keys, normalized.filter);
-    if (seen.has(signature)) continue;
-    seen.add(signature);
-    unique.push(normalized);
-  }
-  const next = unique.slice(0, savedSortsLimit);
-  localStorage.setItem(savedSortsStorageKey, JSON.stringify(next));
+async function saveSavedSorts(sorts) {
+  const next = await writeSavedViewCollection(savedSortsStorageKey, sorts, normalizeSavedSortImport,
+    sort => savedSortSignature(sort.keys, sort.filter), savedSortsLimit);
+  if (!next) return false;
   document.body.dataset.savedSortCount = String(next.length);
   if (viewMode === "settings") renderSettingsPanel();
+  return true;
 }
 
 function canSaveCombinedView() {
-  return Boolean(activeFilter && storedFilterBody(activeFilter) && sortKeys.length && sortStable && sortReplayKeys?.length);
+  return Boolean(activeFilter && (storedFilterBody(activeFilter) || activeFilter.captureOptions) && sortKeys.length && sortStable && sortReplayKeys?.length);
 }
 
-function saveActiveSort(combined = false) {
+async function saveActiveSort(combined = false) {
+  if (combined && !await materializeActiveFilter()) return;
   if (combined && !canSaveCombinedView()) {
     status.textContent = t("view.status.combinedUnavailable");
     return;
@@ -20640,8 +20684,7 @@ function saveActiveSort(combined = false) {
     ...(filter ? { filter } : {}),
     createdAt: new Date().toISOString(),
   };
-  const next = [saved, ...savedSorts().filter((sort) => savedSortSignature(sort.keys, sort.filter) !== savedSortSignature(saved.keys, saved.filter))];
-  saveSavedSorts(next);
+  if (!await saveSavedSorts(current => [saved, ...current])) return;
   renderViewChips();
   document.body.dataset.savedSortPreview = `${saved.name}|${savedSortSignature(saved.keys)}`;
   status.textContent = tf(combined ? "view.status.savedCombined" : "view.status.savedSort", { name: saved.name });
@@ -20686,10 +20729,10 @@ async function applySavedSort(sortID) {
   );
 }
 
-function deleteSavedSort(sortID) {
+async function deleteSavedSort(sortID) {
   const before = savedSorts();
   const next = before.filter((sort) => sort.id !== sortID);
-  saveSavedSorts(next);
+  if (!await saveSavedSorts(current => current.filter(sort => sort.id !== sortID))) return;
   renderViewChips();
   status.textContent = before.length === next.length ? t("view.status.savedSortNotFound") : t("view.status.deletedSavedSort");
 }
@@ -20736,11 +20779,11 @@ function syncSavedViewImportControls() {
   applySavedViewImportButton.disabled = savedViewImportText.value.trim() === "";
 }
 
-function applySavedViewImport() {
+async function applySavedViewImport() {
   try {
     const imported = parseSavedViewImport(savedViewImportText.value);
-    saveSavedFilters([...imported.filters, ...savedFilters()]);
-    saveSavedSorts([...imported.sorts, ...savedSorts()]);
+    if (!await saveSavedFilters(current => [...imported.filters, ...current])) return;
+    if (!await saveSavedSorts(current => [...imported.sorts, ...current])) return;
     savedViewImportPanel.hidden = true;
     savedViewImportText.value = "";
     document.body.dataset.savedViewImport = `${imported.filters.length}:${imported.sorts.length}`;
@@ -20789,7 +20832,6 @@ function parseSavedViewImport(text) {
 function normalizeSavedFilterImport(filter) {
   if (!filter || typeof filter !== "object" || typeof filter.expression !== "string") return null;
   const expression = filter.expression.trim().replace(/^where\s+/i, "");
-  if (!expression) return null;
   const body = storedFilterBody(filter);
   if (!body) return null;
   const display = typeof filter.display === "string" && filter.display.trim()
@@ -20990,6 +21032,11 @@ function filterDescriptorFromRequest(body, label, options = {}) {
 }
 
 function describeFilterRequest(body, label, options = {}) {
+  if (body.queryCell || body.query?.length > 4096) {
+    const value = body.query?.slice(0, 120) || "";
+    return { display: `Filter: ${columnNameForSource(body.column)} contains ${value ? `${value}...` : t("view.selectedValue")}`,
+      expression: "", sqlQuery: "" };
+  }
   if (body.mode === "values") {
     const included = valueFilterDescriptor(body.column, body.values, body.includeBlank);
     if (!body.excludeValues) return included;
@@ -21111,7 +21158,8 @@ async function applyFilterRequest(body, label, preserveCol = selected.col, statu
   clearSortState();
   const descriptor = filterDescriptorFromRequest(body, label, descriptorOptions);
   setActiveFilter(descriptor);
-  rememberRecentFilter(body, descriptor);
+  await rememberRecentFilter(body, descriptor);
+  if (body.documentId !== documentId || activation !== documentActivationVersion) return false;
   resetRowCache();
   selected = { row: 0, col: Math.max(0, Math.min(columns.length - 1, preserveCol)) };
   selectionAnchor = { ...selected };
@@ -21381,9 +21429,11 @@ async function filterColumnBySelectedValue(column = activeCommandColumn()) {
   if (!documentId || !columns[column]) return;
   let value = valueAt(selected.row, column);
   if (cellDisplayTruncated(selected.row, column)) {
-    const matrix = await largeCopyMatrix([{ startRow: selected.row, endRow: selected.row, startCol: column, endCol: column }]);
-    if (!matrix) return;
-    value = matrix[0][0];
+    commandInput.value = "";
+    await applyFilterRequest({ documentId, column: sourceColFor(column),
+      queryCell: { ...queryIdentity(largeView), row: selected.row, column: sourceColFor(column) } },
+    `Filtered ${columns[column].name}`, column);
+    return;
   }
   if (value === "") {
     status.textContent = t("view.status.selectedBlank");

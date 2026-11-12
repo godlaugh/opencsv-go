@@ -94,6 +94,18 @@ from contaminating later cases. These scripts being present is not a passing run
 
 ## Large-File Lifecycle
 
+Complete selected-value filters and durable replay have a headless regression:
+
+```sh
+node --test tests/ui/query-transport.test.mjs tests/ui/filter-presets.test.mjs tests/ui/large-views.test.mjs
+OPENCSV_TEST_MODE=background ALPHA_RUN=query-literal npx playwright test --project=long-display --project=saved-views --project=sort-modes
+```
+
+The long-display cases check oversized UTF-8/UTF-16 conditions and wide XLSX rows,
+bounded query-only block transfer, IndexedDB failure/retry and legacy migration,
+concurrent writes, export/import and replay after restarting the same-origin test
+server. They do not test the system clipboard or certify resource/latency gates.
+
 `OPENCSV_TEST_MODE=background ALPHA_RUN=lifecycle make test-large-workflows-lifecycle`
 runs targeted Go race checks and the headless read/filter/sort lifecycle projects.
 The test-only server can hold source reads or inject ENOSPC/EACCES into real row-

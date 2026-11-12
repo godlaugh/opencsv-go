@@ -128,6 +128,7 @@ test(`${format} explicit sort modes preserve full order, composition and replay`
   const textKey = { column: 1, mode: 'text', descending: false };
   await assertRows(page, request, ordered(sources, [textKey]), padding);
   await command(page, 'view.saveSort');
+  await expect(page.locator('.saved-sort-chip')).toHaveCount(1);
   let saved = await page.evaluate(() => JSON.parse(localStorage.getItem('opencsv-saved-sorts')));
   expect(saved[0].keys[0]).toMatchObject(textKey);
   await command(page, 'view.clear');
@@ -144,6 +145,7 @@ test(`${format} explicit sort modes preserve full order, composition and replay`
   const expected = ordered(filtered, keys);
   await assertRows(page, request, expected, padding);
   await command(page, 'view.saveCombined');
+  await expect(page.locator('.saved-view-chip')).toHaveCount(1);
   saved = await page.evaluate(() => JSON.parse(localStorage.getItem('opencsv-saved-sorts')));
   const combined = saved.find(item => item.filter);
   expect(combined.keys.slice(0, 3).map(({ column, mode, descending }) => ({ column, mode, descending }))).toEqual(keys);

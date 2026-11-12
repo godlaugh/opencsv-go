@@ -198,3 +198,54 @@ func TestRangesRejectUnrequestedAndOutOfBoundsWrites(t *testing.T) {
 		}
 	}
 }
+
+func TestRangesProactiveRequestsRemainBoundedAndImmutable(t *testing.T) {
+	ctx := rangeContext(t)
+	source, err := NewRanges(t.TempDir(), (maxPending+1)*BlockBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer source.Close()
+	for _, block := range []int64{-1, maxPending + 1} {
+		if err := source.RequestBlock(block); err == nil {
+			t.Fatal("accepted out-of-bounds request", block)
+		}
+	}
+	for block := int64(0); block < maxPending; block++ {
+		if err := source.RequestBlock(block); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := source.RequestBlock(0); err != nil {
+		t.Fatal("duplicate pending request consumed another slot", err)
+	}
+	if err := source.RequestBlock(maxPending); err == nil {
+		t.Fatal("exceeded pending request limit")
+	}
+	requests, err := source.Next(ctx)
+	if err != nil || len(requests) != 4 || len(source.pending) != maxPending {
+		t.Fatal("incorrect pending requests", len(requests), err)
+	}
+	data := bytes.Repeat([]byte{'a'}, int(BlockBytes))
+	if err := source.Write(ctx, 0, io.NopCloser(bytes.NewReader(data))); err != nil {
+		t.Fatal(err)
+	}
+	if err := source.RequestBlock(maxPending); err != nil {
+		t.Fatal("published block did not release its pending slot", err)
+	}
+	if err := source.RequestBlock(0); err != nil {
+		t.Fatal("immutable published block cannot be retried", err)
+	}
+	if err := source.Write(ctx, 0, io.NopCloser(strings.NewReader("replacement"))); !errors.Is(err, ErrAvailable) {
+		t.Fatal("overwrote published proactive block", err)
+	}
+	if source.Status().Received != BlockBytes || source.Status().Sealed {
+		t.Fatal("incorrect partial publication", source.Status())
+	}
+	if err := source.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := source.RequestBlock(1); !errors.Is(err, ErrClosed) {
+		t.Fatal("closed source admitted proactive request", err)
+	}
+}

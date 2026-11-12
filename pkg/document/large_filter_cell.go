@@ -75,3 +75,45 @@ func (manager *Manager) validateFilterCellView(reference *QueryIdentity) error {
 	}
 	return nil
 }
+
+// ReadLargeFilterLiteral pages the already captured immutable value, not a source
+// row that could now denote a different selection. Byte pages may split UTF-8;
+// clients decode only the complete sequence.
+func (manager *Manager) ReadLargeFilterLiteral(ctx context.Context, identity QueryIdentity, sortJob bool, offset, limit int) (string, int, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if offset < 0 || limit < 1 || limit > 256<<10 {
+		return "", 0, errors.New("invalid literal page")
+	}
+	if _, err := manager.CurrentLargeView(identity.DocumentID, identity.Generation); err != nil {
+		return "", 0, err
+	}
+	manager.mu.Lock()
+	defer manager.mu.Unlock()
+	session := manager.sessions[identity.DocumentID]
+	if session == nil || session.large == nil || session.large.closing || session.large.restarting || session.LargeRead.State == "stale" {
+		return "", 0, ErrQueryIdentity
+	}
+	large := session.large
+	var filter *LargeFilterOptions
+	if sortJob {
+		if large.sort == nil || large.sort.status.QueryIdentity != identity {
+			return "", 0, ErrQueryIdentity
+		}
+		filter = large.sort.filter
+	} else {
+		if large.view == nil || large.view.status.QueryIdentity != identity {
+			return "", 0, ErrQueryIdentity
+		}
+		filter = large.view.filter
+	}
+	if filter == nil || (filter.Mode != "" && filter.Mode != "contains") || filter.QueryCell != nil || offset > len(filter.Query) {
+		return "", 0, errors.New("complete contains literal unavailable")
+	}
+	if err := ctx.Err(); err != nil {
+		return "", 0, err
+	}
+	end := offset + min(limit, len(filter.Query)-offset)
+	return filter.Query[offset:end], len(filter.Query), nil
+}

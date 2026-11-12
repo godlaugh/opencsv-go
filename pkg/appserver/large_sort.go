@@ -1,7 +1,9 @@
 package appserver
 
 import (
+	"errors"
 	"net/http"
+	"reflect"
 
 	docstore "github.com/opencsv/opencsv/pkg/document"
 )
@@ -10,11 +12,22 @@ func (server *Server) handleLargeSortStart(w http.ResponseWriter, r *http.Reques
 	r.Body = http.MaxBytesReader(w, r.Body, 256<<10)
 	var request struct {
 		indexControlRequest
-		Options docstore.LargeSortOptions `json:"options"`
+		Options       docstore.LargeSortOptions `json:"options"`
+		OptionsSource string                    `json:"optionsSource,omitempty"`
 	}
 	if err := readJSON(r, &request); err != nil {
 		writeError(w, http.StatusBadRequest, err)
 		return
+	}
+	if request.OptionsSource != "" {
+		if !reflect.DeepEqual(request.Options, docstore.LargeSortOptions{}) {
+			writeError(w, http.StatusBadRequest, errors.New("query options and optionsSource are mutually exclusive"))
+			return
+		}
+		if err := server.readQueryOptions(r, request.OptionsSource, &request.Options); err != nil {
+			writeError(w, requestContextStatus(err, http.StatusBadRequest), err)
+			return
+		}
 	}
 	status, err := server.documents.StartLargeSort(r.Context(), request.DocumentID, request.Generation, request.Options)
 	if err != nil {

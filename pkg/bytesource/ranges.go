@@ -158,6 +158,28 @@ func (source *Ranges) request(block int64) Request {
 	return Request{Block: block, Offset: block * BlockBytes, Length: min(BlockBytes, source.size-block*BlockBytes)}
 }
 
+// RequestBlock admits one bounded proactive upload. Ordinary file sources remain
+// demand driven; query-options uploads use this before their sealed-only decode.
+func (source *Ranges) RequestBlock(block int64) error {
+	source.mu.Lock()
+	defer source.mu.Unlock()
+	if source.closing {
+		return ErrClosed
+	}
+	if block < 0 || block >= source.blocks {
+		return errors.New("invalid source block")
+	}
+	if available, err := source.availableLocked(block); err != nil || available {
+		return err
+	}
+	if !source.pending[block] && len(source.pending) >= maxPending {
+		return errors.New("source request slots unavailable")
+	}
+	source.pending[block] = true
+	source.wakeLocked()
+	return nil
+}
+
 // Next returns bounded demand, including outstanding ranges for retry after a
 // lost HTTP response. A client keeps at most one Next loop per immutable File.
 func (source *Ranges) Next(ctx context.Context) ([]Request, error) {

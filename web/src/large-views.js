@@ -1,3 +1,5 @@
+import { stageQueryOptions } from "./query-transport.js";
+
 const identityKeys = ["documentId", "generation", "worksheet", "viewVersion", "jobId"];
 
 export const queryIdentity = status => Object.fromEntries(identityKeys.map(key => [key, status?.[key]]));
@@ -183,12 +185,13 @@ export function createLargeViews({ onChange, onPending, onError, request = fetch
     }
   }
 
-  function change({ documentId, generation, options, sortKeys, descriptor, preserveCol = 0 }) {
+  function change({ documentId, generation, options, sortKeys, descriptor, resolveDescriptor, preserveCol = 0 }) {
     const previous = tails.get(documentId);
     if (!lifetimes.has(documentId)) lifetimes.set(documentId, {});
     const lifetime = lifetimes.get(documentId);
     const live = () => lifetimes.get(documentId) === lifetime;
-    const token = { generation, kind: sortKeys ? "sort" : options ? "filter" : "clear", cancelled: false };
+    const token = { generation, kind: sortKeys ? "sort" : options ? "filter" : "clear", cancelled: false, controller: new AbortController() };
+    changes.get(documentId)?.controller.abort();
     const accepted = jobs.get(documentId);
     if (accepted?.status.generation === generation) accepted.error = "";
     changes.set(documentId, token);
@@ -199,12 +202,27 @@ export function createLargeViews({ onChange, onPending, onError, request = fetch
       if (changes.get(documentId) !== token || token.cancelled || !live()) return false;
       try {
         const path = sortKeys ? "/api/sort/start" : options ? "/api/filter/start" : "/api/view/clear";
-        const next = await post(path, { documentId, generation,
-          options: sortKeys ? { keys: sortKeys, ...(options ? { filter: options } : {}) } : options });
+        const staged = await stageQueryOptions(sortKeys ? { keys: sortKeys, ...(options ? { filter: options } : {}) } : options,
+          { request, signal: token.controller.signal });
+        let next;
+        try {
+          if (!live() || changes.get(documentId) !== token || token.cancelled) return false;
+          next = await post(path, { documentId, generation, ...(staged.optionsSource ? { optionsSource: staged.optionsSource } : { options: staged.options }) });
+        } finally { await staged.release().catch(() => {}); }
         if (!live()) {
           if (sortKeys || next.pendingSort) {
             await post("/api/sort/cancel", queryIdentity(next.pendingSort || next)).catch(() => {});
           } else if (next.active) await post("/api/filter/cancel", queryIdentity(next)).catch(() => {});
+          return false;
+        }
+        let descriptorError;
+        if (resolveDescriptor && changes.get(documentId) === token && !token.cancelled) {
+          try { descriptor = await resolveDescriptor(next, token.controller.signal); }
+          catch (error) { descriptorError = error; }
+        }
+        if (!live()) {
+          if (sortKeys || next.pendingSort) await post("/api/sort/cancel", queryIdentity(next.pendingSort || next)).catch(() => {});
+          else if (next.active) await post("/api/filter/cancel", queryIdentity(next)).catch(() => {});
           return false;
         }
         const known = jobs.get(documentId);
@@ -217,6 +235,7 @@ export function createLargeViews({ onChange, onPending, onError, request = fetch
           retireSort(documentId);
           remember(next, descriptor, preserveCol);
         }
+        if (descriptorError && changes.get(documentId) === token && !token.cancelled) reportError(documentId, generation, descriptorError);
         if (token.cancelled) {
           const sort = sorts.get(documentId);
           if (sort) await cancelSort(sort);
@@ -224,7 +243,7 @@ export function createLargeViews({ onChange, onPending, onError, request = fetch
         }
         return changes.get(documentId) === token;
       } catch (error) {
-        if (live() && changes.get(documentId) === token) reportError(documentId, generation, error);
+        if (live() && changes.get(documentId) === token && error.name !== "AbortError") reportError(documentId, generation, error);
         return false;
       } finally {
         if (changes.get(documentId) === token) changes.delete(documentId);
@@ -254,6 +273,7 @@ export function createLargeViews({ onChange, onPending, onError, request = fetch
 
   function forget(id, cancel = false) {
     lifetimes.delete(id);
+    changes.get(id)?.controller.abort();
     changes.delete(id);
     const job = jobs.get(id);
     const sort = sorts.get(id);
@@ -299,6 +319,7 @@ export function createLargeViews({ onChange, onPending, onError, request = fetch
       const token = changes.get(id);
       if (token) {
         token.cancelled = true;
+        token.controller.abort();
         onPending(id);
         await token.promise;
       }

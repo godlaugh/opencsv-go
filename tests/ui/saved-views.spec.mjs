@@ -74,6 +74,7 @@ test(`combined presets retain inherited stable ties across ${count} CSV rows`, a
     await assertRows(page, request, expected);
   }
   await page.locator('.active-sort-chip [data-command="view.saveCombined"]').click();
+  await expect(page.locator('body')).toHaveAttribute('data-saved-sort-count', '1');
   let saved = await page.evaluate(() => JSON.parse(localStorage.getItem('opencsv-saved-sorts')));
   expect(saved).toHaveLength(1);
   expect(saved[0].filter.body.values).toEqual(['001', '1', 'A', 'a']);
@@ -186,6 +187,7 @@ test('combined XLSX preset replays the complete order on another worksheet', asy
   await sortColumn(page, 0, 'column.sortDescending');
   await sortColumn(page, 1, 'column.sortLengthAscending');
   await command(page, 'view.saveCombined');
+  await expect(page.locator('.saved-view-chip')).toHaveCount(1);
   const savedName = await page.evaluate(() => JSON.parse(localStorage.getItem('opencsv-saved-sorts'))[0].name);
   await expect(page.locator('.saved-view-chip span')).toHaveText(`\u5df2\u4fdd\u5b58\u89c6\u56fe\uff1a${savedName}`);
   await page.screenshot({ path: info.outputPath('combined-zh.png') });

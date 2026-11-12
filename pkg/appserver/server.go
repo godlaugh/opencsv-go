@@ -97,6 +97,7 @@ func (server *Server) routes() {
 	server.mux.HandleFunc("POST /api/search/page", server.handleSearchPage)
 	server.mux.HandleFunc("POST /api/search/cancel", server.handleSearchCancel)
 	server.mux.HandleFunc("POST /api/filter/start", server.handleLargeFilterStart)
+	server.mux.HandleFunc("POST /api/filter/literal", server.handleLargeFilterLiteral)
 	server.mux.HandleFunc("POST /api/filter/cancel", server.handleLargeFilterCancel)
 	server.mux.HandleFunc("GET /api/view", server.handleCurrentLargeView)
 	server.mux.HandleFunc("POST /api/view/status", server.handleLargeViewStatus)
