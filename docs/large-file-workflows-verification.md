@@ -5684,3 +5684,43 @@ currently starts a replacement scan. Natural baselines are recorded before any
 production change. The shared window verifier also retains complete-result and
 exact-EOF checks. Historical first-use records are not backfilled with these new
 window/reuse observations.
+
+### Completed Filter Reuse Repair
+
+The unchanged-product C100 path 1% filter baseline on `9665477` observes a
+1.008 ms prepared-window P95, but its repeated filter creates a new view and
+takes 681.9 ms. This first run also exposes a harness-only request-count mistake:
+the initial command input can start a search before the SQL filter, so total
+query starts are not identical to filter starts. The corrected assertion requires
+exactly one initial request for the relevant operation, exactly one new request
+at replay, and exactly two requests for that operation overall; unrelated initial
+searches are retained in the report, not deleted.
+
+`prepared-view-baseline-v2` uses that assertion on unchanged product sources.
+C100 filtering still fails both intended reuse gates: a replacement identity and
+682.4 ms, versus the unchanged <200 ms limit. Its 200-window P95 is 1.092 ms.
+C100 and X250 chooser three-key sorts pass, reusing the exact verified identities
+in 48.6/64.9 ms, with window P95 1.062/1.557 ms. Full-result/EOF checks and cleanup
+complete for all three cases; the initial harness failure remains preserved.
+
+The narrowly scoped repair validates the source fingerprint before filter start,
+then reuses only the current ready/final row mapping with identical cloned
+options and a live context. It does not introduce a multi-query cache. A repeat
+still retires view search, pending sorting and value enumeration; sorted-filter
+replay keeps its existing ordering path. New Go regressions first reproduce all
+four missing reuse cases and three missing synchronous stale-source rejections,
+plus the pending-sort reuse failure on the old code. They cover nonempty/empty
+contains, SQL and value filters; every option; same-size modification, same-size/
+same-mtime file replacement and deletion; running/cancelled/failed mappings;
+retry generation and worksheet isolation. Mapping pointer and query sequence
+checks distinguish real reuse from a newly scanned replacement.
+
+The affected normal Go filter/view/sort/search/value suite passes in 12.991 s,
+and all 22 oracle/resource-helper Node tests pass. The first race invocation
+cannot build because the sandbox denies its Go cache access; it is retained as
+a setup failure, not a product race. The authorized race run passes all 28
+top-level tests / 67 pass events in 143.924 s with no reported race. The focused
+HTTP filter/view/sort/search/value suite also passes in 5.087 s, including an
+explicit repeat that returns the original completed identity and retires the old
+view search. Clean-candidate browser repetition follows before this repair
+receives performance evidence.

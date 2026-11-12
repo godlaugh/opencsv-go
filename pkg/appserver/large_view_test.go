@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -68,6 +69,15 @@ func TestLargeViewAPIMapsRowsAndSearchesCurrentView(t *testing.T) {
 	decode(pageReply, &page)
 	if len(page.Matches) != 1 || page.Matches[0].Row != 100000 || page.Matches[0].ViewRow == nil || *page.Matches[0].ViewRow != 20 {
 		t.Fatal(page)
+	}
+	var reused docstore.LargeViewStatus
+	decode(postJSON(t, server.Handler(), "/api/filter/start", map[string]any{"documentId": session.ID, "generation": 1,
+		"options": map[string]any{"mode": "sql", "expression": "CAST(id AS number) >= 99980"}}), &reused)
+	if reused.QueryIdentity != status.QueryIdentity || reused.State != "ready" || reused.Rows != 21 || !reused.TotalFinal {
+		t.Fatal("HTTP repeat replaced the completed filter", reused)
+	}
+	if _, err := server.documents.LargeSearchStatus(search.QueryIdentity); !errors.Is(err, docstore.ErrQueryIdentity) {
+		t.Fatal("repeat retained the previous view search", err)
 	}
 	snapshot, ok := server.documents.Snapshot(session.ID)
 	if !ok || snapshot.LargeView == nil || snapshot.LargeView.Rows != 21 || snapshot.LargeView.QueryIdentity != status.QueryIdentity {

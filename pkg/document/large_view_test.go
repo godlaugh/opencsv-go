@@ -192,6 +192,10 @@ func TestLargeWorkbookFilterBlanksAndWorksheetIsolation(t *testing.T) {
 	if ready.Rows != 299 {
 		t.Fatal(ready)
 	}
+	reused, err := manager.StartLargeFilter(context.Background(), session.ID, 1, LargeFilterOptions{Mode: "values", Column: &column, IncludeBlank: true})
+	if err != nil || reused.QueryIdentity != ready.QueryIdentity || !reused.TotalFinal {
+		t.Fatal("worksheet filter was not reused", reused, err)
+	}
 	window, err := manager.ReadLargeViewWindow(context.Background(), status.QueryIdentity, 298, 2)
 	if err != nil || len(window.Rows) != 1 || window.SourceRows[0] != 299 {
 		t.Fatal(window, err)
@@ -209,6 +213,14 @@ func TestLargeWorkbookFilterBlanksAndWorksheetIsolation(t *testing.T) {
 	current, err := manager.CurrentLargeView(session.ID, 2)
 	if err != nil || current.Active || current.Worksheet == status.Worksheet {
 		t.Fatal(current, err)
+	}
+	other, err := manager.StartLargeFilter(context.Background(), session.ID, 2, LargeFilterOptions{Mode: "values", Column: &column, IncludeBlank: true})
+	if err != nil || other.Worksheet == ready.Worksheet || other.Generation != 2 {
+		t.Fatal("filter reused another worksheet", other, err)
+	}
+	other = waitView(t, manager, other.QueryIdentity, func(status LargeViewStatus) bool { return status.State == "ready" })
+	if other.Rows != 0 {
+		t.Fatal("filter retained previous worksheet rows", other)
 	}
 }
 

@@ -84,6 +84,8 @@ async function measureViewReuse(page, spec, plan, sort, report) {
     return { source, values: performanceRow(spec, source) };
   });
   const path = sort ? '/api/sort/start' : '/api/filter/start';
+  const queryCountBefore = report.queryStarts.length;
+  expect(report.queryStarts.filter(query => query.path === path)).toHaveLength(1);
   report.reuse = { beforeIdentity: before, expectedRows: plan.count, expectedFirstPageRows: firstPage.length };
   const starting = page.waitForResponse(response => new URL(response.url()).pathname === path);
   await page.evaluate(() => { globalThis.__workflowReuseArmed = true; });
@@ -129,7 +131,8 @@ async function measureViewReuse(page, spec, plan, sort, report) {
     return { ...__workflowReuseTiming, elapsedMs: __workflowReuseTiming.end - __workflowReuseTiming.clicked };
   });
   report.reuse.firstPageVerified = true;
-  expect(report.queryStarts).toHaveLength(2);
+  expect(report.queryStarts.slice(queryCountBefore).map(query => query.path)).toEqual([path]);
+  expect(report.queryStarts.filter(query => query.path === path)).toHaveLength(2);
 }
 
 async function waitSortCompletion(page, spec, plan, started) {

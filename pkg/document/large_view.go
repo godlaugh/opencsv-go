@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"reflect"
 	"strings"
 	"sync"
 
@@ -150,8 +151,19 @@ func (manager *Manager) StartLargeFilter(ctx context.Context, id string, generat
 	if err := manager.validateFilterCellView(reference); err != nil {
 		return LargeViewStatus{}, err
 	}
+	if _, err := manager.IndexStatus(id); err != nil {
+		return LargeViewStatus{}, err
+	}
 	manager.mu.Lock()
 	session := manager.sessions[id]
+	if session == nil || session.large != large || large.closing || large.restarting || session.LargeRead.Generation != generation {
+		manager.mu.Unlock()
+		return LargeViewStatus{}, ErrIndexGeneration
+	}
+	if session.LargeRead.State == "stale" {
+		manager.mu.Unlock()
+		return LargeViewStatus{}, ErrLargeSourceStale
+	}
 	var headers []string
 	header := session.Document.Metadata.Dialect.HasHeader
 	if header && len(session.Document.Preview) > 0 {
@@ -159,6 +171,10 @@ func (manager *Manager) StartLargeFilter(ctx context.Context, id string, generat
 	}
 	identity := sourceViewStatus(session).QueryIdentity
 	var sortKeys []SortKey
+	filter := cloneLargeFilter(&options)
+	current := large.view
+	reuse := current != nil && current.log != nil && current.sorted == nil && current.ctx.Err() == nil &&
+		current.status.State == "ready" && current.status.TotalFinal && reflect.DeepEqual(filter, current.filter)
 	if large.view != nil {
 		sortKeys = append([]SortKey(nil), large.view.status.SortKeys...)
 	}
@@ -172,6 +188,22 @@ func (manager *Manager) StartLargeFilter(ctx context.Context, id string, generat
 	match, err := compileLargeFilter(options, headers)
 	if err != nil {
 		return LargeViewStatus{}, err
+	}
+	if reuse {
+		// A repeated filter still supersedes pending work, but keeps the immutable
+		// completed mapping and its identity for readers.
+		manager.retireViewSearch(large)
+		manager.retireSort(large)
+		manager.retireValues(large)
+		manager.mu.Lock()
+		defer manager.mu.Unlock()
+		if session.LargeRead.State == "stale" {
+			return LargeViewStatus{}, ErrLargeSourceStale
+		}
+		if large.closing || ctx.Err() != nil || current.ctx.Err() != nil {
+			return LargeViewStatus{}, context.Canceled
+		}
+		return cloneLargeViewStatus(current.status), nil
 	}
 	log, err := queryview.NewRowLog("", 1)
 	if err != nil {
@@ -198,7 +230,7 @@ func (manager *Manager) StartLargeFilter(ctx context.Context, id string, generat
 	jobContext, cancel := context.WithCancel(context.Background())
 	readContext, cancelReaders := context.WithCancel(context.Background())
 	view := &largeView{ctx: jobContext, cancel: cancel, done: make(chan struct{}), readContext: readContext,
-		cancelReaders: cancelReaders, log: log, filter: cloneLargeFilter(&options), changed: make(chan struct{}),
+		cancelReaders: cancelReaders, log: log, filter: filter, changed: make(chan struct{}),
 		status: LargeViewStatus{QueryIdentity: identity, Active: true, State: "running"}}
 	large.view = view
 	epoch := large.windows
