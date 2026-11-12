@@ -42,10 +42,17 @@ saved-view evidence is compatible because no product sources changed.
 Next work is restricted to existing-scope performance/resource failures and
 regressions: actual first-use browser/server measurements, X250 search/filter,
 chooser transfer/preparation, complete RSS/temp/lifecycle accounting and original
-three-run requirements. No LQ/LQP gate is accepted by this phase exit. The missing
-`test-large-workflows-perf` target and final report/trial/milestone delivery remain
-phase-2/3 work. A new functional defect invalidates the affected closure until
-repaired and revalidated.
+three-run requirements. No LQ/LQP gate is accepted by this phase exit. The
+`test-large-workflows-perf` target now covers an initial 24-case C1/X250
+path/chooser tail-search/1%-filter slice. On the frozen product binary, C1 passes
+12/12 and X250 retains 12 first-use timing failures, with all result/source and
+cleanup checks passing. Earlier chooser timings were inflated by all-request
+test interception; the corrected harness removes it before measurement. The
+experimental product read-ahead change was discarded, so product sources still
+match `419bb2c`. See the [performance checkpoint](large-file-workflows-verification.md#phase-2-first-use-harness).
+The full matrix and final report/trial/milestone delivery remain phase-2/3 work.
+A new functional defect invalidates the affected closure until repaired and
+revalidated.
 
 ## Pre-Freeze Coverage Audit
 

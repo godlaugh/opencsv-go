@@ -79,6 +79,9 @@ globalThis.__alphaRead = (indices = []) => ({
   documentId, dirty, readOnly, viewMode, sourceRowCount, totalRows,
   largeRead: largeRead ? {...largeRead} : null,
   largeView: largeView ? {...largeView} : null, viewMapped,
+  largeFind: largeFindJobs.get(documentId) ? {
+    identity: {...largeFindJobs.get(documentId).identity}, status: {...largeFindJobs.get(documentId).status},
+  } : null,
   largeReadPolling: Boolean(largeReadTimer || largeReadController),
   largeReadBusy: Boolean(largeReadControl), largeReadCopying: Boolean(largeCopyController),
   selected: {...selected}, selection: selectionSummary(), scrollY, scrollX,

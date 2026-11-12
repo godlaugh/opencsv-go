@@ -19,8 +19,16 @@ No product sources changed during FC-05. See the current
 [functional checklist](large-file-workflows-functional-checklist.md) and
 [phase-exit evidence](large-file-workflows-verification.md#frozen-functional-candidate-and-phase-1-exit).
 
-Next: actual first-use server/browser timing and resource gates, beginning with
-the unresolved X250 search/filter target and chooser transfer/preparation costs.
+The first actual-server/browser performance slice now has a repeatable
+`test-large-workflows-perf` target: C1/X250, path/chooser, tail search and 1% filter,
+three fresh-session runs each. On the unchanged frozen binary, all 12 C1 cases
+pass; all 12 X250 cases retain genuine 10.078-10.409 s first-use failures against
+10 s. An all-request Playwright interception inflated earlier chooser timings;
+it is now removed before measurement. No read-ahead experiment was retained.
+See the [first-use evidence](large-file-workflows-verification.md#phase-2-first-use-harness).
+
+Next: resolve the X250 search/filter target and extend the actual first-use
+server/browser timing and resource matrix beyond this initial slice.
 The five-cycle/restart query-resource matrix, valid continuous RSS/temp sampling,
 three natural repeats, applicable legacy performance gates and fresh authorized
 60 Hz/system-clipboard acceptance remain mandatory. Do not add features or call
@@ -523,9 +531,10 @@ checkpoint 6 maps to phase 3. Partial completion does not complete the goal.
    `docs/large-file-workflows-trial.md`, update milestones accurately, document a
    working launch command, close owned test processes, and stop for user feedback.
 
-Add repeatable `make test-large-workflows`, `test-large-workflows-ui`,
-`test-large-workflows-lifecycle` and `test-large-workflows-perf` targets during
-execution; these are planned commands, not existing ones. Keep `make test` and
+Repeatable `make test-large-workflows`, `test-large-workflows-ui`,
+`test-large-workflows-lifecycle` and `test-large-workflows-perf` targets now exist;
+the performance target currently covers only the initial slice above, not the
+complete LQP matrix. Keep `make test` and
 the original Alpha/large-read targets. Adapt only explicitly superseded query
 guards, with old-to-new acceptance mapping in the report.
 

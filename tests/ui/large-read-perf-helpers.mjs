@@ -49,11 +49,25 @@ export async function recordPerformance(info, name, browser, data) {
 export async function closeTestDocuments(page, request) {
   const ids = await page.locator('.file-tab-row[data-document-id]').evaluateAll(tabs => tabs.map(tab => tab.dataset.documentId));
   await page.goto('about:blank');
+  const closed = [];
   for (const documentId of ids) {
     const response = await request.post('/api/close', { data: { documentId, force: true } });
-    expect(response.ok()).toBe(true);
-    await response.dispose();
+    const alreadyClosed = !response.ok();
+    try {
+      // pagehide closes browser-upload sessions before this cleanup may reach them.
+      if (alreadyClosed) {
+        expect(response.status()).toBe(400);
+        expect(await response.json()).toEqual({ error: 'document not found' });
+      }
+    } finally { await response.dispose(); }
+    const session = await request.get(`/api/session?id=${encodeURIComponent(documentId)}`);
+    try {
+      expect(session.status()).toBe(400);
+      expect(await session.json()).toEqual({ error: 'document not found' });
+    } finally { await session.dispose(); }
+    closed.push({ documentId, alreadyClosed, sessionGone: true });
   }
+  return closed;
 }
 
 export async function boundedJSON(response, maximumBytes, transport) {

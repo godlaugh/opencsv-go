@@ -4458,3 +4458,126 @@ Foundation 183.3 GB availability remains consistent with the user's Finder repor
 but is not presented as a fresh sample. The request to clear 21 GiB remains
 withdrawn. No user files, snapshots or unrelated caches were removed, and no
 desktop input or system clipboard was used.
+
+## Phase 2 First-Use Harness
+
+2026-11-13. Added `make test-large-workflows-perf`, initially limited to C1/X250
+x path/chooser x tail-search/1%-filter x three natural fresh-session runs. This is
+not the complete LQP matrix. The final measured executable is the clean FC-05
+`419bb2c` binary, SHA256
+`397392964cd8d5919d79b7ccd518bc848632560b972b345cf6d1af726f7fd710`.
+No product Go/web/dependency/runtime change is retained in this checkpoint.
+
+Each run restarts the actual server, uses a new headless browser context and
+opens a small editable tab before the large source. The opening timer begins at
+the browser's actual path-Enter/file-input event and ends only after correct
+painted data and a successful cell selection. First-use timing starts at that
+selection, includes UI entry, remaining transfer/preparation and final result
+publication/navigation. Submission-relative timing is separately recorded; all
+X250 failures also exceed 10 s on that narrower clock. There is no pre-hash,
+source pre-scan, forced GC or claim of cold OS caches. Full result oracles and
+source hashing follow the timed operation.
+
+### Harness Corrections and Discarded Experiment
+
+- `workflow-first-use-harness` was interrupted after a test-side small-tab edit
+  raced asynchronous tab activation. Its owned processes exited; the harness
+  now waits for the correct document identity before editing.
+- `workflow-first-use-harness-fixed` and `workflow-first-use-baseline` retain
+  their failures. The latter reports six passes/18 failures: it includes 12
+  pagehide/double-close cleanup failures and one superseded search identity
+  failure, as well as timing failures. It is not relabelled all-green.
+- Cleanup now accepts only the exact already-closed response, then independently
+  proves that the session is gone. Other close errors and surviving sessions
+  still fail. `workflow-first-use-cleanup-check` confirms this for a chooser.
+- A bounded CSV read-ahead experiment reduced intercepted chooser timings from
+  about 22 s to 16.120-16.341 s (`workflow-read-ahead-c1`, six timing failures).
+  Enabling it for XLSX failed the existing unrelated-ZIP-part transfer test;
+  that branch was removed and focused race tests passed. The entire production
+  experiment and its dedicated tests were subsequently discarded.
+- Inspection of the installed Playwright implementation showed that the
+  app-module observation route enables `Fetch.enable` with URL pattern `*` and
+  decodes intercepted request-body entries. Thus even unmatched Blob uploads
+  cross CDP. After injecting the read-only observer, the performance harness now
+  removes all routing before opening files. On the original frozen binary,
+  `workflow-unrouted-baseline` measured C1 search at 5.318-5.321 s and filtering
+  at 3.970 s, without product optimization. Its six cases still failed harness
+  assertions: non-intercepted Blob `request.sizes()` reports zero, and one search
+  oracle used a superseded start identity. These attempts remain diagnostic.
+- Transfer accounting now uses observed request Content-Length headers,
+  successful block responses and the server's actual received-byte/sealed
+  status, not a fixture-size fallback. Read-only observation exposes the current
+  UI search identity/status so the oracle validates the final job. The corrected
+  `workflow-unrouted-transport-check` passes before the full slice below.
+
+The earlier FC-05 composition remains valid functional evidence, but its chooser
+step durations and the intercepted first-use baselines cannot establish product
+latency failures. No threshold was relaxed, and no transfer/preparation was moved
+outside timing. Removing an artificial transport bottleneck does not resolve the
+remaining XLSX decoding cost.
+
+### Corrected Natural Runs
+
+`workflow-first-use-unrouted`: **12 passed, 12 failed**, 229.906 s, no skips or
+flaky cases. Every failure is the original X250 first-use latency assertion.
+All 24 cases use the same clean frozen binary and unchanged tracked web sources.
+Go 1.24.5, Chromium 158.0.8127.18, darwin/arm64; default production runtime limits.
+
+| Fixture / Route / Action | Run 1 (s) | Run 2 (s) | Run 3 (s) | Maximum (s) | Limit (s) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| C1 path tail search | 5.1361 | 5.1372 | 5.1384 | 5.1384 | < 8 |
+| C1 path 1% filter | 3.9736 | 3.9726 | 3.9881 | 3.9881 | < 8 |
+| C1 chooser tail search | 5.3383 | 5.3384 | 5.3373 | 5.3384 | < 8 |
+| C1 chooser 1% filter | 4.1707 | 3.9700 | 3.9715 | 4.1707 | < 8 |
+| X250 path tail search | 10.4067 | 10.1765 | 10.2049 | 10.4067 | < 10 |
+| X250 path 1% filter | 10.3199 | 10.0784 | 10.1194 | 10.3199 | < 10 |
+| X250 chooser tail search | 10.2054 | 10.2043 | 10.4090 | 10.4090 | < 10 |
+| X250 chooser 1% filter | 10.3175 | 10.3188 | 10.1177 | 10.3188 | < 10 |
+
+First-screen maxima are 92.9 ms for C1 and 433.5 ms for X250. All 12 exact
+tail-match oracles and all 12 complete filter-result oracles pass: 315,000 filter
+rows / 5,160,000 cells, with exact source coordinates. All sources remain
+hash/stat-identical; chooser block bytes equal the source bytes, blocks are at
+most 4 MiB, and there are no duplicate block paths or legacy whole-file uploads.
+Every small tab remains editable, closed sessions are gone and owned scratch is
+empty. Inspected C1/X250 tail screenshots show populated grids and correct
+selected tail cells.
+
+Native RSS sampling identifies the real page renderer and runs through cleanup.
+The maximum inter-sample gap is 36.948 ms, maximum sample duration 2.349 ms;
+peak increases across this slice are 44.875 MiB server and 77.40625 MiB renderer.
+Maximum observed cached rows: 341. These are this slice's measured values, not
+C10/X1/XS resource acceptance. Scratch polling supplies sampled lower bounds,
+not an exact high-water proof. The five-cycle/restart matrix remains pending.
+
+Artifacts: `.cache/alpha/workflow-first-use-unrouted-ui-results.json`, the 24
+matching per-run JSON records (including binary/web/harness hashes, raw native
+RSS/heap/scratch samples and cleanup/source evidence), and query screenshots.
+
+```sh
+OPENCSV_TEST_MODE=background ALPHA_RUN=workflow-first-use-unrouted OPENCSV_PERF_BINARY=.cache/large-workflows/opencsv-workbook-region-preview make test-large-workflows-perf
+```
+
+`OPENCSV_PERF_BINARY` is an optional controlled-comparison executable; omitting
+it tests the newly built working-tree binary. `WORKFLOW_PERF_ARGS` can narrow
+the slice, for example `--grep 'C1 chooser'`. Retain the recorded implementation
+identity when reusing evidence. Phase 2 stays active: X250 latency, all remaining
+fixtures/workloads, sort/window/reuse/cancellation, full resource/transport gates,
+real 60 Hz/system clipboard and final report/trial delivery are still required.
+No formal LQ/LQP item is accepted by this checkpoint.
+
+### Checkpoint Regression
+
+Fresh `GOFLAGS=-count=1 make test` passes all 17 packages (document: 44.501 s).
+All 44 Node helper/policy/transport/oracle tests pass, including the two new
+cleanup tests. `workflow-perf-helper-regression` passes all 20 workbench,
+search-scope and large-read-telemetry cases in 43.5 s, with no skips or flaky
+cases. JavaScript syntax and `git diff --check` pass. The production-source diff
+against `419bb2c` is empty, so FC-05's frozen composition remains applicable.
+
+All required test runs terminated. The existing `http://127.0.0.1:59667` preview
+still serves the unchanged product and `/api/health` returns OK. `df -h` reports
+116 GiB immediately free, already above the 60 GiB reserve; the previous request
+to clear 21 GiB remains withdrawn. No user files, snapshots or unrelated caches
+were deleted. All browser work was headless, with no desktop input or system
+clipboard access. Final acceptance/trial delivery is not complete.

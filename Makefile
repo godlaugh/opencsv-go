@@ -1,4 +1,4 @@
-.PHONY: fmt test test-ui test-perf test-large-read test-large-read-ui test-large-read-lifecycle-ui test-large-read-telemetry test-large-read-perf test-large-workflows test-large-workflows-ui test-large-workflows-lifecycle test-large-workflows-composition test-large-workflows-probe bench web serve
+.PHONY: fmt test test-ui test-perf test-large-read test-large-read-ui test-large-read-lifecycle-ui test-large-read-telemetry test-large-read-perf test-large-workflows test-large-workflows-ui test-large-workflows-lifecycle test-large-workflows-composition test-large-workflows-perf test-large-workflows-probe bench web serve
 
 GO_BUILD_CACHE ?= $(CURDIR)/.cache/go-build
 
@@ -51,6 +51,9 @@ test-large-workflows-probe:
 
 test-large-workflows-composition:
 	npx playwright test --project=large-composition
+
+test-large-workflows-perf:
+	npx playwright test --project=large-workflows-perf $(WORKFLOW_PERF_ARGS)
 
 bench:
 	GOCACHE=$(GO_BUILD_CACHE) go run ./cmd/opencsv bench -rows 100000 -cols 16 -out /tmp/opencsv-bench.csv

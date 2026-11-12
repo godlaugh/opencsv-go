@@ -37,6 +37,7 @@ export default defineConfig({
     { name: 'formula-cache', testMatch: /formula-cache\.spec\.mjs/, timeout: 120_000 },
     { name: 'workbook-semantics', testMatch: /workbook-semantics\.spec\.mjs/, timeout: 120_000 },
     { name: 'large-composition', testMatch: /large-composition\.spec\.mjs/, timeout: 1_800_000, use: { trace: 'off' } },
+    { name: 'large-workflows-perf', testMatch: /large-workflows-perf\.spec\.mjs/, timeout: 900_000, use: { headless: true, permissions: [], trace: 'off' } },
     { name: 'large-filter', testMatch: /large-filter\.spec\.mjs/, timeout: 120_000 },
     { name: 'large-sort', testMatch: /large-sort\.spec\.mjs/, timeout: 120_000 },
     { name: 'large-read-lifecycle', testMatch: /large-read-lifecycle\.spec\.mjs/, timeout: 120_000 },
