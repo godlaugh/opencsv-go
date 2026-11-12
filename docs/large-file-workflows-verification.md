@@ -5575,3 +5575,80 @@ not just ordered samples; its first UI page is independently checked too. Existi
 source protection, small-tab editing, bounded transfers, RSS/scratch observations
 and cleanup remain in force. Natural sort baselines are pending at this freeze;
 cached reuse, the full LQP-05/06/07/08 proof and final acceptance remain separate.
+
+### Repeated C100/X250 First-Use Sort Evidence
+
+Clean test-only commit `b1d912e2d36590a52113d202369763ee67c649ec` passes all
+**20/20** focused oracle/helper/RSS/scratch unit tests (5.375 s), including every
+complete workbook order digest and stable repeated group/date ties. The unchanged
+product then passes `workflow-sort-baseline` **4/4** in 51.678 s and
+`workflow-sort-repeats` **10/10** in 103.268 s, with no retries, skips, flaky/
+unexpected cases or runner errors. Both batches use matching harness/frontend
+hashes and binary SHA256
+`5ef567c01416d45d285f91a00dc9d753f2bc1cba7b57f444504e64d4c9606238`.
+
+| Full-Source Sort | Run 1 ms | Run 2 ms | Run 3 ms | Maximum ms | Original Limit ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| C100 path, ID descending | 1135.2 | 904.7 | 906.2 | 1135.2 | 5000 |
+| C100 chooser, three keys | 1920.5 | 1919.8 | 1921.3 | 1921.3 | 5000 |
+| X250 path, ID descending | 9403.3 | 9403.6 | 9606.0 | 9606.0 | 15000 |
+| X250 chooser, three keys | 9404.5 | 9622.7 | 9605.6 | 9622.7 | 15000 |
+
+Each trial starts with a fresh server/context and submits exactly one sort only
+after that trial's correct painted/selectable preview. The time includes UI
+entry, any remaining source preparation, projected keys, ordering and publication
+through the first loaded/painted sorted page. Run 1 is kept separate from repeats;
+OS caches are not flushed or claimed cold. Maximum first-screen times are
+103.7 ms C100 and 371.7 ms X250. No result array or source hash is prepared before
+the query clock. The saved sort is imported as semantic keys only before opening
+the timed source, and recorded actual requests confirm the intended keys with no
+filter or hidden prior query.
+
+Every C100 sort validates all **720,000 rows / 8,640,000 cells**; every X250 sort
+validates all **250,000 rows / 6,000,000 cells**, source mapping and exact EOF.
+Both coordinate and full-value digests agree across the three runs per workload.
+XLSX coordinate digests also agree with the frozen independent XML oracle:
+single-key `73a5ee96c0417f0d3fe1874edebe8dff4e2840f3a47d4eb73f9774f433876f13`,
+three-key `217dce80cbde4fce3fcac1c35df447e17a7847021b9e5b9a9c98929c9cf1d61b`.
+C100 digests are respectively
+`c21cb5531e0c147680f52aa1764af18d26dec10f9735b9b7d6250ed1578803f4` and
+`1c54c7bf001d5e3662f3db3bd071dc0d43f22b5f80a1003056b0a5728d95e5f1`.
+The first 160 UI rows are checked independently as well. Inspected screenshots
+show descending C100 IDs and the expected X250 group/date/marker ties without
+overlapping controls. Complete oracle work is outside the reported query time.
+
+The same batch also passes C100 path prefix search (84.8 ms painted hit,
+670.4 ms final first use) and chooser zero-result filtering (720.1 ms, exact EOF),
+checking that the shared harness extension preserves both existing branches.
+These are integration checks, not replacements for their three-run matrices.
+
+Across all 14 executed cases, maximum server/page RSS increases are
+209.406/47.344 MiB, maximum sampling gap is 35.362 ms, maximum sample duration
+0.262 ms and observed final row cache 160. The three C100 three-key runs observe
+3,375,104 / 2,981,888 / 3,866,624 spill bytes. Maximum sampled logical scratch is
+179,241,559 bytes. These are sampled lower bounds, not exact LQP-08 high-water or
+beyond-memory C10 proof. Every earliest post-close sample has zero owned files/
+bytes; later directory reads and final root checks are empty. All 44 recorded
+worker/server/renderer/sampler PIDs are gone. Original hashes/modification times
+are unchanged and the companion small tab stays editable in every trial.
+
+C100 chooser sorts each transfer exactly 112,857,510 bytes in 27 blocks, X250
+chooser sorts 55,043,323 bytes in 14 blocks. Every block is at most 4 MiB, final
+server received/sealed status agrees and legacy upload count remains zero.
+Per-run power snapshots report Battery Power, 18% then 17%, discharging; a
+separate shell observation reports AC Power with the same discharge. Settings
+are not changed. No long C1/C10/X1/XM/XS matrix or visible desktop test starts
+while sustained supply confirmation remains pending.
+
+This completes **12/108** enumerated first-use sort cases, not either fixture's
+full two-route/two-key matrix and not LQP-04 as a whole. Search/1%-filter history
+remains 216/324. Remaining sort routes, larger fixtures, every-sheet workflows,
+full selectivity/first-page coverage, prepared windows/reuse, precise resource/
+lifecycle gates and authorized desktop acceptance are still required. The
+goal stays active; the existing preview at port 59266 remains unchanged.
+
+```sh
+node --test tests/large-workflows/performance-sort-oracle.test.mjs tests/large-workflows/performance-oracle.test.mjs tests/ui/large-read-perf-helpers.test.mjs tests/ui/rss-sampler.test.mjs tests/large-workflows/scratch-sampler.test.mjs
+OPENCSV_TEST_MODE=background ALPHA_RUN=workflow-sort-baseline npx playwright test --project=large-workflows-perf --grep '(C100|X250) (path sort-one-key|chooser sort-three-key) first use run 1$' --max-failures=1
+OPENCSV_TEST_MODE=background ALPHA_RUN=workflow-sort-repeats npx playwright test --project=large-workflows-perf --grep '(C100|X250) (path sort-one-key|chooser sort-three-key) first use run [23]$|C100 path search-prefix first use run 1$|C100 chooser filter-zero-percent first use run 1$' --max-failures=1
+```
