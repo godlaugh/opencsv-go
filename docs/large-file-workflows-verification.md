@@ -5724,3 +5724,68 @@ HTTP filter/view/sort/search/value suite also passes in 5.087 s, including an
 explicit repeat that returns the original completed identity and retires the old
 view search. Clean-candidate browser repetition follows before this repair
 receives performance evidence.
+
+### Completed Filter Reuse Three-Run Checkpoint
+
+Clean repair `72f2451414b87fadae27e265af46607a4196133e` passes all **9/9**
+`filter-reuse-clean` cases in 52.153 s. The production PGO binary SHA-256 is
+`586b44874340a927aeb80bf0a8e11a31f77600894cd205e7c53bab9033ade021`.
+Each workload has three fresh browser/server sessions; replay occurs only after
+that session's first-use measurement and complete-result oracle.
+
+| Workload | First use, ms (three runs) | Identical-filter first page, ms | 200-window P95, ms |
+| --- | --- | --- | --- |
+| C100 path, 1% | 719.3 / 722.0 / 721.6 | 49.7 / 48.2 / 47.0 | 0.965 / 1.247 / 0.980 |
+| C100 chooser, 0% | 721.9 / 721.5 / 723.3 | 47.3 / 47.9 / 47.5 | Not applicable: empty view |
+| X250 chooser, 1% | 9504.7 / 9505.3 / 9521.3 | 65.8 / 66.2 / 64.8 | 1.618 / 2.064 / 1.623 |
+
+All nine repeats return the already fully verified mapping identity. Each C100
+1% run checks all 7,200 rows / 86,400 cells; each X250 1% run checks all 2,500
+rows / 60,000 cells; all include exact EOF. Both coordinate and complete-value
+digests agree across the three runs of every workload. Empty results are also
+reused and verified, not skipped. The six nonempty trials independently verify
+1,200 prepared windows before their full-result scans. Natural first matching
+pages remain within 755.1 ms of the interactive first screen; maximum initial
+screen is 104.4 ms for these CSV trials and 400.6 ms for X250. Inspected CSV/XLSX
+screenshots show correct filtered records and final counts without overlapping
+controls. Reuse timing never replaces the separately reported first-use timing.
+
+Maximum measured server/page RSS increases are 40.719/79.938 MiB, maximum RSS
+sampling gap 35.098 ms, maximum sample duration 0.057 ms, and final row cache 160.
+Maximum sampled logical scratch is 177,618,494 bytes, a lower bound rather than
+an exact high-water proof. Every earliest post-close sample is empty, later
+directory checks are empty, and the final owned scratch root is removed. All
+28 recorded performance worker/server/renderer/sampler PIDs are gone. Original
+hashes/modification times remain unchanged and the companion small tab remains
+editable. C100 chooser trials transfer 112,857,510 bytes in 27 blocks; X250
+chooser trials transfer 55,043,323 bytes in 14 blocks, with at most 4 MiB per
+block, exact sealed server byte counts and no legacy uploads.
+
+The same clean repair passes all **40/40** affected saved-view, search-scope,
+large-filter and large-sort UI regressions in 518.912 s. These include race-built
+browser harnesses, partial publication, late responses, source invalidation,
+worksheet isolation, native spill/row-map failures and preserved prior views.
+The existing native-linker LC_DYSYMTAB warning remains visible; test servers exit
+cleanly. Recorded worker PIDs and the inspected final sort server are gone.
+
+Per-run performance snapshots record Battery Power, 15% then 14%, discharging;
+the later shell observation reports AC Power, 12%, still discharging. No power
+settings change and no long C1/C10/X1/XM/XS matrix or physical desktop test starts.
+Sustained-power confirmation is still pending. Search-result reuse, all remaining
+fixture/routes/selectivities, exact resource/cancellation gates and authorized
+desktop acceptance remain outstanding: this is not completion of LQP-05 or the
+goal. The original 216/324 search/1%-filter and 12/108 sort histories are not
+retroactively assigned new reuse observations.
+
+A new independent production preview is ready at **http://127.0.0.1:50506**,
+PID 53622, with the exact clean repair binary hash above. API health and exact
+current HTML are verified; no visible browser opens. The earlier port-59266
+preview and user windows are untouched.
+
+```sh
+go test ./pkg/document -run '^TestLarge(Filter|WorkbookFilter|View|Sort|Search|Values)' -count=1
+go test -race -json ./pkg/document -run '^TestLarge(Filter|WorkbookFilter|View|Sort|Search|Values)' -count=1
+go test ./pkg/appserver -run '^TestLarge(Filter|View|Sort|Search|Values)' -count=1
+OPENCSV_TEST_MODE=background ALPHA_RUN=filter-reuse-clean npx playwright test --project=large-workflows-perf --grep 'C100 (path filter-one-percent|chooser filter-zero-percent) first use run [123]$|X250 chooser filter-one-percent first use run [123]$' --max-failures=1
+OPENCSV_TEST_MODE=background ALPHA_RUN=filter-reuse-regression npx playwright test --project=large-filter --project=large-sort --project=search-scope --project=saved-views --max-failures=1
+```

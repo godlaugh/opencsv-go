@@ -75,9 +75,21 @@ measurement and after cleanup. Thirteen helper tests and two short clean-candida
 UI checks pass; this does not expand the 216-case repeated slice. See the
 [environment checkpoint](large-file-workflows-verification.md#per-run-host-environment-observations).
 
-Next: run the remaining three XM worksheets in the matrix, then complete
-other filter selectivities, first matching pages, global sorts, windows/reuse and
-resource/lifecycle proof. The C1 chooser cleanup audit also shows why session
+Prepared-window/reuse checks expose and repair ordinary filtering's repeated
+full scan. Clean `72f2451` passes three fresh-session runs each of C100 path 1%,
+C100 chooser 0% and X250 chooser 1% filtering: identical-query first pages take
+47.0-66.2 ms, versus the original <200 ms gate, and nonempty prepared-window P95
+is at most 2.064 ms. Initial first-use limits remain unchanged and pass separately.
+Focused Go/HTTP/race tests, 22 Node tests and 40 affected UI regressions pass.
+This is a bounded current-view reuse checkpoint, not all of LQP-05. The current
+independent preview is **http://127.0.0.1:50506**; earlier previews are untouched.
+See the [filter reuse checkpoint](large-file-workflows-verification.md#completed-filter-reuse-three-run-checkpoint).
+
+Next: complete search-result reuse, the remaining three XM worksheets and other
+fixture/routes/selectivities, first matching pages, global sorts, windows/reuse
+and resource/lifecycle proof. Long matrices have not started while the host
+continues discharging and sustained-power confirmation is pending; low-load
+implementation/verification can continue. The C1 chooser cleanup audit also shows why session
 removal is not proof of worker/descriptor termination: 18 earliest snapshots
 retain an index file before later checks find empty storage. Dedicated close/
 cancellation timing remains required; this is not an established timeout failure
