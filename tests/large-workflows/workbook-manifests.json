@@ -205,5 +205,70 @@
         "sourceRowsSHA256": "2675e8786359ddc68b44b86770bd8a43005ee17f3c5efec1437eddb22bf2bd5a"
       }
     }
+  },
+  "XS": {
+    "manifest": {
+      "fixture": "XS",
+      "generator": "opencsv.shared-strings-workload",
+      "generatorVersion": 1,
+      "seed": 0,
+      "sourceBytes": 71424731,
+      "sourceSHA256": "bc71c2dac780c126e26fac7e9cb63778beb0ced6b3cdbbab60b141f506e2b4f0",
+      "sharedStrings": 2000000,
+      "sharedStringValueBytes": 62000000,
+      "sharedStringXMLBytes": 94000099,
+      "sheets": [
+        {
+          "name": "SharedStrings",
+          "path": "xl/worksheets/sheet1.xml",
+          "rows": 250000,
+          "columns": 24,
+          "storedCells": 6000024,
+          "decodedValueBytes": 148139087,
+          "decodedSHA256": "60f7d349e1fa4991d88ba74beec3de2be133b74edbfc498098be8f8aec653d6d",
+          "sharedStringsUsed": 1539595,
+          "sharedStringValueBytes": 47727445,
+          "xmlBytes": 262542840
+        }
+      ]
+    },
+    "actions": {
+      "open": {
+        "rows": 250001,
+        "sourceRowsSHA256": "b06593f927a5bcac8d696cf756da22e22ba10f8e03cf1c45efa495178a7cd28c"
+      },
+      "search-prefix": {
+        "rows": 1,
+        "sourceRowsSHA256": "7c9fa136d4413fa6173637e883b6998d32e1d675f88cddff9dcbcf331820f4b8"
+      },
+      "search-middle": {
+        "rows": 1,
+        "sourceRowsSHA256": "e013511c60ae2cf9eb9f1eddbe20d874e406295d88aff3cbd81cb0543e7495aa"
+      },
+      "search-tail": {
+        "rows": 1,
+        "sourceRowsSHA256": "1cef1c4a2eb08811302b1c02b23194de548e69707c9ab09327c8466eca64c41f"
+      },
+      "search-absent": {
+        "rows": 0,
+        "sourceRowsSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "search-many": {
+        "rows": 250000,
+        "sourceRowsSHA256": "7934dc2f6f99d0aa09c80db3ca1ed888dd75dfc6121bf7b1e63f75127cc69d48"
+      },
+      "filter": {
+        "rows": 2500,
+        "sourceRowsSHA256": "ab62eb29fc2fa3c30a8dff4ec49e877c0e8362963a8eb7b2d2099dfd31398c92"
+      },
+      "sort1": {
+        "rows": 250000,
+        "sourceRowsSHA256": "d7424ad622818e901cda5746678a96d333f220d0fea129ea66fb7c54739a4e73"
+      },
+      "sort3": {
+        "rows": 250000,
+        "sourceRowsSHA256": "0e9cc27ede68d272aa7603e514e16b4b1a0748f3c37792c77936198c5e606c26"
+      }
+    }
   }
 }

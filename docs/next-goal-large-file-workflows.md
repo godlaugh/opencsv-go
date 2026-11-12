@@ -32,6 +32,12 @@ retains the isolated experiment, earlier failures and complete timing boundaries
 Fresh CSV source-search/filter diagnostics also exist for C1/C10, including
 default all-column text search. Sorted-view scans, repeated browser/resource
 acceptance and the full XLSX matrix remain pending; no gate is accepted here.
+The original XS now has an independent full ZIP/XML oracle and frozen operation
+digests. Nine fresh backend open/search/filter/sort workloads pass complete result
+checks: previews 2.556-2.618 s, actions after preview 12.759-12.926 s, peak process
+RSS at most 131.125 MiB. These are baselines, not a parser optimization or formal
+acceptance. Repeated shared-string preparation between preview and indexing is
+confirmed as a next optimization candidate; X250/XM failures remain unchanged.
 Engine decision: after isolated C1/precision/spill/cancellation measurements,
 the user authorized internal DuckDB integration on 2026-11-11. See the verification
 ledger for timings, resource tradeoffs and still-pending product acceptance.

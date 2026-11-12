@@ -34,7 +34,7 @@ func main() {
 	xlsxPath := flag.String("xlsx", "", "XS workbook for streaming preview")
 	xlsxRows := flag.Int("xlsx-rows", 160, "XS rows to verify; zero scans the entire sheet")
 	workbookPath := flag.String("document-workbook", "", "fresh production XLSX workflow diagnostic")
-	workbookAction := flag.String("workbook-action", "open", "open, search-prefix/tail/many/absent, filter, sort1 or sort3")
+	workbookAction := flag.String("workbook-action", "open", "open, search-prefix/middle/tail/many/absent, filter, sort1 or sort3 (must have a frozen action oracle)")
 	workbookSheet := flag.Int("workbook-sheet", 0, "zero-based worksheet index")
 	workbookOracle := flag.String("workbook-oracle", "", "independent full-workbook oracle JSON")
 	workbookProfile := flag.String("workbook-cpu-profile", "", "optional CPU profile plus .allocs sidecar; not a natural timing run")

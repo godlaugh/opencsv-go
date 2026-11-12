@@ -52,6 +52,9 @@ type workbookOracle struct {
 
 // This diagnostic oracle is separate from the production key encoder and comparator.
 func workbookActionRows(shape workbookShape, action string) ([]int, error) {
+	if shape.Name == "XS" {
+		return xsActionRows(shape.Rows, xsStrings, action)
+	}
 	rows := make([]int, 0, shape.Rows+1)
 	for row := 0; row <= shape.Rows; row++ {
 		include := false
@@ -152,7 +155,7 @@ func documentWorkbook(ctx context.Context, path, oraclePath string, sheet int, a
 	if err := readProbeJSON(path+".manifest.json", &manifest); err != nil {
 		return nil, err
 	}
-	shape, err := workloadShape(manifest.Fixture)
+	shape, err := workbookProbeShape(manifest.Fixture)
 	if err != nil {
 		return nil, err
 	}
@@ -202,6 +205,7 @@ func documentWorkbook(ctx context.Context, path, oraclePath string, sheet int, a
 	started := time.Now()
 	var view *document.LargeViewStatus
 	var search *document.SearchStatus
+	var searchOptions document.FindOptions
 	var sortKeys []document.SortKey
 	firstMatchMs := float64(-1)
 	phase := ""
@@ -224,11 +228,10 @@ func documentWorkbook(ctx context.Context, path, oraclePath string, sheet int, a
 			if done && status.IndexedRows != shape.Rows+1 {
 				return nil, errors.New("incorrect prepared row count")
 			}
-		case "search-prefix", "search-tail", "search-many", "search-absent":
+		case "search-prefix", "search-middle", "search-tail", "search-many", "search-absent":
 			if search == nil {
-				column := 7
-				query := map[string]string{"search-prefix": "prefix-hit", "search-tail": "tail-hit", "search-many": "many-hit", "search-absent": "no-such-marker"}[action]
-				status, err := manager.StartLargeSearch(ctx, session.ID, session.LargeRead.Generation, document.FindOptions{Query: query, Column: &column, WholeCell: true, CaseSensitive: true, Scope: document.SearchSource})
+				searchOptions = workbookSearchOptions(shape, action)
+				status, err := manager.StartLargeSearch(ctx, session.ID, session.LargeRead.Generation, searchOptions)
 				if err != nil {
 					return nil, err
 				}
@@ -252,8 +255,7 @@ func documentWorkbook(ctx context.Context, path, oraclePath string, sheet int, a
 			}
 		case "filter":
 			if view == nil {
-				column := 1
-				status, err := manager.StartLargeFilter(ctx, session.ID, session.LargeRead.Generation, document.LargeFilterOptions{Mode: "values", Column: &column, Values: []string{"group_03"}})
+				status, err := manager.StartLargeFilter(ctx, session.ID, session.LargeRead.Generation, workbookFilterOptions(shape))
 				if err != nil {
 					return nil, err
 				}
@@ -278,6 +280,9 @@ func documentWorkbook(ctx context.Context, path, oraclePath string, sheet int, a
 				sortKeys = []document.SortKey{{Column: 0, Mode: document.SortNumber, Descending: true}}
 				if action == "sort3" {
 					sortKeys = []document.SortKey{{Column: 1, Mode: document.SortText}, {Column: 2, Mode: document.SortDate}, {Column: 7, Mode: document.SortText}}
+					if shape.Name == "XS" {
+						sortKeys = []document.SortKey{{Column: 2, Mode: document.SortDate}, {Column: 3, Mode: document.SortText}, {Column: 0, Mode: document.SortNumber, Descending: true}}
+					}
 				}
 				status, err = manager.StartLargeSort(ctx, session.ID, session.LargeRead.Generation, document.LargeSortOptions{Keys: sortKeys})
 			} else {
@@ -336,7 +341,7 @@ func documentWorkbook(ctx context.Context, path, oraclePath string, sheet int, a
 			return errors.New("incorrect cell count")
 		}
 		for column, value := range cells {
-			if value != workloadValue(shape, sheet, source, column) {
+			if value != workbookProbeValue(shape, sheet, source, column) {
 				return fmt.Errorf("cell %d:%d differs: %q", source, column, value)
 			}
 		}
@@ -398,7 +403,8 @@ func documentWorkbook(ctx context.Context, path, oraclePath string, sheet int, a
 				return nil, errors.New("search page count differs")
 			}
 			for index, match := range page.Matches {
-				if match.Row != rows[offset+index] || match.Col != 7 || match.ViewRow != nil {
+				if match.Row != rows[offset+index] || match.Col != *searchOptions.Column || match.ViewRow != nil ||
+					len(match.Ranges) != 1 || match.Ranges[0] != (document.TextRange{Start: 0, End: len(searchOptions.Query)}) {
 					return nil, fmt.Errorf("search coordinate differs: %+v", match)
 				}
 			}

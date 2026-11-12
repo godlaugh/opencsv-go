@@ -9,7 +9,7 @@ Baseline: `bbac755`. The user authorized this goal and progressive commits.
 
 | Checkpoint | Status | Remaining |
 | --- | --- | --- |
-| 1. Contracts, fixtures, feasibility | In progress | C1/C10/X250/X1/XM frozen; DuckDB foundation integrated; broader query, XS independent-reader and edge/format oracles remain |
+| 1. Contracts, fixtures, feasibility | In progress | C1/C10/X250/X1/XM/XS frozen with independent workbook readers; DuckDB foundation integrated; broader query and edge/format oracles remain |
 | 2. Unified fast opening | In progress | CSV ranges, streamed encoding/CR normalization and XLSX path/range/worksheet cache connected; format ambiguity/overrides, long records, legacy import routes and the full XLSX matrix remain |
 | 3. Search/filter | In progress | CSV/XLSX view/source search, contains/SQL/Builder filters and paged checklists connected; full format/workload/resource oracles remain |
 | 4. Global sort/composition | In progress | Native views, five explicit UI modes, bounded scans and combined saved views with inherited ties implemented; full workload correctness/performance acceptance remains |
@@ -2355,6 +2355,105 @@ resolved that environment restriction. Existing Darwin `LC_DYSYMTAB`, Node
 color and typeless-module warnings remain. No visible browser, screen control or
 formal 60 Hz acceptance was used. Complete XLSX performance, long-record support,
 the broader query/ingestion/resource matrix and final acceptance remain pending.
+
+## XS Independent Oracle And Fresh Workflows
+
+The original XS workbook is unchanged: 71,424,731 ZIP bytes, SHA-256
+`bc71c2dac780c126e26fac7e9cb63778beb0ced6b3cdbbab60b141f506e2b4f0`.
+`tests/large-workflows/verify-xs.py` now independently decodes it with Python's
+stdlib ZIP/XML reader, without importing application/generator code. It checks
+all 2,000,000 dictionary entries and all 250,001 rows / 6,000,024 cells through
+XML EOF, including types, exact references, coordinates and length-prefixed UTF-8
+digests. The first data row's second cell references shared-string index
+1,999,999. No smaller/repetitive substitute was generated for this evidence.
+
+The independent run took 23.948 s and produced `.cache/large-workflows/XS-oracle.json`
+and `XS.xlsx.manifest.json`. The complete decoded digest is
+`60f7d349e1fa4991d88ba74beec3de2be133b74edbfc498098be8f8aec653d6d`.
+Worksheet XML is 262,542,840 bytes, decoded values 148,139,087 bytes; shared-string
+XML is 94,000,099 bytes and all dictionary values total 62,000,000 bytes. The sheet
+references 1,539,595 distinct strings containing 47,727,445 decoded bytes, giving
+195,866,532 bytes for decoded sheet values plus referenced dictionary values.
+The oracle holds a bounded current XML row/entry and a 2,000,000-byte reference
+bitmap, not the complete decoded worksheet or dictionary strings.
+
+The frozen workbook manifest file now includes XS and nine independent action
+digests. The existing document-workbook diagnostic uses the normal bounded Open,
+search/filter/sort APIs for XS. It does not call `previewXS` or the isolated parser
+experiment. Workloads are fixed as follows:
+
+- Prefix/middle/tail: exact, case-sensitive searches in column 2, targeting source
+  rows 1, 125,000 and 250,000. Absent uses the same column and an absent marker.
+- Many: literal `shared-` search in column 2, matching all 250,000 data rows.
+  Every public 200-match page is checked for source/column coordinates, no false
+  view locator, exact highlight range, count and terminal empty page.
+- Filter: numeric source ID <= 2,500, selecting exactly 1% of data rows.
+- Sort1: numeric ID descending. Sort3: date column 3 ascending, text column 4
+  ascending, then numeric ID descending. All 250,000 final source coordinates
+  and 6,000,000 values are checked; this fixture is not a substitute for the
+  separate duplicate-key/tie-order fixtures.
+
+### Natural Backend Baseline
+
+Artifacts: `xs-workflow-{action}-1.json` for all nine actions below. Each uses a
+fresh process/document, with the action submitted immediately after its preview.
+The matrix ran serially, without profiling, concurrent tests or source edits.
+All 126 recorded source-file hashes per artifact match the retained code.
+
+| Action | Backend Preview s | Action After Preview s | Result Rows | Peak Process RSS MiB |
+| --- | --- | --- | --- | --- |
+| open (finish preparation) | 2.577 | 12.783 | 250,001 | 39.297 |
+| search-prefix | 2.578 | 12.785 | 1 | 34.703 |
+| search-middle | 2.556 | 12.759 | 1 | 34.141 |
+| search-tail | 2.574 | 12.870 | 1 | 34.375 |
+| search-absent | 2.596 | 12.824 | 0 | 34.875 |
+| search-many | 2.572 | 12.795 | 250,000 | 40.562 |
+| filter | 2.588 | 12.926 | 2,500 | 34.906 |
+| sort1 | 2.618 | 12.914 | 250,000 | 93.766 |
+| sort3 | 2.604 | 12.914 | 250,000 | 131.125 |
+
+For open, total time from API submission through complete preparation is 15.360 s,
+not 12.783 s. Preview is not a rendered/selectable first screen. Prefix and many
+first hits are visible to the API after 12.771 / 12.268 ms; the middle hit appears
+at 7.659 s and the tail at 12.870 s. Final counts require the complete scan.
+Open/filter/sort1/sort3 each also check 200 seeded 160-row windows, with P95
+0.189 / 0.215 / 0.186 / 0.329 ms. Full result oracles are outside action timing;
+the many-match public-page oracle takes 4.812 s. All source hashes match before
+and after every workflow.
+
+RSS sampling is valid throughout all runs, with maximum gap 35.249 ms. Maximum
+sampled scratch is 272,415,337 logical / 286,056,448 allocated bytes, with maximum
+sampling gap 255.543 ms. No native spill was sampled on these XS workloads; they
+do not prove the separate spill requirement. After every close, owned scratch
+files/bytes are zero and the empty per-run root is removed. Sampled peaks are
+lower bounds, not an exact instantaneous high-water guarantee.
+
+Focused mutation tests rehash altered test ZIPs, so they exercise content checks
+rather than merely the frozen source-hash guard. Wrong dictionary values,
+out-of-range references, missing rows, wrong coordinates, cells/rows outside the
+expected structure, duplicate parts and malformed XML tails are rejected. The
+full workflow test package passed (4.921 s), focused independent/frozen-oracle
+race tests passed (14.061 s), and vet/diff checks passed. The existing Darwin
+`LC_DYSYMTAB` warning remains. No production/UI code changed in this checkpoint;
+no new browser or real-display acceptance is claimed.
+
+Reproduce the independent oracle with new output paths, then use the existing
+runner, for example:
+
+```sh
+python3 -B tests/large-workflows/verify-xs.py .cache/large-workflows/XS.xlsx --output .cache/large-workflows/XS-oracle-rerun.json
+WORKFLOW_ENGINE=native WORKFLOW_RUN=xs-workflow-sort3-rerun node tests/large-workflows/run-probe.mjs -document-workbook .cache/large-workflows/XS.xlsx -workbook-oracle .cache/large-workflows/XS-oracle-rerun.json -workbook-action sort3
+```
+
+This closes the missing XS independent-reader/baseline slice, not any complete
+LQ/LQP gate. It is one natural backend run per workload, not three repeats, actual
+browser input, full-column/options/selectivity coverage, a combined UI workflow,
+small-tab/renderer resource evidence or 60 Hz acceptance. X250/XM's previously
+recorded threshold failures are unchanged. Review also confirms that
+`prepareWorkbookPreview` and `runWorkbookIndex` separately call `xlsx.OpenStream`,
+which rebuilds the shared-string table. Removing that duplicate work is a next
+production optimization candidate, requiring explicit source/reader/cache
+ownership and cancellation tests; it is not implemented or credited here.
 
 ## Environment and Pending Acceptance
 

@@ -205,12 +205,16 @@ print(json.dumps(result))`
 
 func TestFrozenWorkbookActionOracles(t *testing.T) {
 	fixtures, err := readFrozenWorkbooks()
-	if err != nil || len(fixtures) != 3 {
+	if err != nil || len(fixtures) != 4 {
 		t.Fatal(fixtures, err)
 	}
 	for name, fixture := range fixtures {
-		shape, err := workloadShape(name)
-		if err != nil || fixture.Manifest.Fixture != name || len(fixture.Manifest.Sheets) != len(shape.Sheets) || len(fixture.Actions) != 8 {
+		shape, err := workbookProbeShape(name)
+		actions := 8
+		if name == "XS" {
+			actions = 9
+		}
+		if err != nil || fixture.Manifest.Fixture != name || len(fixture.Manifest.Sheets) != len(shape.Sheets) || len(fixture.Actions) != actions {
 			t.Fatal("invalid frozen workload", name, err)
 		}
 		for action, expected := range fixture.Actions {
