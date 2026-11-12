@@ -222,10 +222,17 @@ func (expr literalExpr) eval(evalContext) (value, error) {
 }
 
 type identExpr struct {
-	name string
+	name   string
+	quoted bool
 }
 
 func (expr identExpr) eval(ctx evalContext) (value, error) {
+	if expr.quoted {
+		if index, ok := ctx.headers[strings.ToLower(expr.name)]; ok && index < len(ctx.record) {
+			return stringValue(ctx.record[index]), nil
+		}
+		return nullValue(), nil
+	}
 	return ctx.resolve(expr.name), nil
 }
 
@@ -1360,6 +1367,7 @@ type tokenKind int
 const (
 	tokenEOF tokenKind = iota
 	tokenIdentifier
+	tokenQuotedIdentifier
 	tokenString
 	tokenNumber
 	tokenOperator
@@ -1395,7 +1403,7 @@ func lex(source string) ([]token, error) {
 			if err != nil {
 				return nil, err
 			}
-			tokens = append(tokens, token{kind: tokenIdentifier, text: text})
+			tokens = append(tokens, token{kind: tokenQuotedIdentifier, text: text})
 			index = next
 			continue
 		}
@@ -1752,6 +1760,8 @@ func (parser *parser) parsePrimary() (expr, error) {
 			return nil, err
 		}
 		return literalExpr{value: value}, nil
+	case tokenQuotedIdentifier:
+		return identExpr{name: current.text, quoted: true}, nil
 	case tokenIdentifier:
 		lower := strings.ToLower(current.text)
 		if lower == "null" {

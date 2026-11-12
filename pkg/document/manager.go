@@ -205,11 +205,16 @@ func workbookInfo(sheets []xlsx.WorksheetInfo, selected xlsx.WorksheetInfo) *csv
 	return info
 }
 
-func writeImportedXLSXWorkingCopy(sourcePath string, records [][]string) (string, error) {
+func writeImportedXLSXWorkingCopy(sourcePath string, records [][]string) (_ string, err error) {
 	dir, err := os.MkdirTemp("", "opencsv-xlsx-*")
 	if err != nil {
 		return "", err
 	}
+	defer func() {
+		if err != nil {
+			_ = os.RemoveAll(dir)
+		}
+	}()
 	stem := strings.TrimSuffix(filepath.Base(sourcePath), filepath.Ext(sourcePath))
 	if stem == "" {
 		stem = "workbook"
@@ -225,7 +230,19 @@ func writeImportedXLSXWorkingCopy(sourcePath string, records [][]string) (string
 			EstimatedColumns: maxRecordWidth(records),
 		},
 	}
-	if _, err := csvcore.SaveRecords(workingPath, metadata, records, csvcore.SaveOptions{}); err != nil {
+	var output bytes.Buffer
+	for index, record := range records {
+		rowMetadata := metadata
+		if len(record) == 0 || (len(record) == 1 && record[0] == "") {
+			// A bare CSV newline is skipped by readers; retain the worksheet row.
+			record = []string{""}
+			rowMetadata.Dialect.QuoteMode = csvcore.QuoteModeAlways
+		}
+		if err := csvcore.WriteRecordUTF8(&output, rowMetadata, index, record); err != nil {
+			return "", err
+		}
+	}
+	if err := csvcore.AtomicWriteFile(workingPath, output.Bytes()); err != nil {
 		return "", err
 	}
 	return workingPath, nil

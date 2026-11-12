@@ -13324,15 +13324,15 @@ function conditionExpression(sourceCol, operator, value, valueInput = conditionV
     case "booleanFalse":
       return booleanConditionExpression(identifier, false);
     case "dateEquals":
-      return dateConditionExpression(identifier, "=", value, valueInput);
+      return dateConditionExpression(identifier, "=", value, valueInput, sqlite);
     case "dateBefore":
-      return dateConditionExpression(identifier, "<", value, valueInput);
+      return dateConditionExpression(identifier, "<", value, valueInput, sqlite);
     case "dateAfter":
-      return dateConditionExpression(identifier, ">", value, valueInput);
+      return dateConditionExpression(identifier, ">", value, valueInput, sqlite);
     case "dateOnOrBefore":
-      return dateConditionExpression(identifier, "<=", value, valueInput);
+      return dateConditionExpression(identifier, "<=", value, valueInput, sqlite);
     case "dateOnOrAfter":
-      return dateConditionExpression(identifier, ">=", value, valueInput);
+      return dateConditionExpression(identifier, ">=", value, valueInput, sqlite);
     case "gt":
       return comparisonConditionExpression(identifier, ">", value, sqlite);
     case "gte":
@@ -13436,14 +13436,16 @@ function escapeLikePatternLiteral(value) {
   return String(value).replace(/[!%_]/g, (char) => `!${char}`);
 }
 
-function dateConditionExpression(identifier, operator, value, valueInput) {
+function dateConditionExpression(identifier, operator, value, valueInput, sqlite = false) {
   const date = normalizedDateLiteral(value);
   if (!date) {
     status.textContent = t("condition.status.enterDate");
     valueInput.focus();
     return "";
   }
-  return `CAST(${identifier} AS date) ${operator} DATE '${date}'`;
+  if (sqlite) return `date(${identifier}) ${operator} '${date}'`;
+  const parsed = `TRY_CAST(${identifier} AS date)`;
+  return `(${parsed} IS NOT NULL AND ${parsed} ${operator} DATE '${date}')`;
 }
 
 function normalizedDateLiteral(value) {
@@ -20739,7 +20741,7 @@ async function applySavedSort(sortID) {
     }
     const id = documentId, activation = documentActivationVersion;
     const applied = await applyFilterRequest({ documentId: id, ...body }, savedSort.filter.display,
-      primaryVisibleCol, {}, { builderRows: savedSort.filter.builderRows });
+      primaryVisibleCol, {}, { builderRows: savedSort.filter.builderRows, reapplySort: false });
     if (!applied || documentId !== id || documentActivationVersion !== activation) return;
     setActiveFilter(savedSort.filter);
   }
@@ -21158,6 +21160,8 @@ async function applyFilterRequest(body, label, preserveCol = selected.col, statu
   if (largeRead) return applyLargeFilterRequest(body, label, preserveCol, descriptorOptions);
   if (!ensureWholeDocumentAccess()) return false;
   const activation = documentActivationVersion;
+  const retainedKeys = descriptorOptions.reapplySort === false ? [] : sortKeys.map(key => ({ ...key }));
+  const retainedStable = sortStable;
   const { mode, ...valueRequest } = body;
   const response = await fetch(body.mode === "values" ? "/api/filter-values" : "/api/filter", {
     method: "POST",
@@ -21193,7 +21197,10 @@ async function applyFilterRequest(body, label, preserveCol = selected.col, statu
   syncTotalRows();
   windowStart = 0;
   windowEnd = 0;
-  await maybeLoadWindow(0);
+  if (retainedKeys.length) {
+    if (!await applySortKeys(retainedKeys, selected.col, "", { stable: retainedStable, recordUndo: false })) return false;
+  } else await maybeLoadWindow(0);
+  if (body.documentId !== documentId || activation !== documentActivationVersion) return false;
   const count = sourceRowCount.toLocaleString(localeLanguageTag());
   status.textContent = statusKeys.matched
     ? tf(statusKeys.matched, { count, ...(statusKeys.values || {}) })
@@ -23404,7 +23411,7 @@ async function restoreViewSnapshot(snapshot) {
       "Restored filter",
       preserveCol >= 0 ? preserveCol : selected.col,
       {},
-      { preserveSortHistory: true },
+      { preserveSortHistory: true, reapplySort: false },
     );
     if (filterRestored) {
       setActiveFilter(snapshot.filter);

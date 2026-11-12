@@ -131,16 +131,9 @@ func openStream(ctx context.Context, source io.ReaderAt, size int64, cacheRoot s
 	if err != nil {
 		return nil, err
 	}
-	if data := metadata["xl/workbook.xml"]; len(data) > 0 {
-		var properties struct {
-			Properties struct {
-				Date1904 bool `xml:"date1904,attr"`
-			} `xml:"workbookPr"`
-		}
-		if err = xml.Unmarshal(data, &properties); err != nil {
-			return nil, err
-		}
-		book.date1904 = properties.Properties.Date1904
+	book.date1904, err = workbookDate1904(metadata["xl/workbook.xml"])
+	if err != nil {
+		return nil, err
 	}
 	if part := book.parts["xl/sharedStrings.xml"]; part != nil {
 		book.shared, err = buildSharedStrings(ctx, part, cacheRoot, wrap)
@@ -329,12 +322,7 @@ func (book *StreamWorkbook) readCell(decoder *xml.Decoder, start xml.StartElemen
 					text, err := book.shared.get(index)
 					return text, false, err
 				}
-				if book.date1904 && dateLikeStyle(book.styles, style) && typeName != "str" && typeName != "inlineStr" && typeName != "b" && typeName != "e" {
-					if text, ok := formatExcelDateSerialEpoch(raw.String(), book.styles[style], true); ok {
-						return text, false, nil
-					}
-				}
-				return cellValue(typeName, raw.String(), inline.String(), nil, book.styles, style), false, nil
+				return cellValue(typeName, raw.String(), inline.String(), nil, book.styles, style, book.date1904), false, nil
 			}
 		}
 	}

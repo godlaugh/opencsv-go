@@ -19,7 +19,7 @@ merely because an older ledger paragraph still says they were pending.
 | FC-01 | Functional checkpoint covered | The selected-value UI now uses the exact-view cell reference, reads the captured literal in bounded byte pages, and persists complete recent/saved/combined conditions in IndexedDB. Large replays use sealed purpose-specific block uploads, not larger filter requests. UTF-8/UTF-16/XLSX browser cases cover complete results, export/import, server restart/reopen, storage failure/retry and unchanged sources. Migration/concurrent writes and capture/transport cancellation have coverage. Retain these tests in FC-05; this is not resource or formal gate acceptance. |
 | FC-02 | Functional checkpoint covered | Both XLSX decoders preserve missing formula results as blanks, separately count unavailable caches and retain real zero/FALSE/empty-string results. The localized source-sheet notice distinguishes partial/final counts and clears on sheet/tab/source invalidation. Small/large path/chooser cases cover preview, complete window/filter results, search, sorting, page-only copy, retry and generation isolation. No formulas are calculated. Retain these cases in FC-05; this is not formal gate acceptance. |
 | FC-03 | Targeted coverage audit open | Enumerate the declared search options on CSV and XLSX in source and filtered/sorted views: case, whole cell, regex, column scope, Chinese, beginning/middle/tail/absent, complete match locators/highlights and navigation beyond 10,000. Existing CSV paging and workbook regex/scope tests are not the complete cross-format option matrix. Add only missing combinations that protect distinct behavior. |
-| FC-04 | Targeted coverage audit open | Blank/zero/missing-formula full-result checks now cover small/large CSV/XLSX. Still audit date/numeric nested predicates, 0%/100%, high-cardinality checklist replacement, custom formats, error/boolean/rich strings and sparse/merged cells through document/UI routes. Source inspection found `date1904` consumed by the streaming decoder but not the small decoder; add an ordinary small/large 1900/1904 parity reproducer before closing this item. Existing streaming-reader tests alone are insufficient. |
+| FC-04 | Targeted coverage audit open | Complete small/large CSV/XLSX results now cover blank/zero/formula caches, nested date/numeric predicates, 0%/100%, paged checklist replacement, error/boolean/rich strings and sparse/merged coordinates. Ordinary 1900/1904 path/chooser parity is fixed and tested. Standard/custom datetime and quoted numeric formats are covered; month-only, elapsed-time and conditional format classification still require an explicit audit before closing this item. |
 | FC-05 | Candidate not frozen | After FC-01/02 and affected tests are complete, identify one functional candidate and validate the ordinary path/chooser C1/C10/X1/every-XM composition against it. Reconcile the existing English/Chinese, system/light/dark, narrow/desktop and small-file regressions, plus blocked/queued/late work and source-version protections. The historical eight-pair composition aggregate spans pre/post-fix implementations and is not this candidate. |
 
 The five-cycle/restart query-resource matrix, continuous server/renderer RSS,
@@ -41,7 +41,7 @@ Paths are relative to the repository root. No LQ/LQP gate is marked passed.
 | LQ-04 Filters | `pkg/document/large_view_test.go`, `large_values_test.go`, `large_csv_test.go`, `large_filter_cell_test.go`; `tests/ui/large-filter.spec.mjs`, `long-display.spec.mjs`. Full mapped row checks, nested predicates, blanks, paged distinct values, complete selected-cell literals, cancellation and replacement have coverage. | FC-04 and FC-05 candidate reconciliation. |
 | LQ-05 Global stable sorting | `pkg/document/large_sort_test.go`, `sort_replay_test.go`; `pkg/queryview/key_test.go`, `sqlite_test.go`, `storage_test.go`; `tests/ui/sort-modes.spec.mjs`, `large-sort.spec.mjs`. Independent rank/full-order oracles cover precision, typed modes, ties and both directions; native spill and restricted complete-key recovery are tested. | FC-05 affected regression/candidate evidence. Do not replace complete order checks with head/tail samples. |
 | LQ-06 Composition and replay | `tests/ui/large-composition.spec.mjs`, `saved-views.spec.mjs`, `encoded-csv.spec.mjs`, `long-display.spec.mjs`; `tests/large-workflows/composition-oracle.mjs`. Historical eight path/chooser pairs check 72 complete result sets across C1/C10/X1/all XM sheets. Oversized literal browser persistence/restart replay has a separate fresh functional checkpoint. | FC-05 single-candidate composition. Page-only clipboard capture is not system clipboard acceptance. |
-| LQ-07 XLSX semantics | `pkg/xlsx/stream_test.go`, `shared_pages_test.go`, `xlsx_test.go`, `formula_cache_test.go`; `pkg/document/large_workbook_test.go`, `large_workbook_handoff_test.go`; `tests/large-workflows/formula-fixture_test.go`; `tests/ui/workflows.spec.mjs`, `large-filter.spec.mjs`, `large-sort.spec.mjs`, `formula-cache.spec.mjs`. Selected-sheet streaming, rich/shared/inline values, sparse coordinates, dates, unavailable formula presentation and generation isolation have coverage. | FC-04 and FC-05; in particular ordinary small/large 1904 parity remains open. |
+| LQ-07 XLSX semantics | `pkg/xlsx/stream_test.go`, `shared_pages_test.go`, `xlsx_test.go`, `formula_cache_test.go`, `semantics_test.go`; `pkg/document/large_workbook_test.go`, `large_workbook_handoff_test.go`, `workbook_sparse_test.go`; `tests/large-workflows/formula-fixture_test.go`, `semantics-fixture_test.go`; `tests/ui/workflows.spec.mjs`, `large-filter.spec.mjs`, `large-sort.spec.mjs`, `formula-cache.spec.mjs`, `workbook-semantics.spec.mjs`. Selected-sheet decoding, rich/shared/inline values, sparse coordinates, both date epochs, unavailable formula presentation and generation isolation have coverage. | Remaining FC-04 format classification and FC-05 candidate reconciliation. |
 | LQ-08 Cancellation/retry | `pkg/document/large_read_test.go`, `large_search_mapped_test.go`, `large_view_test.go`, `large_sort_test.go`, `large_filter_cell_test.go`; `pkg/appserver/large_read_disconnect_test.go`; `tests/ui/large-read-lifecycle.spec.mjs`, `large-filter.spec.mjs`, `large-sort.spec.mjs`, `large-views.test.mjs`, `query-transport.test.mjs`. Blocked readers, queued native jobs, retry, sort retained views, capture/transfer cancellation, tab/close and late responses have coverage. | FC-05 regression reconciliation. Resource high-water/long-run proof is separate. |
 | LQ-09 Source/version protection | `pkg/document/large_read_test.go`, `large_csv_test.go`, `large_workbook_handoff_test.go`, `large_filter_cell_test.go`; `pkg/appserver/range_source_test.go`, `query_options_test.go`; stale/late browser cases, immutable complete-literal replay and composition source hashes. | FC-05 affected verification. |
 | LQ-10 Bounded ownership/recovery | `pkg/csvcore/row_store_test.go`, `paged_offsets_test.go`; `pkg/xlsx/stream_storage_test.go`; `pkg/queryview/storage_test.go`; `tests/ui/large-read-lifecycle.spec.mjs`, native-spill and long-condition storage/browser cases. Partial writes, permission/quota faults, retry, previous-view retention and owned cleanup have checkpoint evidence. | Full five-cycle/restart query-resource proof and LQP-07/08 remain open; configured buffers are not RSS measurements. |
@@ -126,3 +126,27 @@ reveal and UTF-8/UTF-16 beyond-prefix fragments protect both behaviors.
 
 Phase-1 exit is **not met**. FC-03/04 audits and FC-05's frozen single-candidate
 composition remain open. No LQ/LQP or desktop/resource gate is accepted here.
+
+## Workbook Value Parity Checkpoint
+
+Ordinary small and large XLSX routes now agree on 1900/1904 dates, custom datetime
+values, builtin times, raw numeric precision, booleans/errors and rich strings
+without phonetic annotation text. Sparse worksheet rows survive the small-file
+working-copy conversion, edit and save without shifting source coordinates.
+Sheet discovery/decoding no longer inflates unselected worksheets or media.
+The 320-row semantic fixture deliberately has an unreadable unselected part;
+opening Data succeeds, selecting that part fails without replacing the view.
+
+The matching CSV oracle and all eight XLSX size/epoch/open-route combinations
+check full source values and row IDs, nested date/numeric/boolean predicates,
+stable date ordering, search/copy coordinates, zero/all matches and sheet changes.
+Large checklist selections span distinct-value pages and a search replacement.
+Quoted SQL identifiers no longer become reserved words or positional aliases.
+Date Builder comparisons exclude blank/invalid dates, and ordinary small filter
+replacement reapplies its active keys without inheriting unrelated saved-view
+sort ties. No sort history or SQL Console capability is silently substituted for
+the full-source filter/sort contract.
+
+FC-04 remains open for month-only/elapsed/conditional format classification;
+FC-03's declared option matrix and FC-05's frozen composition are also open.
+No formal LQ/LQP, resource, three-repeat performance or desktop gate is accepted.

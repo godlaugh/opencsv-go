@@ -94,6 +94,19 @@ from contaminating later cases. These scripts being present is not a passing run
 
 ## Large-File Lifecycle
 
+Workbook value parity and query composition have a headless regression:
+
+```sh
+OPENCSV_TEST_MODE=background ALPHA_RUN=workbook-semantics npx playwright test --project=workbook-semantics --project=saved-views --project=sort-modes
+```
+
+The semantic fixture checks both Excel epochs through ordinary small/large path
+and chooser opens, complete row IDs/values, sparse/merged cells, rich strings,
+date/numeric predicates, stable ordering, paged checklist replacement and failed
+sheet isolation. Date Builder SQL handoff and saved-view tie isolation protect
+affected small-file paths. Padding selects a route, not a performance workload;
+copy capture is page-only and never accesses the system clipboard.
+
 Formula-cache availability and blank-versus-zero query semantics have a headless
 regression through ordinary small/large XLSX path and chooser opens:
 

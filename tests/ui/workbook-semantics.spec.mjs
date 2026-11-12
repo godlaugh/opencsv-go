@@ -1,0 +1,251 @@
+import { test, expect, fixture, openFile, command, snapshot, clickControl, populatedPixels, apiRows } from './helpers.mjs';
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { mkdir, readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+
+const headers = ['id', 'date', 'amount', 'name', 'flag', 'error', 'cached', 'missing', 'merged', 'sparse', 'time', 'custom', 'number', 'iso'];
+const sources = Array.from({ length: 320 }, (_, i) => i + 1);
+const hash = data => createHash('sha256').update(data).digest('hex');
+const identity = view => Object.fromEntries(['documentId', 'generation', 'worksheet', 'viewVersion', 'jobId'].map(key => [key, view[key]]));
+
+function record(source) {
+  if (source === 2) return Array(14).fill('');
+  // Calendar arithmetic is independent of Excel serials and the production decoder.
+  const date = new Date(Date.UTC(2011, 6, 5 + (source - 1) % 10)).toISOString().slice(0, 10);
+  return [String(source), date, `${source % 7 - 3}.25`, source % 2 ? '\u4e2d\u6587 name' : 'Tokyo city',
+    source % 2 ? 'FALSE' : 'TRUE', source % 7 ? 'ok' : '#N/A', String(source + 1), source % 13 ? 'present' : '',
+    source === 1 ? 'merged' : '', source > 1 && source % 2 ? 'stored' : '', '12:00:00', `${date} 12:00:00`, '0.125', '2011-07-05T01:02:03Z'];
+}
+
+test('date Builder conditions exclude invalid values and retain SQL handoff parity', async ({ page, request }, info) => {
+  const data = 'id,date\n1,\n2,invalid\n3,2011-07-04\n4,2011-07-05\n5,2011-07-06\n6, \n';
+  const path = await fixture(info, 'date-predicates.csv', data);
+  await page.goto('/');
+  await openFile(page, path);
+  for (const [operator, ids] of [['dateEquals', ['4']], ['dateBefore', ['3']], ['dateAfter', ['5']],
+    ['dateOnOrBefore', ['3', '4']], ['dateOnOrAfter', ['4', '5']]]) {
+    await page.locator('#filterBuilderButton').click();
+    await page.locator('#conditionColumn').selectOption('1');
+    await page.locator('#conditionOperator').selectOption(operator);
+    await page.locator('#conditionValue').fill('2011-07-05');
+    await changeFilter(page, () => page.locator('#applyConditionButton').click());
+    await expect.poll(async () => (await apiRows(page, request)).map(row => row[0])).toEqual(ids);
+    await command(page, 'view.openFilterInSQL');
+    await expect(page.locator('#sqlInput')).toHaveValue(/date\("date"\)/);
+    const sql = page.waitForResponse(response => new URL(response.url()).pathname === '/api/sql');
+    await page.locator('#runSqlButton').click();
+    expect((await sql).ok()).toBe(true);
+    await expect(page.locator('#sqlResult tbody tr')).toHaveCount(ids.length);
+    await expect(page.locator('#sqlResult tbody tr td:first-child')).toHaveText(ids);
+    await clickControl(page, '#gridTabButton');
+  }
+  expect(await readFile(path, 'utf8')).toBe(data);
+});
+
+function ordered(input, descending = false) {
+  return [...input].sort((a, b) => {
+    const left = record(a)[1], right = record(b)[1];
+    if (!left || !right) return Number(!left) - Number(!right) || a - b;
+    const compare = left < right ? -1 : left > right ? 1 : 0;
+    return (descending ? -compare : compare) || a - b;
+  });
+}
+
+async function openColumn(page, column) {
+  const before = await snapshot(page);
+  if (before.scrollX) {
+    await page.locator('#grid').hover();
+    await page.mouse.wheel(-before.scrollX, 0);
+    await expect.poll(async () => (await snapshot(page)).scrollX).toBe(0);
+  }
+  const state = await snapshot(page);
+  const x = state.rowNumberWidth + state.columns.slice(0, column + 1).reduce((sum, item) => sum + item.width, 0) - 15 - state.scrollX;
+  await page.locator('#grid').click({ position: { x, y: 20 } });
+  await expect(page.locator('#columnMenu')).toBeVisible();
+}
+
+async function assertRows(page, request, expected, csvPadding) {
+  await expect.poll(async () => (await snapshot(page)).sourceRowCount).toBe(expected.length);
+  const state = await snapshot(page);
+  if (state.largeRead) {
+    if (state.viewMapped) await expect(page.locator('body')).toHaveAttribute('data-large-view-final', 'true');
+    else expect(state.largeRead.totalRowsFinal).toBe(true);
+  }
+  for (let start = 0; start < Math.max(1, expected.length); start += 32) {
+    const response = state.largeRead
+      ? await request.post('/api/view/window', { data: { ...identity(state.largeView), start, count: 32 } })
+      : await request.get(`/api/window?id=${state.documentId}&start=${start + (state.viewMapped ? 0 : 1)}&count=32`);
+    expect(response.ok(), await response.text()).toBe(true);
+    const window = await response.json(), ids = expected.slice(start, start + 32);
+    expect(window.sourceRows || []).toEqual(ids);
+    const width = csvPadding === undefined ? 14 : 15;
+    for (const row of window.rows) expect(row?.length || 0).toBeLessThanOrEqual(width);
+    expect(window.rows.map(row => Array.from({ length: width }, (_, column) => row?.[column] ?? '')))
+      .toEqual(ids.map(id => csvPadding === undefined ? record(id) : [...record(id), csvPadding]));
+  }
+}
+
+async function changeFilter(page, action) {
+  const before = await snapshot(page);
+  const retainedSorts = Number(await page.locator('body').getAttribute('data-sort-key-count'));
+  const sorted = !before.largeRead && retainedSorts
+    ? page.waitForResponse(response => new URL(response.url()).pathname === '/api/sort') : null;
+  const paths = before.largeRead ? ['/api/filter/start', '/api/sort/start'] : ['/api/filter', '/api/filter-values'];
+  const response = page.waitForResponse(response => paths.includes(new URL(response.url()).pathname));
+  await action();
+  const reply = await response;
+  expect(reply.ok(), await reply.text()).toBe(true);
+  await expect.poll(async () => (await snapshot(page)).viewMapped).toBe(true);
+  if (before.largeRead) {
+    await expect.poll(async () => (await snapshot(page)).largeView?.viewVersion).toBeGreaterThan(before.largeView.viewVersion);
+    await expect(page.locator('body')).toHaveAttribute('data-large-view-state', 'ready');
+  } else if (sorted) {
+    const reply = await sorted;
+    expect(reply.ok(), await reply.text()).toBe(true);
+    await expect(page.locator('body')).toHaveAttribute('data-sort-key-count', String(retainedSorts));
+  }
+}
+
+const variants = ['small-csv', 'large-csv', ...['small', 'large'].flatMap(size => ['1900', '1904'].flatMap(epoch => ['path', 'chooser'].map(method => `${size}-${epoch}-${method}`)))];
+for (const variant of variants) {
+test(`${variant} preserves worksheet values through nested predicates and stable date sorting`, async ({ page, request }, info) => {
+  const large = variant.startsWith('large'), workbook = !variant.endsWith('csv');
+  const chooser = variant.endsWith('chooser'), epoch1904 = variant.includes('1904');
+  const csvPadding = workbook ? undefined : large ? 'p'.repeat(40000) : 'payload';
+  let path;
+  if (workbook) {
+    await mkdir(info.outputDir, { recursive: true });
+    path = info.outputPath('semantics.xlsx');
+    execFileSync('go', ['run', './tests/large-workflows', '-generate-workbook-ui', path,
+      '-workbook-ui-semantics', `${large ? 'large' : 'small'}-${epoch1904 ? '1904' : '1900'}`], {
+      env: { ...process.env, GOCACHE: resolve('.cache/go-build') },
+    });
+  } else {
+    path = await fixture(info, 'semantics.csv', [...headers, 'payload'].join(',') + '\n' + sources.map(id => [...record(id), csvPadding].join(',')).join('\n'));
+  }
+  const beforeHash = hash(await readFile(path));
+  await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+    writeText: async value => { globalThis.copied = value; },
+    write: async items => { globalThis.copied = await (await items[0].getType('text/plain')).text(); },
+  } }));
+  await page.emulateMedia({ colorScheme: chooser ? 'dark' : 'light' });
+  await page.goto('/');
+  if (chooser) {
+    await clickControl(page, '#settingsTabButton');
+    await page.locator('#localeSelect').selectOption('zh-cn');
+    await clickControl(page, '#gridTabButton');
+    await page.keyboard.press('ControlOrMeta+o');
+    await page.locator('#fileInput').setInputFiles(path);
+    await expect.poll(async () => (await snapshot(page)).documentId).toBeTruthy();
+  } else await openFile(page, path);
+  expect(Boolean((await snapshot(page)).largeRead)).toBe(large);
+  if (large) await expect.poll(async () => (await snapshot(page)).largeRead?.state).toBe('ready');
+  await assertRows(page, request, sources, csvPadding);
+  if (workbook) await expect(page.locator('#workbookNotice')).toContainText(chooser ? '24 \u4e2a' : '24 formula');
+  await page.keyboard.press('ControlOrMeta+f');
+  await page.locator('#findWholeButton').click();
+  for (const [query, count] of [['2011-07-05', 32], ['Tokyo city', 159], ['#N/A', 45], ['annotation-only', 0]]) {
+    await page.locator('#commandInput').fill(query);
+    await page.locator('#commandInput').press('Enter');
+    await expect(page.locator('#findMatchCount')).toHaveText(count ? `1/${count}` : '0/0');
+  }
+  await page.locator('#filterBuilderButton').click();
+  await page.locator('#conditionColumn').selectOption('1');
+  await page.locator('#conditionOperator').selectOption('dateOnOrAfter');
+  await page.locator('#conditionValue').fill('2011-07-10');
+  await page.locator('#conditionPrimaryOpenGroup').selectOption('1');
+  for (const [column, operator, value, join, start, end] of [
+    ['1', 'dateOnOrBefore', '2011-07-12', 'AND', '0', '1'],
+    ['2', 'gt', '1', 'OR', '1', '0'], ['4', 'booleanTrue', '', 'AND', '0', '1'],
+  ]) {
+    await page.locator('#addConditionButton').click();
+    const row = page.locator('.condition-row-extra').last();
+    for (const [field, option] of Object.entries({ column, operator, join, groupStart: start, groupEnd: end }))
+      await row.locator(`[data-condition-field="${field}"]`).selectOption(option);
+    if (value) await row.locator('[data-condition-field="value"]').fill(value);
+  }
+  await changeFilter(page, () => page.locator('#applyConditionButton').click());
+  const filtered = sources.filter(id => {
+    const row = record(id);
+    return (row[1] >= '2011-07-10' && row[1] <= '2011-07-12') || (Number(row[2]) > 1 && row[4] === 'TRUE');
+  });
+  await assertRows(page, request, filtered, csvPadding);
+  for (const descending of [true, false]) {
+    const before = await snapshot(page);
+    await openColumn(page, 1);
+    await page.locator('#columnSortMode').selectOption('date');
+    const response = page.waitForResponse(r => new URL(r.url()).pathname === (large ? '/api/sort/start' : '/api/sort'));
+    await page.locator(descending ? '#columnSortDesc' : '#columnSortAsc').click();
+    expect((await response).ok()).toBe(true);
+    if (large) {
+      await expect.poll(async () => (await snapshot(page)).largeView?.viewVersion).toBeGreaterThan(before.largeView.viewVersion);
+      await expect(page.locator('body')).toHaveAttribute('data-large-sort-state', 'ready');
+    }
+    await assertRows(page, request, ordered(filtered, descending), csvPadding);
+  }
+  const sorted = ordered(filtered), matches = sorted.filter(id => record(id)[3] === '\u4e2d\u6587 name');
+  await page.locator('#commandInput').fill('\u4e2d\u6587 name');
+  await page.locator('#commandInput').press('Enter');
+  await expect(page.locator('#findMatchCount')).toHaveText(`1/${matches.length}`);
+  await page.locator('#findPrevButton').click();
+  const tail = matches.at(-1), ordinal = sorted.indexOf(tail);
+  await expect.poll(async () => (await snapshot(page)).selected.row).toBe(ordinal);
+  await expect.poll(async () => (await snapshot(page, [ordinal])).records[0].source).toBe(tail);
+  await expect(page.locator('body')).toHaveAttribute('data-find-highlight', `${ordinal}:3:0-7`);
+  await command(page, 'edit.copyRowCsv');
+  const copied = csvPadding === undefined ? record(tail) : [...record(tail), csvPadding];
+  await expect.poll(() => page.evaluate(() => globalThis.copied)).toBe(copied.join(',') + (large ? '' : '\n'));
+  if (workbook && epoch1904) {
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      expect(await populatedPixels(page)).toBeGreaterThan(10);
+      await page.screenshot({ path: info.outputPath(`semantics-${width}.png`) });
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
+  }
+  for (const [query, expected] of [['where 0 = 1', []], ['where 1 = 1', ordered(sources)]]) {
+    await changeFilter(page, async () => {
+      await page.locator('#commandInput').fill(query);
+      await clickControl(page, '#filterButton');
+    });
+    await assertRows(page, request, expected, csvPadding);
+  }
+  await command(page, 'view.clear');
+  await expect.poll(async () => (await snapshot(page)).viewMapped).toBe(false);
+  await assertRows(page, request, sources, csvPadding);
+  let retained = sources;
+  if (large) {
+    await openColumn(page, 0);
+    await expect(page.locator('body')).toHaveAttribute('data-column-values-state', 'ready');
+    await expect(page.locator('body')).toHaveAttribute('data-column-values-distinct', '320');
+    await expect(page.locator('#columnMenuValues input')).toHaveCount(100);
+    await page.locator('#columnMenuValues input[value="1"]').check();
+    await page.locator('#largeValuesNext').click();
+    await page.locator('#columnMenuValues input[value="150"]').check();
+    await page.locator('#largeValuesQuery').fill('319');
+    await expect(page.locator('#columnMenuValues input')).toHaveCount(1);
+    await page.locator('#columnMenuValues input[value="319"]').check();
+    await changeFilter(page, () => page.locator('#columnApplyValues').click());
+    retained = [1, 150, 319];
+    await assertRows(page, request, retained, csvPadding);
+  }
+  if (workbook) {
+    const failed = page.waitForResponse(r => new URL(r.url()).pathname === (large ? '/api/worksheet' : '/api/open'));
+    await page.locator('#workbookSheetSelect').selectOption('3');
+    expect((await failed).ok()).toBe(false);
+    await expect(page.locator('body')).toHaveAttribute('data-workbook-sheet', 'Data');
+    await assertRows(page, request, retained, csvPadding);
+    await page.locator('#workbookSheetSelect').selectOption('2');
+    await expect(page.locator('body')).toHaveAttribute('data-workbook-sheet', 'Other');
+    await expect.poll(async () => (await snapshot(page, [0])).records[0].values?.slice(0, 4))
+      .toEqual(['900', epoch1904 ? '1904-01-01' : '1900-01-01', '', 'Other']);
+    await expect(page.locator('#workbookNotice')).toBeHidden();
+    await page.locator('#workbookSheetSelect').selectOption('1');
+    await expect(page.locator('body')).toHaveAttribute('data-workbook-sheet', 'Data');
+    if (large) await expect.poll(async () => (await snapshot(page)).largeRead?.state).toBe('ready');
+    await assertRows(page, request, sources, csvPadding);
+  }
+  expect(hash(await readFile(path))).toBe(beforeHash);
+});
+}

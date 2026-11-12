@@ -53,7 +53,7 @@ func DecodeWorkbookWithOptions(data []byte, options DecodeOptions) ([][]string, 
 	if err != nil {
 		return nil, nil, WorksheetInfo{}, err
 	}
-	entries, err := zipEntries(reader)
+	entries, err := zipEntries(reader, "xl/workbook.xml", "xl/_rels/workbook.xml.rels")
 	if err != nil {
 		return nil, nil, WorksheetInfo{}, err
 	}
@@ -62,6 +62,14 @@ func DecodeWorkbookWithOptions(data []byte, options DecodeOptions) ([][]string, 
 		return nil, nil, WorksheetInfo{}, err
 	}
 	selected, err := selectWorksheet(sheets, options)
+	if err != nil {
+		return nil, nil, WorksheetInfo{}, err
+	}
+	date1904, err := workbookDate1904(entries["xl/workbook.xml"])
+	if err != nil {
+		return nil, nil, WorksheetInfo{}, err
+	}
+	entries, err = zipEntries(reader, selected.Path, "xl/sharedStrings.xml", "xl/styles.xml")
 	if err != nil {
 		return nil, nil, WorksheetInfo{}, err
 	}
@@ -77,7 +85,7 @@ func DecodeWorkbookWithOptions(data []byte, options DecodeOptions) ([][]string, 
 	if !ok {
 		return nil, nil, WorksheetInfo{}, fmt.Errorf("worksheet %q not found", selected.Path)
 	}
-	records, missing, err := parseSheet(sheet, sharedStrings, styles)
+	records, missing, err := parseSheet(sheet, sharedStrings, styles, date1904)
 	if err != nil {
 		return nil, nil, WorksheetInfo{}, err
 	}
@@ -90,16 +98,28 @@ func WorkbookSheets(data []byte) ([]WorksheetInfo, error) {
 	if err != nil {
 		return nil, err
 	}
-	entries, err := zipEntries(reader)
+	entries, err := zipEntries(reader, "xl/workbook.xml", "xl/_rels/workbook.xml.rels")
 	if err != nil {
 		return nil, err
 	}
 	return workbookSheets(entries)
 }
 
-func zipEntries(reader *zip.Reader) (map[string][]byte, error) {
+// Unrequested parts retain directory-only placeholders for worksheet discovery.
+func zipEntries(reader *zip.Reader, names ...string) (map[string][]byte, error) {
+	wanted := make(map[string]bool, len(names))
+	for _, name := range names {
+		wanted[name] = true
+	}
 	entries := make(map[string][]byte, len(reader.File))
 	for _, file := range reader.File {
+		if _, exists := entries[file.Name]; exists {
+			return nil, fmt.Errorf("duplicate XLSX part %q", file.Name)
+		}
+		entries[file.Name] = nil
+		if !wanted[file.Name] {
+			continue
+		}
 		handle, err := file.Open()
 		if err != nil {
 			return nil, err
@@ -112,6 +132,19 @@ func zipEntries(reader *zip.Reader) (map[string][]byte, error) {
 		entries[file.Name] = body
 	}
 	return entries, nil
+}
+
+func workbookDate1904(data []byte) (bool, error) {
+	if len(data) == 0 {
+		return false, nil
+	}
+	var workbook struct {
+		Properties struct {
+			Date1904 bool `xml:"date1904,attr"`
+		} `xml:"workbookPr"`
+	}
+	err := xml.Unmarshal(data, &workbook)
+	return workbook.Properties.Date1904, err
 }
 
 func firstWorksheetPath(entries map[string][]byte) (string, error) {
@@ -281,6 +314,7 @@ func parseSharedStrings(data []byte) ([]string, error) {
 	var builder strings.Builder
 	inSI := false
 	inText := false
+	phonetic := false
 	for {
 		token, err := decoder.Token()
 		if errors.Is(err, io.EOF) {
@@ -295,11 +329,15 @@ func parseSharedStrings(data []byte) ([]string, error) {
 				inSI = true
 				builder.Reset()
 			} else if inSI && value.Name.Local == "t" {
-				inText = true
+				inText = !phonetic
+			} else if value.Name.Local == "rPh" {
+				phonetic = true
 			}
 		case xml.EndElement:
 			if value.Name.Local == "t" {
 				inText = false
+			} else if value.Name.Local == "rPh" {
+				phonetic = false
 			} else if value.Name.Local == "si" {
 				inSI = false
 				values = append(values, builder.String())
@@ -375,7 +413,7 @@ func parseStyles(data []byte) ([]cellStyle, error) {
 	return styles, nil
 }
 
-func parseSheet(data []byte, sharedStrings []string, styles []cellStyle) ([][]string, int64, error) {
+func parseSheet(data []byte, sharedStrings []string, styles []cellStyle, date1904 bool) ([][]string, int64, error) {
 	decoder := xml.NewDecoder(bytes.NewReader(data))
 	var records [][]string
 	var missing int64
@@ -405,7 +443,7 @@ func parseSheet(data []byte, sharedStrings []string, styles []cellStyle) ([][]st
 				nextRow = currentRow + 1
 			}
 			col := columnIndexFromStart(start, len(records[currentRow]))
-			value, unavailable, err := parseCell(decoder, start, sharedStrings, styles)
+			value, unavailable, err := parseCell(decoder, start, sharedStrings, styles, date1904)
 			if err != nil {
 				return nil, 0, err
 			}
@@ -464,7 +502,7 @@ func columnIndexFromCellRef(ref string) (int, bool) {
 	return col - 1, true
 }
 
-func parseCell(decoder *xml.Decoder, start xml.StartElement, sharedStrings []string, styles []cellStyle) (string, bool, error) {
+func parseCell(decoder *xml.Decoder, start xml.StartElement, sharedStrings []string, styles []cellStyle, date1904 bool) (string, bool, error) {
 	cellType := ""
 	styleIndex := -1
 	for _, attr := range start.Attr {
@@ -479,7 +517,7 @@ func parseCell(decoder *xml.Decoder, start xml.StartElement, sharedStrings []str
 	var inline strings.Builder
 	inValue := false
 	inInlineText := false
-	hasValue, hasFormula := false, false
+	hasValue, hasFormula, phonetic := false, false, false
 	for {
 		token, err := decoder.Token()
 		if err != nil {
@@ -490,20 +528,24 @@ func parseCell(decoder *xml.Decoder, start xml.StartElement, sharedStrings []str
 			if value.Name.Local == "v" {
 				inValue, hasValue = true, true
 			} else if value.Name.Local == "t" {
-				inInlineText = true
+				inInlineText = !phonetic
 			} else if value.Name.Local == "f" {
 				hasFormula = true
+			} else if value.Name.Local == "rPh" {
+				phonetic = true
 			}
 		case xml.EndElement:
 			if value.Name.Local == "v" {
 				inValue = false
 			} else if value.Name.Local == "t" {
 				inInlineText = false
+			} else if value.Name.Local == "rPh" {
+				phonetic = false
 			} else if value.Name.Local == "c" {
 				if missingFormulaResult(hasFormula, hasValue, cellType, raw.String()) {
 					return "", true, nil
 				}
-				return cellValue(cellType, raw.String(), inline.String(), sharedStrings, styles, styleIndex), false, nil
+				return cellValue(cellType, raw.String(), inline.String(), sharedStrings, styles, styleIndex, date1904), false, nil
 			}
 		case xml.CharData:
 			if inValue {
@@ -522,7 +564,7 @@ func missingFormulaResult(hasFormula, hasValue bool, cellType, raw string) bool 
 	return hasFormula && (!hasValue || (cellType != "str" && strings.TrimSpace(raw) == ""))
 }
 
-func cellValue(cellType string, raw string, inline string, sharedStrings []string, styles []cellStyle, styleIndex int) string {
+func cellValue(cellType string, raw string, inline string, sharedStrings []string, styles []cellStyle, styleIndex int, date1904 bool) string {
 	switch cellType {
 	case "s":
 		index, err := strconv.Atoi(strings.TrimSpace(raw))
@@ -542,9 +584,11 @@ func cellValue(cellType string, raw string, inline string, sharedStrings []strin
 			return "TRUE"
 		}
 		return "FALSE"
+	case "e", "d":
+		return raw
 	default:
 		if dateLikeStyle(styles, styleIndex) && strings.TrimSpace(raw) != "" {
-			if formatted, ok := formatExcelDateSerial(strings.TrimSpace(raw), styles[styleIndex]); ok {
+			if formatted, ok := formatExcelDateSerialEpoch(strings.TrimSpace(raw), styles[styleIndex], date1904); ok {
 				return formatted
 			}
 		}
@@ -619,17 +663,26 @@ func normalizedFormatCode(code string) string {
 	return builder.String()
 }
 
-func formatExcelDateSerial(raw string, style cellStyle) (string, bool) {
-	return formatExcelDateSerialEpoch(raw, style, false)
-}
-
 func formatExcelDateSerialEpoch(raw string, style cellStyle, date1904 bool) (string, bool) {
+	lastDay := 2958465
+	if date1904 {
+		lastDay -= 1462
+	}
 	serial, err := strconv.ParseFloat(raw, 64)
-	if err != nil || math.IsNaN(serial) || math.IsInf(serial, 0) || serial < 0 || serial > 2958465 {
+	if err != nil || math.IsNaN(serial) || math.IsInf(serial, 0) || serial < 0 || serial >= float64(lastDay+1) {
 		return "", false
 	}
 	wholeDays := int(math.Floor(serial))
 	fraction := serial - float64(wholeDays)
+	seconds := int(math.Round(fraction * 86400))
+	if seconds >= 86400 {
+		wholeDays++
+		seconds -= 86400
+	}
+	if wholeDays > lastDay {
+		return "", false
+	}
+	phantomLeapDay := !date1904 && wholeDays == 60
 	if wholeDays >= 60 && !date1904 {
 		wholeDays--
 	}
@@ -637,19 +690,19 @@ func formatExcelDateSerialEpoch(raw string, style cellStyle, date1904 bool) (str
 	if date1904 {
 		base = time.Date(1904, 1, 1, 0, 0, 0, 0, time.UTC)
 	}
-	seconds := int(math.Round(fraction * 86400))
-	if seconds >= 86400 {
-		wholeDays++
-		seconds -= 86400
-	}
 	value := base.AddDate(0, 0, wholeDays).Add(time.Duration(seconds) * time.Second)
+	date := value.Format("2006-01-02")
+	if phantomLeapDay {
+		// Excel retains this non-Gregorian day for serial-date compatibility.
+		date = "1900-02-29"
+	}
 	switch dateStyleKind(style) {
 	case "time":
 		return value.Format("15:04:05"), true
 	case "datetime":
-		return value.Format("2006-01-02 15:04:05"), true
+		return date + " " + value.Format("15:04:05"), true
 	default:
-		return value.Format("2006-01-02"), true
+		return date, true
 	}
 }
 

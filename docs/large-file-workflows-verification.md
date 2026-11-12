@@ -3932,3 +3932,78 @@ open; source inspection specifically finds `date1904` handled in the streaming
 decoder but not the small decoder, requiring an ordinary-route parity reproducer.
 FC-05 has no frozen candidate. Phase 1 remains active and no LQ/LQP gate is passed.
 Runs remain headless with page-only clipboard fixtures and no desktop interaction.
+
+## Workbook Values, Date Predicates and Filter-Sort Retention
+
+This checkpoint follows `326e250`. A new independent calendar/value oracle exposed
+small/streaming XLSX differences: the small decoder ignored the 1904 epoch,
+included rich-string phonetic annotations, inflated unrelated ZIP parts, and its
+internal CSV conversion dropped empty worksheet rows. Both decoders now share
+epoch-aware conversion and preserve typed error/ISO-date values. The date tests
+also cover Excel serial 60, second rounding across that compatibility day, the
+last valid fractional day and epoch-specific maximums. Small working copies quote
+empty single-field records; edit/save regression checks keep all source rows.
+Only selected worksheet and shared styles/strings are inflated during decoding;
+an unsupported-compression unselected sheet/media part does not prevent opening.
+
+The new 320-row/three-sheet fixture covers standard/custom dates and times,
+raw numeric precision, inline/shared rich strings, booleans/errors, absent formula
+caches, sparse rows and merges. All ordinary small/large 1900/1904 path/chooser
+combinations and matching CSV cases check complete source and mapped rows against
+independent expected values/IDs, not just samples. They include nested date,
+numeric and boolean conditions, both date-sort directions and stable ties,
+Chinese/current-view search/highlights/navigation, page-only full-row copy,
+0%/100% replacement, paged checklist selection, failed/successful sheet changes
+and unchanged source hashes. Padding is route selection, not a performance fixture.
+Inspected 1440/390 English/light and Chinese/dark captures show populated grids
+and readable missing-formula notices; horizontally scrolled columns remain clipped
+within the grid rather than overlapping adjacent controls.
+
+The browser tests found two additional production gaps. Quoted `"date"` was
+mistaken for a keyword; quoted names now resolve actual headers, including `"c1"`
+without positional-alias confusion. Date Builder predicates use guarded TRY_CAST
+so invalid/blank dates cannot satisfy a comparison, and their SQL Console handoff
+uses SQLite's date function. All five date operators have full-result parity checks.
+Small filter replacement now reapplies active sort keys. Combined saved replay
+and snapshot restoration explicitly use their own sort, protecting source-order
+ties from unrelated active keys. Late filtered responses cannot sort another tab.
+
+All 17 Go packages pass `go test ./... -count=1`. Focused xlsx/sqlexpr/document/
+workload race checks, focused vet, formatting, JavaScript syntax and diff checks
+pass; the existing Darwin native linker warning remains without a race report.
+Transport/persistence/controller Node checks pass 30/30. The ten-case
+`workbook-semantics-source-ready` browser matrix passes in 40.6 s. Two replay
+isolation checks pass, and the final focused `workbook-semantics-date-handoff`
+case passes all five operators in 2.3 s (4.1 s including setup).
+
+The final `workbook-semantics-final` run passes **78 cases in 289.076 s**, with
+three desktop-only Alpha cases explicitly skipped: workbench 7, workflows 15,
+saved views 10, search scope 10, sort modes 4, long display 8, formula cache 6,
+workbook semantics 11 and large filter 7. There are no unexpected/flaky cases,
+page/console errors or harness errors. The race-enabled filter server exits with
+PASS and no race report. Reports/screenshots and prior failure traces remain in
+`.cache/alpha/workbook-semantics-*-ui-results*`; the final filter server log is
+`.cache/alpha/workbook-semantics-final-large-filter-worker-8.log`.
+
+Earlier failed evidence remains in the reports: `workbook-semantics-initial`
+found the quoted-date parser defect; `workbook-semantics-scrolled` found lost sort
+keys. `workbook-semantics-queries` clicked a horizontally offscreen test column,
+fixed by actual grid scrolling. `workbook-semantics-retained` incorrectly waited
+for an inactive raw view's mapped-final flag; the test now checks the source's
+final state when unmapped. `workbook-semantics-replay` requested the nonexistent
+test option `dateOn`; it now selects the existing `dateEquals`. Those test fixes
+do not alter application behavior or acceptance thresholds. Initial Go failures
+also reproduced the epoch, phonetic, unrelated-part and blank-row defects above.
+
+```sh
+GOCACHE=$PWD/.cache/go-build go test ./... -count=1
+GOCACHE=$PWD/.cache/go-build go test -race ./pkg/xlsx ./pkg/sqlexpr ./pkg/document ./tests/large-workflows -run 'TestWorkbookDate|TestExcelDateSerial|TestWorkbookListing|TestQuoted|TestSmallWorkbookBlank|TestSemanticFixture' -count=1
+GOCACHE=$PWD/.cache/go-build go vet ./pkg/xlsx ./pkg/sqlexpr ./pkg/document ./tests/large-workflows
+node --test tests/ui/query-transport.test.mjs tests/ui/filter-presets.test.mjs tests/ui/large-views.test.mjs
+OPENCSV_TEST_MODE=background ALPHA_RUN=workbook-semantics-final npx playwright test --project=workbook-semantics --project=formula-cache --project=workbench --project=workflows --project=saved-views --project=large-filter --project=sort-modes --project=search-scope --project=long-display
+```
+
+Phase 1 remains active. FC-04's remaining month-only/elapsed/conditional formatting
+audit, FC-03's option matrix and FC-05's frozen candidate composition are still
+open. No LQ/LQP, resource, three-repeat performance, 60 Hz or system clipboard gate
+is marked complete. All runs remain headless with page-only clipboard capture.

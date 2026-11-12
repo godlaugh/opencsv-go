@@ -70,6 +70,25 @@ claimed complete by this slice.
 
 ### Workbook Preparation Ownership
 
+Both decoders use the workbook's 1900/1904 date system. Recognized date/time
+styles produce canonical date/time strings at the existing second precision;
+other numeric cells preserve their stored numeric text instead of applying
+percentage/currency presentation. Excel serial 60 in the 1900 system remains
+the compatibility string `1900-02-29`, not February 28. This does not change
+Ordering V1: a non-Gregorian date is not a valid chronological key. The epoch
+offset and leap-day compatibility follow Microsoft's
+[date-system reference](https://support.microsoft.com/en-us/excel/date-systems-in-excel)
+and [1900 compatibility note](https://learn.microsoft.com/en-us/office/troubleshoot/excel/wrongly-assumes-1900-is-leap-year).
+The full custom-format classification audit is still open.
+
+Rich-string base runs are concatenated; phonetic annotations are not cell text.
+Merges do not synthesize or overwrite cell values. Omitted worksheet rows keep
+their source coordinates, including the small imported working copy: a blank
+single-field record is explicitly quoted so the CSV reader cannot skip it.
+Small sheet listing reads workbook metadata only; decoding inflates the selected
+worksheet and shared styles/strings, not other sheets or media. This is semantic
+and isolation coverage, not a measured opening-time or memory acceptance claim.
+
 An XLSX preview transfers its already-open ZIP reader and bounded disk-backed
 shared-string cache to the admitted index job. Preparation rereads/skips the
 published worksheet prefix, but does not reopen the workbook or rebuild shared

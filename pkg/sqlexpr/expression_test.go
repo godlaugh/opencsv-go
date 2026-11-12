@@ -6,6 +6,32 @@ import (
 	"testing"
 )
 
+func TestQuotedKeywordColumnsAndGuardedDatePredicates(t *testing.T) {
+	for _, name := range []string{"date", "time", "timestamp", "interval", "true", "false", "null", "cast", "try_cast", "and", "or", "not", "as", "in", "between", `a"b`} {
+		expression := `"` + strings.ReplaceAll(name, `"`, `""`) + `" = 'kept'`
+		if got, err := Match(expression, []string{name}, []string{"kept"}); err != nil || !got {
+			t.Fatal(name, got, err)
+		}
+	}
+	if got, err := Match(`"c1" = 'named' AND c1 = 'position'`, []string{"first", "c1"}, []string{"position", "named"}); err != nil || !got {
+		t.Fatal("quoted column name was treated as a positional alias", got, err)
+	}
+	for _, input := range []string{"", " ", "not-a-date", "2011-07-04", "2011-07-05", "2011-07-06"} {
+		for _, op := range []string{"=", "<", "<=", ">", ">="} {
+			valid := strings.HasPrefix(input, "2011-")
+			cmp := strings.Compare(input, "2011-07-05")
+			want := valid && (op == "=" && cmp == 0 || op == "<" && cmp < 0 || op == "<=" && cmp <= 0 || op == ">" && cmp > 0 || op == ">=" && cmp >= 0)
+			expression := `(TRY_CAST("date" AS date) IS NOT NULL AND TRY_CAST("date" AS date) ` + op + ` DATE '2011-07-05')`
+			if got, err := Match(expression, []string{"date"}, []string{input}); err != nil || got != want {
+				t.Fatal(expression, input, got, want, err)
+			}
+		}
+	}
+	if _, err := Match(`CAST("date" AS date) = DATE '2011-07-05'`, []string{"date"}, []string{"invalid"}); err == nil {
+		t.Fatal("explicit CAST no longer reports an invalid date")
+	}
+}
+
 func TestBlankComparisonsDoNotInventNumericZero(t *testing.T) {
 	for _, text := range []string{"", " ", "\t", "0", "00", "-0", "0.0", "FALSE", "10"} {
 		zero := text == "0" || text == "00" || text == "-0" || text == "0.0"

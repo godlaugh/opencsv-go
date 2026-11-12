@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/signal"
 	"runtime"
+	"strings"
 	"syscall"
 
 	"github.com/opencsv/opencsv/internal/appruntime"
@@ -45,6 +46,7 @@ func main() {
 	workbookUICSV := flag.String("workbook-ui-csv", "", "optional UTF-8 CSV cell data for the UI-only workbook fixture")
 	workbookUIShared := flag.Bool("workbook-ui-shared", false, "use a two-sheet shared-string fixture for UI storage tests, not performance acceptance")
 	workbookUIFormulas := flag.String("workbook-ui-formulas", "", "small or large formula-cache UI fixture, not performance acceptance")
+	workbookUISemantics := flag.String("workbook-ui-semantics", "", "small-1900, small-1904, large-1900 or large-1904 semantic UI fixture, not performance acceptance")
 	nativeStorageUI := flag.String("generate-native-storage-ui", "", "create streamed CSV/XLSX with full-value native spill keys; not a performance workload")
 	wideRecovery := flag.Bool("wide-sort-recovery", false, "diagnose production wide-key OOM recovery and full row-ID order; not performance acceptance")
 	generateWorkbook := flag.String("generate-workbook", "", "X250, X1 or XM deterministic workbook workload")
@@ -77,7 +79,14 @@ func main() {
 	case *generateWorkbook != "":
 		result, err = generateWorkloadWorkbook(ctx, *generateWorkbook, *workbookOutput)
 	case *generateWorkbookUI != "":
-		if *workbookUIFormulas != "" {
+		if *workbookUISemantics != "" {
+			switch *workbookUISemantics {
+			case "small-1900", "small-1904", "large-1900", "large-1904":
+				result, err = generateSemanticsUIFixture(*generateWorkbookUI, strings.HasPrefix(*workbookUISemantics, "large"), strings.HasSuffix(*workbookUISemantics, "1904"))
+			default:
+				fail(fmt.Errorf("invalid semantic fixture variant"))
+			}
+		} else if *workbookUIFormulas != "" {
 			if *workbookUIFormulas != "small" && *workbookUIFormulas != "large" {
 				fail(fmt.Errorf("invalid formula fixture size"))
 			}

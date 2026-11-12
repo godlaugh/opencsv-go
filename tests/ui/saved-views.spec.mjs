@@ -337,7 +337,10 @@ test('a late saved value-filter response cannot replace another editable tab', a
   const second = await fixture(info, 'second.csv', 'id,value\n101,untouched\n102,other\n');
   await page.goto('/');
   await openFile(page, first);
+  await sortColumn(page, 0, 'column.sortDescending');
   await importFilters(page, [{ expression: "c2 = '001'", body: { mode: 'values', column: 1, values: ['001'] } }]);
+  const sorts = [];
+  page.on('request', request => { if (request.url().endsWith('/api/sort')) sorts.push(request.postDataJSON()); });
   let started, release;
   const pending = new Promise(resolve => { started = resolve; });
   const held = new Promise(resolve => { release = resolve; });
@@ -358,7 +361,34 @@ test('a late saved value-filter response cannot replace another editable tab', a
   expect(state.documentId).toBe(opened.documentId);
   expect(state.viewMapped).toBe(false);
   expect(state.records.map(row => row.values)).toEqual([['101', 'untouched'], ['102', 'other']]);
+  expect(sorts).toEqual([]);
   await expect(page.locator('body')).toHaveAttribute('data-active-filter', '');
+});
+
+test('combined editable replay does not inherit unrelated active sort ties', async ({ page, request }, info) => {
+  const path = await fixture(info, 'isolated-combined.csv', csv(12));
+  await page.goto('/');
+  await openFile(page, path);
+  await sortColumn(page, 0, 'column.sortDescending');
+  await command(page, 'view.importSavedSets');
+  await page.locator('#savedViewImportText').fill(JSON.stringify({ version: 3, sorts: [{
+    keys: [{ column: 1, mode: 'length', descending: false }],
+    filter: { expression: 'all rows', body: { mode: 'sql', expression: '1 = 1' } },
+  }] }));
+  await page.locator('#applySavedViewImportButton').click();
+  await clickControl(page, '#gridTabButton');
+  const sorts = [];
+  page.on('request', request => { if (request.url().endsWith('/api/sort')) sorts.push(request.postDataJSON()); });
+  const sorted = page.waitForResponse(response => response.url().endsWith('/api/sort'));
+  await page.locator('.saved-view-chip button').first().click();
+  expect((await sorted).ok()).toBe(true);
+  const expected = Array.from({ length: 12 }, (_, i) => record(i + 1))
+    .sort((a, b) => Number(!a[1]) - Number(!b[1]) || a[1].length - b[1].length || Number(a[0]) - Number(b[0]));
+  await expect.poll(async () => (await snapshot(page, [0])).records[0].values?.[0]).toBe(expected[0][0]);
+  await assertRows(page, request, expected);
+  expect(sorts).toHaveLength(1);
+  expect(sorts[0].keys).toHaveLength(1);
+  expect(sorts[0].keys[0]).toMatchObject({ column: 1, mode: 'length', descending: false });
 });
 
 test('a late combined filter never starts sorting a different editable tab', async ({ page }, info) => {
