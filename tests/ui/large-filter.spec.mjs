@@ -137,6 +137,75 @@ test(`CSV nested Builder streams, cancels, restores across tabs, searches and co
 });
 }
 
+for (const delayedWindow of [false, true]) {
+test(`partial filter window refills after publication grows (delayed window: ${delayedWindow})`, async ({ page, request }, info) => {
+  const path = await fixture(info, 'partial-window.csv', dataset());
+  const gate = await (await request.post('/__test/read-plan', { data: { path, kind: 'index' } })).json();
+  const held = deferred(), release = deferred();
+  let first = true;
+  await page.route('**/api/view/window', async route => {
+    const response = await route.fetch();
+    if (first) {
+      first = false;
+      const payload = await response.json();
+      expect(payload.rows).toHaveLength(40);
+      expect(payload.pending).toBe(true);
+      held.resolve();
+      if (delayedWindow) await release.promise;
+    }
+    await route.fulfill({ response });
+  });
+  await page.goto('/');
+  const opened = await openFile(page, path);
+  try {
+    await filter(page, 'where category = \'group_1\'');
+    await held.promise;
+    if (!delayedWindow) await expect.poll(async () => (await snapshot(page)).windowEnd).toBe(40);
+    expect((await request.post(`/__test/read-release/${gate.id}`)).ok()).toBe(true);
+    await expect.poll(async () => (await snapshot(page)).largeView?.state).toBe('ready');
+    release.resolve();
+    await expect.poll(async () => (await snapshot(page)).windowEnd).toBe(160);
+    const current = await snapshot(page, Array.from({ length: 160 }, (_, index) => index));
+    expect(current.sourceRowCount).toBe(25000);
+    expect(current.selected.row).toBe(0);
+    expect(current.records.map(item => item.source)).toEqual(Array.from({ length: 160 }, (_, index) => index * 4 + 1));
+    expect(current.records.map(item => item.values)).toEqual(Array.from({ length: 160 }, (_, index) => record(index * 4 + 1)));
+  } finally {
+    release.resolve();
+    await request.post(`/__test/read-release/${gate.id}`);
+    await tab(page, opened.documentId).locator('.file-tab-close').click();
+  }
+});
+}
+
+test('display-budget-limited filter windows do not reload on unchanged publication', async ({ page }, info) => {
+  const wide = row => [String(row), ...Array.from({ length: 64 }, () => '\u0001'.repeat(256))].join(',');
+  const path = await fixture(info, 'budget-window.csv', ['id,' + Array.from({ length: 64 }, (_, index) => `field_${index}`).join(','),
+    ...Array.from({ length: 700 }, (_, index) => wide(index + 1))].join('\n'));
+  await page.goto('/');
+  const opened = await openFile(page, path);
+  expect(opened.largeRead).toBeTruthy();
+  await expect.poll(async () => (await snapshot(page)).largeRead.state).toBe('ready');
+  let requests = 0;
+  page.on('request', request => { if (new URL(request.url()).pathname === '/api/view/window') requests++; });
+  await filter(page, 'where CAST(c1 AS number) >= 1');
+  await expect.poll(async () => (await snapshot(page)).largeView?.state).toBe('ready');
+  await expect.poll(async () => (await snapshot(page)).windowEnd).toBeGreaterThan(0);
+  await expect.poll(async () => (await snapshot(page)).loadingWindow).toBe(false);
+  const initial = await snapshot(page, [0]);
+  expect(initial.sourceRowCount).toBe(700);
+  expect(initial.windowEnd).toBeLessThan(160);
+  expect(initial.records[0].source).toBe(1);
+  const settledRequests = requests;
+  for (const width of [1200, 1000, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  }
+  expect(requests).toBe(settledRequests);
+  expect((await snapshot(page)).windowEnd).toBe(initial.windowEnd);
+  await tab(page, opened.documentId).locator('.file-tab-close').click();
+});
+
 test('late start and mapped window responses cannot replace a newer condition or another tab', async ({ page }, info) => {
   const path = await fixture(info, 'late.csv', dataset());
   const smallPath = await fixture(info, 'small.csv', 'id,note\n1,small\n');

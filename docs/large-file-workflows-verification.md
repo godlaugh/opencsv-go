@@ -5417,3 +5417,50 @@ the original CSV 1% tail-only predicate has no prefix gate, and zero results hav
 no matching-page gate. Missing first pages fail, even if the complete backend
 oracle succeeds. No product code, source preparation or limit changes accompany
 this harness extension. Natural background baseline results are pending.
+
+### Growing Filter Window Repair
+
+Clean harness candidate `6ecd2e74672b04f9b347742c11122c4fa088dac6` preserves two
+natural failures with unchanged product code (binary SHA256
+`858f61b47e129184862229678d869a0022bad771f6b27619aa6678924bfe7c13`):
+
+- `filter-selectivity-baseline`: C100 path zero matches passes (95.2 ms first
+  screen, 720.1 ms first use, exact empty EOF). C100 chooser all matches paints
+  160 correct rows in 136.3 ms and finishes in 721.1 ms; all 720,000 rows /
+  8,640,000 cells and EOF agree. However its RSS sampling gap reaches 122.769 ms,
+  exceeding 100 ms, so this case fails and the third case is not run. The 8.449 s
+  complete oracle is outside the query clock. This sampling failure is retained,
+  not relabeled a product timing failure or removed from history.
+- `filter-selectivity-baseline-x250`: X250 chooser 1% completes in 9502.5 ms,
+  with all 2500 rows / 60,000 cells and exact EOF correct, but its UI cache remains
+  at the initial **49 rows**. No first 160-row paint occurs. This is a product
+  defect, not a valid first-page performance measurement. All source hashes/
+  modification times, small-tab editing and owned scratch cleanup pass in these
+  three executed cases; no complete LQP gate is accepted.
+
+Two deterministic browser cases hold the index at its real preview prefix,
+produce 40 matching rows, then release preparation. Both fail before the repair
+because the grid stays at 40 rather than 160. The second also delays the actual
+window response until after final view publication. Their raw red results are
+`filter-window-regression-before-*`. The initial display-budget companion fixture
+also fails because its ambiguous header names prevent the intended numeric
+predicate; after giving those unrelated fields distinct `field_` names, its
+unchanged-product baseline passes as `filter-budget-baseline-*`. That fixture
+correction is not a product fix or performance evidence.
+
+The repair records the available row count accompanying the last accepted window.
+A short cached prefix is replenished when publication advances, including when
+progress overtakes an in-flight window response. Reset/open initializes this
+bounded scalar with the same document/view ownership as the cache. Stable
+display-byte-limited windows do not refetch at the same start merely because
+they contain fewer than 160 rows; ordinary near-end navigation still loads the
+next window. Generation guards and display budgets are unchanged.
+
+The two growth cases plus the real 4 MiB display-budget case pass **9/9** across
+three repetitions (26.2 s), with all first-page IDs/values checked. The budget
+case forces JSON escaping to shorten a real window, then redraws at three sizes
+and checks no new requests occur. **33/33** focused view/preset/oracle unit tests
+also pass. Broader UI and clean natural performance reruns remain pending at this
+checkpoint. Everything runs headlessly; no system clipboard or desktop input is
+used. Power snapshots show 20-21% discharging and sustained supply confirmation
+remains pending, so no long XM/C10 matrix is started.

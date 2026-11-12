@@ -4811,6 +4811,7 @@ let rows = new Map();
 let rowSource = new Map();
 let windowStart = 0;
 let windowEnd = 0;
+let windowAvailableRows = 0;
 let loadingWindow = false;
 let windowLoadPromise = Promise.resolve();
 let windowGeneration = 0;
@@ -16603,6 +16604,7 @@ function loadDocument(document, indexStatus = null, viewStatus = null) {
   windowStart = 0;
   windowEnd = Math.max(0, document.preview.length - dataStartRow);
   sourceRowCount = Math.max(0, (largeRead?.availableRows ?? (document.rowIndex?.rows || document.preview.length)) - dataStartRow);
+  windowAvailableRows = sourceRowCount;
   aggregateRows = [];
   syncTotalRows();
   allColumns = buildColumns(document);
@@ -19184,6 +19186,7 @@ function resetRowCache() {
   rowSource = new Map();
   windowStart = 0;
   windowEnd = 0;
+  windowAvailableRows = 0;
 }
 
 function trimRowCache() {
@@ -19213,9 +19216,13 @@ async function loadRowWindow(row, knownSearchMatch = false) {
   if (largeRead?.state === "stale") return;
   // A search can publish a valid row before its index-progress notification arrives.
   if (row >= sourceRowCount && !(knownSearchMatch && largeRead)) return;
+  const displayStart = Math.max(0, row - 20);
   if (row >= windowStart && row < windowEnd) {
     const nearWindowEnd = row >= windowEnd - 20;
-    if (!nearWindowEnd || windowEnd >= sourceRowCount) return;
+    // Refill growing prefixes without repeatedly fetching byte-limited windows.
+    const prefixGrew = largeRead && windowEnd - windowStart < windowSize && windowEnd < sourceRowCount &&
+      windowAvailableRows < sourceRowCount;
+    if (!prefixGrew && (!nearWindowEnd || windowEnd >= sourceRowCount || displayStart === windowStart)) return;
   }
   loadingWindow = true;
   const generation = windowGeneration;
@@ -19225,7 +19232,6 @@ async function loadRowWindow(row, knownSearchMatch = false) {
   const controller = new AbortController();
   windowRequestController = controller;
   let loaded = false;
-  const displayStart = Math.max(0, row - 20);
   const sourceStart = viewMapped ? displayStart : displayStart + dataStartRow;
   try {
     const indexQuery = indexGeneration ? `&generation=${indexGeneration}&display=true` : "";
@@ -19252,6 +19258,7 @@ async function loadRowWindow(row, knownSearchMatch = false) {
     windowEnd = displayStart + payload.rows.length;
     trimRowCache();
     const nextRowCount = viewMapped ? payload.totalRows : Math.max(0, payload.totalRows - dataStartRow);
+    windowAvailableRows = nextRowCount;
     sourceRowCount = largeRead ? Math.max(sourceRowCount, nextRowCount) : nextRowCount;
     if (largeRead && payload.pending && row >= nextRowCount) {
       setLargeReadRangeNote(row);
