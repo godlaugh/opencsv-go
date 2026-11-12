@@ -155,7 +155,7 @@ export function mountWorkbench(actions) {
   const largeReadBar = $('largeReadBar');
   const viewChips = $('viewChips');
   const form = $('openForm');
-  toolbar.replaceChildren(menubar, tabs, findBar, viewChips, largeReadBar, $('largeViewBar'));
+  toolbar.replaceChildren(menubar, tabs, findBar, viewChips, largeReadBar, $('largeViewBar'), $('workbookNotice'));
   document.querySelector('.sidebar').remove();
 
   const welcome = node('section', 'welcome');

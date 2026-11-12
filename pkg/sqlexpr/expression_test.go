@@ -1,9 +1,38 @@
 package sqlexpr
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
+
+func TestBlankComparisonsDoNotInventNumericZero(t *testing.T) {
+	for _, text := range []string{"", " ", "\t", "0", "00", "-0", "0.0", "FALSE", "10"} {
+		zero := text == "0" || text == "00" || text == "-0" || text == "0.0"
+		for _, sample := range []struct {
+			expression string
+			want       bool
+		}{
+			{"c1 = ''", text == ""}, {"'' = c1", text == ""},
+			{"c1 <> ''", text != ""}, {"c1 IN ('')", text == ""},
+			{"c1 = 0", zero}, {"c1 BETWEEN 0 AND 0", zero},
+			{"c1 IN (0)", zero}, {"NULLIF(c1, '') IS NULL", text == ""},
+			{"c1 <> '' AND c1 = 0", zero},
+		} {
+			t.Run(fmt.Sprintf("%q/%s", text, sample.expression), func(t *testing.T) {
+				got, err := Match(sample.expression, nil, []string{text})
+				if err != nil || got != sample.want {
+					t.Fatal(got, sample.want, err)
+				}
+			})
+		}
+	}
+	for _, expression := range []string{"CAST('' AS number) = 0", "CAST(' ' AS number) = 0", "'' = ''", "' ' = ' '", "'001' = 1"} {
+		if got, err := Match(expression, nil, nil); err != nil || !got {
+			t.Fatal("unrelated explicit conversion changed", expression, got, err)
+		}
+	}
+}
 
 func TestMatchHeaderNamesAndCColumns(t *testing.T) {
 	headers := []string{"id", "First Name", "amount", "status"}

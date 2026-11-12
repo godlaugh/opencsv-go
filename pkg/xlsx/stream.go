@@ -318,7 +318,7 @@ func (book *StreamWorkbook) readCell(decoder *xml.Decoder, start xml.StartElemen
 			case "rPh":
 				phonetic = false
 			case "c":
-				if hasFormula && !hasValue {
+				if missingFormulaResult(hasFormula, hasValue, typeName, raw.String()) {
 					return "", true, nil
 				}
 				if typeName == "s" {

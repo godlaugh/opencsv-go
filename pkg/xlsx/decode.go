@@ -21,6 +21,8 @@ type WorksheetInfo struct {
 	Name           string `json:"name"`
 	Path           string `json:"path,omitempty"`
 	RelationshipID string `json:"-"`
+	// Populated only for the selected, fully decoded worksheet.
+	MissingFormulaCaches int64 `json:"missingFormulaCaches,omitempty"`
 }
 
 type DecodeOptions struct {
@@ -75,10 +77,11 @@ func DecodeWorkbookWithOptions(data []byte, options DecodeOptions) ([][]string, 
 	if !ok {
 		return nil, nil, WorksheetInfo{}, fmt.Errorf("worksheet %q not found", selected.Path)
 	}
-	records, err := parseSheet(sheet, sharedStrings, styles)
+	records, missing, err := parseSheet(sheet, sharedStrings, styles)
 	if err != nil {
 		return nil, nil, WorksheetInfo{}, err
 	}
+	selected.MissingFormulaCaches = missing
 	return records, sheets, selected, nil
 }
 
@@ -372,9 +375,10 @@ func parseStyles(data []byte) ([]cellStyle, error) {
 	return styles, nil
 }
 
-func parseSheet(data []byte, sharedStrings []string, styles []cellStyle) ([][]string, error) {
+func parseSheet(data []byte, sharedStrings []string, styles []cellStyle) ([][]string, int64, error) {
 	decoder := xml.NewDecoder(bytes.NewReader(data))
 	var records [][]string
+	var missing int64
 	currentRow := -1
 	nextRow := 0
 	for {
@@ -383,7 +387,7 @@ func parseSheet(data []byte, sharedStrings []string, styles []cellStyle) ([][]st
 			break
 		}
 		if err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 		start, ok := token.(xml.StartElement)
 		if !ok {
@@ -401,14 +405,17 @@ func parseSheet(data []byte, sharedStrings []string, styles []cellStyle) ([][]st
 				nextRow = currentRow + 1
 			}
 			col := columnIndexFromStart(start, len(records[currentRow]))
-			value, err := parseCell(decoder, start, sharedStrings, styles)
+			value, unavailable, err := parseCell(decoder, start, sharedStrings, styles)
 			if err != nil {
-				return nil, err
+				return nil, 0, err
+			}
+			if unavailable {
+				missing++
 			}
 			records[currentRow] = setCell(records[currentRow], col, value)
 		}
 	}
-	return trimTrailingEmptyRows(records), nil
+	return trimTrailingEmptyRows(records), missing, nil
 }
 
 func rowIndexFromStart(start xml.StartElement, fallback int) int {
@@ -457,7 +464,7 @@ func columnIndexFromCellRef(ref string) (int, bool) {
 	return col - 1, true
 }
 
-func parseCell(decoder *xml.Decoder, start xml.StartElement, sharedStrings []string, styles []cellStyle) (string, error) {
+func parseCell(decoder *xml.Decoder, start xml.StartElement, sharedStrings []string, styles []cellStyle) (string, bool, error) {
 	cellType := ""
 	styleIndex := -1
 	for _, attr := range start.Attr {
@@ -472,17 +479,20 @@ func parseCell(decoder *xml.Decoder, start xml.StartElement, sharedStrings []str
 	var inline strings.Builder
 	inValue := false
 	inInlineText := false
+	hasValue, hasFormula := false, false
 	for {
 		token, err := decoder.Token()
 		if err != nil {
-			return "", err
+			return "", false, err
 		}
 		switch value := token.(type) {
 		case xml.StartElement:
 			if value.Name.Local == "v" {
-				inValue = true
+				inValue, hasValue = true, true
 			} else if value.Name.Local == "t" {
 				inInlineText = true
+			} else if value.Name.Local == "f" {
+				hasFormula = true
 			}
 		case xml.EndElement:
 			if value.Name.Local == "v" {
@@ -490,7 +500,10 @@ func parseCell(decoder *xml.Decoder, start xml.StartElement, sharedStrings []str
 			} else if value.Name.Local == "t" {
 				inInlineText = false
 			} else if value.Name.Local == "c" {
-				return cellValue(cellType, raw.String(), inline.String(), sharedStrings, styles, styleIndex), nil
+				if missingFormulaResult(hasFormula, hasValue, cellType, raw.String()) {
+					return "", true, nil
+				}
+				return cellValue(cellType, raw.String(), inline.String(), sharedStrings, styles, styleIndex), false, nil
 			}
 		case xml.CharData:
 			if inValue {
@@ -501,6 +514,12 @@ func parseCell(decoder *xml.Decoder, start xml.StartElement, sharedStrings []str
 			}
 		}
 	}
+}
+
+func missingFormulaResult(hasFormula, hasValue bool, cellType, raw string) bool {
+	// An explicitly cached empty string is a result; an empty numeric/boolean
+	// cache is not zero/false and must not be passed to the value formatter.
+	return hasFormula && (!hasValue || (cellType != "str" && strings.TrimSpace(raw) == ""))
 }
 
 func cellValue(cellType string, raw string, inline string, sharedStrings []string, styles []cellStyle, styleIndex int) string {

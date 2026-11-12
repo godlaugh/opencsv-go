@@ -2912,6 +2912,11 @@ The later mapped-search checkpoint's read-only `df -h` recheck reported 125 GiB
 immediately available before and after its completed matrix, still above the
 60 GiB test reserve. No request to clear user files is reinstated.
 
+The formula-cache checkpoint rechecked the project volume on 2026-11-12:
+`df -h` reports 118 GiB and `diskutil` reports 126,359,072,768 immediately free
+bytes. This still independently exceeds the reserve. The original 39 GiB sample
+is historical, not a current storage blocker; the cleanup request stays withdrawn.
+
 All LQ-01 through LQ-12 and LQP-01 through LQP-08 remain **pending**. The goal
 remains active; do not stop at these feasibility results or call browsing alone
 complete. Final acceptance and the user trial guide are not yet delivered.
@@ -3854,3 +3859,76 @@ formula-cache presentation, FC-03/04's specific cross-format audit and FC-05's
 single-candidate complete composition are still pending. No LQ/LQP gate, formal
 resource run, three-repeat performance target, 60 Hz gate or system clipboard
 acceptance is marked complete here.
+
+## Formula-Cache Availability and Blank Comparisons
+
+This checkpoint follows `ec1fe86`. Both XLSX decoders recognize absent formula
+caches and empty numeric/boolean caches as unavailable, preserving empty cell
+values rather than fabricating zero or FALSE. Cached zero, FALSE, errors and an
+explicit cached empty string retain their original values. Small imports expose
+the selected-sheet count in workbook metadata; streaming sessions retain their
+existing incremental counter. A localized source-sheet notice distinguishes
+partial from final counts, remains meaningful after filtering, and clears on
+sheet/tab change or source invalidation. It does not evaluate formulas or mask
+indexing/storage errors.
+
+The new 300-row/two-sheet fixture checks every worksheet value and coordinate,
+preview versus final counts, retry and stale generation rejection. Small and
+large ordinary path/chooser browser cases check zero/FALSE search, absent formula
+text, complete blank-filter results and sort order, page-only copy, retry/sheet
+switching, source hashes and 1440/390 layouts. Unused ZIP padding selects the large
+route; these fixtures are not frozen performance workloads. English/light and
+Chinese/dark screenshots were inspected: notices fit above populated grids.
+
+The browser checks exposed a shared SQL comparison defect: `c2 = ''` also matched
+numeric zero. Blank/whitespace strings no longer enter implicit numeric comparison;
+explicit casts and nonblank numeric comparison keep their existing policy. Unit
+checks cover both operand directions, IN, BETWEEN, NULLIF and compound conditions.
+Small/large CSV cases check every blank/nonblank result, including whitespace and
+zero; the XLSX cases distinguish unavailable results from cached zero/FALSE.
+
+All 17 Go packages pass, as do focused xlsx/sqlexpr/document/workload race tests,
+focused `go vet`, and 30 Node transport/persistence/controller tests. The existing
+Darwin native linker warning remains without a race report. Six new browser cases
+pass in `formula-cache-ready`. The broader `formula-cache-regression` run has
+57 passes, three desktop-only skips and one genuine search-reveal failure: an
+already-loading window was treated as an empty cell and opened an unnecessary
+match fragment. Search selection now joins the pending window; scroll prefetch
+still returns immediately while busy. A held-window reveal assertion makes the
+race reproducible; UTF-8/UTF-16 reveal tests retain required beyond-prefix fragments.
+All ten search-scope cases pass in `formula-cache-search-joined` (17.8 s).
+The preceding `formula-cache-search-fixed` attempt could not bind loopback under
+the sandbox, so its ten setup failures are not application test results.
+
+The final `formula-cache-final` run passes **66 cases in 240.413 s**, with the
+three desktop-only Alpha cases explicitly skipped: workbench 7, workflows 15,
+saved views 9, search scope 10, sort modes 4, long display 8, formula cache 6 and
+large filter 7. There are no unexpected/flaky cases, browser console/page errors
+or harness errors. The race-enabled filter server exits with PASS and no race
+report. The final English/light narrow and Chinese/dark desktop screenshots were
+also inspected. Reports, screenshots and earlier failure traces remain under
+`.cache/alpha/formula-cache-*-ui-results*`; the final filter harness log is
+`.cache/alpha/formula-cache-final-large-filter-worker-7.log`. The skipped cases
+are not accepted via the page-only clipboard mocks.
+
+Earlier failures remain recorded in the named reports: the initial toolbar mount
+discarded the new notice and was fixed; the blank/zero assertion exposed the
+comparator defect above. Fixture assertions were corrected for the small raw
+window's header and existing route-specific copy newlines. A sort assertion now
+waits for actual ready publication before reading its exact view identity. The
+explicit-cast unit test uses the supported `number` type, not unsupported `REAL`.
+No production copy format, search/sort threshold or performance gate was relaxed.
+
+```sh
+GOCACHE=$PWD/.cache/go-build go test ./... -count=1
+GOCACHE=$PWD/.cache/go-build go test -race ./pkg/sqlexpr ./pkg/xlsx ./pkg/document ./tests/large-workflows -run 'TestBlankComparisons|TestFormula|TestStreamWorkbookSparse|TestLargeWorkbook|TestLargeView' -count=1
+GOCACHE=$PWD/.cache/go-build go vet ./pkg/xlsx ./pkg/sqlexpr ./pkg/document ./tests/large-workflows
+node --test tests/ui/query-transport.test.mjs tests/ui/filter-presets.test.mjs tests/ui/large-views.test.mjs
+OPENCSV_TEST_MODE=background ALPHA_RUN=formula-cache-final npx playwright test --project=formula-cache --project=workbench --project=workflows --project=saved-views --project=large-filter --project=sort-modes --project=search-scope --project=long-display
+```
+
+FC-02 has functional checkpoint coverage, not formal acceptance. FC-03/04 remain
+open; source inspection specifically finds `date1904` handled in the streaming
+decoder but not the small decoder, requiring an ordinary-route parity reproducer.
+FC-05 has no frozen candidate. Phase 1 remains active and no LQ/LQP gate is passed.
+Runs remain headless with page-only clipboard fixtures and no desktop interaction.

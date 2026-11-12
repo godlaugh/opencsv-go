@@ -67,6 +67,7 @@ const largeReadState = document.querySelector("#largeReadState");
 const largeReadProgress = document.querySelector("#largeReadProgress");
 const largeReadCounts = document.querySelector("#largeReadCounts");
 const largeReadMessage = document.querySelector("#largeReadMessage");
+const workbookNotice = document.querySelector("#workbookNotice");
 const largeViewBar = document.querySelector("#largeViewBar");
 const largeViewTitle = document.querySelector("#largeViewTitle");
 const largeViewState = document.querySelector("#largeViewState");
@@ -1332,6 +1333,8 @@ const localeCatalog = {
     "large.row": "Row",
     "large.go": "Go to row",
     "large.counts": "{{done}} / {{size}} · {{rows}} indexed rows",
+    "workbook.missingResults": "Source worksheet \"{{sheet}}\": {{count}} formula results unavailable (no cached value); shown as blanks.",
+    "workbook.missingResultsPartial": "Source worksheet \"{{sheet}}\": at least {{count}} formula results unavailable (no cached value); shown as blanks.",
     "large.rowsPartial": "{{rows}}+ rows (index incomplete)",
     "largeView.rowsPartial": "{{rows}}+ rows (filter incomplete)",
     "largeView.starting": "Starting filter",
@@ -3071,6 +3074,8 @@ const localeCatalog = {
     "large.row": "行",
     "large.go": "跳转到行",
     "large.counts": "{{done}} / {{size}} · 已索引 {{rows}} 行",
+    "workbook.missingResults": "源工作表“{{sheet}}”有 {{count}} 个公式结果不可用（缺少缓存值），显示为空白。",
+    "workbook.missingResultsPartial": "源工作表“{{sheet}}”至少有 {{count}} 个公式结果不可用（缺少缓存值），显示为空白。",
     "large.rowsPartial": "至少 {{rows}} 行（索引未完成）",
     "largeView.rowsPartial": "至少 {{rows}} 行（过滤未完成）",
     "largeView.starting": "正在启动过滤",
@@ -4794,6 +4799,7 @@ let rowSource = new Map();
 let windowStart = 0;
 let windowEnd = 0;
 let loadingWindow = false;
+let windowLoadPromise = Promise.resolve();
 let windowGeneration = 0;
 let windowRequestController = null;
 let dirty = false;
@@ -16030,6 +16036,11 @@ function refreshLargeReadRangeNote() {
 
 function syncLargeReadUI() {
   refreshLargeReadRangeNote();
+  const workbook = metadata?.workbook;
+  const missing = largeRead ? largeRead.missingFormulaCaches || 0 : workbook?.missingFormulaCaches || 0;
+  workbookNotice.hidden = !documentId || !workbook || missing === 0 || largeRead?.state === "stale";
+  workbookNotice.textContent = workbookNotice.hidden ? "" : tf(largeRead && !largeRead.totalRowsFinal
+    ? "workbook.missingResultsPartial" : "workbook.missingResults", { sheet: workbook.selectedSheetName, count: formatCount(missing) });
   largeReadBar.hidden = !largeRead;
   document.body.dataset.largeReadState = largeRead?.state || "";
   document.body.dataset.largeReadGeneration = String(largeRead?.generation || "");
@@ -19160,7 +19171,19 @@ function trimRowCache() {
   }
 }
 
-async function maybeLoadWindow(row) {
+async function maybeLoadWindow(row, waitForPending = false) {
+  if (loadingWindow && !waitForPending) return;
+  const id = documentId, generation = windowGeneration;
+  // Selection must wait for an existing window before inspecting display values.
+  while (loadingWindow) {
+    await windowLoadPromise;
+    if (id !== documentId || generation !== windowGeneration) return;
+  }
+  windowLoadPromise = loadRowWindow(row);
+  return windowLoadPromise;
+}
+
+async function loadRowWindow(row) {
   if (!documentId || loadingWindow || largeReadControl) return;
   if (largeRead?.state === "stale") return;
   if (row >= sourceRowCount) return;
@@ -19817,7 +19840,7 @@ async function selectFindMatch(match, query) {
   selectionAnchor = { ...selected };
   scrollRangeIntoView({ startRow: displayRow, startCol: visibleCol });
   wheelRemainderY = 0;
-  await maybeLoadWindow(displayRow);
+  await maybeLoadWindow(displayRow, true);
   if (activation !== documentActivationVersion || targetId !== documentId || state !== findState || state.matches[state.index] !== match ||
     viewVersion !== searchViewVersion || (view && !sameQueryIdentity(view, largeView))) return;
   if (largeRead && rawServerMatchRanges(match).some(range => range.end > String(rows.get(displayRow)?.[match.col] ?? "").length)) {

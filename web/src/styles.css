@@ -493,6 +493,7 @@ button:disabled {
 .index-go { --index-icon: url("./icons/arrow-right.svg"); }
 .index-back { --index-icon: url("./icons/arrow-right.svg"); transform: rotate(180deg); }
 .large-read-message { flex-basis: 100%; color: var(--warning); overflow-wrap: anywhere; }
+.workbook-notice { padding: 7px 10px; border-top: 1px solid var(--border); background: var(--panel-subtle); color: var(--warning); font-size: 12px; overflow-wrap: anywhere; }
 
 .editor-groups {
   display: grid;

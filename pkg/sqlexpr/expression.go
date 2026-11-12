@@ -496,6 +496,10 @@ func compare(left value, right value, op string) bool {
 		result = 1
 	} else if left.kind == valueNull || right.kind == valueNull {
 		result = strings.Compare(left.string(), right.string())
+	} else if (left.kind == valueString && strings.TrimSpace(left.text) == "") ||
+		(right.kind == valueString && strings.TrimSpace(right.text) == "") {
+		// Blank text is not numeric zero. Explicit casts retain their own policy.
+		result = strings.Compare(left.string(), right.string())
 	} else if bigintResult, ok := compareBigInts(left, right); ok {
 		result = bigintResult
 	} else if leftNum, leftOK := left.number(); leftOK {

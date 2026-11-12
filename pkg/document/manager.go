@@ -189,10 +189,11 @@ func workbookInfo(sheets []xlsx.WorksheetInfo, selected xlsx.WorksheetInfo) *csv
 		return nil
 	}
 	info := &csvcore.WorkbookInfo{
-		Sheets:             make([]csvcore.WorkbookSheetInfo, 0, len(sheets)),
-		SelectedSheetIndex: selected.Index,
-		SelectedSheetName:  selected.Name,
-		SelectedSheetPath:  selected.Path,
+		Sheets:               make([]csvcore.WorkbookSheetInfo, 0, len(sheets)),
+		SelectedSheetIndex:   selected.Index,
+		SelectedSheetName:    selected.Name,
+		SelectedSheetPath:    selected.Path,
+		MissingFormulaCaches: selected.MissingFormulaCaches,
 	}
 	for _, sheet := range sheets {
 		info.Sheets = append(info.Sheets, csvcore.WorkbookSheetInfo{

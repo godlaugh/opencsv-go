@@ -80,10 +80,32 @@ for (const count of [12, 30000]) {
       await expect(page.locator('body')).toHaveAttribute('data-theme', 'dark');
       await page.screenshot({ path: info.outputPath('scope-dark-390.png') });
     }
-    await page.locator('#findRevealButton').click();
+    const heldWindow = deferred(), releaseWindow = deferred();
+    const previewRequests = [];
+    if (accepted) {
+      await page.route('**/api/window?**', async route => {
+        const response = await route.fetch();
+        heldWindow.resolve();
+        await releaseWindow.promise;
+        await route.fulfill({ response });
+      });
+      page.on('request', request => {
+        if (request.url().endsWith('/api/cell/page')) previewRequests.push(request.url());
+      });
+    }
+    try {
+      await page.locator('#findRevealButton').click();
+      if (accepted) {
+        await heldWindow.promise;
+        expect((await snapshot(page)).loadingWindow).toBe(true);
+      }
+    } finally {
+      releaseWindow.resolve();
+    }
     await expect.poll(async () => (await snapshot(page)).viewMapped).toBe(false);
     await expect.poll(async () => (await snapshot(page, [0])).records[0].source).toBe(1);
     await expect(page.locator('#findSourcePreview')).toBeHidden();
+    expect(previewRequests).toEqual([]);
     await page.locator('#findNextButton').click();
     await expect.poll(async () => (await snapshot(page)).selected.row).toBe(1);
     await expect.poll(async () => (await snapshot(page, [1])).records[0].values[1]).toBe('needle \u4e2d\u6587 2');
@@ -257,6 +279,14 @@ test(`large ${encoding} source preview pages only the matched cell`, async ({ pa
   expect(overflow).toEqual([]);
   expect(await populatedPixels(page)).toBeGreaterThan(10);
   await page.screenshot({ path: info.outputPath('bounded-cell-preview.png') });
+  const revealedFragment = page.waitForResponse(response => response.url().endsWith('/api/cell/page'));
+  await page.locator('#findRevealButton').click();
+  await expect.poll(async () => (await snapshot(page)).viewMapped).toBe(false);
+  await expect.poll(async () => (await snapshot(page)).selected.row).toBe(sourceRow - 1);
+  await expect.poll(async () => (await snapshot(page, [sourceRow - 1])).records[0].source).toBe(sourceRow);
+  expect((await revealedFragment).ok()).toBe(true);
+  await expect(page.locator('#findSourceValue mark')).toHaveText('needle');
+  await expect(page.locator('#findRevealButton')).toBeHidden();
 });
 }
 

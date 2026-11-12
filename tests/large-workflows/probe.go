@@ -44,6 +44,7 @@ func main() {
 	generateWorkbookUI := flag.String("generate-workbook-ui", "", "create a small multi-sheet UI fixture with unused ZIP padding; not a performance workload")
 	workbookUICSV := flag.String("workbook-ui-csv", "", "optional UTF-8 CSV cell data for the UI-only workbook fixture")
 	workbookUIShared := flag.Bool("workbook-ui-shared", false, "use a two-sheet shared-string fixture for UI storage tests, not performance acceptance")
+	workbookUIFormulas := flag.String("workbook-ui-formulas", "", "small or large formula-cache UI fixture, not performance acceptance")
 	nativeStorageUI := flag.String("generate-native-storage-ui", "", "create streamed CSV/XLSX with full-value native spill keys; not a performance workload")
 	wideRecovery := flag.Bool("wide-sort-recovery", false, "diagnose production wide-key OOM recovery and full row-ID order; not performance acceptance")
 	generateWorkbook := flag.String("generate-workbook", "", "X250, X1 or XM deterministic workbook workload")
@@ -76,7 +77,12 @@ func main() {
 	case *generateWorkbook != "":
 		result, err = generateWorkloadWorkbook(ctx, *generateWorkbook, *workbookOutput)
 	case *generateWorkbookUI != "":
-		if *workbookUIShared {
+		if *workbookUIFormulas != "" {
+			if *workbookUIFormulas != "small" && *workbookUIFormulas != "large" {
+				fail(fmt.Errorf("invalid formula fixture size"))
+			}
+			result, err = generateFormulaSheetUIFixture(*generateWorkbookUI, *workbookUIFormulas == "large")
+		} else if *workbookUIShared {
 			result, err = generateSharedSheetUIFixture(*generateWorkbookUI)
 		} else if *workbookUICSV != "" {
 			result, err = generateCSVSheetUIFixture(*workbookUICSV, *generateWorkbookUI)

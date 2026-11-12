@@ -94,6 +94,19 @@ from contaminating later cases. These scripts being present is not a passing run
 
 ## Large-File Lifecycle
 
+Formula-cache availability and blank-versus-zero query semantics have a headless
+regression through ordinary small/large XLSX path and chooser opens:
+
+```sh
+OPENCSV_TEST_MODE=background ALPHA_RUN=formula-cache npx playwright test --project=formula-cache --project=search-scope
+```
+
+The cases check partial/final source-sheet notices, complete filtered results,
+cached zero/FALSE/empty strings, retry/sheet generations, stale-source handling,
+English/light and Chinese/dark layouts, and page-only copy. Search-scope also
+holds a source window during reveal and retains long-value match fragments.
+These are functional checks, not performance or system clipboard acceptance.
+
 Complete selected-value filters and durable replay have a headless regression:
 
 ```sh
