@@ -5129,3 +5129,57 @@ GOCACHE=$PWD/.cache/go-build go test -pgo=$PWD/cmd/opencsv/default.pgo ./... -co
 GOCACHE=$PWD/.cache/go-build go test ./... -count=1 -json > .cache/alpha/closeall-full-default.jsonl
 GOCACHE=$PWD/.cache/go-build go test -race -tags=opencsv_browser_test -pgo=$PWD/cmd/opencsv/default.pgo ./pkg/document ./pkg/appserver -run 'TestCloseAllJoinsAlreadyRemovingLargeSession|TestLargeReadRoutingAndCloseAll|TestServerShutdownJoinsInflightLargeClose|TestLargeReadSocket' -count=10 -json > .cache/alpha/closeall-race.jsonl
 ```
+
+### Clean Repair Revalidation
+
+Clean `208c1beafc95b38a3187c14f5dd626f08ba4332f` passes **51/51** affected
+headless UI cases in 716.746 s: large reading, filtering, sorting and lifecycle
+projects, including source mutation, queued/late work, UTF-16/XLSX row storage,
+shared-string storage and native spill/row-map fault recovery. There are no
+skips, retries, unexpected/flaky cases or runner errors. Clipboard cases use
+page-defined test substitutes, not the system clipboard. Long injected storage
+fault tests are correctness diagnostics, not natural query timings.
+
+The same clean candidate then passes **2/2** natural chooser confirmation cases
+in 76.732 s. Its binary SHA256 is
+`e56036cf900d20510b68bc59c39ee12e3e1a0908ba7478424d2c4426b1ad7403`.
+Both records have identical binary/build/web/harness identity, default PGO and
+unchanged timing/resource thresholds. No interception, source pre-scan, display
+use or physical input is introduced.
+
+| Chooser Case | First Screen ms | Prefix Hit ms | Full First Use ms | Server RSS Increase MiB | Renderer RSS Increase MiB | RSS Gap Max ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| C10 prefix search | 122.7 | 75.5 | 54808.2 | 42.266 | 77.500 | 35.583 |
+| X250 1% filter | 370.6 | n/a | 9503.6 | 42.609 | 76.438 | 35.070 |
+
+The C10 locator and exact EOF pass; X250 verifies all 2,500 filtered source rows
+and 60,000 cells. Both sources retain their frozen hashes and stat metadata, the
+small tab remains editable, and actual chooser transfers are complete/sealed in
+blocks no larger than 4 MiB. Cached rows are at most 159; native RSS sample
+duration is at most 0.070 ms. Sampled logical scratch peaks are 11,707,747,114 /
+177,618,510 bytes, still lower bounds rather than exact high-water evidence.
+
+C10's earliest post-session-removal snapshot still contains its 400,000,008-byte
+index file; X250's is empty. Both later owned-directory checks and final server
+teardowns are empty. The repair joins overlapping cleanup at manager shutdown;
+it does not change the existing pagehide/duplicate-close observation boundary.
+All seven recorded worker/server/renderer/sampler PIDs are gone, and no
+`performance-scratch-*` directory remains. These tests do not certify natural
+subsecond cancellation or the five-cycle/restart query-resource matrix.
+
+Raw evidence is `.cache/alpha/closeall-ui-regression-ui-results.json` plus its
+screenshots, and `.cache/alpha/closeall-natural-*` records/screenshots/runner JSON.
+The affected functional closure is restored. The two natural checks confirm
+the repair only; they do not expand the 144/324 three-run coverage or rewrite
+earlier candidate identities. Phase 2 and all complete LQ/LQP gates remain open.
+
+The tested binary is served at **http://127.0.0.1:59266**, PID 79464, from
+`.cache/large-workflows/opencsv-closeall-preview`. Its `closeall-preview.json`
+manifest records the clean revision and SHA256 above. API health and exact
+HTML/JS contents are verified without launching a browser. Earlier previews
+are left untouched. This is an interim preview, not final delivery.
+
+```sh
+OPENCSV_TEST_MODE=background ALPHA_RUN=closeall-ui-regression npx playwright test --project=large-read-lifecycle --project=large-read --project=large-filter --project=large-sort
+OPENCSV_TEST_MODE=background ALPHA_RUN=closeall-natural npx playwright test --project=large-workflows-perf --grep '(C10 chooser search-prefix|X250 chooser filter-one-percent) first use run 1$' --max-failures=1
+```

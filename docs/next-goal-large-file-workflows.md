@@ -50,11 +50,13 @@ checkpoint evidence. See the [C10 checkpoint](large-file-workflows-verification.
 A separate deterministic test confirmed that `CloseAll` could return before
 another already-removing session finished reader cleanup. A lifetime-count repair
 now passes repeated manager/real-HTTP tests, both full Go build modes and focused
-race checks. Clean-candidate UI revalidation is next; precise natural shutdown/
-cancellation timing and the original resource gates are still required.
+race checks. Clean repair `208c1be` also passes all 51 affected background UI
+cases and two natural chooser checks (C10 prefix search, X250 1% filter). This
+restores the affected functional closure, not the natural shutdown/cancellation
+timing or original resource gates. Its interim preview is
+**http://127.0.0.1:59266**; existing previews remain untouched.
 
-Next: revalidate shutdown ownership in the affected UI, run the remaining
-X1/every-XM/XS portion of the matrix, then complete
+Next: run the remaining X1/every-XM/XS portion of the matrix, then complete
 other filter selectivities, first matching pages, global sorts, windows/reuse and
 resource/lifecycle proof. The C1 chooser cleanup audit also shows why session
 removal is not proof of worker/descriptor termination: 18 earliest snapshots

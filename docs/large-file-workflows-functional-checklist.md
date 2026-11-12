@@ -66,9 +66,12 @@ Clean `71aef47` additionally passes all 36 C10 path/chooser search/1%-filter
 cases. All applicable complete result sets pass. The cleanup audit separately
 reproduced `CloseAll` missing a session already removed by an in-flight close.
 A lifecycle-count repair passes repeated manager/real-HTTP tests, both full Go
-build modes and focused race checks; clean-candidate UI revalidation remains
-pending for that affected closure. The recorded query timings are not relabelled
-as measurements of the repair or as proof of subsecond physical cleanup.
+build modes and focused race checks. Clean repair `208c1be` also passes all 51
+affected background UI cases and two natural chooser checks: C10 prefix search
+54.808 s and X250 1% filter 9.504 s, with complete results, source protection and
+eventual owned cleanup. This restores that affected functional closure. Earlier
+three-run query timings are not relabelled as measurements of the repair; these
+two confirmation cases do not replace three repeats or prove subsecond cleanup.
 The full matrix and final report/trial/milestone delivery remain phase-2/3 work.
 A new functional defect invalidates the affected closure until repaired and
 revalidated.
