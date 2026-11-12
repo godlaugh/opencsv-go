@@ -21,14 +21,19 @@ No product sources changed during FC-05. See the current
 
 The first actual-server/browser performance slice now has a repeatable
 `test-large-workflows-perf` target: C1/X250, path/chooser, tail search and 1% filter,
-three fresh-session runs each. On the unchanged frozen binary, all 12 C1 cases
-pass; all 12 X250 cases retain genuine 10.078-10.409 s first-use failures against
-10 s. An all-request Playwright interception inflated earlier chooser timings;
-it is now removed before measurement. No read-ahead experiment was retained.
-See the [first-use evidence](large-file-workflows-verification.md#phase-2-first-use-harness).
+three fresh-session runs each. The original frozen binary passed C1 but retained
+12 genuine X250 first-use failures. Default Go PGO build `4391ffb` now passes all
+24 cases: X250 first use is 9.303-9.605 s against the unchanged 10 s limit, and
+C1 remains within its 8 s limit. An all-request Playwright interception inflated
+earlier chooser timings; it is removed before measurement. No read-ahead or
+dictionary-page-size experiment was retained. The profile changes compiler
+optimization, not parsing semantics, cache limits or runtime dependencies.
+See the [first-use evidence](large-file-workflows-verification.md#phase-2-first-use-harness)
+and [PGO checkpoint](large-file-workflows-verification.md#profile-guided-build-checkpoint).
 
-Next: resolve the X250 search/filter target and extend the actual first-use
-server/browser timing and resource matrix beyond this initial slice.
+Next: extend the actual first-use server/browser timing and resource matrix
+beyond this initial slice, including the remaining X250 queries and all larger
+CSV/XLSX workloads. This slice does not close a complete LQP gate.
 The five-cycle/restart query-resource matrix, valid continuous RSS/temp sampling,
 three natural repeats, applicable legacy performance gates and fresh authorized
 60 Hz/system-clipboard acceptance remain mandatory. Do not add features or call

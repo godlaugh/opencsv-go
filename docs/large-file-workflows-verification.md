@@ -4642,6 +4642,103 @@ OPENCSV_TEST_MODE=background ALPHA_RUN=pgo-recheck make test-large-workflows-per
 ```
 
 A regenerated profile must repeat the full affected correctness/performance
-checks before adoption; do not manually edit profile weights or train outside
-the measured first-use boundary to waive a gate. `-pgo=off` remains available for
+checks before adoption; do not manually edit profile weights. Training is not
+acceptance and must not warm the application cache of a measured run.
+`-pgo=off` remains available for
 controlled compiler comparisons, not as a hidden change to acceptance builds.
+
+### Default-Build Confirmation
+
+Clean committed `4391ffb2f65da30691a2ffe3c5eb7ce5a353b20c` was built by the
+ordinary Playwright setup without an executable override or explicit PGO flag.
+Build metadata confirms automatic `cmd/opencsv/default.pgo`, CGO enabled and
+`vcs.modified=false`; binary SHA256 is
+`41c52c4da0f71b0156804d21c5456564c115cd7354ad71c004e7b73cd70f1ea5`.
+Preprocessing the retained profile and original raw profile produces identical
+compiler call-edge tables. No runtime/parser/cache/source changes followed this
+implementation commit.
+
+`workflow-pgo-default` passes **24/24** in 210.949 s, with no skips, unexpected
+or flaky cases. All runs share that binary and the same web/harness hashes.
+
+| Fixture / Route / Action | Run 1 (s) | Run 2 (s) | Run 3 (s) | Maximum (s) |
+| --- | ---: | ---: | ---: | ---: |
+| C1 path tail search | 5.1374 | 5.1388 | 5.1388 | 5.1388 |
+| C1 path 1% filter | 3.9881 | 3.9871 | 3.9877 | 3.9881 |
+| C1 chooser tail search | 5.3279 | 5.3198 | 5.3253 | 5.3279 |
+| C1 chooser 1% filter | 3.9715 | 3.9719 | 3.9729 | 3.9729 |
+| X250 path tail search | 9.3886 | 9.3877 | 9.4034 | 9.4034 |
+| X250 path 1% filter | 9.3049 | 9.3034 | 9.3054 | 9.3054 |
+| X250 chooser tail search | 9.3871 | 9.3877 | 9.6045 | 9.6045 |
+| X250 chooser 1% filter | 9.5041 | 9.3028 | 9.5194 | 9.5194 |
+
+The retained first-use thresholds are <8 s C1 / <10 s X250. First-screen maxima
+are 104.5 ms C1 / 372.4 ms X250. Every full match/filter oracle, source hash/stat,
+bounded exact transfer, small-tab edit and owned-session/scratch cleanup check
+passes. Maximum native RSS gap is 39.244 ms; peak increases are 47.265625 MiB
+server / 82.203125 MiB renderer. Inspected X250 chooser tail pixels are populated
+and selected correctly. These measurements establish only this initial slice,
+not complete LQP-01/02/03/07/08 acceptance.
+
+### Full-Value and Sort Checks
+
+The probe recorder now includes the compiler profile SHA256 in its source map.
+Two serial PGO diagnostics use the same profile and unchanged runtime settings:
+
+- `pgo-x250-full-values-v2`: all 250,001 rows / 6,000,024 cells match the
+  independent frozen oracle. Preparation: 8.980 s after preview; preview:
+  265.2 ms. The earlier `pgo-x250-full-values` attempt was rejected before open
+  because the metadata-only v1 oracle lacks frozen actions; no oracle or source
+  was regenerated or weakened. The existing v2 oracle matches the committed
+  complete action manifest exactly.
+- `pgo-xs-sort3-full`: all 250,000 result rows / 6,000,000 cells and the complete
+  stable three-key source order match the independent oracle. Action: 8.749 s
+  after preview; preview: 2.103 s; peak process RSS: 154.375 MiB. This retains the
+  high-cardinality shared-string workload under the original cache limits.
+
+Both finish with unchanged source hashes, valid <=100 ms native RSS samples and
+zero owned scratch after joined close. These API probes hash the source before
+timing, so their timings are diagnostics, not substitutes for fresh ordinary UI
+performance or the three-run workload matrix. Their full-cell/order checks are
+correctness evidence. Fresh normal `GOFLAGS=-count=1 make test` also passes all
+17 packages (document: 43.978 s), alongside the explicit-PGO suite above.
+
+```sh
+OPENCSV_TEST_MODE=background ALPHA_RUN=workflow-pgo-default make test-large-workflows-perf
+GOFLAGS=-pgo=$PWD/cmd/opencsv/default.pgo WORKFLOW_ENGINE=native WORKFLOW_RUN=pgo-x250-full-values-v2 node tests/large-workflows/run-probe.mjs -document-workbook .cache/large-workflows/X250.xlsx -workbook-oracle .cache/large-workflows/X250-oracle-v2.json -workbook-action open
+GOFLAGS=-pgo=$PWD/cmd/opencsv/default.pgo WORKFLOW_ENGINE=native WORKFLOW_RUN=pgo-xs-sort3-full node tests/large-workflows/run-probe.mjs -document-workbook .cache/large-workflows/XS.xlsx -workbook-oracle .cache/large-workflows/XS-oracle.json -workbook-action sort3
+```
+
+### Checkpoint Regression and Preview
+
+`pgo-semantic-regression` passes all **52** headless workbench, encoded/quoted
+CSV, sort-mode, formula-cache and workbook-semantics cases in 332.860 s. There
+are no skipped, unexpected or flaky cases and no runner errors. The ordinary
+setup builds with the retained default profile. All **44** Node helper, policy,
+transport, lifecycle and independent-oracle tests pass as well.
+
+Fresh focused race tests explicitly using the retained profile pass for XLSX,
+CSV, document and appserver packages (11.890 / 1.725 / 38.679 / 3.182 s). The
+native link step emits `LC_DYSYMTAB` warnings for document/appserver test binaries;
+both binaries run successfully with no reported race. Race timings are not
+performance evidence. JavaScript syntax and `git diff --check` pass.
+
+```sh
+OPENCSV_TEST_MODE=background ALPHA_RUN=pgo-semantic-regression npx playwright test --project=workbench --project=encoded-csv --project=quoted-csv --project=formula-cache --project=workbook-semantics --project=sort-modes
+GOCACHE=$PWD/.cache/go-build go test -race -pgo=$PWD/cmd/opencsv/default.pgo ./pkg/xlsx ./pkg/csvcore ./pkg/document ./pkg/appserver -run 'Stream|Workbook|Worksheet|XLSX|Shared|RowStore' -count=1
+```
+
+All required test processes terminated. A separate local preview at
+`http://127.0.0.1:64847` serves the exact clean `4391ffb` binary measured above;
+its SHA256 is `41c52c4da0f71b0156804d21c5456564c115cd7354ad71c004e7b73cd70f1ea5`.
+Health and exact HTML/JS were checked; no visible browser was opened. The old
+preview was left untouched. All browser tests were headless, without desktop
+input or system clipboard access.
+
+Current `df -h` reports 115 GiB immediately free, exceeding the 60 GiB reserve.
+The earlier request to clear 21 GiB remains withdrawn; no user files, snapshots
+or unrelated caches were removed. Phase 2 remains active. Remaining work includes
+the other search/selectivity/sort workloads, larger-fixture browser measurements,
+window/reuse/cancellation and five-cycle/restart resource gates, applicable legacy
+gates and freshly authorized real-display/clipboard checks. No complete LQ/LQP
+gate or final acceptance/trial delivery is claimed by this checkpoint.
