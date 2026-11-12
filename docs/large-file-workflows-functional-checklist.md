@@ -19,7 +19,7 @@ merely because an older ledger paragraph still says they were pending.
 | FC-01 | Functional checkpoint covered | The selected-value UI now uses the exact-view cell reference, reads the captured literal in bounded byte pages, and persists complete recent/saved/combined conditions in IndexedDB. Large replays use sealed purpose-specific block uploads, not larger filter requests. UTF-8/UTF-16/XLSX browser cases cover complete results, export/import, server restart/reopen, storage failure/retry and unchanged sources. Migration/concurrent writes and capture/transport cancellation have coverage. Retain these tests in FC-05; this is not resource or formal gate acceptance. |
 | FC-02 | Functional checkpoint covered | Both XLSX decoders preserve missing formula results as blanks, separately count unavailable caches and retain real zero/FALSE/empty-string results. The localized source-sheet notice distinguishes partial/final counts and clears on sheet/tab/source invalidation. Small/large path/chooser cases cover preview, complete window/filter results, search, sorting, page-only copy, retry and generation isolation. No formulas are calculated. Retain these cases in FC-05; this is not formal gate acceptance. |
 | FC-03 | Targeted coverage audit open | Enumerate the declared search options on CSV and XLSX in source and filtered/sorted views: case, whole cell, regex, column scope, Chinese, beginning/middle/tail/absent, complete match locators/highlights and navigation beyond 10,000. Existing CSV paging and workbook regex/scope tests are not the complete cross-format option matrix. Add only missing combinations that protect distinct behavior. |
-| FC-04 | Targeted coverage audit open | Complete small/large CSV/XLSX results now cover blank/zero/formula caches, nested date/numeric predicates, 0%/100%, paged checklist replacement, error/boolean/rich strings and sparse/merged coordinates. Ordinary 1900/1904 path/chooser parity is fixed and tested. Standard/custom datetime and quoted numeric formats are covered; month-only, elapsed-time and conditional format classification still require an explicit audit before closing this item. |
+| FC-04 | Targeted coverage audit open | Complete small/large CSV/XLSX results cover blank/zero/formula caches, nested date/numeric predicates, 0%/100%, paged checklist replacement, error/boolean/rich strings and sparse/merged coordinates. Ordinary 1900/1904 path/chooser parity, month-only fields, numeric elapsed quantities, literal padding and conditional number-format sections now have full-value query tests. Remaining: audit implicit regional builtin IDs without formatCode; the published date/time meaning differs by locale for some IDs, so do not infer from UI locale or count explicit-format coverage as that proof. |
 | FC-05 | Candidate not frozen | After FC-01/02 and affected tests are complete, identify one functional candidate and validate the ordinary path/chooser C1/C10/X1/every-XM composition against it. Reconcile the existing English/Chinese, system/light/dark, narrow/desktop and small-file regressions, plus blocked/queued/late work and source-version protections. The historical eight-pair composition aggregate spans pre/post-fix implementations and is not this candidate. |
 
 The five-cycle/restart query-resource matrix, continuous server/renderer RSS,
@@ -147,6 +147,23 @@ replacement reapplies its active keys without inheriting unrelated saved-view
 sort ties. No sort history or SQL Console capability is silently substituted for
 the full-source filter/sort contract.
 
-FC-04 remains open for month-only/elapsed/conditional format classification;
+At that checkpoint, FC-04 remained open for month-only/elapsed/conditional format classification;
 FC-03's declared option matrix and FC-05's frozen composition are also open.
 No formal LQ/LQP, resource, three-repeat performance or desktop gate is accepted.
+
+## Number-Format Section Checkpoint
+
+The semantic fixture now has 18 columns, adding month-only dates, elapsed numeric
+quantities, conditional date/numeric sections and literal spacing/fill tokens.
+Both epochs and small/large path/chooser routes validate every stored/mapped
+value and source row through full search, nested filtering, date ordering, exact
+copy, numeric elapsed ordering/filter replacement and worksheet changes. The
+matching CSV oracle uses the same canonical query values. Unit coverage includes
+all six comparison operators, positive/negative/zero/text sections, text-section
+fallback, escaped/quoted semicolons and malformed/extreme conditions. Numeric
+values never inherit date tokens from another section or wrap as elapsed clocks.
+
+FC-04 has one identified format path still to reconcile: implicit regional
+builtin IDs without formatCode. The Open XML table itself contains locale
+ambiguities, so adding guessed IDs or depending on the UI language is not closure.
+FC-03 and FC-05 also remain open. Phase 1 and all formal gates remain unchanged.

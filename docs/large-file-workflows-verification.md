@@ -4007,3 +4007,70 @@ Phase 1 remains active. FC-04's remaining month-only/elapsed/conditional formatt
 audit, FC-03's option matrix and FC-05's frozen candidate composition are still
 open. No LQ/LQP, resource, three-repeat performance, 60 Hz or system clipboard gate
 is marked complete. All runs remain headless with page-only clipboard capture.
+
+## Applicable Number-Format Sections
+
+This checkpoint follows `da8e167`. The month/elapsed/conditional-format audit
+reproduced missing month-only dates, clock wrapping of elapsed day quantities,
+and date tokens leaking from unused format sections or spacing characters.
+The decoder now compiles a format's sections once per style and classifies the
+section applicable to the numeric value. Both small and streaming readers use
+the same result. Month/minute context, AM/PM, literals, escapes, spacing/fill,
+colors/locale tags, positive/negative/zero/text sections and condition fallback
+have direct parity cases. All six numeric condition operators are exercised;
+malformed and extreme condition operands preserve raw values without large
+exponent expansion. Standard date conversion keeps the prior second precision.
+
+Elapsed `[h]`/`[m]`/`[s]` and builtin 46 retain exact numeric day quantities,
+including negative, multi-day and high-precision fractional values. This extends
+the existing raw numeric query-value policy, not Excel-style decoration or a new
+duration sort mode. Numeric filter/sort therefore sees the complete quantity,
+never a 24-hour remainder. Numeric/string cells do not become dates because a
+different section contains date letters. Unknown formats still preserve data.
+
+The existing 320-row/three-sheet semantic fixture expands from 14 to 18 columns:
+month, elapsed, conditional and literal-padding values. The independent Go and
+browser oracles check every source/mapped row through ordinary small/large XLSX
+1900/1904 path/chooser opens and corresponding CSV cases. The browser additionally
+sorts the elapsed column numerically, replaces its filter while retaining the
+sort, checks every result, and restores original source order. Whole-cell date
+counts now include the two additional date-valued columns. The column-menu test
+uses real horizontal scrolling to reach the new field, not injected UI state.
+The `number-formats-initial` matrix passes 11/11 in 52.8 s. A Chinese/dark narrow
+screenshot was inspected; the grid and notice fit and remain populated.
+
+The initial unit fixture omitted a worksheet relationship, producing setup
+errors; that fixture was corrected before interpreting decoder results. The
+next run reproduced actual month-only, mixed-section, elapsed-clock and padding
+failures in both readers. Those cases pass after the implementation change.
+The first section parser was also checked against the primary SSF fallback
+implementation; tests now retain its two-/three-section and text fallback rules.
+No production dependency, frozen workload, sorting policy or threshold changed.
+
+All 17 packages pass the final full Go suite. Focused xlsx/workload race checks,
+vet, formatting, JavaScript syntax and diff checks pass. The usual native Darwin
+linker warning remains without a race report.
+
+The `number-formats-final` regression passes **78 cases in 308.457 s**, with
+three desktop-only Alpha cases skipped. No unexpected/flaky cases, page/console
+errors or harness errors are reported, and the race-enabled large-filter server
+exits with PASS. A follow-up `number-formats-display` run passes 11/11 in 47.454 s,
+adding a direct grid-cache assertion for the elapsed value and screenshots after
+scrolling to that column. English/light and Chinese/dark desktop captures were
+inspected: full month dates and unwrapped numeric elapsed values render in the
+grid. Evidence is retained under `.cache/alpha/number-formats-*-ui-results*` and
+`.cache/alpha/number-formats-final-large-filter-worker-8.log`.
+
+```sh
+GOCACHE=$PWD/.cache/go-build go test ./... -count=1
+GOCACHE=$PWD/.cache/go-build go test -race ./pkg/xlsx ./tests/large-workflows -run 'TestNumberFormat|TestBuiltinElapsed|TestSemanticFixture' -count=1
+GOCACHE=$PWD/.cache/go-build go vet ./pkg/xlsx ./tests/large-workflows
+OPENCSV_TEST_MODE=background ALPHA_RUN=number-formats-final npx playwright test --project=workbook-semantics --project=formula-cache --project=workbench --project=workflows --project=saved-views --project=large-filter --project=sort-modes --project=search-scope --project=long-display
+```
+
+FC-04's explicit custom-format gap has checkpoint coverage; its remaining audit
+is implicit regional builtin IDs without formatCode, which the normative table
+interprets differently by locale. The implementation does not yet resolve that
+path, and explicit-format tests are not used to claim it does. FC-03's search
+option matrix and FC-05's single-candidate composition also remain open. Phase 1
+is active, with no LQ/LQP, formal resource/performance or desktop gate accepted.

@@ -354,6 +354,7 @@ func parseSharedStrings(data []byte) ([]string, error) {
 type cellStyle struct {
 	NumFmtID   int
 	FormatCode string
+	sections   []numberFormatSection
 }
 
 func parseStyles(data []byte) ([]cellStyle, error) {
@@ -408,6 +409,13 @@ func parseStyles(data []byte) ([]cellStyle, error) {
 			if value.Name.Local == "cellXfs" {
 				inCellXfs = false
 			}
+		}
+	}
+	for i := range styles {
+		styles[i].FormatCode = customFormats[styles[i].NumFmtID]
+		styles[i].sections = compileNumberFormat(styles[i])
+		if styles[i].sections == nil {
+			styles[i].sections = []numberFormatSection{}
 		}
 	}
 	return styles, nil
@@ -587,7 +595,7 @@ func cellValue(cellType string, raw string, inline string, sharedStrings []strin
 	case "e", "d":
 		return raw
 	default:
-		if dateLikeStyle(styles, styleIndex) && strings.TrimSpace(raw) != "" {
+		if styleIndex >= 0 && styleIndex < len(styles) && strings.TrimSpace(raw) != "" {
 			if formatted, ok := formatExcelDateSerialEpoch(strings.TrimSpace(raw), styles[styleIndex], date1904); ok {
 				return formatted
 			}
@@ -596,80 +604,28 @@ func cellValue(cellType string, raw string, inline string, sharedStrings []strin
 	}
 }
 
-func dateLikeStyle(styles []cellStyle, index int) bool {
-	return index >= 0 && index < len(styles) && dateStyleKind(styles[index]) != ""
-}
-
-func dateStyleKind(style cellStyle) string {
-	switch style.NumFmtID {
-	case 14, 15, 16, 17:
-		return "date"
-	case 18, 19, 20, 21, 45, 46, 47:
-		return "time"
-	case 22:
-		return "datetime"
-	}
-	code := normalizedFormatCode(style.FormatCode)
-	if code == "" {
-		return ""
-	}
-	hasDate := strings.ContainsAny(code, "yd")
-	hasTime := strings.ContainsAny(code, "hs")
-	if hasDate && hasTime {
-		return "datetime"
-	}
-	if hasDate {
-		return "date"
-	}
-	if hasTime {
-		return "time"
-	}
-	return ""
-}
-
-func normalizedFormatCode(code string) string {
-	var builder strings.Builder
-	inQuote := false
-	inBracket := false
-	escaped := false
-	for _, r := range strings.ToLower(code) {
-		if escaped {
-			escaped = false
-			continue
-		}
-		if r == '\\' {
-			escaped = true
-			continue
-		}
-		if r == '"' {
-			inQuote = !inQuote
-			continue
-		}
-		if r == '[' {
-			inBracket = true
-			continue
-		}
-		if r == ']' {
-			inBracket = false
-			continue
-		}
-		if inQuote || inBracket {
-			continue
-		}
-		if strings.ContainsRune("ymdhs", r) {
-			builder.WriteRune(r)
-		}
-	}
-	return builder.String()
-}
-
 func formatExcelDateSerialEpoch(raw string, style cellStyle, date1904 bool) (string, bool) {
+	sections := style.sections
+	if sections == nil {
+		sections = compileNumberFormat(style)
+	}
+	hasDate := false
+	for _, section := range sections[:min(len(sections), 3)] {
+		hasDate = hasDate || section.kind != ""
+	}
+	if !hasDate {
+		return "", false
+	}
 	lastDay := 2958465
 	if date1904 {
 		lastDay -= 1462
 	}
 	serial, err := strconv.ParseFloat(raw, 64)
 	if err != nil || math.IsNaN(serial) || math.IsInf(serial, 0) || serial < 0 || serial >= float64(lastDay+1) {
+		return "", false
+	}
+	kind := selectedDateKind(sections, serial)
+	if kind == "" {
 		return "", false
 	}
 	wholeDays := int(math.Floor(serial))
@@ -696,7 +652,7 @@ func formatExcelDateSerialEpoch(raw string, style cellStyle, date1904 bool) (str
 		// Excel retains this non-Gregorian day for serial-date compatibility.
 		date = "1900-02-29"
 	}
-	switch dateStyleKind(style) {
+	switch kind {
 	case "time":
 		return value.Format("15:04:05"), true
 	case "datetime":

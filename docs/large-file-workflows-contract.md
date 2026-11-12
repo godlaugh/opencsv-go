@@ -79,7 +79,32 @@ Ordering V1: a non-Gregorian date is not a valid chronological key. The epoch
 offset and leap-day compatibility follow Microsoft's
 [date-system reference](https://support.microsoft.com/en-us/excel/date-systems-in-excel)
 and [1900 compatibility note](https://learn.microsoft.com/en-us/office/troubleshoot/excel/wrongly-assumes-1900-is-leap-year).
-The full custom-format classification audit is still open.
+Explicit custom number formats are classified per applicable numeric section,
+not by scanning the entire format for date letters. Month-only fields are dates;
+adjacent hour/minute/second fields remain clock time. Quotes, escaped characters,
+spacing/fill characters, color/locale tags and text-only sections do not turn a
+number into a date. Conditional numeric sections use the serial's numeric value
+and normal second/third-section fallback. Classification is compiled once per
+style. Malformed/unknown formats preserve stored text rather than fabricating a
+date or hiding a value.
+
+Elapsed `[h]`, `[m]`, `[s]` formats and builtin 46 retain their stored numeric day
+value, including sign and decimal precision. They are quantities, not a time of
+day, and must not wrap at 24 hours. Numeric filtering/sorting therefore uses the
+complete quantity, like existing percentage/currency values. This is a canonical
+query-value policy, not an Excel display-format renderer. Standard date/time
+values keep the existing second precision and Gregorian epoch conversion.
+Format token/section rules are grounded in Microsoft's
+[custom-format guidance](https://support.microsoft.com/en-us/excel/review-guidelines-for-customizing-a-number-format)
+and [format-code grammar](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/17d11129-219b-4e2c-88db-45844d21e528);
+conditional fallback was cross-checked against the primary
+[SheetJS SSF implementation](https://github.com/SheetJS/ssf/blob/master/ssf.js).
+
+The remaining audit includes implicit regional builtin IDs without an explicit
+formatCode. Microsoft's [numbering-format table](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.spreadsheet.numberingformat)
+assigns different date/time meanings to some IDs across locales. These must not
+be guessed from browser UI language or silently change query values on locale
+switch. The current explicit-format coverage does not close that path or LQ-07.
 
 Rich-string base runs are concatenated; phonetic annotations are not cell text.
 Merges do not synthesize or overwrite cell values. Omitted worksheet rows keep

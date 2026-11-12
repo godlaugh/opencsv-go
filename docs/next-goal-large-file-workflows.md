@@ -21,7 +21,10 @@ The cross-format coverage audit and single-candidate composition remain open.
 Ordinary small/large 1900/1904-date parity now has complete-value path/chooser
 coverage, including sparse coordinates, rich strings, nested date/numeric
 predicates, 0%/100% replacement and retained stable sorting. This closes that
-specific parity gap, not the remaining custom-format/search-option audit.
+specific parity gap. Explicit custom number-format sections now also have
+month-only, elapsed-quantity and conditional-format query coverage. Remaining
+format audit: implicit regional builtin IDs without formatCode, whose date/time
+meaning may vary by locale. The search-option audit is also still open.
 Phase 1 remains active.
 Ordinary CSV paths/uploads now include streamed encoding/CR normalization with
 full-result correctness tests. The ordinary open dialog now offers automatic or

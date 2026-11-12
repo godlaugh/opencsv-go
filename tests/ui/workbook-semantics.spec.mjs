@@ -4,18 +4,19 @@ import { createHash } from 'node:crypto';
 import { mkdir, readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
-const headers = ['id', 'date', 'amount', 'name', 'flag', 'error', 'cached', 'missing', 'merged', 'sparse', 'time', 'custom', 'number', 'iso'];
+const headers = ['id', 'date', 'amount', 'name', 'flag', 'error', 'cached', 'missing', 'merged', 'sparse', 'time', 'custom', 'number', 'iso', 'month', 'elapsed', 'conditional', 'literal'];
 const sources = Array.from({ length: 320 }, (_, i) => i + 1);
 const hash = data => createHash('sha256').update(data).digest('hex');
 const identity = view => Object.fromEntries(['documentId', 'generation', 'worksheet', 'viewVersion', 'jobId'].map(key => [key, view[key]]));
 
 function record(source) {
-  if (source === 2) return Array(14).fill('');
+  if (source === 2) return Array(headers.length).fill('');
   // Calendar arithmetic is independent of Excel serials and the production decoder.
   const date = new Date(Date.UTC(2011, 6, 5 + (source - 1) % 10)).toISOString().slice(0, 10);
   return [String(source), date, `${source % 7 - 3}.25`, source % 2 ? '\u4e2d\u6587 name' : 'Tokyo city',
     source % 2 ? 'FALSE' : 'TRUE', source % 7 ? 'ok' : '#N/A', String(source + 1), source % 13 ? 'present' : '',
-    source === 1 ? 'merged' : '', source > 1 && source % 2 ? 'stored' : '', '12:00:00', `${date} 12:00:00`, '0.125', '2011-07-05T01:02:03Z'];
+    source === 1 ? 'merged' : '', source > 1 && source % 2 ? 'stored' : '', '12:00:00', `${date} 12:00:00`, '0.125', '2011-07-05T01:02:03Z',
+    date, `${source % 7 - 3}.25`, source % 2 ? date : '42', '123.4500'];
 }
 
 test('date Builder conditions exclude invalid values and retain SQL handoff parity', async ({ page, request }, info) => {
@@ -54,10 +55,15 @@ function ordered(input, descending = false) {
 
 async function openColumn(page, column) {
   const before = await snapshot(page);
-  if (before.scrollX) {
+  const bounds = await page.locator('#grid').boundingBox();
+  const right = before.rowNumberWidth + before.columns.slice(0, column + 1).reduce((sum, item) => sum + item.width, 0);
+  if (right - before.scrollX > bounds.width || right - before.scrollX < before.rowNumberWidth + 20) {
     await page.locator('#grid').hover();
-    await page.mouse.wheel(-before.scrollX, 0);
-    await expect.poll(async () => (await snapshot(page)).scrollX).toBe(0);
+    await page.mouse.wheel(Math.max(0, right - bounds.width + 24) - before.scrollX, 0);
+    await expect.poll(async () => {
+      const x = right - (await snapshot(page)).scrollX - 15;
+      return x >= before.rowNumberWidth && x < bounds.width;
+    }).toBe(true);
   }
   const state = await snapshot(page);
   const x = state.rowNumberWidth + state.columns.slice(0, column + 1).reduce((sum, item) => sum + item.width, 0) - 15 - state.scrollX;
@@ -79,7 +85,7 @@ async function assertRows(page, request, expected, csvPadding) {
     expect(response.ok(), await response.text()).toBe(true);
     const window = await response.json(), ids = expected.slice(start, start + 32);
     expect(window.sourceRows || []).toEqual(ids);
-    const width = csvPadding === undefined ? 14 : 15;
+    const width = headers.length + Number(csvPadding !== undefined);
     for (const row of window.rows) expect(row?.length || 0).toBeLessThanOrEqual(width);
     expect(window.rows.map(row => Array.from({ length: width }, (_, column) => row?.[column] ?? '')))
       .toEqual(ids.map(id => csvPadding === undefined ? record(id) : [...record(id), csvPadding]));
@@ -145,7 +151,7 @@ test(`${variant} preserves worksheet values through nested predicates and stable
   if (workbook) await expect(page.locator('#workbookNotice')).toContainText(chooser ? '24 \u4e2a' : '24 formula');
   await page.keyboard.press('ControlOrMeta+f');
   await page.locator('#findWholeButton').click();
-  for (const [query, count] of [['2011-07-05', 32], ['Tokyo city', 159], ['#N/A', 45], ['annotation-only', 0]]) {
+  for (const [query, count] of [['2011-07-05', 96], ['Tokyo city', 159], ['#N/A', 45], ['annotation-only', 0]]) {
     await page.locator('#commandInput').fill(query);
     await page.locator('#commandInput').press('Enter');
     await expect(page.locator('#findMatchCount')).toHaveText(count ? `1/${count}` : '0/0');
@@ -211,6 +217,29 @@ test(`${variant} preserves worksheet values through nested predicates and stable
     });
     await assertRows(page, request, expected, csvPadding);
   }
+  await command(page, 'view.clear');
+  await expect.poll(async () => (await snapshot(page)).viewMapped).toBe(false);
+  await assertRows(page, request, sources, csvPadding);
+  const elapsedOrder = [...sources].sort((a, b) => Number(!record(a)[15]) - Number(!record(b)[15])
+    || Number(record(a)[15]) - Number(record(b)[15]) || a - b);
+  const beforeElapsed = await snapshot(page);
+  await openColumn(page, 15);
+  await page.locator('#columnSortMode').selectOption('number');
+  const sortedElapsed = page.waitForResponse(response => new URL(response.url()).pathname === (large ? '/api/sort/start' : '/api/sort'));
+  await page.locator('#columnSortAsc').click();
+  expect((await sortedElapsed).ok()).toBe(true);
+  if (large) {
+    await expect.poll(async () => (await snapshot(page)).largeView?.viewVersion).toBeGreaterThan(beforeElapsed.largeView.viewVersion);
+    await expect(page.locator('body')).toHaveAttribute('data-large-sort-state', 'ready');
+  } else await expect(page.locator('body')).toHaveAttribute('data-sort-key-count', '1');
+  await assertRows(page, request, elapsedOrder, csvPadding);
+  await expect.poll(async () => (await snapshot(page, [0])).records[0].values?.[15]).toBe(record(elapsedOrder[0])[15]);
+  await page.screenshot({ path: info.outputPath('elapsed-columns.png') });
+  await changeFilter(page, async () => {
+    await page.locator('#commandInput').fill('where elapsed >= 1');
+    await clickControl(page, '#filterButton');
+  });
+  await assertRows(page, request, elapsedOrder.filter(id => Number(record(id)[15]) >= 1), csvPadding);
   await command(page, 'view.clear');
   await expect.poll(async () => (await snapshot(page)).viewMapped).toBe(false);
   await assertRows(page, request, sources, csvPadding);

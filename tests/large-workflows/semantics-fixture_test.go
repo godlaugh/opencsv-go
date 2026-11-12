@@ -16,15 +16,16 @@ import (
 
 func expectedSemanticRow(id int) []string {
 	if id == 0 {
-		return []string{"id", "date", "amount", "name", "flag", "error", "cached", "missing", "merged", "sparse", "time", "custom", "number", "iso"}
+		return []string{"id", "date", "amount", "name", "flag", "error", "cached", "missing", "merged", "sparse", "time", "custom", "number", "iso", "month", "elapsed", "conditional", "literal"}
 	}
 	if id == 2 {
-		return make([]string, 14)
+		return make([]string, 18)
 	}
 	date := time.Date(2011, 7, 5, 0, 0, 0, 0, time.UTC).AddDate(0, 0, (id-1)%10).Format("2006-01-02")
-	row := []string{fmt.Sprint(id), date, fmt.Sprintf("%d.25", id%7-3), "\u4e2d\u6587 name", "FALSE", "ok", fmt.Sprint(id + 1), "present", "", "", "12:00:00", date + " 12:00:00", "0.125", "2011-07-05T01:02:03Z"}
+	row := []string{fmt.Sprint(id), date, fmt.Sprintf("%d.25", id%7-3), "\u4e2d\u6587 name", "FALSE", "ok", fmt.Sprint(id + 1), "present", "", "", "12:00:00", date + " 12:00:00", "0.125", "2011-07-05T01:02:03Z", date, fmt.Sprintf("%d.25", id%7-3), date, "123.4500"}
 	if id%2 == 0 {
 		row[3], row[4] = "Tokyo city", "TRUE"
+		row[16] = "42"
 	}
 	if id%7 == 0 {
 		row[5] = "#N/A"
@@ -67,7 +68,7 @@ func TestSemanticFixtureOrdinaryOpenAndWorksheetIsolation(t *testing.T) {
 				}
 				checkRows := func(rows [][]string, start int) {
 					for i, row := range rows {
-						padded := make([]string, 14)
+						padded := make([]string, len(expectedSemanticRow(0)))
 						copy(padded, row)
 						if len(row) > len(padded) || !reflect.DeepEqual(padded, expectedSemanticRow(start+i)) {
 							t.Fatalf("row %d: %q, want %q", start+i, row, expectedSemanticRow(start+i))
