@@ -75,12 +75,19 @@ export const test = base.extend({
       const response = await route.fetch();
       const body = await response.text();
       await route.fulfill({ response, body: body + `\n
-globalThis.__alphaRead = (indices = []) => ({
+globalThis.__alphaRead = (indices = [], includeSearchPage = false) => ({
   documentId, dirty, readOnly, viewMode, sourceRowCount, totalRows,
   largeRead: largeRead ? {...largeRead} : null,
   largeView: largeView ? {...largeView} : null, viewMapped,
   largeFind: largeFindJobs.get(documentId) ? {
     identity: {...largeFindJobs.get(documentId).identity}, status: {...largeFindJobs.get(documentId).status},
+    page: includeSearchPage ? {
+      offset: largeFindJobs.get(documentId).findState.offset,
+      index: largeFindJobs.get(documentId).findState.index,
+      matches: largeFindJobs.get(documentId).findState.matches.map(match => ({...match,
+        ranges: match.ranges?.map(range => ({...range})),
+      })),
+    } : undefined,
   } : null,
   largeReadPolling: Boolean(largeReadTimer || largeReadController),
   largeReadBusy: Boolean(largeReadControl), largeReadCopying: Boolean(largeCopyController),

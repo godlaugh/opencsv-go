@@ -135,6 +135,62 @@ async function measureViewReuse(page, spec, plan, sort, report) {
   expect(report.queryStarts.filter(query => query.path === path)).toHaveLength(2);
 }
 
+async function measureSearchReuse(page, spec, plan, report) {
+  const before = identity((await snapshot(page)).largeFind.identity);
+  const expected = Array.from({ length: Math.min(100, plan.count) }, (_, index) => plan.matchAt(index));
+  const first = expected[0], value = first ? performanceRow(spec, first.row)[first.col] : null;
+  const queryCountBefore = report.queryStarts.length;
+  report.reuse = { kind: 'search', beforeIdentity: before, expectedMatches: plan.count, expectedFirstPageMatches: expected.length };
+  const starting = page.waitForResponse(response => new URL(response.url()).pathname === '/api/search/start');
+  await page.evaluate(() => { globalThis.__workflowReuseArmed = true; });
+  await page.locator('#findButton').click();
+  const response = await starting, started = await response.json();
+  expect(response.ok()).toBe(true);
+  report.reuse.response = started;
+  report.reuse.sentOptions = response.request().postDataJSON().options;
+  expect(report.reuse.sentOptions).toEqual(report.search.sentOptions);
+  const returned = identity(started);
+  report.reuse.returnedIdentity = returned;
+  report.reuse.identityReused = Object.entries(before).every(([key, value]) => value === returned[key]);
+  await page.waitForFunction(({ returned, expected, value, count, sourceCount }) => {
+    const timing = globalThis.__workflowReuseTiming, first = expected[0];
+    if (timing.error) throw new Error(timing.error);
+    const ready = () => {
+      const state = __alphaRead(first ? [first.row - 1] : [], true), search = state.largeFind;
+      if (!search || !Object.entries(returned).every(([key, value]) => (search.identity[key] ?? '') === (value ?? '')) ||
+          search.status.state !== 'ready' || !search.status.totalFinal || search.status.matches !== count ||
+          search.status.processedRows !== sourceCount || search.page.offset !== 0 || search.page.index !== 0 ||
+          search.page.matches.length !== expected.length) return false;
+      for (let index = 0; index < expected.length; index++) {
+        const actual = search.page.matches[index], match = expected[index];
+        if (actual.row !== match.row || actual.col !== match.col || actual.viewRow !== undefined ||
+            JSON.stringify(actual.ranges) !== JSON.stringify(match.ranges)) {
+          timing.error = `Incorrect reused search locator at ordinal ${index}`;
+          return false;
+        }
+      }
+      return !first || (state.selected.row === first.row - 1 && state.selected.col === first.col &&
+        state.records[0].source === first.row && state.records[0].values?.[first.col] === value &&
+        document.body.dataset.findHighlight === first.ranges.map(range => `${first.row - 1}:${first.col}:${range.start}-${range.end}`).join(','));
+    };
+    if (!timing.end && !timing.paintPending && ready()) {
+      timing.paintPending = true;
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        if (ready()) timing.end = performance.now();
+        timing.paintPending = false;
+      }));
+    }
+    return Boolean(timing.end);
+  }, { returned, expected, value, count: plan.count, sourceCount: spec.rows + 1 },
+  { timeout: Math.max(30_000, spec.queryLimitMs * 2) });
+  report.reuse.timing = await page.evaluate(() => {
+    globalThis.__workflowReuseArmed = false;
+    return { ...__workflowReuseTiming, elapsedMs: __workflowReuseTiming.end - __workflowReuseTiming.clicked };
+  });
+  report.reuse.firstPageVerified = true;
+  expect(report.queryStarts.slice(queryCountBefore).map(query => query.path)).toEqual(['/api/search/start']);
+}
+
 async function waitSortCompletion(page, spec, plan, started) {
   await page.waitForFunction(({ count, keys, started }) => {
     if (document.body.dataset.largeSortState === 'failed') throw new Error(document.querySelector('#largeViewMessage').textContent);
@@ -209,6 +265,7 @@ async function verifySearch(server, current, spec, plan) {
       headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...current.identity, offset, limit: 200 }) });
     assert.equal(response.status, 200);
     const result = await response.json();
+    assert.deepEqual(identity(result.status), identity(current.identity));
     assert.equal(result.status.totalFinal, true);
     assert.equal(result.status.matches, plan.count);
     assert.equal(result.status.processedRows, spec.rows + 1);
@@ -269,7 +326,7 @@ for (const spec of performanceFixtures) for (const method of ['path', 'chooser']
         expect(oracle.sourceSHA256).toBe(spec.sha256);
       }
       const report = { acceptance: false, fixture: spec, method, action, run, firstRun: run === 1,
-        scope: 'LQP-01/02/03/04 first use plus LQP-05 filter/sort windows and exact-current-view reuse; search reuse and full resource/lifecycle gates remain pending',
+        scope: 'LQP-01/02/03/04 first use plus LQP-05 filter/sort windows and exact-current-query reuse; full resource/lifecycle gates remain pending',
         timing: 'Browser open event to painted correct data and selection; query first-use starts at that selection, includes UI entry, preparation and publication; complete oracle reads follow timing.',
         sourceVerification: 'No source pre-hash or pre-scan; frozen hash checked after measurement. OS cache is not flushed or claimed cold.',
         executable, binarySHA256: await sha256(executable), buildInfo: execFileSync('go', ['version', '-m', executable], { encoding: 'utf8' }),
@@ -323,7 +380,7 @@ for (const spec of performanceFixtures) for (const method of ['path', 'chooser']
           }
         }, true);
         document.addEventListener('click', event => {
-          if (event.target.closest?.('#filterButton, .saved-sort-chip button') && globalThis.__workflowTiming?.interactiveEnd) {
+          if (event.target.closest?.('#findButton, #filterButton, .saved-sort-chip button') && globalThis.__workflowTiming?.interactiveEnd) {
             if (globalThis.__workflowReuseArmed) globalThis.__workflowReuseTiming = { clicked: performance.now() };
             else globalThis.__workflowTiming.submitted = performance.now();
           }
@@ -403,11 +460,13 @@ for (const spec of performanceFixtures) for (const method of ['path', 'chooser']
             if ((await control.getAttribute('aria-pressed') === 'true') !== Boolean(desired)) await control.click();
           }
           await page.locator('#commandInput').fill(plan.query);
-          const starting = page.waitForResponse(response => new URL(response.url()).pathname === '/api/search/start');
+          const starting = page.waitForResponse(response => new URL(response.url()).pathname === '/api/search/start' &&
+            response.request().postDataJSON().options.query === plan.query);
           await page.locator('#commandInput').press('Enter');
           const response = await starting;
           expect(response.ok()).toBe(true);
           const options = response.request().postDataJSON().options;
+          expect(options.query).toBe(plan.query);
           for (const [key, value] of Object.entries(plan.options)) expect(options[key]).toBe(value);
           expect(options.regex).toBe(false);
           expect(options.scope).toBe('view');
@@ -487,6 +546,7 @@ for (const spec of performanceFixtures) for (const method of ['path', 'chooser']
             await expect(page.locator('#findMatchCount')).toHaveText(`1/${plan.count.toLocaleString('en-US')}`);
             report.navigation = { lastOrdinal: plan.count - 1, wrapToFirst: true };
           }
+          await measureSearchReuse(page, spec, plan, report);
         } else if (filterPlan) {
           report.preparedWindows = await measurePreparedWindows(page, server, spec, filterPlan);
           const fullOracleStarted = performance.now();

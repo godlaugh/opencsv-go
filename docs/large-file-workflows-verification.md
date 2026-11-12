@@ -5789,3 +5789,25 @@ go test ./pkg/appserver -run '^TestLarge(Filter|View|Sort|Search|Values)' -count
 OPENCSV_TEST_MODE=background ALPHA_RUN=filter-reuse-clean npx playwright test --project=large-workflows-perf --grep 'C100 (path filter-one-percent|chooser filter-zero-percent) first use run [123]$|X250 chooser filter-one-percent first use run [123]$' --max-failures=1
 OPENCSV_TEST_MODE=background ALPHA_RUN=filter-reuse-regression npx playwright test --project=large-filter --project=large-sort --project=search-scope --project=saved-views --max-failures=1
 ```
+
+### Search Reuse Measurement Freeze
+
+The next LQP-05 slice repeats the actual Search button, not next-match navigation,
+after the first-use result has passed its full locator/range/EOF oracle. The new
+request must use identical options and return the same verified query identity.
+The replay clock begins at the real click and ends after exact final count,
+the UI's complete first page of up to 100 match locators/ranges, and the selected
+first match's source coordinate, value and highlight survive two animation frames.
+Empty results receive the same final-count/empty-page verification. This bounded
+search-result page is separate from the 200 x 160-row filter/sort window gate.
+The original <200 ms identical-query threshold and all first-use thresholds stay
+unchanged. Exactly one additional search start is allowed, and the full source
+hash/cleanup/resource observations still surround the complete trial.
+
+The test-only observer exposes the bounded search page only when explicitly
+requested; other snapshot calls retain their existing payload/work. Initial
+search-response capture now requires the actual workload query rather than an
+unrelated selection-seeded query, and full search-page oracles assert exact query
+identity as well. Production code has not changed in this harness checkpoint;
+the current backend still retires and rebuilds every repeated search. Natural
+baseline and source/parameter/lifecycle regressions precede its repair.
