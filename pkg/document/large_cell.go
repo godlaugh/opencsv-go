@@ -55,15 +55,11 @@ func (manager *Manager) ReadLargeCellPage(ctx context.Context, id string, genera
 	if store != nil {
 		page, err = store.ReadCellPage(ctx, index, row, column, offset, limit)
 	} else {
-		var window LargeWindow
-		window, err = manager.ReadLargeWindow(ctx, id, generation, row, 1)
+		var record []string
+		record, err = manager.readLargeRecord(ctx, id, generation, row)
 		if err == nil {
-			if len(window.Rows) != 1 {
-				err = ErrIncompleteSource
-			} else {
-				value := cellValue(window.Rows[0], column)
-				page, err = csvcore.ReadCellPage(ctx, strings.NewReader(value), int64(len(value)), offset, limit)
-			}
+			value := cellValue(record, column)
+			page, err = csvcore.ReadCellPage(ctx, strings.NewReader(value), int64(len(value)), offset, limit)
 		}
 	}
 	if failure := manager.largeWindowContextError(ctx, id, large); failure != nil {

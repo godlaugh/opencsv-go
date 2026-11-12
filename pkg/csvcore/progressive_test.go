@@ -410,7 +410,7 @@ func TestProgressiveIndexExactRecordAndBlockBudgets(t *testing.T) {
 }
 
 func TestProgressiveWindowByteBudgetAndTruncatedSource(t *testing.T) {
-	data := strings.Repeat(strings.Repeat("x", int(MaxProgressiveRecordBytes)-1)+"\n", 5)
+	data := strings.Repeat(strings.Repeat("x", (1<<20)-1)+"\n", 5)
 	metadata := progressiveMetadata(data, ',')
 	index, err := BuildProgressiveIndex(context.Background(), io.NopCloser(strings.NewReader(data)), metadata, ProgressiveIndexOptions{}, nil)
 	if err != nil {
@@ -458,7 +458,7 @@ func TestProgressiveIndexClosesRealFileAndRejectsInvalidLimits(t *testing.T) {
 	}
 	for _, options := range []ProgressiveIndexOptions{
 		{MaxRows: -1}, {MaxOffsetBytes: -1}, {MaxOffsetBytes: MaxProgressiveOffsetBytes + 1},
-		{MaxRecordBytes: -1}, {MaxRecordBytes: MaxProgressiveRecordBytes + 1}, {PublishBytes: -1},
+		{MaxRecordBytes: -1}, {PublishBytes: -1},
 	} {
 		source := &countedIndexSource{reader: strings.NewReader(data)}
 		if _, err := BuildProgressiveIndex(context.Background(), source, progressiveMetadata(data, ','), options, nil); err == nil || source.reads != 0 || source.closed.Load() != 1 {

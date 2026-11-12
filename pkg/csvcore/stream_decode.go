@@ -29,9 +29,8 @@ func SniffStreamMetadata(ctx context.Context, source io.ReaderAt, path string, s
 // DecodedCSV borrows its source. The owner must close it to interrupt blocked
 // reads on cancellation. Records are reused; retained values must be copied.
 type DecodedCSV struct {
-	raw     *countedCSVInput
-	limited *recordLimitedReader
-	reader  *csv.Reader
+	raw    *countedCSVInput
+	reader *csv.Reader
 }
 
 func NewDecodedCSV(ctx context.Context, source io.Reader, metadata FileMetadata) (*DecodedCSV, error) {
@@ -73,19 +72,13 @@ func NewDecodedCSV(ctx context.Context, source io.Reader, metadata FileMetadata)
 	default:
 		return nil, ErrStreamingUnsupported
 	}
-	limited := &recordLimitedReader{ctx: ctx, source: &csvRecordSeparators{source: decoded}, limit: MaxProgressiveRecordBytes + 1}
-	reader := csv.NewReader(limited)
+	reader := csv.NewReader(&csvRecordSeparators{source: decoded})
 	reader.Comma, reader.FieldsPerRecord, reader.ReuseRecord = metadata.Dialect.Delimiter, -1, true
-	return &DecodedCSV{raw: raw, limited: limited, reader: reader}, nil
+	return &DecodedCSV{raw: raw, reader: reader}, nil
 }
 
 func (stream *DecodedCSV) Read() ([]string, error) {
-	start := stream.reader.InputOffset()
-	stream.limited.limit = start + MaxProgressiveRecordBytes + 1
 	row, err := stream.reader.Read()
-	if stream.reader.InputOffset()-start > MaxProgressiveRecordBytes {
-		return nil, ErrIndexRecordLimit
-	}
 	if err != nil {
 		return nil, err
 	}

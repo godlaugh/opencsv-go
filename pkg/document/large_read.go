@@ -507,6 +507,25 @@ func (manager *Manager) ReadLargeWindow(ctx context.Context, id string, generati
 	})
 }
 
+// Query detail and cell fragments need complete source values, but must not
+// relax the byte budget of the public whole-row transport endpoints.
+func (manager *Manager) readLargeRecord(ctx context.Context, id string, generation uint64, row int) ([]string, error) {
+	window, err := manager.readLargeSourceWindow(ctx, id, generation, func(ctx context.Context, source io.ReaderAt, metadata csvcore.FileMetadata, index csvcore.ProgressiveIndex, store *csvcore.RowStore) (csvcore.ProgressiveWindow, error) {
+		var record []string
+		var err error
+		if store != nil {
+			record, err = store.ReadRecord(ctx, index, row)
+		} else {
+			record, err = csvcore.ReadProgressiveRecord(ctx, source, metadata, index, row)
+		}
+		return csvcore.ProgressiveWindow{RecordWindow: csvcore.RecordWindow{Rows: [][]string{record}}}, err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return window.Rows[0], nil
+}
+
 func (manager *Manager) readLargeMappedWindow(ctx context.Context, id string, generation uint64, rows []int) (LargeWindow, error) {
 	return manager.readLargeSourceWindow(ctx, id, generation, func(ctx context.Context, source io.ReaderAt, metadata csvcore.FileMetadata, index csvcore.ProgressiveIndex, store *csvcore.RowStore) (csvcore.ProgressiveWindow, error) {
 		window := csvcore.ProgressiveWindow{RecordWindow: csvcore.RecordWindow{TotalRows: index.Rows}}

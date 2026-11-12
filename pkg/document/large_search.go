@@ -3,7 +3,6 @@ package document
 import (
 	"context"
 	"errors"
-	"fmt"
 	"sync"
 
 	"github.com/opencsv/opencsv/pkg/queryview"
@@ -340,14 +339,11 @@ func (manager *Manager) LargeSearchPage(ctx context.Context, identity QueryIdent
 	for i := 0; i < len(ids); i += width {
 		row, col := int(ids[i]), int(ids[i+1])
 		if row != lastRow {
-			window, err := manager.ReadLargeWindow(ctx, identity.DocumentID, identity.Generation, row, 1)
+			values, err := manager.readLargeRecord(ctx, identity.DocumentID, identity.Generation, row)
 			if err != nil {
 				return SearchPage{}, err
 			}
-			if len(window.Rows) != 1 {
-				return SearchPage{}, fmt.Errorf("match row %d is not available", row)
-			}
-			record, lastRow = window.Rows[0], row
+			record, lastRow = values, row
 		}
 		matched, ranges := job.matcher.ranges(cellValue(record, col))
 		if !matched {

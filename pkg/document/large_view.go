@@ -592,6 +592,15 @@ func (manager *Manager) scanSortedRowsRange(ctx context.Context, view *largeView
 			} else {
 				records, err = csvcore.ReadProgressiveRows(ctx, source, metadata, index, sources[:count])
 			}
+			if errors.Is(err, csvcore.ErrIndexWindowLimit) && count == 1 {
+				var record []string
+				if store != nil {
+					record, err = store.ReadRecord(ctx, index, sources[0])
+				} else {
+					record, err = csvcore.ReadProgressiveRecord(ctx, source, metadata, index, sources[0])
+				}
+				records = [][]string{record}
+			}
 			if !errors.Is(err, csvcore.ErrIndexWindowLimit) || count == 1 {
 				break
 			}

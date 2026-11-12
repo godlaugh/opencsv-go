@@ -13,7 +13,6 @@ import (
 
 const (
 	MaxProgressiveOffsetBytes int64 = 128 << 20
-	MaxProgressiveRecordBytes int64 = 1 << 20
 	MaxProgressiveWindowBytes int64 = 4 << 20
 	MaxProgressiveWindowRows        = 4096
 	indexBlockRows                  = 8192
@@ -47,6 +46,8 @@ type ProgressiveIndex struct {
 type ProgressiveIndexOptions struct {
 	MaxRows        int
 	MaxOffsetBytes int64
+	// MaxRecordBytes is an optional caller budget; zero imposes no record cap.
+	// The standard CSV parser's working memory is proportional to one record.
 	MaxRecordBytes int64
 	PublishBytes   int64
 	// OffsetStore replaces in-memory blocks with disk pages. Build owns its
@@ -116,14 +117,11 @@ func BuildProgressiveIndex(ctx context.Context, source io.ReadCloser, metadata F
 	if options.MaxOffsetBytes == 0 {
 		options.MaxOffsetBytes = MaxProgressiveOffsetBytes
 	}
-	if options.MaxRecordBytes == 0 {
-		options.MaxRecordBytes = MaxProgressiveRecordBytes
-	}
 	if options.PublishBytes == 0 {
 		options.PublishBytes = 256 << 10
 	}
 	if metadata.SizeBytes < 0 || options.MaxRows < 0 || options.MaxOffsetBytes < 0 || options.MaxOffsetBytes > MaxProgressiveOffsetBytes ||
-		options.MaxRecordBytes < 0 || options.MaxRecordBytes > MaxProgressiveRecordBytes || options.PublishBytes < 0 {
+		options.MaxRecordBytes < 0 || options.PublishBytes < 0 {
 		return index, errors.New("invalid progressive index limits")
 	}
 	var lastPublished int64
@@ -155,7 +153,14 @@ func BuildProgressiveIndex(ctx context.Context, source io.ReadCloser, metadata F
 	if err := notify(); err != nil {
 		return index.snapshot(), err
 	}
-	input := &recordLimitedReader{ctx: ctx, source: source, limit: options.MaxRecordBytes + 1}
+	input := &recordLimitedReader{ctx: ctx, source: source}
+	setRecordLimit := func(start int64) {
+		input.limit = 0
+		if options.MaxRecordBytes > 0 && options.MaxRecordBytes < metadata.SizeBytes-start {
+			input.limit = start + options.MaxRecordBytes + 1
+		}
+	}
+	setRecordLimit(0)
 	bomBytes, err := skipProgressiveBOM(input, metadata)
 	if err != nil {
 		return index.snapshot(), err
@@ -169,7 +174,7 @@ func BuildProgressiveIndex(ctx context.Context, source io.ReadCloser, metadata F
 			return index.snapshot(), err
 		}
 		start := bomBytes + reader.InputOffset()
-		input.limit = start + options.MaxRecordBytes + 1
+		setRecordLimit(start)
 		record, readErr := reader.Read()
 		end := bomBytes + reader.InputOffset()
 		index.ProcessedBytes = min(metadata.SizeBytes, end)
@@ -179,7 +184,7 @@ func BuildProgressiveIndex(ctx context.Context, source io.ReadCloser, metadata F
 		if end > metadata.SizeBytes {
 			return index.snapshot(), ErrIndexSourceChanged
 		}
-		if end-start > options.MaxRecordBytes {
+		if options.MaxRecordBytes > 0 && end-start > options.MaxRecordBytes {
 			return index.snapshot(), ErrIndexRecordLimit
 		}
 		if errors.Is(readErr, io.EOF) {
@@ -268,12 +273,14 @@ func (reader *recordLimitedReader) Read(p []byte) (int, error) {
 	if err := reader.ctx.Err(); err != nil {
 		return 0, err
 	}
-	remaining := reader.limit - reader.read
-	if remaining <= 0 {
-		return 0, ErrIndexRecordLimit
-	}
-	if int64(len(p)) > remaining {
-		p = p[:remaining]
+	if reader.limit > 0 {
+		remaining := reader.limit - reader.read
+		if remaining <= 0 {
+			return 0, ErrIndexRecordLimit
+		}
+		if int64(len(p)) > remaining {
+			p = p[:remaining]
+		}
 	}
 	n, err := reader.source.Read(p)
 	reader.read += int64(n)
@@ -335,6 +342,27 @@ func ScanProgressiveWindow(ctx context.Context, source io.ReaderAt, metadata Fil
 	return processed, err
 }
 
+// ReadProgressiveRecord is for internal full-value consumers, not transport.
+// Memory follows one record, independent of the number of rows in the source.
+func ReadProgressiveRecord(ctx context.Context, source io.ReaderAt, metadata FileMetadata, index ProgressiveIndex, row int) ([]string, error) {
+	if row < 0 || row >= index.Rows {
+		return nil, ErrIndexSourceChanged
+	}
+	window, err := ReadProgressiveWindow(ctx, source, metadata, index, row, 1)
+	if err == nil {
+		return window.Rows[0], nil
+	}
+	if !errors.Is(err, ErrIndexWindowLimit) {
+		return nil, err
+	}
+	var record []string
+	_, err = ScanProgressiveWindow(ctx, source, metadata, index, row, 1, func(_ int, values []string) error {
+		record = values
+		return nil
+	})
+	return record, err
+}
+
 func readProgressiveWindow(ctx context.Context, source io.ReaderAt, metadata FileMetadata, index ProgressiveIndex, start, count int, handle func(int, []string) error) (ProgressiveWindow, error) {
 	if ctx == nil {
 		ctx = context.Background()
@@ -383,7 +411,7 @@ func readProgressiveWindow(ctx context.Context, source io.ReaderAt, metadata Fil
 	if begin < 0 || end < begin || end > index.SizeBytes {
 		return window, errors.New("invalid published byte range")
 	}
-	if end-begin > MaxProgressiveWindowBytes {
+	if handle == nil && end-begin > MaxProgressiveWindowBytes {
 		return window, ErrIndexWindowLimit
 	}
 	input := io.NewSectionReader(contextReaderAt{ctx: ctx, source: source}, begin, end-begin)

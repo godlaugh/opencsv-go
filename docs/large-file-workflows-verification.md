@@ -8,8 +8,9 @@ Scope: [next-goal-large-file-workflows.md](next-goal-large-file-workflows.md).
 Baseline: `bbac755`. The user authorized this goal and progressive commits.
 
 The user-approved three-phase sequence now governs remaining execution. Existing
-diagnostic results below are retained evidence, not phase exits. Long CSV records
-and bounded long-value grid display remain functional gaps, alongside the full ordinary-UI
+diagnostic results below are retained evidence, not phase exits. Initial
+long-record previews and bounded long-value grid display remain functional gaps,
+alongside the full ordinary-UI
 composition/oracle and failure matrix. No further performance tuning is an
 independent workstream during phase 1; formal resource and display acceptance
 remain pending. Current copy/encoding work advances LQ-01/03/06/08/09/10/11/12
@@ -17,13 +18,16 @@ coverage, but does not close those requirements or freeze a functional candidate
 Native copy-event coordination now shares the complete-value transport and has
 headless promise/cancellation coverage; actual system clipboard acceptance remains
 pending and no display-fragment cache has been enabled.
+Backend long-record indexing/decoding and complete-value query reads now cross
+the old 1 MiB record / 4 MiB query-window boundaries. Their memory still depends
+on one record, so this is not a complete resource or long-record UI acceptance.
 
 ## Checkpoint Ledger
 
 | Checkpoint | Status | Remaining |
 | --- | --- | --- |
 | 1. Contracts, fixtures, feasibility | In progress | C1/C10/X250/X1/XM/XS frozen with independent workbook readers; DuckDB foundation integrated; broader query and edge/format oracles remain |
-| 2. Unified fast opening | In progress | CSV ranges, streamed decoding, explicit encoding/re-read UI and XLSX path/range/worksheet cache connected; long records, alternate quote handling, legacy import routes and the full format/XLSX matrix remain |
+| 2. Unified fast opening | In progress | CSV ranges, streamed decoding, explicit encoding/re-read UI and XLSX path/range/worksheet cache connected; initial long-record preview/grid, alternate quote handling, legacy import routes and the full format/XLSX matrix remain |
 | 3. Search/filter | In progress | CSV/XLSX view/source search, contains/SQL/Builder filters and paged checklists connected; full format/workload/resource oracles remain |
 | 4. Global sort/composition | In progress | Native views, five explicit UI modes, bounded scans and combined saved views with inherited ties implemented; full workload correctness/performance acceptance remains |
 | 5. Reliability/regression | Not started | Source/job lifecycle, failure matrix and applicable legacy acceptance |
@@ -2949,3 +2953,61 @@ unchanged backend is the clean `2013665` build. No visible browser was opened.
 Long CSV records, bounded grid fragments, complete long-record query behavior,
 the remaining ordinary-UI matrix and formal LQ/LQP/desktop gates remain pending.
 Phase 1 and the goal stay active.
+
+## Long-Record Backend Query Checkpoint
+
+Checkpoint after `888d58c`, 2026-11-12. Production CSV indexing and decoded-CSV
+ingestion no longer impose the default 1 MiB record cap. Explicit library caller
+budgets are still tested. The standard CSV parser remains the parsing authority;
+there is no new parser dependency or hand-written replacement.
+
+Full-value query reads now differ from whole-row transport. Source scans visit
+complete records; oversized normalized and mapped batches fall back to one
+record. Match-page range calculation, source-cell fragments and selected-column
+copy can consume a source record larger than 4 MiB without sending that whole
+record to the browser. Existing public whole-row budgets are unchanged.
+
+New evidence covers:
+
+- UTF-8 and UTF-16LE ordinary path opens with 200 short rows followed by three
+  fields over 5 MiB. Complete tail search, filter-to-three, sorting on differences
+  after the shared long prefix, sorted search coordinates, small selected-column
+  copy, oversized-copy rejection and clear-to-source order all match independently
+  constructed expected rows/ranges. Source hashes remain unchanged.
+- The existing real 256-column XLSX fixture has a row over 4 MiB. Added complete
+  search, filter, sort and sorted-search assertions; small-cell copy still passes.
+- Core tests verify full long Unicode/quoted/multiline records, explicit caller
+  budgets, cancellation while reading a long record, malformed long input without
+  publishing a partial record, and encoded/stored record round trips.
+- The cell-page HTTP fixture now contains a 7,000,016-byte field. Its fragment
+  response remains <=32 KiB; a tail search returns the original UTF-16 offset
+  5,000,000 in a <=4 KiB match response with no source value. Progress remains
+  <=16 KiB, and generation/range/closed-session validation stays covered.
+
+`make test` passed all packages on the final backend code. The initial focused
+three-package run passed in 1.666 / 39.557 / 9.146 s; the strengthened HTTP test
+also passed independently before the full run. Focused race checks covering long
+records, cancellation, copy lifecycle, cell pages and wide workbook queries
+passed in 10.821 / 58.949 / 7.278 s (csvcore/document/appserver). The known Darwin
+`LC_DYSYMTAB` linker warning appeared; no race was reported. `go vet` and
+`git diff --check` passed. `test-large-workflows` now includes long-CSV and copy
+tests in its document/API selection.
+
+The final detail-read helper preserves the existing small-window path for ordinary
+records and uses the single-record scan only for oversized ones. After that
+dispatch refinement, `make test` passed again (csvcore 3.104 s, document 36.993 s,
+appserver 9.958 s), as did the focused race set (7.943 / 58.480 / 4.667 s),
+`go vet` and diff checks. Test listing confirms the workflow target selects the
+new long-CSV test and all four selected-copy test groups.
+
+Seven representative headless encoding/copy/filter/sort UI tests passed in
+119.587 s: `.cache/alpha/long-record-query-1-ui-results*`. No visible browser,
+system clipboard permission or desktop measurement was used. This was functional
+regression coverage, not a rerun of the green C1/C10 performance matrix.
+
+Remaining: these fixtures deliberately place long rows after the short initial
+preview. Long values in the first preview and in the grid still need bounded
+display representations. The parser/store still materialize one record, so
+memory depends on its size; arbitrary giant-field resource safety is **not**
+established. No complete long-record UI, phase exit or formal LQ/LQP gate is
+claimed. Phase 1 and the original goal remain active.

@@ -125,8 +125,8 @@ func readStoredSelection(ctx context.Context, source io.ReaderAt, begin, end int
 }
 
 // ReadProgressiveCells retains only selected strings from bounded CSV pages.
-// The standard parser still materializes each source record; the separate CSV
-// long-record parser work must remove that remaining restriction.
+// Oversized source records are consumed individually by the standard parser;
+// only complete selected values inside the copy budget survive the read.
 func ReadProgressiveCells(ctx context.Context, source io.ReaderAt, metadata FileMetadata, index ProgressiveIndex, rows, columns []int, budget int64) ([][]string, int64, error) {
 	if ctx == nil {
 		ctx = context.Background()
@@ -142,6 +142,11 @@ func ReadProgressiveCells(ctx context.Context, source io.ReaderAt, metadata File
 		var err error
 		for {
 			records, err = ReadProgressiveRows(ctx, source, metadata, index, rows[position:position+count])
+			if errors.Is(err, ErrIndexWindowLimit) && count == 1 {
+				var record []string
+				record, err = ReadProgressiveRecord(ctx, source, metadata, index, rows[position])
+				records = [][]string{record}
+			}
 			if !errors.Is(err, ErrIndexWindowLimit) || count == 1 {
 				break
 			}

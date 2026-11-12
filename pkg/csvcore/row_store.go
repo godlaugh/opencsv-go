@@ -212,6 +212,26 @@ func (store *RowStore) Preview(ctx context.Context, name string, options OpenOpt
 }
 
 func (store *RowStore) Window(ctx context.Context, index ProgressiveIndex, start, count int) (ProgressiveWindow, error) {
+	return store.readWindow(ctx, index, start, count, false)
+}
+
+// ReadRecord separates full-value query work from the bounded transport window.
+// The allocation is limited to this record, not an entire batch of long rows.
+func (store *RowStore) ReadRecord(ctx context.Context, index ProgressiveIndex, row int) ([]string, error) {
+	if row < 0 || row >= index.Rows {
+		return nil, ErrIndexStorage
+	}
+	window, err := store.readWindow(ctx, index, row, 1, true)
+	if err != nil {
+		return nil, err
+	}
+	if len(window.Rows) != 1 {
+		return nil, ErrIndexStorage
+	}
+	return window.Rows[0], nil
+}
+
+func (store *RowStore) readWindow(ctx context.Context, index ProgressiveIndex, start, count int, fullRecord bool) (ProgressiveWindow, error) {
 	if err := ctx.Err(); err != nil {
 		return ProgressiveWindow{}, err
 	}
@@ -243,7 +263,7 @@ func (store *RowStore) Window(ctx context.Context, index ProgressiveIndex, start
 	if begin < 0 || end < begin || end > index.SizeBytes {
 		return window, ErrIndexStorage
 	}
-	if end-begin > MaxProgressiveWindowBytes {
+	if end-begin > MaxProgressiveWindowBytes && !(fullRecord && available == 1) {
 		return window, ErrIndexWindowLimit
 	}
 	data := make([]byte, end-begin)

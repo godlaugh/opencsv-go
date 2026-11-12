@@ -14,10 +14,17 @@ full-result correctness tests. The ordinary open dialog now offers automatic or
 explicit CSV encoding for paths, multipart and range uploads. Large CSV sessions
 warn on uncertain detection and can re-read the same source with another encoding
 or return to automatic detection, advancing generation and retiring old queries.
-Long records and the complete format/performance/resource matrix remain pending.
+Long records in the initial preview/grid and the complete format/performance/
+resource matrix remain pending. Backend indexing/decoding no longer imposes the
+old default 1 MiB record cap. Full-value source and mapped queries consume an
+oversized record individually without increasing browser transport budgets.
+UTF-8/UTF-16 fields over 5 MiB and a 256-column XLSX row over 4 MiB now have
+search/filter/sort/copy correctness coverage. Working memory still depends on
+the largest individual record; this is not record-size-independent memory or
+formal resource acceptance.
 A generation-aware bounded cell-fragment API now serves whole-source search
-previews. It avoids whole-row transport but does not remove the CSV record cap
-or complete the long-value rendering/copy workflow.
+previews. It avoids whole-row transport but does not complete the initial
+long-record preview or long-value grid workflow.
 Copy commands now fetch only selected source columns through a current-view-bound
 endpoint, rather than trusting cached display values or transferring whole rows.
 Normalized CSV/XLSX storage skips unselected fields; a real 256-column XLSX row
@@ -25,8 +32,8 @@ larger than the whole-row window budget now permits complete small selections.
 Original copy limits, source protection and late-response rejection remain.
 Native copy events now use that same complete-value transport, with gesture-time
 promise-backed writes and rejection of superseded, changed or oversized payloads.
-This is a long-value prerequisite: the CSV record cap, bounded grid display and
-complete long-record queries are still pending; real system clipboard behavior
+This is a long-value prerequisite: initial long-record preview, bounded grid
+display and the complete long-record/resource matrix remain pending; real system clipboard behavior
 awaits authorized desktop acceptance. No long-record or formal LQ/LQP acceptance
 is implied.
 All five ordering modes are now selectable in the column menu, including stable

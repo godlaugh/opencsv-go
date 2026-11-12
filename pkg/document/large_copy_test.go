@@ -204,6 +204,39 @@ func TestLargeCopyWorkbookRowBeyondWholeWindowBudget(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(copy.Rows, [][]string{{"tail", "last-row"}}) || copy.Bytes != 12 || copy.SourceRows[0] != 200 {
 		t.Fatal(copy, err)
 	}
+	column := 255
+	search, err := manager.StartLargeSearch(context.Background(), session.ID, 1, FindOptions{Query: "tail", Column: &column, WholeCell: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := waitSearch(t, manager, search.QueryIdentity, func(status SearchStatus) bool { return status.TotalFinal })
+	page, err := manager.LargeSearchPage(context.Background(), found.QueryIdentity, 0, 10)
+	if err != nil || found.Matches != 1 || len(page.Matches) != 1 || page.Matches[0].Row != 200 || page.Matches[0].Col != 255 {
+		t.Fatal("whole wide worksheet row must be queryable", found, page, err)
+	}
+	filter, err := manager.StartLargeFilter(context.Background(), session.ID, 1, LargeFilterOptions{Query: "tail", Column: &column})
+	if err != nil {
+		t.Fatal(err)
+	}
+	filtered := waitView(t, manager, filter.QueryIdentity, func(status LargeViewStatus) bool { return status.TotalFinal })
+	if filtered.Rows != 1 {
+		t.Fatal(filtered)
+	}
+	job, err := manager.StartLargeSort(context.Background(), session.ID, 1, LargeSortOptions{Keys: []SortKey{{Column: 1, Mode: SortText}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sorted := waitSort(t, manager, job.QueryIdentity)
+	assertSortedMap(t, manager, *sorted.Result, []int64{200})
+	search, err = manager.StartLargeSearch(context.Background(), session.ID, 1, FindOptions{Query: "tail", Column: &column, WholeCell: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	found = waitSearch(t, manager, search.QueryIdentity, func(status SearchStatus) bool { return status.TotalFinal })
+	page, err = manager.LargeSearchPage(context.Background(), found.QueryIdentity, 0, 10)
+	if err != nil || len(page.Matches) != 1 || page.Matches[0].ViewRow == nil || *page.Matches[0].ViewRow != 0 {
+		t.Fatal("sorted worksheet tail match", page, err)
+	}
 	if hashSortSource(t, path) != before {
 		t.Fatal("copy modified workbook")
 	}

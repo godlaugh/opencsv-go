@@ -88,6 +88,11 @@ func (manager *Manager) scanLargeRowsWithSource(ctx context.Context, id string, 
 		for {
 			if store != nil {
 				window, err = store.Window(ctx, index, cursor, count)
+				if errors.Is(err, csvcore.ErrIndexWindowLimit) && count == 1 {
+					var record []string
+					record, err = store.ReadRecord(ctx, index, cursor)
+					window.Rows = [][]string{record}
+				}
 				scanned = len(window.Rows)
 			} else {
 				scanned, err = csvcore.ScanProgressiveWindow(ctx, source, metadata, index, cursor, count, handle)

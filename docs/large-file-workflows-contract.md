@@ -325,12 +325,13 @@ truncation. Its DOM contains only text nodes and mark elements.
 Normalized CSV/XLSX storage seeks past unrequested length-prefixed fields and
 reads the selected field through a 32 KiB buffer. Source generation, worksheet
 changes, cancellation, stale sources and reader retirement are checked before
-publication. Direct UTF-8 CSV currently reads one existing bounded record first,
+publication. Direct UTF-8 CSV currently reads one complete source record first,
 then excerpts it; this path does not yet provide record-size-independent memory.
 Far offsets scan the preceding portion of the selected value, without retaining
 it. This API is a long-value prerequisite, not a completed long-record workflow:
-the 1 MiB CSV record cap, preview/window budgets, grid cache and full-value copy
-semantics still need coordinated work. No parser limit is raised by this slice.
+the initial preview, grid cache and long-record resource behavior still need
+coordinated work. Fragment transport does not imply record-size-independent
+parsing or a completed grid display path.
 
 ### Selected-Cell Copy Transport
 
@@ -346,9 +347,10 @@ available ranges are errors, never a successful partial copy.
 Copy shares the ordinary mapped window's view/source pinning, cancellation and
 final identity checks. Normalized CSV/XLSX reads length prefixes and seeks over
 unrequested values, so a small selection can be read from a row larger than the
-whole-row window budget. Direct UTF-8 CSV still uses the existing bounded CSV
-record decoder, then retains only selected strings. It does not yet solve the
-separate CSV record cap or record-size-independent parsing.
+whole-row window budget. Direct UTF-8 CSV uses the standard CSV decoder, falling
+back to one complete source record when a mapped page exceeds the whole-row
+transport budget, then retaining only selected strings inside the copy budget.
+It does not yet provide record-size-independent parsing.
 
 Requests are limited to 64 KiB. Responses are non-cacheable and capped at 8 MiB
 to allow JSON's worst-case sixfold escaping of at most 1 MiB selected text plus
@@ -371,6 +373,28 @@ This does not enable truncated grid values, complete long-record support or
 certify real system clipboard behavior; that still requires authorized desktop
 acceptance. Any future header display fragments must likewise not replace full
 header values in copy payloads.
+
+### Long-Record Query Reads
+
+`BuildProgressiveIndex` and `DecodedCSV` no longer impose the former default
+1 MiB record cap. The optional index caller budget remains available for
+explicitly budgeted library use; production sessions do not set it. Parsing and
+validation still use Go's standard CSV reader and the existing encoding codecs.
+
+Full-value consumers are separate from transport: direct CSV scans visit one
+record at a time, and normalized CSV/XLSX scans reduce oversized batches to one
+record. Mapped searches, search match ranges and selected-column copies use the
+same full-record fallback. The source/view generation, cancellation, file-version
+and reader-join checks remain in force. Whole-row window APIs retain the 4 MiB
+budget; bounded cell pages and selected-copy responses retain their existing
+budgets. No display fragments are used as filter or sort keys.
+
+Working memory is O(largest record plus the normal bounded batch), not constant
+with respect to record size. Standard parsing and row-store decoding still
+materialize that record; this checkpoint does not prove arbitrary giant-field
+resource safety. Long records in the initial preview and grid still require a
+bounded display representation. These are remaining phase-1/resource checks,
+not permission to mark the overall long-record workflow or LQ/LQP gates passed.
 
 ### Filter Map Slice
 
