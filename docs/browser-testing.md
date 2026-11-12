@@ -94,6 +94,21 @@ from contaminating later cases. These scripts being present is not a passing run
 
 ## Large-File Lifecycle
 
+Search options and complete result navigation have a cross-format headless matrix:
+
+```sh
+OPENCSV_TEST_MODE=background ALPHA_RUN=search-options npx playwright test --project=search-options --project=search-scope --project=large-read --project=workflows
+```
+
+The same independent locator/range oracle covers ordinary small/large CSV/XLSX,
+original/current/whole-source scopes, case/whole-cell/regex/column options, Chinese
+and UTF-16 highlights, beginning/middle/tail/absent results. A 20,050-row functional
+fixture retains 10,025 filtered matches and crosses the 10,000/10,001 navigation
+boundary in both directions. Full-column requests stay below 1 KiB without
+enumerating cached rows. Small-file replacement verifies captured column and
+partial-cell scopes, hidden rows and untouched neighboring columns. The fixtures
+and padding are not frozen performance workloads; no system clipboard is used.
+
 Workbook value parity and query composition have a headless regression:
 
 ```sh

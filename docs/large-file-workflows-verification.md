@@ -4074,3 +4074,78 @@ interprets differently by locale. The implementation does not yet resolve that
 path, and explicit-format tests are not used to claim it does. FC-03's search
 option matrix and FC-05's single-candidate composition also remain open. Phase 1
 is active, with no LQ/LQP, formal resource/performance or desktop gate accepted.
+
+## Cross-Format Search Options and Captured Scope
+
+This checkpoint follows `1ef128d` and closes FC-03's functional coverage audit.
+Small-file whole-column search previously enumerated every selected cell. In a
+filtered/sorted view it could stop before making a request with "Load the selected
+filtered rows before searching within selection." The large path already sent a
+compact column predicate. Both paths now use that predicate, retain it across
+result pages and intersect it with the selected view/source scope. Small-file
+replace and preview also retain the captured column. An existing partial-cell
+scope takes precedence over a later live whole-column selection until a new
+search is submitted. No API schema, mutation permission, selection limit, native
+engine setting or performance threshold changes.
+
+`search-options.spec.mjs` adds four size/format option cases, four many-match cases
+and two small-file replacement cases. The same independent fixture-category
+oracle checks 13 search combinations across original, filtered/numerically sorted
+and whole-source scopes on small/large CSV and XLSX: case, whole cell, regex,
+column, repeated Chinese/supplementary Unicode, beginning/middle/tail and absent
+matches. Every locator and UTF-16 highlight range is checked through paged APIs;
+actual UI navigation checks selected source rows, values and grid/preview marks.
+Whole-source search leaves the accepted filtered/sorted view in place.
+
+The separate 20,050-row fixture has a matching token in two columns. Column-only
+search must return exactly 10,025 sorted subset matches or 20,050 source matches,
+with every locator verified. Navigation wraps to the last result and crosses a
+page boundary backwards and forwards, including results 10,000/10,001. Initial
+column requests remain below 1 KiB with no enumerated cells; the browser cache
+stays within 4,096 rows. Replacement tests cover current match, preview and all,
+both view/source scopes, hidden rows, untouched adjacent columns and a captured
+two-cell scope after a later full-column selection. Original file hashes remain
+unchanged. These are functional fixtures, not frozen performance workloads.
+
+The CSV-derived UI workbook generator now optionally omits unused ZIP padding;
+the existing default remains padded. Both variants refuse overwrites, preserve
+CSV values/bytes and are verified by a full streamed worksheet read. An initial
+24,050-row small-XLSX fixture actually expanded to 11,051,170 bytes, correctly
+selecting the large path. It was reduced to 20,050 rows to test the intended
+small decoder while still retaining more than 10,000 filtered matches. No product
+routing threshold or acceptance workload changed.
+
+Failure history remains in `.cache/alpha/search-*-ui-results*`: the first option
+run exposed enumerated small-column requests; the initial many-match test used
+unsupported modulo filter syntax and was corrected to the existing `keep` text
+filter. The next run reproduced the actual missing-window/search refusal.
+`search-options-fixed` then passed 7/8, with only the small-XLSX fixture route
+mismatch above. `search-options-final` passed 10/10 in 106.223 s. A subsequent
+partial-selection guard reproduced a preview widening from 2 to 160 cells in the
+new helper; captured partial-cell precedence was corrected before final regression.
+
+Final `search-options-regression` passes **78 cases in 258.982 s**, with three
+desktop-only Alpha cases skipped. All ten new cases pass, including the captured
+partial-selection guard. There are no unexpected/flaky tests, browser/page errors
+or harness errors. The run includes workbench, workflows, saved views, search
+scope/options, sort modes, large reading and formula-cache cases. Light desktop
+and dark narrow Unicode screenshots were inspected; grids are populated and
+source previews/highlights remain visible without overlapping controls.
+
+All 17 Go packages pass the full suite. The fixture race test, vet, 35 Node
+policy/transport/preset/view tests, formatting, JavaScript syntax and diff checks
+pass. The existing Darwin LC_DYSYMTAB linker warning remains without a race report.
+
+```sh
+GOCACHE=$PWD/.cache/go-build go test ./... -count=1
+GOCACHE=$PWD/.cache/go-build go test -race ./tests/large-workflows -run TestCSVWorksheetUIFixtureValuesAndOwnership -count=1
+GOCACHE=$PWD/.cache/go-build go vet ./tests/large-workflows
+node --test tests/ui/desktop-policy.test.mjs tests/ui/query-transport.test.mjs tests/ui/filter-presets.test.mjs tests/ui/large-views.test.mjs
+OPENCSV_TEST_MODE=background ALPHA_RUN=search-options-regression npx playwright test --project=search-options --project=search-scope --project=workflows --project=workbench --project=large-read --project=formula-cache --project=saved-views --project=sort-modes
+```
+
+FC-03 has functional checkpoint coverage, not formal LQ-03/LQP-02 acceptance.
+FC-04's implicit regional format audit and FC-05's frozen single-candidate
+composition remain open; Phase 1 has not exited. No latency/resource, three-run,
+60 Hz or system-clipboard gate is accepted. All work in this checkpoint remained
+headless, without taking the user's screen or system clipboard.

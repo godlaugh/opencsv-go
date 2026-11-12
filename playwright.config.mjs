@@ -28,6 +28,7 @@ export default defineConfig({
     { name: 'workflows', testMatch: /workflows\.spec\.mjs/ },
     { name: 'saved-views', testMatch: /saved-views\.spec\.mjs/, timeout: 120_000 },
     { name: 'search-scope', testMatch: /search-scope\.spec\.mjs/, timeout: 120_000 },
+    { name: 'search-options', testMatch: /search-options\.spec\.mjs/, timeout: 180_000 },
     { name: 'encoded-csv', testMatch: /encoded-csv\.spec\.mjs/, timeout: 120_000 },
     { name: 'quoted-csv', testMatch: /quoted-csv\.spec\.mjs/, timeout: 120_000 },
     { name: 'sort-modes', testMatch: /sort-modes\.spec\.mjs/, timeout: 120_000 },

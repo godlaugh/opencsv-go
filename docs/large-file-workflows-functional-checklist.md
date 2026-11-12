@@ -1,6 +1,6 @@
 # Large-File Functional Closure Checklist
 
-Updated: 2026-11-12, after `ec1fe86` and the formula-cache availability checkpoint.
+Updated: 2026-11-13, after `1ef128d` and the cross-format search-options checkpoint.
 Phase 1 remains active. This is a source/test audit, not a phase-exit decision,
 final acceptance report, or claim that the current browser implements every API.
 The [goal](next-goal-large-file-workflows.md) and its thresholds are unchanged.
@@ -18,7 +18,7 @@ merely because an older ledger paragraph still says they were pending.
 | --- | --- | --- |
 | FC-01 | Functional checkpoint covered | The selected-value UI now uses the exact-view cell reference, reads the captured literal in bounded byte pages, and persists complete recent/saved/combined conditions in IndexedDB. Large replays use sealed purpose-specific block uploads, not larger filter requests. UTF-8/UTF-16/XLSX browser cases cover complete results, export/import, server restart/reopen, storage failure/retry and unchanged sources. Migration/concurrent writes and capture/transport cancellation have coverage. Retain these tests in FC-05; this is not resource or formal gate acceptance. |
 | FC-02 | Functional checkpoint covered | Both XLSX decoders preserve missing formula results as blanks, separately count unavailable caches and retain real zero/FALSE/empty-string results. The localized source-sheet notice distinguishes partial/final counts and clears on sheet/tab/source invalidation. Small/large path/chooser cases cover preview, complete window/filter results, search, sorting, page-only copy, retry and generation isolation. No formulas are calculated. Retain these cases in FC-05; this is not formal gate acceptance. |
-| FC-03 | Targeted coverage audit open | Enumerate the declared search options on CSV and XLSX in source and filtered/sorted views: case, whole cell, regex, column scope, Chinese, beginning/middle/tail/absent, complete match locators/highlights and navigation beyond 10,000. Existing CSV paging and workbook regex/scope tests are not the complete cross-format option matrix. Add only missing combinations that protect distinct behavior. |
+| FC-03 | Functional checkpoint covered | A shared independent oracle checks 13 option/position cases in original, filtered/sorted and whole-source scopes on small/large CSV/XLSX. Every match coordinate/range is verified. The 20,050-row matrix checks all 10,025 filtered and 20,050 source matches, wraparound and both directions across the 10,000/10,001 boundary. Compact full-column requests no longer depend on cached mapped rows; small replace retains captured column/partial-cell scopes. Existing late-response, long-value, generation and header cases remain in regression. Retain this matrix in FC-05; it is not a performance/resource or formal LQ gate. |
 | FC-04 | Targeted coverage audit open | Complete small/large CSV/XLSX results cover blank/zero/formula caches, nested date/numeric predicates, 0%/100%, paged checklist replacement, error/boolean/rich strings and sparse/merged coordinates. Ordinary 1900/1904 path/chooser parity, month-only fields, numeric elapsed quantities, literal padding and conditional number-format sections now have full-value query tests. Remaining: audit implicit regional builtin IDs without formatCode; the published date/time meaning differs by locale for some IDs, so do not infer from UI locale or count explicit-format coverage as that proof. |
 | FC-05 | Candidate not frozen | After FC-01/02 and affected tests are complete, identify one functional candidate and validate the ordinary path/chooser C1/C10/X1/every-XM composition against it. Reconcile the existing English/Chinese, system/light/dark, narrow/desktop and small-file regressions, plus blocked/queued/late work and source-version protections. The historical eight-pair composition aggregate spans pre/post-fix implementations and is not this candidate. |
 
@@ -37,7 +37,7 @@ Paths are relative to the repository root. No LQ/LQP gate is marked passed.
 | --- | --- | --- |
 | LQ-01 Ordinary opening | `pkg/appserver/legacy_import_test.go`, `range_source_test.go`, `encoding_open_test.go`; `tests/ui/encoded-csv.spec.mjs`, `quoted-csv.spec.mjs`, `large-composition.spec.mjs`. Routing, path/chooser, multipart/stdin, source ownership and frozen large workloads have checkpoint evidence. | FC-05 candidate evidence; retain exact threshold-boundary assertions and transport limits. No new size restriction is authorized. |
 | LQ-02 Early preview/far windows | `pkg/csvcore/progressive_preview_test.go`, `paged_offsets_test.go`; `pkg/document/large_read_test.go`, `large_workbook_test.go`; `pkg/xlsx/stream_test.go`; range-opening and held-index browser evidence. | FC-05 regression reconciliation; natural preview latency belongs to LQP acceptance, not held-reader proof. |
-| LQ-03 Search | `pkg/document/large_search_test.go`, `search_scope_test.go`, `large_search_mapped_test.go`, `large_sorted_scan_test.go`, `large_cell_test.go`; `tests/ui/search-scope.spec.mjs`, `large-read.spec.mjs`, `formula-cache.spec.mjs`. CSV full paging, worksheet regex/whole-cell/column scopes, mapped/source navigation, held-window reveal, late replies, long-value fragments and unavailable formula results are covered. | FC-03 and FC-05 reconciliation. |
+| LQ-03 Search | `pkg/document/large_search_test.go`, `search_scope_test.go`, `large_search_mapped_test.go`, `large_sorted_scan_test.go`, `large_cell_test.go`; `tests/ui/search-options.spec.mjs`, `search-scope.spec.mjs`, `large-read.spec.mjs`, `formula-cache.spec.mjs`. The cross-format option/locator/highlight matrix complements full paging, mapped/source navigation, held-window reveal, late replies, long-value fragments and unavailable formula results. | FC-05 single-candidate reconciliation; natural latency and resource gates remain separate. |
 | LQ-04 Filters | `pkg/document/large_view_test.go`, `large_values_test.go`, `large_csv_test.go`, `large_filter_cell_test.go`; `tests/ui/large-filter.spec.mjs`, `long-display.spec.mjs`. Full mapped row checks, nested predicates, blanks, paged distinct values, complete selected-cell literals, cancellation and replacement have coverage. | FC-04 and FC-05 candidate reconciliation. |
 | LQ-05 Global stable sorting | `pkg/document/large_sort_test.go`, `sort_replay_test.go`; `pkg/queryview/key_test.go`, `sqlite_test.go`, `storage_test.go`; `tests/ui/sort-modes.spec.mjs`, `large-sort.spec.mjs`. Independent rank/full-order oracles cover precision, typed modes, ties and both directions; native spill and restricted complete-key recovery are tested. | FC-05 affected regression/candidate evidence. Do not replace complete order checks with head/tail samples. |
 | LQ-06 Composition and replay | `tests/ui/large-composition.spec.mjs`, `saved-views.spec.mjs`, `encoded-csv.spec.mjs`, `long-display.spec.mjs`; `tests/large-workflows/composition-oracle.mjs`. Historical eight path/chooser pairs check 72 complete result sets across C1/C10/X1/all XM sheets. Oversized literal browser persistence/restart replay has a separate fresh functional checkpoint. | FC-05 single-candidate composition. Page-only clipboard capture is not system clipboard acceptance. |
@@ -167,3 +167,27 @@ FC-04 has one identified format path still to reconcile: implicit regional
 builtin IDs without formatCode. The Open XML table itself contains locale
 ambiguities, so adding guessed IDs or depending on the UI language is not closure.
 FC-03 and FC-05 also remain open. Phase 1 and all formal gates remain unchanged.
+
+## Search-Option Matrix Checkpoint
+
+The 320-row option fixture has mixed case, substring/whole-cell and regex matches,
+repeated Chinese text, a supplementary Unicode character, an identical token in
+another column, and explicit beginning/middle/tail markers. Thirteen cases run
+in each original, filtered/numerically sorted and whole-source scope on four
+ordinary routes: small/large CSV and small/large XLSX. Expected locators and
+UTF-16 ranges come from fixed fixture categories, not production matcher helpers.
+Every paged result is checked, with UI first/last/next navigation and actual
+preview/grid highlights. Light desktop and dark narrow captures remain readable.
+
+A separate 20,050-row functional fixture retains 10,025 sorted matches. It checks
+every result in both view/source scopes, wraps to the tail, and crosses a result
+page boundary in both directions, including match 10,000/10,001. Full-column
+search now uses the existing column predicate on small files as well as large
+ones; it never demands loading the whole mapped column first. Search navigation
+and small-file replace/preview preserve the captured scope, including partial
+cells even if the live selection later becomes a whole column. Other columns,
+hidden rows and original source bytes remain protected.
+
+FC-03 has functional checkpoint coverage. FC-04's implicit regional format audit
+and FC-05's frozen candidate composition are still open. Phase 1 has not exited,
+and no LQ/LQP, performance/resource or desktop gate is accepted.

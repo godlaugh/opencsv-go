@@ -330,6 +330,15 @@ intersect the chosen scope. Small source searches include unsaved edits without
 mutating the accepted view. Replace/preview use the same scope and mapped row order;
 current-view replacement cannot change a hidden row.
 
+Selecting one whole column and enabling selection search sends its source-column
+index on both small and large paths. It does not enumerate row coordinates or
+require filtered rows to be present in the browser cache. The column predicate
+intersects the chosen view/source scope and remains captured across result-page
+navigation. Small-file replace and preview reuse that same captured column;
+an already captured partial-cell scope remains partial even after selecting a
+whole column without submitting a new search. Ordinary selection limits and
+large-file mutation restrictions are unchanged.
+
 Large source-search status includes `scope: source`. Its complete immutable job
 identity still includes the view version at admission, but that version is not a
 dependency on later accepted views. Filter/sort/clear retire view-scoped searches

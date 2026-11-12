@@ -19391,15 +19391,12 @@ async function runLargeFind(direction, forceRefresh) {
   const key = findCriteriaKey(search);
   let job = largeFindJobs.get(documentId);
   if (!job || forceRefresh || job.key !== key || job.generation !== largeRead.generation) {
-    const ranges = search.inSelection ? activeSelectionRanges() : [];
-    const fullColumn = ranges.length === 1 && ranges[0].startCol === ranges[0].endCol &&
-      ranges[0].startRow === 0 && ranges[0].endRow >= sourceRowCount - 1;
-    const column = fullColumn ? sourceColFor(ranges[0].startCol) : undefined;
-    const cells = search.inSelection && !fullColumn ? selectedCellsForSearch(10000) : [];
+    const column = selectedFindColumn(search);
+    const cells = search.inSelection && column === undefined ? selectedCellsForSearch(10000) : [];
     if (cells == null) return;
     stopLargeFindJob(documentId);
     clearFindSourcePreview();
-    const state = { ...emptyFindState(), key, criteriaKey: key, search: findCriteriaKeyObject(search), scopeCells: cells, streamed: true, totalFinal: false };
+    const state = { ...emptyFindState(), key, criteriaKey: key, search: findCriteriaKeyObject(search), scopeCells: cells, scopeColumn: column, streamed: true, totalFinal: false };
     job = { id: documentId, generation: largeRead.generation, key, search, input: commandInput.value, findState: state,
       controller: new AbortController(), timer: 0, started: performance.now(), identity: null, status: null, polling: false, cancelRequested: false };
     largeFindJobs.set(documentId, job);
@@ -19594,8 +19591,7 @@ async function runFind(direction, forceRefresh) {
     search.inSelection &&
     !forceRefresh &&
     findState.criteriaKey === criteriaKey &&
-    Array.isArray(findState.scopeCells) &&
-    findState.scopeCells.length > 0;
+    (Number.isInteger(findState.scopeColumn) || findState.scopeCells.length > 0);
   const stateKey = sameSelectionScope ? findState.key : key;
   const refreshed = forceRefresh || (!sameSelectionScope && findState.key !== key) || findState.matches.length === 0;
   if (refreshed) {
@@ -19629,6 +19625,7 @@ async function advanceFindState(search, key, direction) {
       offset: nextOffset < findState.total ? nextOffset : 0,
       index: 0,
       scopeCells: findState.scopeCells,
+      scopeColumn: findState.scopeColumn,
     });
   }
   const lastPageOffset = findState.total > 0
@@ -19641,6 +19638,7 @@ async function advanceFindState(search, key, direction) {
     offset: previousOffset,
     index: -1,
     scopeCells: findState.scopeCells,
+    scopeColumn: findState.scopeColumn,
   });
 }
 
@@ -19648,7 +19646,8 @@ async function refreshFindState(search, key, options = {}) {
   clearFindSourcePreview();
   const activation = documentActivationVersion, id = documentId, viewVersion = searchViewVersion;
   const offset = Math.max(0, options.offset ?? 0);
-  const cells = options.scopeCells ?? (search.inSelection ? selectedCellsForSearch() : []);
+  const column = options.scopeCells !== undefined ? options.scopeColumn : selectedFindColumn(search);
+  const cells = options.scopeCells ?? (search.inSelection && column === undefined ? selectedCellsForSearch() : []);
   if (cells == null) return false;
   const controller = startFindProgress(search.query);
   let payload = null;
@@ -19665,6 +19664,7 @@ async function refreshFindState(search, key, options = {}) {
         regex: search.regex,
         caseSensitive: search.caseSensitive,
         wholeCell: search.wholeCell,
+        column,
         cells,
         limit: findPageSize,
         offset,
@@ -19707,6 +19707,7 @@ async function refreshFindState(search, key, options = {}) {
     truncated: Boolean(payload.truncated),
     index: 0,
     scopeCells: cells,
+    scopeColumn: column,
     elapsedMs: elapsed,
     streamed: Boolean(payload.streamed),
   };
@@ -19888,6 +19889,7 @@ async function replaceCurrentQuery(all, options = {}) {
       regex: search.regex,
       caseSensitive: search.caseSensitive,
       wholeCell: search.wholeCell,
+      column: columnForReplaceScope(search),
       cells,
       all,
     }),
@@ -19979,6 +19981,7 @@ async function previewReplace(options = {}) {
       regex: search.regex,
       caseSensitive: search.caseSensitive,
       wholeCell: search.wholeCell,
+      column: columnForReplaceScope(search),
       cells,
       all: true,
       preview: true,
@@ -20074,7 +20077,24 @@ function findCriteriaKeyObject(search) {
   };
 }
 
+function selectedFindColumn(search) {
+  if (!search.inSelection) return undefined;
+  // Whole-column scope must not depend on which mapped rows are cached.
+  const ranges = activeSelectionRanges();
+  return ranges.length === 1 && ranges[0].startCol === ranges[0].endCol &&
+    ranges[0].startRow === 0 && ranges[0].endRow >= sourceRowCount - 1
+    ? sourceColFor(ranges[0].startCol) : undefined;
+}
+
+function columnForReplaceScope(search) {
+  if (!search.inSelection) return undefined;
+  if (findState.criteriaKey === findCriteriaKey(search) &&
+      (Number.isInteger(findState.scopeColumn) || findState.scopeCells.length > 0)) return findState.scopeColumn;
+  return selectedFindColumn(search);
+}
+
 function cellsForReplaceScope(search) {
+  if (columnForReplaceScope(search) !== undefined) return [];
   if (
     findState.criteriaKey === findCriteriaKey(search) &&
     Array.isArray(findState.scopeCells) &&
@@ -20119,7 +20139,7 @@ function selectedSearchScopeKey() {
 }
 
 function emptyFindState() {
-  return { key: "", criteriaKey: "", search: null, matches: [], total: 0, offset: 0, limit: findPageSize, truncated: false, index: 0, scopeCells: [], elapsedMs: 0, streamed: false };
+  return { key: "", criteriaKey: "", search: null, matches: [], total: 0, offset: 0, limit: findPageSize, truncated: false, index: 0, scopeCells: [], scopeColumn: undefined, elapsedMs: 0, streamed: false };
 }
 
 function invalidateFindState(options = {}) {

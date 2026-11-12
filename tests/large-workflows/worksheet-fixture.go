@@ -26,7 +26,7 @@ func generateSheetUIFixture(path string) (_ map[string]any, err error) {
 	})
 }
 
-func generateCSVSheetUIFixture(source, path string) (map[string]any, error) {
+func generateCSVSheetUIFixture(source, path string, padded bool) (map[string]any, error) {
 	file, err := os.Open(source)
 	if err != nil {
 		return nil, err
@@ -38,10 +38,31 @@ func generateCSVSheetUIFixture(source, path string) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return writeSheetUIFixture(path, []xlsx.WorkbookSheet{
+	sheets := []xlsx.WorkbookSheet{
 		{Name: "Data", Records: rows},
 		{Name: "Other", Records: [][]string{{"id", "value", "group", "payload"}, {"1", "2", "other", ""}, {"2", "10", "other", ""}}},
-	})
+	}
+	if padded {
+		return writeSheetUIFixture(path, sheets)
+	}
+	data, err := xlsx.EncodeWorkbookSheets(sheets)
+	if err != nil {
+		return nil, err
+	}
+	output, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	if err != nil {
+		return nil, err
+	}
+	_, writeErr := output.Write(data)
+	closeErr := output.Close()
+	if writeErr != nil || closeErr != nil {
+		_ = os.Remove(path)
+		if writeErr != nil {
+			return nil, writeErr
+		}
+		return nil, closeErr
+	}
+	return map[string]any{"fixture": "worksheet-ui-only", "rows": len(rows), "sheets": len(sheets), "sourceBytes": len(data), "acceptance": false}, nil
 }
 
 func writeSheetUIFixture(path string, sheets []xlsx.WorkbookSheet) (_ map[string]any, err error) {

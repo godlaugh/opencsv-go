@@ -44,6 +44,7 @@ func main() {
 	generateCSV := flag.String("generate-c10", "", "create deterministic C10 fixture; refuses overwrite")
 	generateWorkbookUI := flag.String("generate-workbook-ui", "", "create a small multi-sheet UI fixture with unused ZIP padding; not a performance workload")
 	workbookUICSV := flag.String("workbook-ui-csv", "", "optional UTF-8 CSV cell data for the UI-only workbook fixture")
+	workbookUIPadding := flag.Bool("workbook-ui-padding", true, "pad the CSV-derived UI workbook to select the large route")
 	workbookUIShared := flag.Bool("workbook-ui-shared", false, "use a two-sheet shared-string fixture for UI storage tests, not performance acceptance")
 	workbookUIFormulas := flag.String("workbook-ui-formulas", "", "small or large formula-cache UI fixture, not performance acceptance")
 	workbookUISemantics := flag.String("workbook-ui-semantics", "", "small-1900, small-1904, large-1900 or large-1904 semantic UI fixture, not performance acceptance")
@@ -94,7 +95,7 @@ func main() {
 		} else if *workbookUIShared {
 			result, err = generateSharedSheetUIFixture(*generateWorkbookUI)
 		} else if *workbookUICSV != "" {
-			result, err = generateCSVSheetUIFixture(*workbookUICSV, *generateWorkbookUI)
+			result, err = generateCSVSheetUIFixture(*workbookUICSV, *generateWorkbookUI, *workbookUIPadding)
 		} else {
 			result, err = generateSheetUIFixture(*generateWorkbookUI)
 		}
