@@ -8,13 +8,15 @@ Scope: [next-goal-large-file-workflows.md](next-goal-large-file-workflows.md).
 Baseline: `bbac755`. The user authorized this goal and progressive commits.
 
 The user-approved three-phase sequence now governs remaining execution. Existing
-diagnostic results below are retained evidence, not phase exits. Long CSV records,
-bounded long-value grid display and synchronous
-copy-event coordination remain functional gaps, alongside the full ordinary-UI
+diagnostic results below are retained evidence, not phase exits. Long CSV records
+and bounded long-value grid display remain functional gaps, alongside the full ordinary-UI
 composition/oracle and failure matrix. No further performance tuning is an
 independent workstream during phase 1; formal resource and display acceptance
 remain pending. Current copy/encoding work advances LQ-01/03/06/08/09/10/11/12
 coverage, but does not close those requirements or freeze a functional candidate.
+Native copy-event coordination now shares the complete-value transport and has
+headless promise/cancellation coverage; actual system clipboard acceptance remains
+pending and no display-fragment cache has been enabled.
 
 ## Checkpoint Ledger
 
@@ -2903,3 +2905,47 @@ immediately available before and after its completed matrix, still above the
 All LQ-01 through LQ-12 and LQP-01 through LQP-08 remain **pending**. The goal
 remains active; do not stop at these feasibility results or call browsing alone
 complete. Final acceptance and the user trial guide are not yet delivered.
+
+## Native Copy Event Coordination
+
+Functional checkpoint after `2013665`, 2026-11-12. Native large-file copy events
+now use the selected-cell endpoint rather than the grid cache, just like menu
+commands. Promise-backed clipboard representations start within the triggering
+gesture, and resolve only after complete selected values and formatted-size
+checks. A new copy supersedes an older copy even when its coordinates are
+identical. Changed selection, source/view identity, tab close, permission denial
+and over-budget payloads reject the pending representation, without substituting
+cached prefixes. Compatibility writes re-check identity before attempting a
+fallback after asynchronous failure. Small-file synchronous copy is unchanged.
+
+The native event cancels default copying without inserting an empty placeholder
+or calling `clearData()`. The W3C draft's [clipboard write algorithm](https://w3c.github.io/clipboard-apis/#write-content-to-the-clipboard)
+distinguishes that empty item list from an explicit clear request. This is a
+design basis, not proof of host clipboard behavior; actual clipboard acceptance
+still requires fresh desktop authorization.
+
+Verification:
+
+- `native-copy-1`: 6 passed, 1 failed because the new TSV expectation incorrectly
+  applied CSV quoting. Corrected the expectation, not the formatter.
+- `native-copy-2`: 7 passed, 1 timed out selecting a hidden format control.
+  Switched the test to the normal Copy CSV command; no production workaround.
+- `native-copy-final`: all 46 workbench, encoded-CSV, large-read, large-filter and
+  large-sort tests passed in 369.758 s. This includes CSV/XLSX mapped copy and
+  stale-view retirement, but is not a performance trial.
+- The final compatibility guard and its delayed-rejection-after-close test then
+  passed all 21 targeted copy/Alpha workflow regressions in `native-copy-compat`
+  (27.7 s). No green large performance matrix was rerun for this frontend fix.
+- `go test ./pkg/csvcore ./pkg/document ./pkg/appserver` passed (1.618 / 35.987 /
+  9.289 s). No backend production code changed in this checkpoint.
+- Five desktop-policy tests, JavaScript syntax and `git diff --check` passed.
+  English 1440px and Chinese 390px grid screenshots were inspected. All browser
+  runs were headless, without clipboard permissions; page-only substitutes
+  consumed real promise-backed `ClipboardItem` values and recorded writes.
+
+Evidence: `.cache/alpha/native-copy-{1,2,final,compat}-ui-results*`. Existing preview
+`http://127.0.0.1:49420` was checked against the current frontend source; its
+unchanged backend is the clean `2013665` build. No visible browser was opened.
+Long CSV records, bounded grid fragments, complete long-record query behavior,
+the remaining ordinary-UI matrix and formal LQ/LQP/desktop gates remain pending.
+Phase 1 and the goal stay active.

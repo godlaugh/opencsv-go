@@ -10,9 +10,39 @@ const largeData = (value = note) => 'id,note\n' + Array.from({ length: rowCount 
 const deferred = () => { let resolve; const promise = new Promise(done => { resolve = done; }); return { promise, resolve }; };
 const tab = (page, id) => page.locator(`.file-tab-row[data-document-id="${id}"]`);
 
+async function memoryClipboard(page) {
+  await page.addInitScript(() => {
+    globalThis.copyWrites = [];
+    globalThis.copyAttempts = 0;
+    globalThis.copyRejections = 0;
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+      write: async items => {
+        copyAttempts++;
+        try {
+          const values = await Promise.all(items[0].types.map(async type => [type, await (await items[0].getType(type)).text()]));
+          copyWrites.push(Object.fromEntries(values));
+        } catch (error) {
+          copyRejections++;
+          throw error;
+        }
+      },
+    } });
+  });
+}
+
+async function nativeCopy(page) {
+  return page.evaluate(() => {
+    const data = new DataTransfer();
+    const event = new ClipboardEvent('copy', { clipboardData: data, cancelable: true });
+    window.dispatchEvent(event);
+    return { prevented: event.defaultPrevented, synchronous: data.getData('text/plain'), attempts: globalThis.copyAttempts };
+  });
+}
+
 for (const locale of ['en', 'zh-cn']) {
   test(`large-read populated grid, controls, bounded copy and layout (${locale})`, async ({ page }, info) => {
     const path = await fixture(info, 'large.csv', largeData());
+    await memoryClipboard(page);
     await page.goto('/');
     await clickControl(page, '#settingsTabButton');
     await page.locator('#localeSelect').selectOption(locale);
@@ -31,13 +61,10 @@ for (const locale of ['en', 'zh-cn']) {
     expect((await snapshot(page, [0])).records[0].values).toEqual(['1', note]);
     await cell(page, 0, 0);
     expect(await populatedPixels(page)).toBeGreaterThan(10);
-    // Exercise the actual copy-event formatter using an in-memory payload only.
+    // Exercise the actual copy event with promise-backed, in-memory writes only.
     // This is deliberately not system clipboard acceptance.
-    expect(await page.evaluate(() => {
-      const data = new DataTransfer();
-      window.dispatchEvent(new ClipboardEvent('copy', { clipboardData: data, cancelable: true }));
-      return data.getData('text/plain');
-    })).toBe('1');
+    expect(await nativeCopy(page)).toEqual({ prevented: true, synchronous: '', attempts: 1 });
+    await expect.poll(() => page.evaluate(() => copyWrites[0]?.['text/plain'])).toBe('1');
     await expect.poll(async () => (await snapshot(page)).largeRead.state).toBe('ready');
     expect((await snapshot(page)).sourceRowCount).toBe(rowCount);
     await page.locator('#largeReadRowInput').fill('99999');
@@ -50,11 +77,7 @@ for (const locale of ['en', 'zh-cn']) {
     expect((await snapshot(page)).selected.row).toBe(99998);
     await page.locator('#grid').click({ position: { x: 10, y: 10 } });
     expect((await snapshot(page)).selection).toBe('0:0-99999:1');
-    expect(await page.evaluate(() => {
-      const data = new DataTransfer();
-      window.dispatchEvent(new ClipboardEvent('copy', { clipboardData: data, cancelable: true }));
-      return data.getData('text/plain');
-    })).toBe('');
+    expect(await nativeCopy(page)).toEqual({ prevented: true, synchronous: '', attempts: 1 });
     await expect(page.locator('#largeReadMessage')).toContainText('4,096');
     for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
       await page.setViewportSize(viewport);
@@ -72,6 +95,166 @@ for (const locale of ['en', 'zh-cn']) {
     }
   });
 }
+
+test('native large copy starts in the gesture, reads uncached pages and rejects superseded writes', async ({ page }, info) => {
+  const path = await fixture(info, 'native-copy.csv', largeData());
+  await memoryClipboard(page);
+  await page.goto('/');
+  const opened = await openFile(page, path);
+  await expect.poll(async () => (await snapshot(page)).largeRead.state).toBe('ready');
+  await cell(page, 0, 0);
+  const { rowHeight } = await snapshot(page);
+  await page.locator('#grid').dispatchEvent('wheel', { deltaY: 2000 * rowHeight });
+  await expect.poll(async () => (await snapshot(page)).scrollY).toBe(2000 * rowHeight);
+  await cell(page, 2000, 1, { modifiers: ['Shift'] });
+  expect((await snapshot(page, [500])).records[0].values).toBeUndefined();
+  expect(await nativeCopy(page)).toEqual({ prevented: true, synchronous: '', attempts: 1 });
+  await expect.poll(() => page.evaluate(() => copyWrites[0]?.['text/plain'])).toBe(
+    Array.from({ length: 2001 }, (_, i) => `${i + 1}\t${note}`).join('\n'));
+  expect((await snapshot(page, [500])).records[0].values).toBeUndefined();
+
+  await cell(page, 2000, 1);
+  const held = deferred(), release = deferred();
+  let holdOnce = true;
+  await page.route('**/api/copy/window', async route => {
+    if (!holdOnce) return route.continue();
+    holdOnce = false;
+    const response = await route.fetch();
+    held.resolve();
+    await release.promise;
+    await route.fulfill({ response });
+  });
+  expect((await nativeCopy(page)).attempts).toBe(2);
+  await held.promise;
+  expect(await page.evaluate(() => copyWrites.length)).toBe(1);
+  // Same-selection supersession must reject the old promise, not just compare coordinates.
+  expect((await nativeCopy(page)).attempts).toBe(3);
+  await expect.poll(() => page.evaluate(() => copyWrites.length)).toBe(2);
+  release.resolve();
+  await expect.poll(() => page.evaluate(() => copyRejections)).toBe(1);
+  expect(await page.evaluate(() => copyWrites[1]['text/plain'])).toBe(note);
+  expect(await page.evaluate(() => copyWrites[1]['text/html'])).toContain(note);
+  expect((await snapshot(page)).largeReadCopying).toBe(false);
+  await tab(page, opened.documentId).locator('.file-tab-close').click();
+});
+
+test('native large copy preserves the clipboard on changed selection, excess bytes and permission failure', async ({ page }, info) => {
+  const value = 'prefix-\u4e2d\u{1f680}-"quoted"-' + 'x'.repeat(12000) + '-tail';
+  const path = await fixture(info, 'native-long-copy.csv', 'id,note\n' +
+    Array.from({ length: 1000 }, (_, i) => `${i + 1},"${value.replaceAll('"', '""')}"\n`).join(''));
+  await memoryClipboard(page);
+  await page.goto('/');
+  const opened = await openFile(page, path);
+  await expect.poll(async () => (await snapshot(page)).largeRead.state).toBe('ready');
+  await cell(page, 0, 1);
+  expect((await nativeCopy(page)).attempts).toBe(1);
+  await expect.poll(() => page.evaluate(() => copyWrites[0]?.['text/plain'])).toBe(value);
+  const held = deferred(), release = deferred();
+  await page.route('**/api/copy/window', async route => {
+    const response = await route.fetch();
+    held.resolve();
+    await release.promise;
+    await route.fulfill({ response });
+  });
+  await nativeCopy(page);
+  await held.promise;
+  await cell(page, 0, 0);
+  release.resolve();
+  await expect.poll(() => page.evaluate(() => copyRejections)).toBe(1);
+  expect(await page.evaluate(() => copyWrites.length)).toBe(1);
+  await page.unroute('**/api/copy/window');
+
+  await cell(page, 0, 1);
+  const { rowHeight } = await snapshot(page);
+  await page.locator('#grid').dispatchEvent('wheel', { deltaY: 100 * rowHeight });
+  await expect.poll(async () => (await snapshot(page)).scrollY).toBe(100 * rowHeight);
+  await cell(page, 100, 1, { modifiers: ['Shift'] });
+  await nativeCopy(page);
+  await expect(page.locator('#largeReadMessage')).toContainText('1 MiB');
+  await expect.poll(() => page.evaluate(() => copyRejections)).toBe(2);
+  expect(await page.evaluate(() => copyWrites.length)).toBe(1);
+
+  await cell(page, 100, 0);
+  await page.evaluate(() => {
+    navigator.clipboard.write = async () => { throw new DOMException('Denied for test', 'NotAllowedError'); };
+  });
+  await nativeCopy(page);
+  await expect(page.locator('#status')).toContainText('Denied for test');
+  await expect.poll(async () => (await snapshot(page)).largeReadCopying).toBe(false);
+  expect(await page.evaluate(() => copyWrites.length)).toBe(1);
+  await tab(page, opened.documentId).locator('.file-tab-close').click();
+});
+
+test('native copy retains synchronous small-file behavior and full-value plain-text fallback', async ({ page }, info) => {
+  const smallPath = await fixture(info, 'small-native.csv', 'id,note\n1,small\n');
+  const largePath = await fixture(info, 'fallback-native.csv', largeData());
+  await memoryClipboard(page);
+  await page.goto('/');
+  const small = await openFile(page, smallPath);
+  await cell(page, 0, 1);
+  expect(await nativeCopy(page)).toEqual({ prevented: true, synchronous: 'small', attempts: 0 });
+  expect(await page.locator('#commandInput').evaluate(input => {
+    const event = new ClipboardEvent('copy', { bubbles: true, cancelable: true, clipboardData: new DataTransfer() });
+    input.dispatchEvent(event);
+    return event.defaultPrevented;
+  })).toBe(false);
+  const large = await openFile(page, largePath);
+  await cell(page, 0, 1);
+  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { value: {
+    writeText: async text => { copyWrites.push({ 'text/plain': text }); },
+  } }));
+  expect((await nativeCopy(page)).synchronous).toBe('');
+  await expect.poll(() => page.evaluate(() => copyWrites)).toEqual([{ 'text/plain': note }]);
+  await page.evaluate(() => {
+    globalThis.fallbackCalls = [];
+    document.execCommand = name => { fallbackCalls.push(name); return true; };
+    navigator.clipboard.writeText = () => new Promise((resolve, reject) => { globalThis.rejectLegacyWrite = reject; });
+  });
+  await nativeCopy(page);
+  await expect.poll(() => page.evaluate(() => typeof rejectLegacyWrite)).toBe('function');
+  await tab(page, large.documentId).locator('.file-tab-close').click();
+  await page.evaluate(async () => {
+    rejectLegacyWrite(new DOMException('Delayed permission failure', 'NotAllowedError'));
+    await new Promise(resolve => setTimeout(resolve, 0));
+  });
+  expect(await page.evaluate(() => fallbackCalls)).toEqual([]);
+  expect(await page.evaluate(() => copyWrites.length)).toBe(1);
+  await tab(page, small.documentId).locator('.file-tab-close').click();
+});
+
+test('large copy rejects format-expanded payloads and pending native writes after close', async ({ page }, info) => {
+  const value = '"'.repeat(12000);
+  const path = await fixture(info, 'escaped-copy.csv', 'id,note\n' +
+    Array.from({ length: 1000 }, (_, i) => `${i + 1},"${value.replaceAll('"', '""')}"\n`).join(''));
+  await memoryClipboard(page);
+  await page.goto('/');
+  const opened = await openFile(page, path);
+  await expect.poll(async () => (await snapshot(page)).largeRead.state).toBe('ready');
+  await cell(page, 0, 1);
+  const { rowHeight } = await snapshot(page);
+  await page.locator('#grid').dispatchEvent('wheel', { deltaY: 60 * rowHeight });
+  await expect.poll(async () => (await snapshot(page)).scrollY).toBe(60 * rowHeight);
+  await cell(page, 60, 1, { modifiers: ['Shift'] });
+  await command(page, 'edit.copyCsv');
+  await expect(page.locator('#largeReadMessage')).toContainText('1 MiB');
+  await expect.poll(() => page.evaluate(() => copyRejections)).toBe(1);
+  expect(await page.evaluate(() => copyWrites.length)).toBe(0);
+  await cell(page, 60, 0);
+  const held = deferred(), release = deferred();
+  await page.route('**/api/copy/window', async route => {
+    const response = await route.fetch();
+    held.resolve();
+    await release.promise;
+    await route.fulfill({ response });
+  });
+  await nativeCopy(page);
+  await held.promise;
+  await tab(page, opened.documentId).locator('.file-tab-close').click();
+  release.resolve();
+  await expect.poll(() => page.evaluate(() => copyRejections)).toBe(2);
+  expect(await page.evaluate(() => copyWrites.length)).toBe(0);
+  expect((await snapshot(page)).largeReadCopying).toBe(false);
+});
 
 test('large CSV search pages beyond 10000 and keeps its job on another editable tab', async ({ page, request }, info) => {
   const path = await fixture(info, 'search-large.csv', largeData());

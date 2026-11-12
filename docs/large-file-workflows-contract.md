@@ -356,10 +356,21 @@ bounded metadata. This is not a larger clipboard budget: the UI retains the
 existing 4,096-row/5,000-cell/1 MiB selection limits, carries the remaining byte
 budget across pages, and checks the final formatted output before writing once.
 No partial clipboard write occurs on overflow, cancellation or an identity
-change. Copy pages do not populate the grid cache. The existing synchronous
-native copy-event path still uses complete cached values; it must be coordinated
-with any future display-fragment cache. This change does not enable truncated
-grid values, complete long-record support or certify the system clipboard.
+change. Copy pages do not populate the grid cache.
+
+Native copy events now share the same complete-value path as copy commands.
+Where supported, `clipboard.write()` is invoked during the gesture with
+[promise-backed ClipboardItem representations](https://developer.mozilla.org/en-US/docs/Web/API/ClipboardItem/ClipboardItem).
+The data promises resolve only after every selected page and the final formatted
+byte budget pass. Selection, source/view identity and same-selection copy
+supersession are checked before handing off values. Rejections do not substitute
+cached values or an empty payload; permission failures cancel pending reads and
+report failure without retrying a stale write. The plain-text compatibility path
+also waits for complete values. Small-file native copy remains synchronous.
+This does not enable truncated grid values, complete long-record support or
+certify real system clipboard behavior; that still requires authorized desktop
+acceptance. Any future header display fragments must likewise not replace full
+header values in copy payloads.
 
 ### Filter Map Slice
 

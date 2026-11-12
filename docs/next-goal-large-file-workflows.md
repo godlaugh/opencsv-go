@@ -23,9 +23,12 @@ endpoint, rather than trusting cached display values or transferring whole rows.
 Normalized CSV/XLSX storage skips unselected fields; a real 256-column XLSX row
 larger than the whole-row window budget now permits complete small selections.
 Original copy limits, source protection and late-response rejection remain.
-This is a long-value prerequisite: the CSV record cap, bounded grid display,
-synchronous copy-event coordination and complete long-record queries are still
-pending. No long-record or formal LQ/LQP acceptance is implied.
+Native copy events now use that same complete-value transport, with gesture-time
+promise-backed writes and rejection of superseded, changed or oversized payloads.
+This is a long-value prerequisite: the CSV record cap, bounded grid display and
+complete long-record queries are still pending; real system clipboard behavior
+awaits authorized desktop acceptance. No long-record or formal LQ/LQP acceptance
+is implied.
 All five ordering modes are now selectable in the column menu, including stable
 multi-key and saved-view composition. Workbook previews adapt their whole-row
 count to the existing response budget; individual oversized rows remain pending.

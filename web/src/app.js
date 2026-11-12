@@ -4763,6 +4763,7 @@ let largeReadController = null;
 let largeReadEpoch = 0;
 let largeReadControl = null;
 let largeCopyController = null;
+let largeClipboardVersion = 0;
 let largeReadNote = "";
 let activeFileEntry = null;
 let openFileTabs = [];
@@ -16838,7 +16839,7 @@ async function copyUsingSelectedFormat() {
   await copySelection(format, { includeHeaders: includeHeadersInSelection });
 }
 
-function largeCopyAllowed(ranges, cachedOnly = false) {
+function largeCopyAllowed(ranges) {
   if (!largeRead) return true;
   const rowCount = ranges.reduce((sum, range) => sum + range.endRow - range.startRow + 1, 0);
   const cells = ranges.reduce((sum, range) => sum + (range.endRow - range.startRow + 1) * (range.endCol - range.startCol + 1), 0);
@@ -16846,17 +16847,6 @@ function largeCopyAllowed(ranges, cachedOnly = false) {
   if (rowCount > 4096 || cells > 5000) message = t("large.copyLimit");
   else if (largeRead.state === "stale") message = t("large.changed");
   else if (ranges.some(range => range.endRow >= sourceRowCount)) message = t("large.copyUnloaded");
-  if (!message && cachedOnly) {
-    let bytes = 0;
-    for (const range of ranges) {
-      for (let row = range.startRow; row <= range.endRow; row++) {
-        if (!rows.has(row)) { message = t("large.copyUnloaded"); break; }
-        for (let col = range.startCol; col <= range.endCol; col++) bytes += new TextEncoder().encode(valueAt(row, col)).length;
-        if (bytes > 1 << 20) { message = t("large.copyLimit"); break; }
-      }
-      if (message) break;
-    }
-  }
   if (!message) return true;
   largeReadNote = message;
   status.textContent = message;
@@ -16871,11 +16861,12 @@ async function largeCopyMatrix(ranges) {
   const activation = documentActivationVersion;
   let view = largeView;
   const selection = selectionSummary();
-  const current = () => id === documentId && generation === largeRead?.generation && activation === documentActivationVersion &&
-    (sameQueryIdentity(view, largeView) || (!largeView && !view?.active)) && selection === selectionSummary();
   largeCopyController?.abort();
   const controller = new AbortController();
   largeCopyController = controller;
+  const current = () => id === documentId && generation === largeRead?.generation && activation === documentActivationVersion &&
+    (sameQueryIdentity(view, largeView) || (!largeView && !view?.active)) && selection === selectionSummary() &&
+    largeCopyController === controller && !controller.signal.aborted;
   const matrix = [];
   let bytes = 0;
   try {
@@ -16924,19 +16915,13 @@ async function largeCopyMatrix(ranges) {
 
 async function copySelection(format = "tsv", options = {}) {
   if (!documentId) return;
-  const ranges = options.ranges || activeSelectionRanges();
-  const matrix = largeRead ? await largeCopyMatrix(ranges) : selectedMatrix();
-  if (!matrix) return;
+  if (largeRead) return copyLargeSelection(format, options);
+  const matrix = selectedMatrix();
   const includeHeaders = options.includeHeaders ?? includeHeadersInSelection;
   const copyMatrix = includeHeaders
     ? [options.headers || selectedHeaders(), ...matrix]
     : matrix;
   const text = formatMatrix(copyMatrix, format);
-  if (largeRead && new TextEncoder().encode(text).length > 1 << 20) {
-    largeReadNote = t("large.copyLimit");
-    syncLargeReadUI();
-    return;
-  }
   if (!text) {
     status.textContent = localizedCopyStatus("noCells");
     return;
@@ -16956,6 +16941,76 @@ async function copySelection(format = "tsv", options = {}) {
     });
   } catch (error) {
     status.textContent = localizedCopyStatus("failed", { message: error.message });
+  }
+}
+
+async function copyLargeSelection(format, options) {
+  const ranges = (options.ranges || activeSelectionRanges()).map(range => ({ ...range }));
+  if (!largeCopyAllowed(ranges)) return;
+  const version = ++largeClipboardVersion;
+  const id = documentId, generation = largeRead.generation, activation = documentActivationVersion;
+  const view = largeView, selection = selectionSummary();
+  const includeHeaders = options.includeHeaders ?? includeHeadersInSelection;
+  const headers = includeHeaders ? [...(options.headers || selectedHeaders())] : [];
+  const current = () => version === largeClipboardVersion && id === documentId && generation === largeRead?.generation &&
+    largeRead?.state !== "stale" && activation === documentActivationVersion && selection === selectionSummary() &&
+    (sameQueryIdentity(view, largeView) || (!view && !largeView));
+  const cancelled = () => new DOMException("Copy selection changed", "AbortError");
+  const prepared = (async () => {
+    const matrix = await largeCopyMatrix(ranges);
+    if (!matrix || !current()) throw cancelled();
+    const copyMatrix = includeHeaders ? [headers, ...matrix] : matrix;
+    const text = formatMatrix(copyMatrix, format);
+    if (new TextEncoder().encode(text).length > 1 << 20) {
+      largeReadNote = t("large.copyLimit");
+      syncLargeReadUI();
+      throw cancelled();
+    }
+    if (!text) {
+      status.textContent = localizedCopyStatus("noCells");
+      throw cancelled();
+    }
+    return { text, html: tabularClipboardHTML(copyMatrix, format), cells: matrix.reduce((count, row) => count + row.length, 0) };
+  })();
+  // A browser may reject write() without consuming either representation promise.
+  void prepared.catch(() => {});
+  try {
+    if (navigator.clipboard?.write && typeof ClipboardItem !== "undefined") {
+      const representation = (type, key) => {
+        const data = prepared.then(payload => {
+          if (!current()) throw cancelled();
+          return new Blob([payload[key]], { type });
+        });
+        void data.catch(() => {});
+        return data;
+      };
+      const types = { "text/plain": representation("text/plain", "text") };
+      if (["tsv", "csv", "raw"].includes(format)) types["text/html"] = representation("text/html", "html");
+      // Start the write inside the user gesture, before waiting for full values.
+      // Rejecting the data promises must never substitute a cached display prefix.
+      await navigator.clipboard.write([new ClipboardItem(types)]);
+      if (current()) document.body.dataset.clipboardFlavors = Object.keys(types).sort().join(",");
+    } else {
+      const payload = await prepared;
+      if (!current()) throw cancelled();
+      await writeClipboardText(payload.text, { html: payload.html, isCurrent: current });
+    }
+    const payload = await prepared;
+    if (!current()) return;
+    window.__opencsvLastCopiedText = payload.text;
+    window.__opencsvLastCopiedHTML = payload.html;
+    document.body.dataset.copyPreview = payload.text.slice(0, 500);
+    document.body.dataset.copyHTMLPreview = payload.html.slice(0, 500);
+    status.textContent = localizedCopyStatus("copiedSelection", {
+      cells: localizedCopyCellUnit(payload.cells),
+      headers: includeHeaders ? localizedCopyStatus("withHeaders") : "",
+      format: format.toUpperCase(),
+    });
+  } catch (error) {
+    if (current()) {
+      largeCopyController?.abort();
+      if (error.name !== "AbortError") status.textContent = localizedCopyStatus("failed", { message: error.message });
+    }
   }
 }
 
@@ -17624,6 +17679,10 @@ function triggerDownloadBlob(blob, filename) {
 }
 
 async function writeClipboardText(text, options = {}) {
+  const ensureCurrent = () => {
+    if (options.isCurrent && !options.isCurrent()) throw new DOMException("Copy selection changed", "AbortError");
+  };
+  ensureCurrent();
   const html = options.html || "";
   if (html && navigator.clipboard?.write && typeof ClipboardItem !== "undefined") {
     try {
@@ -17640,10 +17699,12 @@ async function writeClipboardText(text, options = {}) {
     }
   }
   try {
+    ensureCurrent();
     await navigator.clipboard.writeText(text);
     document.body.dataset.clipboardFlavors = "text/plain";
     return;
   } catch (error) {
+    ensureCurrent();
     if (!fallbackCopyText(text)) {
       document.body.dataset.clipboardFlavors = "unavailable";
       throw error;
@@ -26048,16 +26109,14 @@ canvas.addEventListener("dblclick", (event) => {
 window.addEventListener("copy", (event) => {
   if (!documentId || isTypingTarget(event.target) || !defaultShortcutActive("edit.copy")) return;
   event.preventDefault();
-  if (!largeCopyAllowed(activeSelectionRanges(), true)) return;
+  if (largeRead) {
+    void copySelection("tsv");
+    return;
+  }
   const matrix = includeHeadersInSelection
     ? [selectedHeaders(), ...selectedMatrix()]
     : selectedMatrix();
   const text = formatMatrix(matrix, "tsv");
-  if (largeRead && new TextEncoder().encode(text).length > 1 << 20) {
-    largeReadNote = t("large.copyLimit");
-    syncLargeReadUI();
-    return;
-  }
   event.clipboardData.setData("text/plain", text);
   window.__opencsvLastCopiedText = text;
   document.body.dataset.copyPreview = text.slice(0, 500);
