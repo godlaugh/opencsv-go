@@ -22,6 +22,7 @@ export const performanceFixtures = [
 ];
 
 export const searchActions = ['search-prefix', 'search-middle', 'search-tail', 'search-absent', 'search-many'];
+export const filterActions = ['filter-zero-percent', 'filter-one-percent', 'filter-fifty-percent', 'filter-all'];
 const mask = (1n << 64n) - 1n;
 function xsShared(index) {
   let value = (BigInt(index + 1) * 0x9e3779b97f4a7c15n) & mask;
@@ -43,6 +44,34 @@ export const performanceFilter = spec => spec.name === 'XS'
   ? `where CAST(c1 AS number) <= ${spec.rows / 100}` : compositionFilter(spec);
 export const performanceFilterSources = spec => spec.name === 'XS'
   ? Array.from({ length: spec.rows / 100 }, (_, index) => index + 1) : compositionSources(spec);
+
+export function filterWorkload(spec, action) {
+  if (!filterActions.includes(action)) throw new Error(`unknown filter workload: ${action}`);
+  if (!Number.isSafeInteger(spec.rows) || spec.rows <= 0 || spec.rows % 100) throw new Error('filter fixture rows must be a positive multiple of 100');
+  const sequentialID = spec.format === 'csv' || spec.name === 'XS';
+  let count = spec.rows, query = 'where CAST(c1 AS number) >= 1', sourceAt = ordinal => ordinal + 1;
+  if (action === 'filter-zero-percent') {
+    count = 0;
+    query = 'where CAST(c1 AS number) < 0';
+  } else if (action === 'filter-one-percent') {
+    count = spec.rows / 100;
+    query = performanceFilter(spec);
+    sourceAt = spec.name === 'XS' ? ordinal => ordinal + 1
+      : spec.format === 'csv' ? ordinal => spec.rows * 99 / 100 + ordinal + 1 : ordinal => (ordinal + 1) * 100;
+  } else if (action === 'filter-fifty-percent') {
+    count = spec.rows / 2;
+    query = sequentialID ? `where CAST(c1 AS number) <= ${count}` : "where c7 = 'FALSE'";
+    if (!sequentialID) sourceAt = ordinal => ordinal * 2 + 1;
+  }
+  const tailOnly = action === 'filter-one-percent' && spec.format === 'csv';
+  return { query, count, firstPageSize: Math.min(160, count),
+    firstPageLimitMs: count && !tailOnly ? spec.prefixLimitMs : null,
+    firstPageScope: !count ? 'empty' : tailOnly ? 'tail-only' : 'prepared-prefix',
+    sourceAt(ordinal) {
+      if (!Number.isSafeInteger(ordinal) || ordinal < 0 || ordinal >= count) throw new RangeError('filter ordinal out of bounds');
+      return sourceAt(ordinal);
+    } };
+}
 
 // O(1)-space ordinal contracts, not application predicates or returned row maps.
 export function searchWorkload(spec, action) {

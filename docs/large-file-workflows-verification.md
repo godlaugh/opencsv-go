@@ -5387,3 +5387,33 @@ preview still uses the same unchanged product sources at port 59266.
 node --test tests/ui/large-read-perf-helpers.test.mjs tests/ui/rss-sampler.test.mjs tests/large-workflows/scratch-sampler.test.mjs tests/large-workflows/performance-oracle.test.mjs
 OPENCSV_TEST_MODE=background ALPHA_RUN=host-environment-smoke npx playwright test --project=large-workflows-perf --grep '(C100 path search-prefix|C100 chooser filter-one-percent) first use run 1$' --max-failures=1
 ```
+
+### Filter Selectivity and First-Page Harness Freeze
+
+Before another product change, the existing first-use harness expands from five
+search actions plus one filter to five searches plus four filters. All nine
+fixture/worksheet shapes, both ordinary open routes and three independent runs
+remain: **486 enumerated cases**, not 486 accepted measurements. Historical
+216/324 search/1%-filter evidence is retained and is not retroactively credited
+with first-page observations.
+
+The added filter contracts are frozen against source ordinals, not application
+output. Zero matches uses `CAST(c1 AS number) < 0`; all matches uses
+`CAST(c1 AS number) >= 1`. The 50% case selects the first half of sequential IDs
+for CSV/XS, and `c7 = 'FALSE'` (odd source rows) for the other XLSX sheets. The
+previous 1% expressions and row sequences are unchanged. An O(1)-space ordinal
+accessor supplies bounded verification pages, including C10's 50 million-row
+all-match case; no full row-map array is allocated by the oracle. Reduced full
+literal scans independently check all four predicates on every fixture shape.
+
+Each filter verifies every source ID and cell value, final count, non-pending
+state and exact EOF. The empty EOF source-ID field follows the existing
+`omitempty` API contract. Nonempty cases additionally observe the first
+`min(160, result count)` correct source rows and values in the UI cache after two
+real animation frames, with the exact returned document/generation/sheet/view
+identity. Final query publication and first-page timing are recorded separately.
+The original 500 ms CSV / 1000 ms XLSX prepared-prefix gate includes UI entry;
+the original CSV 1% tail-only predicate has no prefix gate, and zero results have
+no matching-page gate. Missing first pages fail, even if the complete backend
+oracle succeeds. No product code, source preparation or limit changes accompany
+this harness extension. Natural background baseline results are pending.

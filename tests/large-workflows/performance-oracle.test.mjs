@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { performanceFixtures, performanceRow, performanceFilterSources, searchActions, searchWorkload, workbookManifests } from './performance-oracle.mjs';
+import { performanceFixtures, performanceRow, performanceFilter, performanceFilterSources, searchActions, searchWorkload,
+  filterActions, filterWorkload, workbookManifests } from './performance-oracle.mjs';
 
 test('performance matrix retains every required fixture, worksheet and original timing limit', () => {
   assert.deepEqual(performanceFixtures.map(spec => [spec.label, spec.firstScreenLimitMs, spec.queryLimitMs, spec.prefixLimitMs]), [
@@ -65,4 +66,51 @@ test('XS filter uses its own frozen prefix contract and full shared-string value
   assert.match(performanceRow(spec, 1)[1], /^shared-1999999-[0-9a-f]{16}$/);
   assert.match(performanceRow(spec, spec.rows)[1], /^shared-1750000-[0-9a-f]{16}$/);
   assert.notEqual(performanceRow(spec, 1)[1], performanceRow(spec, 1)[3]);
+});
+
+test('filter ordinal contracts agree with complete independent literal predicates at every selectivity', () => {
+  assert.deepEqual(filterActions, ['filter-zero-percent', 'filter-one-percent', 'filter-fifty-percent', 'filter-all']);
+  for (const fixture of performanceFixtures) {
+    const spec = { ...fixture, rows: 400 };
+    const sequentialID = spec.format === 'csv' || spec.name === 'XS';
+    const predicates = {
+      'filter-zero-percent': cells => Number(cells[0]) < 0,
+      'filter-one-percent': cells => spec.format === 'csv' ? Number(cells[0]) > spec.rows * 99 / 100
+        : spec.name === 'XS' ? Number(cells[0]) <= spec.rows / 100 : cells[1] === 'group_99',
+      'filter-fifty-percent': cells => sequentialID ? Number(cells[0]) <= spec.rows / 2 : cells[6] === 'FALSE',
+      'filter-all': cells => Number(cells[0]) >= 1,
+    };
+    for (const action of filterActions) {
+      const plan = filterWorkload(spec, action), expected = [];
+      for (let row = 1; row <= spec.rows; row++) if (predicates[action](performanceRow(spec, row))) expected.push(row);
+      assert.deepEqual(Array.from({ length: plan.count }, (_, ordinal) => plan.sourceAt(ordinal)), expected, `${spec.label}/${action}`);
+      assert.equal(plan.firstPageSize, Math.min(160, expected.length));
+      assert.equal(plan.firstPageLimitMs, !expected.length || (spec.format === 'csv' && action === 'filter-one-percent')
+        ? null : spec.prefixLimitMs);
+      assert.throws(() => plan.sourceAt(-1), RangeError);
+      assert.throws(() => plan.sourceAt(plan.count), RangeError);
+      assert.throws(() => plan.sourceAt(0.5), RangeError);
+      if (action === 'filter-one-percent') {
+        assert.equal(plan.query, performanceFilter(spec));
+        assert.deepEqual(expected, performanceFilterSources(spec));
+      }
+    }
+  }
+  assert.throws(() => filterWorkload(performanceFixtures[0], 'unknown'));
+  assert.throws(() => filterWorkload({ ...performanceFixtures[0], rows: 101 }, 'filter-all'));
+});
+
+test('large filter plans expose bounded ordinal access without materializing full row maps', () => {
+  const spec = performanceFixtures.find(item => item.name === 'C10');
+  for (const [action, count, first, last] of [
+    ['filter-one-percent', 500000, 49500001, 50000000],
+    ['filter-fifty-percent', 25000000, 1, 25000000],
+    ['filter-all', 50000000, 1, 50000000],
+  ]) {
+    const plan = filterWorkload(spec, action);
+    assert.equal(plan.count, count);
+    assert.equal(plan.sourceAt(0), first);
+    assert.equal(plan.sourceAt(count - 1), last);
+    assert.ok(Object.values(plan).every(value => !Array.isArray(value)));
+  }
 });

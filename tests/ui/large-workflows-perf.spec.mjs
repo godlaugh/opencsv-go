@@ -6,7 +6,7 @@ import { mkdtemp, readFile, readdir, rmdir, stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { test as base, expect, binary, fixture, openFile, cell, snapshot, populatedPixels, editCell } from './helpers.mjs';
 import { pageRenderer, startMemorySampling, recordPerformance, closeTestDocuments, captureBenchmarkEnvironment } from './large-read-perf-helpers.mjs';
-import { performanceFixtures, performanceRow, performanceFilter, performanceFilterSources, searchActions, searchWorkload } from '../large-workflows/performance-oracle.mjs';
+import { performanceFixtures, performanceRow, searchActions, searchWorkload, filterActions, filterWorkload } from '../large-workflows/performance-oracle.mjs';
 import { startScratchSampler } from '../large-workflows/scratch-sampler.mjs';
 
 const executable = process.env.OPENCSV_PERF_BINARY ? resolve(process.env.OPENCSV_PERF_BINARY) : binary;
@@ -28,19 +28,20 @@ const test = base.extend({
 test.use({ headless: true, permissions: [], trace: 'off', actionTimeout: 30_000 });
 test.beforeEach(async ({ server }) => { await server.restart(); });
 
-async function verifyFiltered(page, server, spec) {
-  const sources = performanceFilterSources(spec);
+async function verifyFiltered(page, server, spec, plan) {
   const state = await snapshot(page);
-  assert.equal(state.sourceRowCount, sources.length);
+  assert.equal(state.sourceRowCount, plan.count);
   const digest = createHash('sha256'), size = Buffer.alloc(8);
-  for (let start = 0; start < sources.length; start += 1024) {
+  for (let start = 0; ; start = Math.min(plan.count, start + 1024)) {
     const response = await fetch(`${server.url}/api/view/window`, { method: 'POST',
       headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...identity(state.largeView), start, count: 1024 }) });
     assert.equal(response.status, 200);
-    const result = await response.json(), expected = sources.slice(start, start + 1024);
-    assert.deepEqual(result.sourceRows, expected);
+    const result = await response.json(), expected = Array.from({ length: Math.min(1024, plan.count - start) }, (_, index) => plan.sourceAt(start + index));
+    assert.deepEqual(result.sourceRows ?? [], expected);
     assert.equal(result.rows.length, expected.length);
     assert.equal(result.totalRowsFinal, true);
+    assert.equal(result.totalRows, plan.count);
+    assert.equal(result.pending, false);
     for (let index = 0; index < expected.length; index++) {
       assert.deepEqual(result.rows[index], performanceRow(spec, expected[index]));
       size.writeBigUInt64LE(BigInt(expected[index]));
@@ -50,9 +51,56 @@ async function verifyFiltered(page, server, spec) {
         digest.update(size).update(value);
       }
     }
+    if (start === plan.count) break;
   }
-  return { rows: sources.length, cells: sources.length * spec.columns, allRowsAndCells: true,
+  return { rows: plan.count, cells: plan.count * spec.columns, allRowsAndCells: true, exactEOF: true,
     sourceAndValuesSHA256: digest.digest('hex') };
+}
+
+async function waitFilterCompletion(page, spec, plan, firstPage, expectedIdentity) {
+  await page.waitForFunction(({ count, sourceCount, firstPage, expectedIdentity }) => {
+    const time = globalThis.__workflowTiming;
+    if (time.filterPageError) throw new Error(time.filterPageError);
+    const current = state => state.largeView?.active && Object.entries(expectedIdentity)
+      .every(([key, value]) => (state.largeView[key] ?? '') === (value ?? ''));
+    const ready = state => current(state) && state.largeView.state === 'ready' && state.largeView.totalFinal &&
+      state.largeView.processedRows === sourceCount && state.sourceRowCount === count &&
+      (count ? state.records[0]?.source === firstPage[0].source : state.cacheRows === 0 && state.mappingRows === 0);
+    const state = __alphaRead([0]);
+    if (current(state) && state.largeView.state === 'failed') throw new Error(JSON.stringify(state.largeView));
+    // Record final publication independently of the first-page observation.
+    if (ready(state) && !time.queryEnd) time.queryEnd = performance.now();
+    if (!count) return Boolean(time.queryEnd);
+    const available = current(state) && state.windowStart === 0 && state.windowEnd >= firstPage.length;
+    if (!time.firstFilterPagePainted && !time.filterPageMissing && !time.filterPaintPending &&
+        (available || (ready(state) && !state.loadingWindow))) {
+      time.filterPaintPending = true;
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        const painted = __alphaRead(firstPage.map((_, index) => index));
+        if (current(painted) && painted.windowStart === 0 && painted.windowEnd >= firstPage.length) {
+          for (let index = 0; index < firstPage.length; index++) {
+            const actual = painted.records[index], expected = firstPage[index];
+            if (actual.source !== expected.source || actual.values?.length !== expected.values.length ||
+                expected.values.some((value, column) => actual.values[column] !== value)) {
+              time.filterPageError = `Incorrect first filter page at ordinal ${index}`;
+              break;
+            }
+          }
+          if (!time.filterPageError) {
+            time.firstFilterPagePainted = performance.now();
+            time.firstFilterPageStatus = { rows: painted.largeView.rows, processedRows: painted.largeView.processedRows,
+              totalFinal: painted.largeView.totalFinal, windowStart: painted.windowStart, windowEnd: painted.windowEnd };
+          }
+        } else if (ready(painted) && !painted.loadingWindow) {
+          time.filterPageMissing = true;
+          time.finalFilterWindow = { start: painted.windowStart, end: painted.windowEnd, cachedRows: painted.cacheRows };
+        }
+        time.filterPaintPending = false;
+      }));
+    }
+    return Boolean(time.queryEnd && (time.firstFilterPagePainted || time.filterPageMissing));
+  }, { count: plan.count, sourceCount: spec.rows + 1, firstPage, expectedIdentity },
+  { timeout: Math.max(30_000, spec.queryLimitMs * 2) });
 }
 
 async function verifySearch(server, current, spec, plan) {
@@ -106,9 +154,14 @@ async function waitSearchMatch(page, spec, match, recordTiming = false) {
 // This is not the complete LQP matrix. Every action
 // gets its own fresh server/context; result oracles never prepare the timed source.
 for (const spec of performanceFixtures) for (const method of ['path', 'chooser']) {
-  for (const action of [...searchActions, 'filter-one-percent']) for (let run = 1; run <= 3; run++) {
+  for (const action of [...searchActions, ...filterActions]) for (let run = 1; run <= 3; run++) {
     test(`${spec.label} ${method} ${action} first use run ${run}`, async ({ page, request, server, serverLaunch, browser }, info) => {
       const plan = action.startsWith('search-') ? searchWorkload(spec, action) : null;
+      const filterPlan = plan ? null : filterWorkload(spec, action);
+      const firstFilterPage = filterPlan ? Array.from({ length: filterPlan.firstPageSize }, (_, ordinal) => {
+        const source = filterPlan.sourceAt(ordinal);
+        return { source, values: performanceRow(spec, source) };
+      }) : [];
       const source = resolve(spec.path), before = await stat(source);
       expect(before.size).toBe(spec.bytes);
       if (spec.format === 'xlsx') {
@@ -116,13 +169,15 @@ for (const spec of performanceFixtures) for (const method of ['path', 'chooser']
         expect(oracle.sourceSHA256).toBe(spec.sha256);
       }
       const report = { acceptance: false, fixture: spec, method, action, run, firstRun: run === 1,
-        scope: 'LQP-01/02 and 1%-filter first-use matrix; other selectivities, sorting and resource/lifecycle gates remain pending',
+        scope: 'LQP-01/02/03 original-view search/filter first use and first filter pages; sorting and resource/lifecycle gates remain pending',
         timing: 'Browser open event to painted correct data and selection; query first-use starts at that selection, includes UI entry, preparation and publication; complete oracle reads follow timing.',
         sourceVerification: 'No source pre-hash or pre-scan; frozen hash checked after measurement. OS cache is not flushed or claimed cold.',
         executable, binarySHA256: await sha256(executable), buildInfo: execFileSync('go', ['version', '-m', executable], { encoding: 'utf8' }),
         harnessSHA256: {}, webSHA256: {}, transport: { blocks: 0, bytes: 0, maxBlock: 0, legacyUploads: 0,
           measurement: 'Actual request Content-Length headers plus server received-byte/sealed status; no body interception' },
         search: plan ? { query: plan.query, options: plan.options, expectedMatches: plan.count } : null,
+        filter: filterPlan ? { query: filterPlan.query, expectedRows: filterPlan.count, firstPageSize: filterPlan.firstPageSize,
+          firstPageLimitMs: filterPlan.firstPageLimitMs, firstPageScope: filterPlan.firstPageScope } : null,
         hostEnvironment: {}, cleanupErrors: [] };
       for (const path of ['tests/ui/large-workflows-perf.spec.mjs', 'tests/ui/large-read-perf-helpers.mjs',
         'tests/ui/helpers.mjs', 'tests/large-workflows/composition-oracle.mjs', 'tests/large-workflows/performance-oracle.mjs',
@@ -251,17 +306,20 @@ for (const spec of performanceFixtures) for (const method of ['path', 'chooser']
             return true;
           }, { count: plan.count, rows: spec.rows }, { timeout: Math.max(30_000, spec.queryLimitMs * 2) });
         } else {
-          await page.locator('#commandInput').fill(performanceFilter(spec));
+          await page.locator('#commandInput').fill(filterPlan.query);
+          const starting = page.waitForResponse(response => new URL(response.url()).pathname === '/api/filter/start');
           await page.locator('#filterButton').click();
-          const first = performanceFilterSources(spec)[0];
-          await page.waitForFunction(({ count, first }) => {
-            const state = __alphaRead([0]);
-            if (state.largeView?.state === 'failed') throw new Error(JSON.stringify(state.largeView));
-            if (state.largeView?.state !== 'ready' || !state.largeView.totalFinal || state.sourceRowCount !== count ||
-                state.records[0].source !== first) return false;
-            globalThis.__workflowTiming.queryEnd = performance.now();
-            return true;
-          }, { count: spec.rows / 100, first }, { timeout: Math.max(30_000, spec.queryLimitMs * 2) });
+          const response = await starting;
+          expect(response.ok()).toBe(true);
+          const options = response.request().postDataJSON().options;
+          expect(options.mode).toBe('sql');
+          expect(`where ${options.expression}`).toBe(filterPlan.query);
+          report.filter.sentOptions = options;
+          report.filter.identity = identity(await response.json());
+          expect(report.filter.identity.documentId).toBe(opened.documentId);
+          expect(report.filter.identity.generation).toBe(report.selectedSource.generation);
+          expect(report.filter.identity.worksheet || '').toBe(spec.worksheetPath || '');
+          await waitFilterCompletion(page, spec, filterPlan, firstFilterPage, report.filter.identity);
         }
         report.times = await page.evaluate(() => {
           const time = globalThis.__workflowTiming;
@@ -269,7 +327,9 @@ for (const spec of performanceFixtures) for (const method of ['path', 'chooser']
             firstUseMs: time.queryEnd - time.interactiveEnd, submittedMs: time.queryEnd - time.submitted,
             dispatchGapMs: time.submitted - time.interactiveEnd,
             firstHitMs: time.firstMatchPainted ? time.firstMatchPainted - time.submitted : null,
-            firstHitFromScreenMs: time.firstMatchPainted ? time.firstMatchPainted - time.interactiveEnd : null };
+            firstHitFromScreenMs: time.firstMatchPainted ? time.firstMatchPainted - time.interactiveEnd : null,
+            firstFilterPageMs: time.firstFilterPagePainted ? time.firstFilterPagePainted - time.submitted : null,
+            firstFilterPageFromScreenMs: time.firstFilterPagePainted ? time.firstFilterPagePainted - time.interactiveEnd : null };
         });
         console.log(`${spec.label}/${method}/${action}/${run}: ${JSON.stringify(report.times)}`);
         expect(report.times.submitted).toBeGreaterThan(report.times.interactiveEnd);
@@ -294,7 +354,7 @@ for (const spec of performanceFixtures) for (const method of ['path', 'chooser']
             report.navigation = { lastOrdinal: plan.count - 1, wrapToFirst: true };
           }
         } else {
-          report.oracle = await verifyFiltered(page, server, spec);
+          report.oracle = await verifyFiltered(page, server, spec, filterPlan);
           report.oracleMs = performance.now() - verificationStarted;
         }
         report.maxObservedCachedRows = (await snapshot(page)).cacheRows;
@@ -350,6 +410,14 @@ for (const spec of performanceFixtures) for (const method of ['path', 'chooser']
       if (action === 'search-prefix') {
         expect(report.times.firstHitFromScreenMs).toBeGreaterThan(0);
         expect.soft(report.times.firstHitFromScreenMs, 'LQP-02 painted prefix hit, including UI entry').toBeLessThan(spec.prefixLimitMs);
+      }
+      if (filterPlan?.count) {
+        expect.soft(report.times.filterPageMissing ?? false, 'complete first filter page delivered to the grid').toBe(false);
+        expect.soft(report.times.firstFilterPageFromScreenMs, 'first filter page is painted').toBeGreaterThan(0);
+        if (filterPlan.firstPageLimitMs !== null && report.times.firstFilterPageFromScreenMs !== null) {
+          expect.soft(report.times.firstFilterPageFromScreenMs, 'LQP-03 painted first 160-row page, including UI entry')
+            .toBeLessThan(filterPlan.firstPageLimitMs);
+        }
       }
       expect.soft(report.memory.maxIntervalMs, 'continuous RSS sampling gap').toBeLessThanOrEqual(100);
       expect.soft(report.memory.maxSampleDurationMs).toBeLessThanOrEqual(100);
