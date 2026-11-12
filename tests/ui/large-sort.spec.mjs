@@ -223,9 +223,18 @@ test('XLSX filtered sort uses source coordinates and sheet switching clears its 
   await jump(page, 299);
   await expect.poll(async () => (await snapshot(page, [298])).records[0].values).toEqual(['1', 'value']);
   expect((await snapshot(page, [298])).records[0].source).toBe(1);
+  await page.setViewportSize({ width: 320, height: 844 });
+  await page.locator('#grid').hover();
+  await page.mouse.wheel(300, 0);
+  await expect.poll(async () => (await snapshot(page)).scrollX).toBeGreaterThan(0);
+  await expect.poll(() => page.evaluate(path => JSON.parse(localStorage.getItem('opencsv-scroll-positions') || '[]')
+    .find(entry => entry.path === path)?.scrollX ?? 0, path)).toBeGreaterThan(0);
   const old = identity((await snapshot(page)).largeView);
   await page.locator('#workbookSheetSelect').selectOption('2');
   await expect.poll(async () => (await snapshot(page)).largeRead.generation).toBe(2);
+  expect((await snapshot(page)).scrollX).toBe(0);
+  expect((await snapshot(page)).scrollY).toBe(0);
+  expect((await snapshot(page)).selected).toEqual({ row: 0, col: 0 });
   await expect.poll(async () => (await snapshot(page, [0])).records[0].values).toEqual(['900', 'other-sheet']);
   await expect(page.locator('body')).toHaveAttribute('data-sort-key-count', '0');
   await expect(page.locator('#largeViewBar')).toBeHidden();

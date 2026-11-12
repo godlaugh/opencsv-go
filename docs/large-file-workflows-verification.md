@@ -10,8 +10,9 @@ Baseline: `bbac755`. The user authorized this goal and progressive commits.
 The user-approved three-phase sequence now governs remaining execution. Existing
 diagnostic results below are retained evidence, not phase exits. Initial
 long-record previews and bounded long-value grid display are now implemented;
-remaining work includes the full ordinary-UI
-composition/oracle and failure matrix. No further performance tuning is an
+the ordinary-UI C1/C10/X1/every-XM composition matrix now has checkpoint evidence.
+Remaining work includes the full query-option/format/failure matrix and giant-value
+interactions. No further performance tuning is an
 independent workstream during phase 1; formal resource and display acceptance
 remain pending. Current copy/encoding work advances LQ-01/03/06/08/09/10/11/12
 coverage, but does not close those requirements or freeze a functional candidate.
@@ -29,7 +30,7 @@ on one record, so this is not complete resource or long-record UI acceptance.
 | 1. Contracts, fixtures, feasibility | In progress | C1/C10/X250/X1/XM/XS frozen with independent workbook readers; DuckDB foundation integrated; broader query and edge/format oracles remain |
 | 2. Unified fast opening | In progress | CSV ranges, streamed decoding, explicit encoding/re-read UI, bounded long-record display and XLSX path/range/worksheet cache connected; alternate quote handling, legacy import routes and the full format/XLSX matrix remain |
 | 3. Search/filter | In progress | CSV/XLSX view/source search, contains/SQL/Builder filters and paged checklists connected; full format/workload/resource oracles remain |
-| 4. Global sort/composition | In progress | Native views, five explicit UI modes, bounded scans and combined saved views with inherited ties implemented; full workload correctness/performance acceptance remains |
+| 4. Global sort/composition | In progress | Native views, five explicit UI modes and combined saved views implemented; C1/C10/X1/every-XM headless composition checkpoint recorded; full option/frozen-candidate correctness and performance acceptance remain |
 | 5. Reliability/regression | Not started | Source/job lifecycle, failure matrix and applicable legacy acceptance |
 | 6. Formal acceptance/handoff | Not started | Every LQ/LQP gate, approved desktop interval, final trial guide and cleanup |
 
@@ -40,8 +41,8 @@ The existing user preview server was not restarted. XLSX now uses bounded
 worksheet storage when compressed or expanded ZIP input exceeds the small-editing
 budget. Large-file find, contains/SQL/Builder filtering and column-value checklists
 now use bounded jobs. Backend sorting now atomically publishes complete native
-maps; ordinary sort controls now use those maps. Full composition and formal
-acceptance remain incomplete.
+maps; ordinary sort controls now use those maps. Core composition has headless
+checkpoint evidence; full query-option and formal acceptance remain incomplete.
 
 ## Browser Range Opening
 
@@ -3082,3 +3083,102 @@ One complete record is still materialized; bounded response size is not bounded
 parser memory. The full C1/C10/X1/every-XM ordinary-UI/options/failure matrix,
 performance stabilization, formal LQ/LQP gates, real clipboard and desktop
 acceptance, final report and trial guide remain pending. Phase 1 stays active.
+
+## Frozen Ordinary-UI Composition Checkpoint
+
+Checkpoint after `c6bdbd5`, 2026-11-12. New `large-composition` Playwright tests and
+`make test-large-workflows-composition` exercise existing frozen fixtures through
+both ordinary path entry and file selection, without a test-barrier server or
+visible browser. Each XM case visits North, Central and South in one document.
+No replacement fixtures, smaller substitutes or weakened thresholds were used.
+
+For each worksheet the UI applies a 1% filter, explicit text/date/number
+1/2/3-key sorting, a unique match at the final result row, previous/next navigation
+and complete bounded row copy. It saves the combined semantic query, changes the
+filter, clears, reapplies the saved query and clears again. API reads only inspect
+results; they do not initiate the workflow. Every result cell and source-row
+coordinate is checked in pages of at most 1,024 rows by an independent JavaScript
+oracle with no application imports. Source hashes are checked before/after;
+XLSX fixtures also match their previously verified independent ZIP/XML reports.
+Clear restores an inactive source view and checks head/middle/tail windows, not
+every original unfiltered output row.
+
+| Fixture | Data Shape | Passing Case Evidence |
+| --- | --- | --- |
+| C1 | 5,000,000 x 16 | Path: `composition-full-2`; chooser: `composition-full-3` |
+| C10 | 50,000,000 x 16 | Path and chooser: `composition-full-3` |
+| X1 | 1,000,000 x 32 | Path and chooser: `composition-full-3` |
+| XM | Three 500,000 x 32 sheets | Path and chooser: `composition-xm-fixed` |
+
+These are selected passing **cases**, not claims that every named run was green.
+The earlier runs retain failures below. C1/C10/X1 used the pre-fix `c6bdbd5`
+application; XM was rerun after the navigation fixes described below. This is
+checkpoint evidence, **not a frozen final-candidate matrix** or a phase exit.
+Per-case binary/harness hashes, runtime details and dirty-worktree identities are
+in `.cache/alpha/<run>-ui-results*/composition.json`; post-fix reports also hash
+every tracked web asset. The generated aggregate is
+`.cache/large-workflows/composition-checkpoint.json`.
+
+All eight fixture/open-method pairs have completed this workflow during the
+checkpoint. The aggregate cross-checks 72 complete result sets, 6,900,000 result-row
+visits and 115,200,000 cell values. These counts include repeated sorts/replays,
+not distinct source rows. Corresponding path/chooser digests agree, and each
+replayed query exactly matches its original three-key result digest.
+
+Chooser block counts/bytes are C1 261 / 1,090,774,595; C10 2,696 /
+11,307,744,299; X1 71 / 297,635,309; XM 107 / 446,621,255. Every block is <=4 MiB,
+paths are unique and sums equal the frozen source sizes. The test rejects giant
+`Blob.arrayBuffer()` and the old multipart route. Browser network body sizes are
+read after `requestfinished`, without reading/copying bodies into the oracle.
+All source hashes remain unchanged, case-end row caches are <=4,096 and each case closes
+with an empty owned scratch directory. This is not continuous RSS/lifecycle
+acceptance. Clipboard data is captured only inside the test page.
+
+### Navigation Findings and Fixes
+
+The XM workflow exposed a real document-initialization issue: resetting SQL
+controls refreshed command availability before the new row coordinates were
+installed. A command's cell read consequently requested the previous sheet's
+selected row against the new generation. A test-only call trace confirmed the
+pending window read; that temporary instrumentation was removed. SQL action
+refresh now runs after complete document initialization. Worksheet changes also
+reset both scroll axes consistently with the existing first-cell selection.
+
+Index-range notices now track their document/generation/view and requested row.
+They update partial counts, expire when the requested range becomes available or
+the view changes, and become out-of-range notices when a final count excludes the
+row. They do not erase unrelated copy/transport errors. English and Chinese
+held-index tests reproduced the expired-message defect before the fix and passed
+after it. XM's two post-fix cases pass all three sheets, including immediate
+first-cell/viewport/no-old-notice assertions. Tail screenshots for C1, C10, X1
+and XM/South were inspected; the real canvas is populated and mapped correctly.
+
+Final-code regression evidence: `composition-regression` passes all 50 workbench,
+encoded-CSV, large-read, long-display, large-filter and large-sort cases in
+367.113 s, with zero skipped/unexpected/flaky cases. `composition-range-final`
+passes both English/Chinese held-index cases, including available-row notice
+expiry, true final out-of-range feedback and recovery on a legal jump. The
+race-enabled filter/sort/lifecycle servers exit cleanly without race reports;
+the known Darwin linker warning remains. All 32 selected JavaScript oracle,
+view/preset and desktop-policy tests pass, as do syntax/diff checks. Go application
+code is unchanged, so the previous Go package/race evidence is retained rather
+than presented as newly rerun. No composition scratch/probe directories remain.
+The existing preview at `http://127.0.0.1:59006` was not restarted; read-only health
+checks confirm it serves the exact current HTML/JS with the unchanged Go backend.
+
+Retained initial harness failures: `composition-c1-path-1` compared compatibility
+metadata as if it were an extra semantic sort key. `composition-full-1` used the
+wrong block URL pattern; it was deliberately stopped after that known collector
+error, interrupting C10. `composition-full-2` discovered that intercepted Chromium
+requests omit Content-Length. A short first-block probe verified that completed
+`request.sizes()` reports exactly 4,194,304 body bytes, and the collector now uses
+it. `composition-full-3` exposed XM's old horizontal position and expired notice.
+`composition-xm-final` and `composition-xm-trace` retained the intermediate failure
+until the premature read was identified and fixed. No timeout was treated as a
+dead process, no forced click bypass was added and no acceptance target changed.
+
+The matrix uses page-only observation hooks/interception, source hashing and full
+oracle work inside step timings. Its durations cannot establish LQP latency,
+first-use transport or memory gates. Formal three-run performance, remaining
+query options/formats/failures, long-value interactions, actual clipboard/60 Hz
+and the final deliverables remain pending. No LQ/LQP gate or phase exit is claimed.

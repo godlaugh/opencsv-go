@@ -4765,6 +4765,7 @@ let largeReadControl = null;
 let largeCopyController = null;
 let largeClipboardVersion = 0;
 let largeReadNote = "";
+let largeReadRangeNote = null;
 let activeFileEntry = null;
 let openFileTabs = [];
 let openTabVisibilitySequence = 0;
@@ -15977,7 +15978,31 @@ async function applyLargeFilterRequest(body, label, preserveCol, descriptorOptio
   return applied;
 }
 
+function setLargeReadRangeNote(row) {
+  largeReadRangeNote = { row, documentId, generation: largeRead?.generation, viewVersion: largeView?.viewVersion, message: largeReadNote };
+  refreshLargeReadRangeNote();
+}
+
+function refreshLargeReadRangeNote() {
+  const note = largeReadRangeNote;
+  if (!note) return;
+  // A later copy or transport error owns the message independently of row availability.
+  if (largeReadNote !== note.message) { largeReadRangeNote = null; return; }
+  if (note.documentId !== documentId || note.generation !== largeRead?.generation || note.viewVersion !== largeView?.viewVersion ||
+    (Number.isSafeInteger(note.row) && note.row >= 0 && note.row < sourceRowCount)) {
+    largeReadNote = "";
+    largeReadRangeNote = null;
+    return;
+  }
+  const final = largeView?.active ? largeView.totalFinal : largeRead?.totalRowsFinal;
+  note.message = tf(final ? "large.outOfRange" : largeView?.active ? "largeView.pending" : "large.pending", {
+    row: formatCount(note.row + 1), rows: formatCount(sourceRowCount),
+  });
+  largeReadNote = note.message;
+}
+
 function syncLargeReadUI() {
+  refreshLargeReadRangeNote();
   largeReadBar.hidden = !largeRead;
   document.body.dataset.largeReadState = largeRead?.state || "";
   document.body.dataset.largeReadGeneration = String(largeRead?.generation || "");
@@ -16118,7 +16143,12 @@ async function controlLargeRead(action, parameters = {}) {
       selected = { row: Math.min(selection.row, Math.max(0, sourceRowCount - 1)), col: Math.min(selection.col, Math.max(0, columns.length - 1)) };
       selectionAnchor = { ...selected };
       externalFileChanged = false;
-      if (action === "worksheet") largeReadRowInput.value = "1";
+      if (action === "worksheet") {
+        largeReadRowInput.value = "1";
+        scrollX = 0;
+        scrollY = 0;
+        wheelRemainderY = 0;
+      }
       updateFileList(activeFileEntry.name, activeFileEntry.detail, sourceRowCount, { sourceKind: activeFileEntry.sourceKind });
       draw();
     } else {
@@ -16145,8 +16175,7 @@ function largeReadRangeAvailable(row) {
   if (!largeRead) return true;
   if (largeRead.state === "stale") { largeReadNote = t("large.changed"); syncLargeReadUI(); return false; }
   if (!Number.isSafeInteger(row) || row < 0 || row >= sourceRowCount) {
-    const final = largeView?.active ? largeView.totalFinal : largeRead.totalRowsFinal;
-    largeReadNote = tf(final ? "large.outOfRange" : largeView?.active ? "largeView.pending" : "large.pending", { row: formatCount(row + 1), rows: formatCount(sourceRowCount) });
+    setLargeReadRangeNote(row);
     syncLargeReadUI();
     return false;
   }
@@ -16492,7 +16521,6 @@ function loadDocument(document, indexStatus = null, viewStatus = null) {
   sqlResult.replaceChildren(emptySQLNode(t("sql.empty.prompt")));
   delete window.document.body.dataset.sqlResultPreview;
   delete window.document.body.dataset.sqlResultOpened;
-  syncSQLResultActions();
   dataStartRow = document.metadata.dialect.hasHeader ? 1 : 0;
   viewMapped = false;
   clearSortState();
@@ -16543,6 +16571,8 @@ function loadDocument(document, indexStatus = null, viewStatus = null) {
     if (searchJob.status) applyLargeFindStatus(searchJob, searchJob.status);
     if (findState.matches.length) void selectFindMatch(findState.matches[findState.index], searchJob.search.query);
   } else if (searchJob) stopLargeFindJob(documentId);
+  // Command availability can read cells; publish the new coordinates before refreshing it.
+  syncSQLResultActions();
 }
 
 function applyMutationPayload(payload, message) {
@@ -19143,7 +19173,7 @@ async function maybeLoadWindow(row) {
     const nextRowCount = viewMapped ? payload.totalRows : Math.max(0, payload.totalRows - dataStartRow);
     sourceRowCount = largeRead ? Math.max(sourceRowCount, nextRowCount) : nextRowCount;
     if (largeRead && payload.pending && row >= nextRowCount) {
-      largeReadNote = tf("large.pending", { row: formatCount(row + 1), rows: formatCount(nextRowCount) });
+      setLargeReadRangeNote(row);
       syncLargeReadUI();
     }
     syncTotalRows();

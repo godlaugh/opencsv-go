@@ -32,6 +32,7 @@ export default defineConfig({
     { name: 'sort-modes', testMatch: /sort-modes\.spec\.mjs/, timeout: 120_000 },
     { name: 'large-read', testMatch: /large-read\.spec\.mjs/ },
     { name: 'long-display', testMatch: /long-display\.spec\.mjs/, timeout: 120_000 },
+    { name: 'large-composition', testMatch: /large-composition\.spec\.mjs/, timeout: 1_800_000, use: { trace: 'off' } },
     { name: 'large-filter', testMatch: /large-filter\.spec\.mjs/, timeout: 120_000 },
     { name: 'large-sort', testMatch: /large-sort\.spec\.mjs/, timeout: 120_000 },
     { name: 'large-read-lifecycle', testMatch: /large-read-lifecycle\.spec\.mjs/, timeout: 120_000 },

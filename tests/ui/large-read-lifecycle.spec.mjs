@@ -129,12 +129,18 @@ for (const shape of [
     await expect.poll(async () => (await snapshot(page, [middle])).records[0].values).toEqual(oracle(middle));
     expect((await snapshot(page, [middle])).records[0].source).toBe(middle + header);
     expect((await probe(request, partialGate)).blocked).toBe(true);
+    await jump(page, 90000);
+    await expect(page.locator('#largeReadMessage')).toContainText(shape.locale === 'en' ? 'not indexed yet' : '\u5c1a\u672a\u7d22\u5f15');
     await release(request, partialGate);
     await expect.poll(async () => (await snapshot(page)).largeRead.state).toBe('ready');
+    await expect(page.locator('#largeReadMessage')).toBeHidden();
     expect((await snapshot(page)).sourceRowCount).toBe(count);
     expect((await snapshot(page)).largeRead.totalRowsFinal).toBe(true);
     expect((await probe(request, partialGate)).closed).toBe(true);
+    await jump(page, count + 1);
+    await expect(page.locator('#largeReadMessage')).toContainText(shape.locale === 'en' ? 'outside' : '\u8d85\u51fa\u4e86');
     await jump(page, count);
+    await expect(page.locator('#largeReadMessage')).toBeHidden();
     await expect.poll(async () => (await snapshot(page, [count - 1])).records[0].values).toEqual(oracle(count - 1));
     const last = await windowRows(request, opened.documentId, 2, count + header - 1, 2);
     expect(last.rows).toEqual([oracle(count - 1)]);

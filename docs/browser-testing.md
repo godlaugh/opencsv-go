@@ -91,3 +91,34 @@ above. It has 13 cases: six interactive first screens, three natural full-index
 and window runs, three natural cancellation/descriptor runs, and one continuous
 memory run. Fresh servers and explicit session cleanup prevent unfinished indexes
 from contaminating later cases. These scripts being present is not a passing run.
+
+## Frozen Large-File Composition
+
+`OPENCSV_TEST_MODE=background ALPHA_RUN=composition make test-large-workflows-composition`
+runs the ordinary path/file-chooser workflow on the existing frozen C1, C10, X1
+and XM fixtures. It visits every XM worksheet. Keep these fixtures and the X1/XM
+independent ZIP/XML oracle reports in `.cache/large-workflows` (C1 remains at
+`.cache/alpha/1gb.csv`). Missing or changed fixtures fail; this command does not
+generate replacements or silently skip large workloads. Runs are serial and use
+a normal production binary, not the race/test-barrier server.
+
+The UI performs opening, a 1% filter, typed 1/2/3-key sorting, a last-result match,
+previous/next navigation, bounded row copy, condition replacement, clear and
+combined saved-view replay. Separate bounded API reads verify every cell and
+source coordinate of each complete query result against a JavaScript oracle
+that imports no application code. Clearing is checked at the beginning, middle
+and end of original source order; this is not a full-source output scan.
+Source hashes are checked before/after. File-chooser transport rejects whole-file
+`Blob.arrayBuffer`, checks every finished block's actual request-body size without
+buffering it, and rejects the legacy multipart route or duplicate block paths.
+
+Each case emits `composition.json`, tail-selection screenshots and the ordinary
+Playwright result under `.cache/alpha/<ALPHA_RUN>-ui-results*`. Reports include
+implementation/binary/harness identities, source and result digests, individual
+diagnostic timings, transport counts and empty owned scratch after closing.
+The source hash warms filesystem caching, and the read-only UI hook uses request
+interception that can add transport overhead. Step timings also include full
+result verification. Timings are not LQP acceptance, and
+there is no RSS sampler or 60 Hz measurement. Clipboard data stays inside the
+test page; no OS clipboard permission or visible browser is used. Existing
+legacy system-clipboard and real-display gates remain pending until authorized.
