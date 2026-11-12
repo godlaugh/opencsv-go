@@ -152,7 +152,16 @@ func (store *RowStore) Preview(ctx context.Context, name string, options OpenOpt
 	if count <= 0 {
 		count = 160
 	}
-	window, err := store.Window(ctx, store.Snapshot(), 0, min(count, 160))
+	count = min(count, 160)
+	var window ProgressiveWindow
+	var err error
+	for {
+		window, err = store.Window(ctx, store.Snapshot(), 0, count)
+		if !errors.Is(err, ErrIndexWindowLimit) || count <= 2 {
+			break
+		}
+		count = max(2, count/2)
+	}
 	if err != nil {
 		return Document{}, err
 	}
@@ -174,11 +183,32 @@ func (store *RowStore) Preview(ctx context.Context, name string, options OpenOpt
 		Encoding: EncodingInfo{Name: EncodingUTF8}, LineEnding: LineEndingInfo{Name: LineEndingLF}},
 		Preview: window.Rows, RowsScanned: len(window.Rows),
 		RowIndex: RowIndex{Path: name, SizeBytes: store.index.publishedBytes, Rows: store.index.publishedRows, Complete: store.index.Complete}}
-	encoded, err := json.Marshal(doc)
-	if len(encoded) > MaxProgressivePreviewJSONBytes {
-		return Document{}, ErrProgressivePreviewLimit
+	minimum := 1
+	if dialect.HasHeader {
+		minimum = 2
 	}
-	return doc, err
+	minimum = min(minimum, len(doc.Preview))
+	for {
+		if err := ctx.Err(); err != nil {
+			return Document{}, err
+		}
+		encoded, err := json.Marshal(doc)
+		if err != nil {
+			return Document{}, err
+		}
+		if len(encoded) <= MaxProgressivePreviewJSONBytes {
+			// Do not retain the omitted rows through the original slice backing array.
+			preview := make([][]string, len(doc.Preview))
+			copy(preview, doc.Preview)
+			doc.Preview = preview
+			return doc, nil
+		}
+		if len(doc.Preview) <= minimum {
+			return Document{}, ErrProgressivePreviewLimit
+		}
+		doc.Preview = doc.Preview[:max(minimum, len(doc.Preview)/2)]
+		doc.RowsScanned = len(doc.Preview)
+	}
 }
 
 func (store *RowStore) Window(ctx context.Context, index ProgressiveIndex, start, count int) (ProgressiveWindow, error) {

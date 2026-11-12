@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/csv"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,10 +12,60 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/opencsv/opencsv/pkg/xlsx"
 )
+
+func TestCSVWorksheetUIFixtureValuesAndOwnership(t *testing.T) {
+	rows := [][]string{{"id", "value", "group", "payload"}, {"1", "001", "keep", ""},
+		{"2", "9007199254740993", "drop", "comma,quote\"\n\u4e2d\U0001f600"}, {"3", " ", "keep", "tail"}}
+	var input strings.Builder
+	writer := csv.NewWriter(&input)
+	writer.WriteAll(rows)
+	if err := writer.Error(); err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	source, path := filepath.Join(root, "input.csv"), filepath.Join(root, "output.xlsx")
+	if err := os.WriteFile(source, []byte(input.String()), 0600); err != nil {
+		t.Fatal(err)
+	}
+	result, err := generateCSVSheetUIFixture(source, path)
+	if err != nil || result["rows"] != len(rows) || result["sheets"] != 2 || result["acceptance"] != false {
+		t.Fatal(result, err)
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	book, err := xlsx.OpenStream(context.Background(), bytes.NewReader(raw), int64(len(raw)), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer book.Close()
+	count := 0
+	err = book.WalkSheet(context.Background(), xlsx.DecodeOptions{SheetName: "Data"}, func(row xlsx.StreamRow) error {
+		if row.Index != count || !reflect.DeepEqual(row.Values, rows[count]) {
+			return fmt.Errorf("cell values changed: %+v", row)
+		}
+		count++
+		return nil
+	})
+	if err != nil || count != len(rows) {
+		t.Fatal(count, err)
+	}
+	if _, err := generateCSVSheetUIFixture(source, path); err == nil {
+		t.Fatal("existing workbook overwritten")
+	}
+	if after, err := os.ReadFile(path); err != nil || !bytes.Equal(after, raw) {
+		t.Fatal("existing workbook changed", err)
+	}
+	if after, err := os.ReadFile(source); err != nil || string(after) != input.String() {
+		t.Fatal("source CSV changed", err)
+	}
+}
 
 func TestWorkbookWorkloadDeterminismAndAllCellValues(t *testing.T) {
 	shape := workbookShape{"test", 301, 32, []string{"North", "Central", "South"}}

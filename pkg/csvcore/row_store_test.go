@@ -2,6 +2,7 @@ package csvcore
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -10,6 +11,74 @@ import (
 	"sync"
 	"testing"
 )
+
+func TestRowStorePreviewAdaptsRowsWithoutTruncatingValues(t *testing.T) {
+	for _, value := range []string{strings.Repeat("x", 2400), strings.Repeat("<&>\x00\u2028", 800), strings.Repeat("y", 64<<10)} {
+		store, err := NewRowStore(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = store.Close() })
+		ctx := context.Background()
+		if err := store.Append(ctx, []string{"id", "value"}); err != nil {
+			t.Fatal(err)
+		}
+		for row := 1; row <= 200; row++ {
+			if err := store.Append(ctx, []string{fmt.Sprint(row), value}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		index, err := store.Publish(ctx, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, header := range []bool{true, false} {
+			doc, err := store.Preview(ctx, "wide.xlsx", OpenOptions{HasHeader: &header})
+			if err != nil || len(doc.Preview) < 2 || len(doc.Preview) >= 160 || doc.RowsScanned != len(doc.Preview) || doc.RowIndex.Rows != 201 || !doc.RowIndex.Complete {
+				t.Fatal("invalid adaptive preview", len(doc.Preview), doc.RowIndex, err)
+			}
+			encoded, err := json.Marshal(doc)
+			if err != nil || len(encoded) > MaxProgressivePreviewJSONBytes {
+				t.Fatal(len(encoded), err)
+			}
+			for row := 1; row < len(doc.Preview); row++ {
+				if !reflect.DeepEqual(doc.Preview[row], []string{fmt.Sprint(row), value}) {
+					t.Fatal("preview changed a cell", row)
+				}
+			}
+			last, err := store.Window(ctx, index, 200, 1)
+			if err != nil || !reflect.DeepEqual(last.Rows, [][]string{{"200", value}}) || store.Rows() != 201 {
+				t.Fatal("preview changed stored rows", err)
+			}
+		}
+		ctx, cancel := context.WithCancel(ctx)
+		cancel()
+		if _, err := store.Preview(ctx, "wide.xlsx", OpenOptions{}); !errors.Is(err, context.Canceled) {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestRowStorePreviewDoesNotHideOversizedFirstDataRow(t *testing.T) {
+	store, err := NewRowStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	ctx := context.Background()
+	for _, row := range [][]string{{"id", "value"}, {"1", strings.Repeat("x", MaxProgressivePreviewJSONBytes)}, {"2", "tail"}} {
+		if err := store.Append(ctx, row); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := store.Publish(ctx, true); err != nil {
+		t.Fatal(err)
+	}
+	header := true
+	if _, err := store.Preview(ctx, "oversized.xlsx", OpenOptions{HasHeader: &header}); !errors.Is(err, ErrProgressivePreviewLimit) {
+		t.Fatal("oversized data row was replaced by a header-only preview", err)
+	}
+}
 
 func TestRowStoreBufferedFramingBoundaries(t *testing.T) {
 	store, err := NewRowStore(t.TempDir())

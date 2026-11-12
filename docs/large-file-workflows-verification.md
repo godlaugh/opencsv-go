@@ -12,7 +12,7 @@ Baseline: `bbac755`. The user authorized this goal and progressive commits.
 | 1. Contracts, fixtures, feasibility | In progress | C1/C10/X250/X1/XM frozen; DuckDB foundation integrated; broader query, XS independent-reader and edge/format oracles remain |
 | 2. Unified fast opening | In progress | CSV ranges, streamed encoding/CR normalization and XLSX path/range/worksheet cache connected; format ambiguity/overrides, long records, legacy import routes and the full XLSX matrix remain |
 | 3. Search/filter | In progress | CSV/XLSX view/source search, contains/SQL/Builder filters and paged checklists connected; full format/workload/resource oracles remain |
-| 4. Global sort/composition | In progress | Native views and ordinary controls connected; exact ordering, bounded scans and combined saved views with inherited ties implemented; explicit modes and full workload performance remain |
+| 4. Global sort/composition | In progress | Native views, five explicit UI modes, bounded scans and combined saved views with inherited ties implemented; full workload correctness/performance acceptance remains |
 | 5. Reliability/regression | Not started | Source/job lifecycle, failure matrix and applicable legacy acceptance |
 | 6. Formal acceptance/handoff | Not started | Every LQ/LQP gate, approved desktop interval, final trial guide and cleanup |
 
@@ -1726,6 +1726,89 @@ assertions and the expanded regression run.
 Long-record ingestion, oversized preview/window handling, bounded grid caching,
 full-value copy semantics and the formal CSV/XLSX performance/resource matrix
 remain pending. No LQ/LQP acceptance item is completed by this prerequisite.
+
+## Explicit Sort Modes And Adaptive Workbook Previews
+
+The column menu now exposes all five frozen ordering modes for ordinary small CSV,
+large CSV/UTF-16 and XLSX. Each accepted source-column key retains its mode across
+direction changes, menu reopen, tab return and saved/combined replay. Secondary
+keys use the chosen mode; legacy Length shortcuts remain explicit. Unapplied
+menu choices are discarded on close. The Auto option and tooltip expose the fixed
+number/date/text/blank category policy, and active localized sort labels show Auto.
+Unsorted columns retain the existing inferred default; an explicitly chosen Auto
+does not use the preview heuristic.
+
+Four deterministic UI workflows cover every mode in both directions, with a finite
+independent rank oracle for precise numbers and dates, UTF-8 text comparison and
+Unicode code-point lengths. Each workflow verifies every returned cell and source
+coordinate, not just the first page. Small CSV has 40 rows; UTF-8 CSV, UTF-16LE and
+XLSX each have 5,000 rows with 2,300-byte payloads. Samples include >2^53 integers,
+numeric-equivalent leading-zero/decimal/exponent text, timezone-equivalent dates,
+invalid typed values, empty/whitespace text, Chinese and supplementary Unicode.
+These are correctness workloads, not C1/C10/X1 performance substitutes.
+
+The same cases compose a filter with three typed keys, replay a saved combined
+view, toggle toolbar direction, cancel an unapplied menu choice and verify source
+hashes. Hidden-column mapping, cross-tab restoration and XLSX worksheet changes
+have explicit mode-isolation checks. Menu bounds and nonblank canvas pixels are
+asserted at 1440/390 widths in light/dark themes and both locales. The UI-only
+XLSX fixture helper now accepts CSV cell data and retains its unused ZIP padding;
+its full cell roundtrip, no-overwrite and source immutability are unit-tested.
+
+Failures found and retained:
+
+- `sort-modes-first`: the small-file mode/order/replay checks passed, then the menu
+  boundary assertion found its bottom at 1065 px in a 900 px viewport. The small
+  distinct-values response could enlarge the menu after initial placement. It now
+  uses the existing clamp after completion/error, and reopening starts at the top.
+- `sort-modes-fixed`: all three CSV cases passed, but the unchanged XLSX case
+  failed opening with `large-file preview exceeds its response budget`. The
+  default 160-row preview serialized more than 256 KiB despite ordinary 2.3 KiB
+  rows. Row-store previews now reduce complete preview rows to the existing byte
+  budgets without changing any cell or discarding indexed data. The exact failed
+  workbook subsequently passed all ten sort combinations and composition in
+  `sort-modes-workbook` (one case, 34.2 s including setup).
+
+Core tests cover plain/escaping-heavy previews, windows exceeding 4 MiB, accurate
+preview/index counts, complete far rows and cancellation. A separate test ensures
+that a single oversized first data row is still reported honestly rather than
+hidden behind a header-only preview. This fixes oversized multi-row XLSX preview
+responses, not all long-cell ingestion/window/copy behavior. No limits were raised.
+
+Focused `RowStorePreview|LargeWorkbook` tests passed (csvcore 0.639 s, document
+1.067 s; the appserver package had no matching cases). Focused race checks passed
+for csvcore 3.250 s and document 9.934 s. The existing Darwin `LC_DYSYMTAB` warning
+remains, and native C/C++ is not race-instrumented.
+
+Final verification of the retained code:
+
+- Full `go test ./... -count=1` passed, including document 88.157 s, appserver
+  30.714 s, csvcore 11.207 s and XLSX 11.576 s. These ran alongside correctness
+  browser checks and are not natural performance measurements.
+- The expanded `make test-large-workflows` passed, including all core/fixture
+  tests, the source/search/filter/value/sort/cell/workbook/range regressions,
+  tagged read-plan ownership check and all 24 controller/preset unit cases.
+- `sort-modes-release`: **41 passed**, **3 existing desktop-only skips**, zero
+  unexpected/flaky tests, 462.798 s. Covers workflows, saved views, explicit
+  modes, large filters and large sorts. Final English/Chinese light/dark menu
+  screenshots were inspected; no text or controls extend outside the viewport.
+- `sort-modes-reading-awake`: **25 passed**, no skips/unexpected/flaky tests,
+  78.326 s. Covers reading, source/view search and encoded-CSV workflows.
+  Together these runs exercise all eight projects in `test-large-workflows-ui`.
+  JavaScript syntax and `git diff --check` also passed.
+
+The first supplementary `sort-modes-reading` run is retained with 24 passes and
+one timeout, not rewritten as green. Its failing case started at
+2026-11-12 08:48:20 +0800 and recorded 4,211.671 s. Read-only `pmset` evidence shows
+low-power sleep at 08:48:21 (battery 1%) and AC-powered wake at 09:57:32, with
+4,151 seconds asleep. This interrupted run is not performance evidence. The
+unchanged 25-case rerun on AC passed, including that case in 2.7 s. The original
+trace/results and extracted power events remain in
+`.cache/alpha/sort-modes-reading-interruption.json`; no code, test timeout or
+system power setting was changed to obtain the rerun result.
+
+Natural performance and all LQ/LQP gates remain pending. No visible browser,
+physical input or system clipboard was used by these checks.
 
 ## Environment and Pending Acceptance
 

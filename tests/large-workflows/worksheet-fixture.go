@@ -3,6 +3,7 @@ package main
 import (
 	"archive/zip"
 	"bytes"
+	"encoding/csv"
 	"fmt"
 	"os"
 
@@ -18,10 +19,32 @@ func generateSheetUIFixture(path string) (_ map[string]any, err error) {
 		rows[row] = []string{fmt.Sprint(row), "value"}
 	}
 	rows[300] = []string{"300", "value", "", "", "", "", "", "", "late-column"}
-	data, err := xlsx.EncodeWorkbookSheets([]xlsx.WorkbookSheet{
+	return writeSheetUIFixture(path, []xlsx.WorkbookSheet{
 		{Name: "Data", Records: rows},
 		{Name: "Other", Records: [][]string{{"id", "value"}, {"900", "other-sheet"}, {"901", "last"}}},
 	})
+}
+
+func generateCSVSheetUIFixture(source, path string) (map[string]any, error) {
+	file, err := os.Open(source)
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+	reader := csv.NewReader(file)
+	reader.FieldsPerRecord = -1
+	rows, err := reader.ReadAll()
+	if err != nil {
+		return nil, err
+	}
+	return writeSheetUIFixture(path, []xlsx.WorkbookSheet{
+		{Name: "Data", Records: rows},
+		{Name: "Other", Records: [][]string{{"id", "value", "group", "payload"}, {"1", "2", "other", ""}, {"2", "10", "other", ""}}},
+	})
+}
+
+func writeSheetUIFixture(path string, sheets []xlsx.WorkbookSheet) (_ map[string]any, err error) {
+	data, err := xlsx.EncodeWorkbookSheets(sheets)
 	if err != nil {
 		return nil, err
 	}
@@ -62,5 +85,5 @@ func generateSheetUIFixture(path string) (_ map[string]any, err error) {
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"fixture": "worksheet-ui-only", "rows": 301, "sheets": 2, "sourceBytes": info.Size(), "acceptance": false}, nil
+	return map[string]any{"fixture": "worksheet-ui-only", "rows": len(sheets[0].Records), "sheets": len(sheets), "sourceBytes": info.Size(), "acceptance": false}, nil
 }

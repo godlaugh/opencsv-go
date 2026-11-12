@@ -1163,6 +1163,16 @@
 
     <section id="columnMenu" class="column-menu" role="menu" aria-label="Column menu" hidden>
       <strong id="columnMenuTitle">Column</strong>
+      <label class="column-menu-control">
+        <span data-i18n="column.sortMode">Sort mode</span>
+        <select id="columnSortMode" aria-label="Sort mode" data-i18n-aria-label="column.sortMode" data-i18n-title="sort.autoPolicy">
+          <option value="auto" data-i18n="sort.option.auto">Auto: Number > Date > Text</option>
+          <option value="text" data-i18n="sort.option.text">Text</option>
+          <option value="number" data-i18n="sort.option.number">Number</option>
+          <option value="date" data-i18n="sort.option.date">Date</option>
+          <option value="length" data-i18n="sort.option.length">Length</option>
+        </select>
+      </label>
       <button id="columnSortAsc" type="button" role="menuitem" data-command="column.sortAscending">Sort ascending</button>
       <button id="columnSortDesc" type="button" role="menuitem" data-command="column.sortDescending">Sort descending</button>
       <button id="columnSortLengthAsc" type="button" role="menuitem" data-command="column.sortLengthAscending">Sort length ascending</button>

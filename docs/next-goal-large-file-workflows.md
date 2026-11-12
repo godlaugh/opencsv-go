@@ -9,6 +9,9 @@ overrides and the complete performance/resource matrix remain pending.
 A generation-aware bounded cell-fragment API now serves whole-source search
 previews. It avoids whole-row transport but does not remove the CSV record cap
 or complete the long-value rendering/copy workflow.
+All five ordering modes are now selectable in the column menu, including stable
+multi-key and saved-view composition. Workbook previews adapt their whole-row
+count to the existing response budget; individual oversized rows remain pending.
 Engine decision: after isolated C1/precision/spill/cancellation measurements,
 the user authorized internal DuckDB integration on 2026-11-11. See the verification
 ledger for timings, resource tradeoffs and still-pending product acceptance.

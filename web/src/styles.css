@@ -2479,7 +2479,7 @@ button:disabled {
   box-shadow: 0 14px 36px var(--shadow);
 }
 
-.column-menu { max-height: calc(100dvh - 16px); overflow-y: auto; overscroll-behavior: contain; }
+.column-menu { width: min(280px, calc(100vw - 16px)); box-sizing: border-box; max-height: calc(100dvh - 16px); overflow-y: auto; overscroll-behavior: contain; }
 .large-values-controls { display: grid; gap: 6px; min-width: 0; padding: 6px 2px; }
 .large-values-controls[hidden] { display: none; }
 .large-values-controls > input {
@@ -2541,6 +2541,7 @@ button:disabled {
 
 .column-menu-control select {
   width: 100%;
+  min-width: 0;
   min-height: 30px;
   border: 1px solid var(--border);
   border-radius: 6px;

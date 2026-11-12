@@ -36,6 +36,7 @@ func main() {
 	generate := flag.String("generate-xs", "", "create deterministic XS fixture; refuses overwrite")
 	generateCSV := flag.String("generate-c10", "", "create deterministic C10 fixture; refuses overwrite")
 	generateWorkbookUI := flag.String("generate-workbook-ui", "", "create a small multi-sheet UI fixture with unused ZIP padding; not a performance workload")
+	workbookUICSV := flag.String("workbook-ui-csv", "", "optional UTF-8 CSV cell data for the UI-only workbook fixture")
 	generateWorkbook := flag.String("generate-workbook", "", "X250, X1 or XM deterministic workbook workload")
 	workbookOutput := flag.String("workbook-output", "", "new workload workbook path; refuses overwrite")
 	wait := flag.Bool("wait", false, "wait for sampler handshakes")
@@ -57,7 +58,11 @@ func main() {
 	case *generateWorkbook != "":
 		result, err = generateWorkloadWorkbook(ctx, *generateWorkbook, *workbookOutput)
 	case *generateWorkbookUI != "":
-		result, err = generateSheetUIFixture(*generateWorkbookUI)
+		if *workbookUICSV != "" {
+			result, err = generateCSVSheetUIFixture(*workbookUICSV, *generateWorkbookUI)
+		} else {
+			result, err = generateSheetUIFixture(*generateWorkbookUI)
+		}
 	case *generateCSV != "":
 		result, err = generateC10(ctx, *generateCSV)
 	case *generate != "":

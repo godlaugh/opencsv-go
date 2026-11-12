@@ -442,6 +442,7 @@ const applyConditionButton = document.querySelector("#applyConditionButton");
 const clearConditionButton = document.querySelector("#clearConditionButton");
 const columnMenu = document.querySelector("#columnMenu");
 const columnMenuTitle = document.querySelector("#columnMenuTitle");
+const columnSortMode = document.querySelector("#columnSortMode");
 const columnSortAsc = document.querySelector("#columnSortAsc");
 const columnSortDesc = document.querySelector("#columnSortDesc");
 const columnSortLengthAsc = document.querySelector("#columnSortLengthAsc");
@@ -771,6 +772,14 @@ const localeCatalog = {
     "sort.mode.date": "date",
     "sort.mode.length": "length",
     "sort.mode.text": "text",
+    "sort.mode.auto": "auto",
+    "column.sortMode": "Sort mode",
+    "sort.option.auto": "Auto: Number > Date > Text",
+    "sort.option.text": "Text",
+    "sort.option.number": "Number",
+    "sort.option.date": "Date",
+    "sort.option.length": "Length",
+    "sort.autoPolicy": "Auto: numbers, dates, text, then blanks. Categories stay in this order in both directions.",
     "column.stableSort": "Stable sort",
     "column.textTransform": "Text transform",
     "column.applyTransform": "Apply transform to column",
@@ -2497,6 +2506,14 @@ const localeCatalog = {
     "sort.mode.date": "日期",
     "sort.mode.length": "长度",
     "sort.mode.text": "文本",
+    "sort.mode.auto": "自动",
+    "column.sortMode": "排序模式",
+    "sort.option.auto": "自动：数字 > 日期 > 文本",
+    "sort.option.text": "文本",
+    "sort.option.number": "数字",
+    "sort.option.date": "日期",
+    "sort.option.length": "长度",
+    "sort.autoPolicy": "自动：数字、日期、文本、空值。升序和降序均保持此分类顺序。",
     "column.stableSort": "稳定排序",
     "column.textTransform": "文本转换",
     "column.applyTransform": "将转换应用到列",
@@ -15248,6 +15265,7 @@ function openColumnMenu(col, clientX, clientY) {
   selected = { row: Math.max(0, Math.min(totalRows - 1, selected.row)), col };
   selectionAnchor = { ...selected };
   columnMenuTitle.textContent = columns[col].name || `Column ${col + 1}`;
+  columnSortMode.value = sortKeyForColumn(col, false).mode;
   const selectedValue = valueAt(selected.row, col);
   columnFilterValue.textContent =
     selectedValue === ""
@@ -15264,6 +15282,7 @@ function openColumnMenu(col, clientX, clientY) {
   columnShowAll.disabled = hiddenSourceColumns.size === 0;
   renderColumnValuesLoading();
   columnMenu.hidden = false;
+  columnMenu.scrollTop = 0;
 
   const menuRect = columnMenu.getBoundingClientRect();
   const left = Math.min(Math.max(8, clientX), window.innerWidth - menuRect.width - 8);
@@ -15322,6 +15341,8 @@ async function loadColumnMenuValues(col) {
     columnMenuValues.append(node);
     columnApplyValues.disabled = true;
     document.body.dataset.columnValuesOrder = "error";
+  } finally {
+    clampColumnMenu();
   }
 }
 
@@ -20963,8 +20984,9 @@ async function sortActiveColumnForCommand(commandID) {
   const spec = columnSortCommands.get(commandID);
   if (!spec) return;
   const column = activeCommandColumn();
+  const mode = spec.mode || (!columnMenu.hidden && columnMenuColumn === column ? columnSortMode.value : "");
   closeColumnMenu();
-  await sortColumn(column, spec.descending, spec.append, spec.mode);
+  await sortColumn(column, spec.descending, spec.append, mode);
 }
 
 async function sortColumn(column, descending, append, modeOverride = "") {
@@ -21100,7 +21122,8 @@ function nextSortKeys(column, descending, append, modeOverride = "") {
 
 function sortKeyForColumn(column, descending, modeOverride = "") {
   const type = columns[column]?.type ?? "string";
-  const mode = modeOverride || sortModeForColumn(column, type);
+  const currentKey = sortKeys.find(key => key.column === sourceColFor(column));
+  const mode = modeOverride || currentKey?.mode || sortModeForColumn(column, type);
   return {
     column: sourceColFor(column),
     descending,
@@ -21119,7 +21142,7 @@ function formatSortKeys(keys) {
 }
 
 function sortModeLabel(mode) {
-  if (!mode || mode === "auto") return "";
+  if (!mode) return "";
   return translationOrEmpty(`sort.mode.${mode}`) || mode;
 }
 

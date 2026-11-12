@@ -49,6 +49,18 @@ supported here; alternate quote rules, valid records beyond the existing 1 MiB
 cap, extreme preview payloads and the full resource/performance matrix are not
 claimed complete by this slice.
 
+### Adaptive Workbook Preview Rows
+
+Worksheet preparation still publishes its actual prepared prefix (up to 160 rows).
+The row-store preview independently reduces the number of whole rows when the
+ordinary window or 256 KiB document-JSON budget would be exceeded. It preserves
+complete cell values, estimated column count and the published index; omitted
+preview rows remain readable and are included in subsequent queries. `RowsScanned`
+reports the delivered preview length, not a false reduction of indexed rows.
+Header-bearing previews keep a data row when one was requested and is available.
+An individual row that cannot fit still needs the pending long-value workflow;
+it is not silently truncated or replaced by a header-only success.
+
 ## Jobs and Views
 
 Every job carries `{documentId, sourceGeneration, sheetId, viewVersion, jobId}`.
@@ -429,6 +441,18 @@ progress without clearing the old grid, selection or filter descriptor. A sorted
 filter replacement updates its descriptor only with the completed new mapping.
 Clear restores source order; cancellation retains the accepted mapping. Large
 sorting is always stable, and the column-menu stable toggle reflects that policy.
+
+The column menu exposes Auto, Text, Number, Date and Length. Selecting a mode is
+a draft until an ascending/descending or secondary-key command is invoked; closing
+the menu discards that draft. Existing Length shortcuts explicitly select Length.
+An accepted key's mode survives menu reopening, toolbar direction changes, tab
+restoration and saved/combined replay, using source-column identity even when
+visible columns are hidden. New unsorted columns retain the existing inferred
+default; selecting Auto explicitly always uses Ordering Version 1, never that
+preview heuristic. The Auto option shows Number > Date > Text, with its tooltip
+declaring fixed category order and blanks last in both directions. Localized
+active-sort labels display Auto rather than hiding it. Worksheet changes reset
+accepted keys and therefore cannot inherit another sheet's mode.
 
 Starts, filters and clears share per-document serialization. Because a sort status
 poll can publish a map, a replacement consumes an already-issued poll before
