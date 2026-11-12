@@ -97,8 +97,9 @@ from contaminating later cases. These scripts being present is not a passing run
 `OPENCSV_TEST_MODE=background ALPHA_RUN=lifecycle make test-large-workflows-lifecycle`
 runs targeted Go race checks and the headless read/filter/sort lifecycle projects.
 The test-only server can hold source reads or inject ENOSPC/EACCES into real row-
-data or row-offset file writes. Faults are single-use and source-specific; they do not fill
-the volume or modify filesystem permissions. Probes record bytes written, the
+data, row-offset or XLSX shared-string cache writes. Faults are single-use and
+source-specific; they do not fill the volume or modify filesystem permissions.
+Probes record bytes written, the
 actual closed file descriptor and removal of the owned scratch directory.
 
 The read lifecycle suite keeps valid records above 1 MiB as successful opens,
@@ -119,7 +120,14 @@ empty results. A failed retry keeps the old generation readable; a failed sheet
 switch keeps the prior worksheet and sorted view. Successful recovery verifies
 filter/sort/search, page-only copy, clear or sheet switching, and unchanged source
 hashes. These cases include English/light and Chinese/dark at 1440/390 pixels.
-Shared-string-cache and native query-spill failure tests are separate work.
+The shared-string cases fail before preview admission, retain an already open
+small document, and retry the same ordinary open dialog. They also fail a backend
+retry and UI sheet switch while a filtered/sorted view exists, then verify every
+cell and source coordinate of that retained view with fresh backend reads. A
+successful switch uses the other sheet's dictionary values and retires the old
+query. The two-sheet, 40,000-shared-string fixture includes unused ZIP padding;
+it is functional evidence, not a performance workload. Native query-spill failure
+coverage and complete lifecycle resource acceptance remain separate work.
 
 ## Quoted CSV Workflows
 

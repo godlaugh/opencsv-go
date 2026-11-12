@@ -25,8 +25,11 @@ errors, preserved published prefixes and retry into filter/sort/search/clear;
 storage failures have actionable localized messages. Normalized CSV/XLSX row
 data and offset caches now have partial-write failure/retry tests, including a
 failed second preview and failed sheet switch preserving the previous data/view.
-Shared-string and native query-spill failures remain separate; this is not phase-1
-exit or completion of the full failure matrix.
+XLSX shared-string cache writes also have partial-write/cleanup tests and ordinary
+open recovery, with failed retry/sheet switching preserving a complete sorted
+view. Cache creation failures now carry actionable localized messages. Native
+query-spill failures remain separate; this is not phase-1 exit or completion of
+the full failure matrix.
 Long records now have bounded initial previews and opt-in grid display windows;
 the complete format/performance/resource matrix remains pending.
 Backend indexing/decoding no longer imposes the

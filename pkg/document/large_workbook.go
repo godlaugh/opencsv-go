@@ -117,7 +117,16 @@ func (manager *Manager) prepareWorkbookPreview(ctx context.Context, large *large
 	if file != nil && manager.previewSource != nil {
 		source = manager.previewSource(file)
 	}
-	book, err := xlsx.OpenStream(ownedCtx, source, size, "")
+	storeName := name
+	if path != "" {
+		storeName = path
+	}
+	var book *xlsx.StreamWorkbook
+	if manager.openWorkbook != nil {
+		book, err = manager.openWorkbook(ownedCtx, storeName, source, size)
+	} else {
+		book, err = xlsx.OpenStream(ownedCtx, source, size, "")
+	}
 	if err != nil {
 		return csvcore.Document{}, nil, index, base, err
 	}
@@ -130,10 +139,6 @@ func (manager *Manager) prepareWorkbookPreview(ctx context.Context, large *large
 	workBytes, err := book.SheetBytes(selectedOptions)
 	if err != nil {
 		return csvcore.Document{}, nil, index, base, err
-	}
-	storeName := name
-	if path != "" {
-		storeName = path
 	}
 	store, err := manager.newRowStore(storeName)
 	if err != nil {

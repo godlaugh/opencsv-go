@@ -3475,3 +3475,85 @@ This extends recovery evidence to normalized CSV/XLSX row caches. Shared-string
 cache faults, native query-spill faults, complete lifecycle resource acceptance,
 the remaining functional matrix and formal performance/desktop gates are not
 certified here. Phase 1 remains active; no LQ/LQP gate or phase exit is claimed.
+
+## Shared-String Cache Recovery Checkpoint
+
+This checkpoint follows `f174305` and extends failure coverage to XLSX shared
+strings, which are prepared before preview admission. Cache directory/file
+creation and data/offset writes now retain a dedicated `xlsx.ErrCacheStorage`
+classification and the underlying OS error. Invalid XML and cancellation remain
+distinct. HTTP preparation failures from this cache or the normalized row cache
+carry `cache-storage`; ordinary open and retry/sheet controls show an actionable
+English/Chinese message without claiming that an unadmitted workbook has indexed
+data. No file-size limit, memory budget or parser dependency changes.
+
+Eight core cases cover data/offset writers, ENOSPC/EACCES, and append/final-flush
+boundaries. The large case writes 256 KiB plus five bytes before failing; the
+small case writes five bytes. Both actual descriptors close and the owned
+directory disappears. A fresh retry validates every shared value, including all
+40,000 values in the large case. Additional checks distinguish malformed XML and
+cancellation after cache creation, and preserve a caller-owned file used as an
+invalid cache root. A tagged, source-specific workbook factory wraps real cache
+writers only in the browser harness. Normal `go list` excludes its exported hook;
+normal opens still call `OpenStream` without injection.
+
+The UI-only fixture has two sheets of 20,000 data rows and 12 columns, with 40,000
+shared strings and unused ZIP padding for ordinary range-upload routing. The Go
+fixture test verifies every generated cell and refuses overwrite. Browser result
+oracles use the independent JavaScript generator contract. This is not XS, X1,
+XM or a performance workload, and does not replace their frozen evidence.
+
+Two browser cases each exercise direct-path disk-full and ordinary-file-selection
+permission failures: four workflows, not a full transport/error Cartesian
+matrix. Initial faults allow 256 KiB plus three bytes, retain the existing small
+document, remove the partial cache and allow retry from the same open dialog.
+The recovered workbook supports whole-source shared-value tail search and a
+200-row filter/descending sort. Every cell/source coordinate is checked again
+through fresh backend windows after a five-byte retry fault and a five-byte UI
+sheet-switch fault. The old generation and view remain usable, including a new
+current-view tail search. Successful switching advances generation, uses the
+second sheet's values and retires the old query. Source hashes stay unchanged;
+range sources disappear after failed open or final close. All 12 injected
+writers and their owned directories are closed/removed, and all observed direct
+source readers close. These checks do not certify the full-size five-cycle or
+server-restart resource gate.
+
+The first UI run, `shared-storage-first`, passed one case and failed the second
+case's final probe-count assertion: the worker-scoped server retained six probes
+from the first case, giving 12 rather than six. All preceding workflow assertions
+passed. The test now selects its explicitly recorded fault IDs, without changing
+application behavior or relaxing any cleanup assertion. Its report and trace are
+retained; it is not recorded as a passing run. The strengthened rerun,
+`shared-storage-retained`, passes **2/2 in 100.360 s**, with no skips, unexpected or
+flaky results, console errors or harness errors. English/light and Chinese/dark
+screenshots at 1440/390 pixels were inspected; error text stays inside its dialog.
+Browser whole-file `arrayBuffer()` remains forbidden. No desktop input/display or
+system clipboard access was used.
+
+All 17 packages pass `go test ./... -count=1`. The first tagged race attempt passed
+xlsx/csvcore/document, but appserver's real socket-disconnect test was blocked by
+the sandbox's loopback-listener permission. This environmental failure was not
+treated as a passing test. The authorized rerun passes all four packages,
+including the real socket-disconnect tests, with no data race reported. The
+existing Darwin `LC_DYSYMTAB` linker warning remains. The final combined run,
+`shared-storage-final`, passes **40/40 in 421.092 s**: workbench 7, filter 7, sort 6
+and read lifecycle 20. There are no skipped, unexpected or flaky cases, console
+errors or harness errors. All three race-enabled browser servers exit cleanly
+with `PASS`; the final shared-cache attachments again show 12/12 failed writers
+closed and their owned directories removed. These instrumented functional-run
+durations are not performance acceptance measurements.
+
+```sh
+GOCACHE=$PWD/.cache/go-build go test ./... -count=1
+GOCACHE=$PWD/.cache/go-build go test -race -tags=opencsv_browser_test ./pkg/xlsx ./pkg/csvcore ./pkg/document ./pkg/appserver -run 'TestStream|TestRowStore|TestPaged|TestLargeWorkbook|TestLargeRead|TestLargeCacheStorageErrorCode|TestBrowser(Read|Offset|Row)PlanConsumedOnce' -count=1
+OPENCSV_TEST_MODE=background ALPHA_RUN=shared-storage-retained npx playwright test --project=large-read-lifecycle --grep 'shared-.* faults'
+OPENCSV_TEST_MODE=background ALPHA_RUN=shared-storage-final npx playwright test --project=workbench --project=large-read-lifecycle --project=large-filter --project=large-sort
+```
+
+JavaScript syntax, Go formatting and `git diff --check` pass. Reports, screenshots,
+probe attachments and the first-run failure trace remain under the corresponding
+`.cache/alpha/shared-storage-*-ui-results*` paths.
+
+Native query-spill faults, the remaining functional closure matrix, complete
+lifecycle resource acceptance and all formal performance/desktop gates remain
+pending. Phase 1 stays active; no LQ/LQP acceptance or phase exit is claimed.

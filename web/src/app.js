@@ -1355,6 +1355,7 @@ const localeCatalog = {
     "large.reopenEncoding": "Reopen with encoding",
     "large.indexError": "Indexing failed. Check the source format, then retry.",
     "large.storageError": "Unable to write the index. Check free space and permissions, then retry. Indexed data remains readable.",
+    "large.prepareStorageError": "Unable to create the file cache. Check free space and permissions, then retry.",
     "file.new": "New",
     "file.export": "Export",
     "export.formatAria": "Export format",
@@ -3088,6 +3089,7 @@ const localeCatalog = {
     "large.reopenEncoding": "按指定编码重新读取",
     "large.indexError": "索引失败，请检查源文件格式后重试。",
     "large.storageError": "无法写入索引，请检查可用空间和写入权限后重试。已完成索引的数据仍可读取。",
+    "large.prepareStorageError": "无法创建文件缓存，请检查可用空间和写入权限后重试。",
     "file.new": "新建",
     "file.export": "导出",
     "export.formatAria": "导出格式",
@@ -15859,7 +15861,7 @@ async function requestDocumentActivation(url, init, version, createsSession = tr
       }
       return null;
     }
-    if (!response.ok) throw new Error(payload.code === "large-format-unsupported" ? t("large.formatError") : payload.error ?? "open failed");
+    if (!response.ok) throw new Error(largeOpenError(payload, "open failed"));
     return payload;
   } catch (error) {
     if (version !== documentActivationVersion) return null;
@@ -16116,6 +16118,11 @@ function startLargeReadChecks() {
   if (largeRead) void pollLargeRead();
 }
 
+function largeOpenError(payload, fallback) {
+  const key = { "large-format-unsupported": "large.formatError", "cache-storage": "large.prepareStorageError" }[payload.code];
+  return key ? t(key) : payload.error ?? fallback;
+}
+
 async function controlLargeRead(action, parameters = {}) {
   if (!largeRead || largeReadControl) return;
   invalidateFindState();
@@ -16136,7 +16143,7 @@ async function controlLargeRead(action, parameters = {}) {
       body: JSON.stringify({ documentId: target.id, generation: target.generation, ...parameters }) });
     const payload = await response.json();
     if (target !== largeReadControl || target.id !== documentId || target.version !== documentActivationVersion) return;
-    if (!response.ok) throw new Error(payload.error ?? "index control failed");
+    if (!response.ok) throw new Error(largeOpenError(payload, "index control failed"));
     if (action === "retry" || action === "worksheet" || action === "encoding") {
       const selection = action === "worksheet" ? { row: 0, col: 0 } : { ...selected };
       metadata = payload.document.metadata;

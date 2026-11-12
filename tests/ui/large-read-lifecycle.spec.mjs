@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { basename, join, resolve } from 'node:path';
 import { mkdir, open, readFile, rename, truncate, unlink, utimes, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
+import { compositionRow, workbookID } from '../large-workflows/composition-oracle.mjs';
 
 const test = base.extend({
   serverLaunch: [async ({}, use) => {
@@ -507,6 +508,146 @@ test(`${format} ${kind} storage faults retain the prefix and recover complete qu
   await info.attach('row-storage-probes', { body: JSON.stringify(await offsetProbes(request), null, 2), contentType: 'application/json' });
 });
 }
+}
+
+for (const kind of ['shared-data', 'shared-offsets']) {
+test(`xlsx ${kind} faults preserve open documents and recover complete queries`, async ({ page, request }, info) => {
+  const spec = { format: 'xlsx', rows: 20000, columns: 12 };
+  const faultIds = new Set();
+  await mkdir(info.outputDir, { recursive: true });
+  const path = info.outputPath(`${kind}.xlsx`);
+  execFileSync('go', ['run', './tests/large-workflows', '-generate-workbook-ui', path, '-workbook-ui-shared'], {
+    env: { ...process.env, GOCACHE: resolve('.cache/go-build') },
+  });
+  const hash = async () => createHash('sha256').update(await readFile(path)).digest('hex');
+  const before = await hash();
+  await page.addInitScript(() => {
+    const original = Blob.prototype.arrayBuffer;
+    Blob.prototype.arrayBuffer = function () {
+      if (this.size > 4 * 1024 * 1024) throw new Error('whole-file array buffer is forbidden');
+      return original.call(this);
+    };
+  });
+  const small = await fixture(info, 'retained.csv', 'id,value\n1,retained\n');
+  for (const failure of ['disk-full', 'permission']) {
+    const chooser = failure === 'permission';
+    const name = chooser ? basename(path) : path;
+    await page.emulateMedia({ colorScheme: chooser ? 'dark' : 'light' });
+    await locale(page, chooser ? 'zh-cn' : 'en');
+    const previous = await openFile(page, small);
+    const fault = await storagePlan(request, name, kind, (256 << 10) + 3, failure);
+    faultIds.add(fault);
+    const isOpen = response => chooser ? /\/api\/sources\/[^/]+\/open$/.test(response.url()) : response.url().endsWith('/api/open');
+    const opening = page.waitForResponse(isOpen);
+    await page.keyboard.press('ControlOrMeta+o');
+    if (chooser) await page.locator('#fileInput').setInputFiles(path);
+    else {
+      await page.locator('#pathInput').fill(path);
+      await page.locator('#pathInput').press('Enter');
+    }
+    const rejected = await opening;
+    expect(rejected.status()).toBe(400);
+    expect((await rejected.json()).code).toBe('cache-storage');
+    await expect(page.locator('#openFileError')).toContainText(chooser ? '\u53ef\u7528\u7a7a\u95f4\u548c\u5199\u5165\u6743\u9650' : 'free space and permissions');
+    expect((await snapshot(page, [0])).documentId).toBe(previous.documentId);
+    expect((await snapshot(page, [0])).records[0].values).toEqual(['1', 'retained']);
+    const retainedSmall = await request.get(`/api/window?id=${previous.documentId}&start=1&count=1`);
+    expect(retainedSmall.ok()).toBe(true);
+    expect((await retainedSmall.json()).rows).toEqual([['1', 'retained']]);
+    expect(await offsetProbe(request, fault)).toMatchObject({ failed: true, closed: true, removed: true, bytes: (256 << 10) + 3 });
+    if (chooser) await expect.poll(async () => (await request.get(new URL(rejected.url()).pathname.replace(/\/open$/, ''))).status()).toBe(404);
+    for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(viewport);
+      expect(await page.locator('#openFileError').evaluate(element => {
+        const rect = element.getBoundingClientRect();
+        return rect.left >= 0 && rect.right <= innerWidth && element.scrollWidth <= element.clientWidth;
+      })).toBe(true);
+      await page.screenshot({ path: info.outputPath(`${failure}-${viewport.width}.png`) });
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
+    // Retry the same dialog/file after its partial cache has been removed.
+    const retrying = page.waitForResponse(isOpen);
+    await page.locator('#pathInput').press('Enter');
+    const response = await retrying;
+    expect(response.ok()).toBe(true);
+    const opened = await response.json();
+    await expect(page.locator('#openFileDialog')).toBeHidden();
+    await expect.poll(async () => (await snapshot(page)).largeRead?.state).toBe('ready');
+    expect((await snapshot(page)).sourceRowCount).toBe(spec.rows);
+    expect((await windowRows(request, opened.documentId, 1, spec.rows, 1)).rows).toEqual([compositionRow(spec, spec.rows)]);
+    await page.keyboard.press('ControlOrMeta+f');
+    await page.locator('#findScopeSelect').selectOption('source');
+    await page.locator('#commandInput').fill(compositionRow(spec, spec.rows)[4]);
+    await page.locator('#commandInput').press('Enter');
+    await expect(page.locator('body')).toHaveAttribute('data-large-find-state', 'ready');
+    await expect(page.locator('body')).toHaveAttribute('data-large-find-final', 'true');
+    await expect.poll(async () => (await snapshot(page)).selected).toEqual({ row: spec.rows - 1, col: 4 });
+    await page.locator('#commandInput').fill("where segment = 'group_99'");
+    await page.locator('#filterButton').click();
+    await expect.poll(async () => (await snapshot(page)).largeView?.totalFinal).toBe(true);
+    await cell(page, 0, 0);
+    await command(page, 'column.sortDescending');
+    await expect(page.locator('body')).toHaveAttribute('data-large-sort-state', 'ready');
+    const sources = Array.from({ length: 200 }, (_, i) => (i + 1) * 100).sort((a, b) => workbookID(b, spec.rows) - workbookID(a, spec.rows));
+    const expected = sources.map(source => compositionRow(spec, source));
+    const view = (await snapshot(page)).largeView;
+    const identity = Object.fromEntries(['documentId', 'generation', 'worksheet', 'viewVersion', 'jobId'].map(key => [key, view[key]]));
+    const verifyView = async () => {
+      const result = await request.post('/api/view/window', { data: { ...identity, start: 0, count: 200 } });
+      expect(result.ok()).toBe(true);
+      const window = await result.json();
+      expect(window.rows).toEqual(expected);
+      expect(window.sourceRows).toEqual(sources);
+      expect(window.totalRowsFinal).toBe(true);
+    };
+    await verifyView();
+    // Exercise retry's pre-admission failure separately from worksheet controls.
+    const retryFault = await storagePlan(request, name, kind, 5, failure);
+    faultIds.add(retryFault);
+    const rejectedRetry = await request.post('/api/index-retry', { data: { documentId: opened.documentId, generation: 1 } });
+    expect(rejectedRetry.status()).toBe(400);
+    expect((await rejectedRetry.json()).code).toBe('cache-storage');
+    expect(await offsetProbe(request, retryFault)).toMatchObject({ failed: true, closed: true, removed: true, bytes: 5 });
+    await verifyView();
+    const switchFault = await storagePlan(request, name, kind, 5, failure);
+    faultIds.add(switchFault);
+    const switching = page.waitForResponse(response => response.url().endsWith('/api/worksheet'));
+    await page.locator('#workbookSheetSelect').selectOption('2');
+    expect((await switching).status()).toBe(400);
+    await expect.poll(async () => (await snapshot(page)).largeReadBusy).toBe(false);
+    await expect(page.locator('#workbookSheetSelect')).toHaveValue('1');
+    await expect(page.locator('#largeReadMessage')).toContainText(chooser ? '\u53ef\u7528\u7a7a\u95f4\u548c\u5199\u5165\u6743\u9650' : 'free space and permissions');
+    expect((await snapshot(page)).largeRead.generation).toBe(1);
+    expect((await snapshot(page)).largeView.jobId).toBe(view.jobId);
+    expect(await offsetProbe(request, switchFault)).toMatchObject({ failed: true, closed: true, removed: true, bytes: 5 });
+    await verifyView();
+    await page.locator('#findScopeSelect').selectOption('view');
+    await page.locator('#commandInput').fill(compositionRow(spec, spec.rows)[4]);
+    await page.locator('#commandInput').press('Enter');
+    await expect(page.locator('body')).toHaveAttribute('data-large-find-state', 'ready');
+    await expect.poll(async () => (await snapshot(page)).selected).toEqual({ row: sources.indexOf(spec.rows), col: 4 });
+    expect(await populatedPixels(page)).toBeGreaterThan(10);
+    await page.locator('#workbookSheetSelect').selectOption('2');
+    await expect.poll(async () => (await snapshot(page)).largeRead.generation).toBe(2);
+    await expect.poll(async () => (await snapshot(page)).largeRead.state).toBe('ready');
+    expect((await snapshot(page)).sourceRowCount).toBe(spec.rows);
+    expect((await snapshot(page)).largeView.active).toBe(false);
+    expect((await windowRows(request, opened.documentId, 2, spec.rows, 1)).rows).toEqual([compositionRow(spec, spec.rows, 1)]);
+    expect((await request.post('/api/view/status', { data: identity })).ok()).toBe(false);
+    expect(await hash()).toBe(before);
+    await tabs(page, opened.documentId).locator('.file-tab-close').click();
+    if (chooser) await expect.poll(async () => (await request.get(`/api/sources/${opened.sourceId}`)).status()).toBe(404);
+    await tabs(page, previous.documentId).locator('.file-tab-close').click();
+  }
+  const results = (await offsetProbes(request)).filter(item => faultIds.has(item.id));
+  expect(results).toHaveLength(6);
+  expect(results.every(item => item.failed && item.closed && item.removed)).toBe(true);
+  const reads = (await probes(request)).filter(item => item.path === path);
+  expect(reads.length).toBeGreaterThan(0);
+  expect(reads.every(item => item.closed)).toBe(true);
+  await info.attach('shared-storage-probes', { body: JSON.stringify(results, null, 2), contentType: 'application/json' });
+  await info.attach('shared-storage-source-probes', { body: JSON.stringify(reads, null, 2), contentType: 'application/json' });
+});
 }
 
 const changes = {

@@ -3,6 +3,7 @@ package main
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"encoding/csv"
 	"fmt"
 	"os"
@@ -48,6 +49,19 @@ func writeSheetUIFixture(path string, sheets []xlsx.WorkbookSheet) (_ map[string
 	if err != nil {
 		return nil, err
 	}
+	return writePaddedUIWorkbook(path, data, len(sheets[0].Records), len(sheets))
+}
+
+func generateSharedSheetUIFixture(path string) (map[string]any, error) {
+	var data bytes.Buffer
+	shape := workbookShape{"shared-storage-ui-only", 20000, 12, []string{"Data", "Other"}}
+	if _, err := writeWorkloadWorkbook(context.Background(), &data, shape); err != nil {
+		return nil, err
+	}
+	return writePaddedUIWorkbook(path, data.Bytes(), shape.Rows+1, len(shape.Sheets))
+}
+
+func writePaddedUIWorkbook(path string, data []byte, rows, sheets int) (_ map[string]any, err error) {
 	file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if err != nil {
 		return nil, err
@@ -85,5 +99,5 @@ func writeSheetUIFixture(path string, sheets []xlsx.WorkbookSheet) (_ map[string
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"fixture": "worksheet-ui-only", "rows": len(sheets[0].Records), "sheets": len(sheets), "sourceBytes": info.Size(), "acceptance": false}, nil
+	return map[string]any{"fixture": "worksheet-ui-only", "rows": rows, "sheets": sheets, "sourceBytes": info.Size(), "acceptance": false}, nil
 }

@@ -47,6 +47,7 @@ type SharedStringStats struct {
 }
 
 var ErrStopRows = errors.New("stop worksheet iteration")
+var ErrCacheStorage = errors.New("XLSX cache storage failed")
 
 // RequiresStreaming inspects the ZIP directory without inflating parts. The
 // legacy editable path is allowed only when both ZIP and expanded input fit.
@@ -83,7 +84,11 @@ func (book *StreamWorkbook) SheetBytes(options DecodeOptions) (int64, error) {
 	return int64(part.UncompressedSize64), nil
 }
 
-func OpenStream(ctx context.Context, source io.ReaderAt, size int64, cacheRoot string) (_ *StreamWorkbook, err error) {
+func OpenStream(ctx context.Context, source io.ReaderAt, size int64, cacheRoot string) (*StreamWorkbook, error) {
+	return openStream(ctx, source, size, cacheRoot, nil)
+}
+
+func openStream(ctx context.Context, source io.ReaderAt, size int64, cacheRoot string, wrap func(string, *os.File) io.Writer) (_ *StreamWorkbook, err error) {
 	if err = ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -138,7 +143,7 @@ func OpenStream(ctx context.Context, source io.ReaderAt, size int64, cacheRoot s
 		book.date1904 = properties.Properties.Date1904
 	}
 	if part := book.parts["xl/sharedStrings.xml"]; part != nil {
-		book.shared, err = buildSharedStrings(ctx, part, cacheRoot)
+		book.shared, err = buildSharedStrings(ctx, part, cacheRoot, wrap)
 		if err != nil {
 			return nil, err
 		}
@@ -367,10 +372,17 @@ type sharedStringStore struct {
 	cachedBytes            int
 }
 
-func buildSharedStrings(ctx context.Context, part *zip.File, root string) (_ *sharedStringStore, err error) {
+func cacheStorageError(err error) error {
+	if err == nil || errors.Is(err, ErrCacheStorage) {
+		return err
+	}
+	return fmt.Errorf("%w: %w", ErrCacheStorage, err)
+}
+
+func buildSharedStrings(ctx context.Context, part *zip.File, root string, wrap func(string, *os.File) io.Writer) (_ *sharedStringStore, err error) {
 	dir, err := os.MkdirTemp(root, "opencsv-strings-*")
 	if err != nil {
-		return nil, err
+		return nil, cacheStorageError(err)
 	}
 	store := &sharedStringStore{dir: dir, cache: make(map[int64]*list.Element), lru: list.New()}
 	defer func() {
@@ -380,19 +392,24 @@ func buildSharedStrings(ctx context.Context, part *zip.File, root string) (_ *sh
 	}()
 	store.data, err = os.OpenFile(filepath.Join(dir, "strings.bin"), os.O_CREATE|os.O_EXCL|os.O_RDWR, 0o600)
 	if err != nil {
-		return nil, err
+		return nil, cacheStorageError(err)
 	}
 	store.offsets, err = os.OpenFile(filepath.Join(dir, "offsets.bin"), os.O_CREATE|os.O_EXCL|os.O_RDWR, 0o600)
 	if err != nil {
-		return nil, err
+		return nil, cacheStorageError(err)
 	}
 	reader, err := part.Open()
 	if err != nil {
 		return nil, err
 	}
 	defer reader.Close()
-	data := bufio.NewWriterSize(store.data, 256<<10)
-	offsets := bufio.NewWriterSize(store.offsets, 256<<10)
+	var dataWriter, offsetWriter io.Writer = store.data, store.offsets
+	if wrap != nil {
+		dataWriter = wrap("shared-data", store.data)
+		offsetWriter = wrap("shared-offsets", store.offsets)
+	}
+	data := bufio.NewWriterSize(dataWriter, 256<<10)
+	offsets := bufio.NewWriterSize(offsetWriter, 256<<10)
 	decoder := xml.NewDecoder(contextInput{ctx, reader})
 	var builder strings.Builder
 	var encoded [16]byte
@@ -437,10 +454,10 @@ func buildSharedStrings(ctx context.Context, part *zip.File, root string) (_ *sh
 				binary.LittleEndian.PutUint64(encoded[:8], uint64(store.bytes))
 				binary.LittleEndian.PutUint64(encoded[8:], uint64(builder.Len()))
 				if _, err = offsets.Write(encoded[:]); err != nil {
-					return nil, err
+					return nil, cacheStorageError(err)
 				}
 				if _, err = data.WriteString(builder.String()); err != nil {
-					return nil, err
+					return nil, cacheStorageError(err)
 				}
 				store.count++
 				store.bytes += int64(builder.Len())
@@ -448,10 +465,10 @@ func buildSharedStrings(ctx context.Context, part *zip.File, root string) (_ *sh
 		}
 	}
 	if err = data.Flush(); err != nil {
-		return nil, err
+		return nil, cacheStorageError(err)
 	}
 	if err = offsets.Flush(); err != nil {
-		return nil, err
+		return nil, cacheStorageError(err)
 	}
 	store.dataPages = newSharedPageReader(store.data, store.bytes)
 	store.offsetPages = newSharedPageReader(store.offsets, store.count*16)

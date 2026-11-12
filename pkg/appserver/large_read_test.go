@@ -15,12 +15,34 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
 	"github.com/opencsv/opencsv/pkg/csvcore"
 	docstore "github.com/opencsv/opencsv/pkg/document"
+	"github.com/opencsv/opencsv/pkg/xlsx"
 )
+
+func TestLargeCacheStorageErrorCode(t *testing.T) {
+	for _, sentinel := range []error{csvcore.ErrIndexStorage, xlsx.ErrCacheStorage} {
+		err := fmt.Errorf("prepare: %w: %w", sentinel, syscall.ENOSPC)
+		response := httptest.NewRecorder()
+		writeError(response, http.StatusBadRequest, err)
+		var payload struct{ Error, Code string }
+		if err := json.Unmarshal(response.Body.Bytes(), &payload); err != nil {
+			t.Fatal(err)
+		}
+		if response.Code != http.StatusBadRequest || payload.Code != "cache-storage" || payload.Error != err.Error() {
+			t.Fatal(response.Code, payload)
+		}
+	}
+	for _, err := range []error{syscall.EACCES, errors.New("invalid XML"), context.Canceled} {
+		if largeReadErrorCode(err) == "cache-storage" {
+			t.Fatal("non-cache error misclassified", err)
+		}
+	}
+}
 
 const largeAPIRows = 100000
 

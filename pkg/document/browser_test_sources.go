@@ -8,6 +8,7 @@ import (
 	"os"
 
 	"github.com/opencsv/opencsv/pkg/csvcore"
+	"github.com/opencsv/opencsv/pkg/xlsx"
 )
 
 // SetBrowserTestSources installs real-file wrappers before the test server starts.
@@ -24,4 +25,9 @@ func (manager *Manager) SetBrowserTestOffsets(factory func(string) (*csvcore.Pag
 // SetBrowserTestRows installs the row-store factory before serving requests.
 func (manager *Manager) SetBrowserTestRows(factory func(string) (*csvcore.RowStore, error)) {
 	manager.newRows = factory
+}
+
+// SetBrowserTestWorkbooks installs the workbook factory before serving requests.
+func (manager *Manager) SetBrowserTestWorkbooks(factory func(context.Context, string, io.ReaderAt, int64) (*xlsx.StreamWorkbook, error)) {
+	manager.openWorkbook = factory
 }

@@ -18,6 +18,53 @@ import (
 	"github.com/opencsv/opencsv/pkg/xlsx"
 )
 
+func TestSharedWorksheetUIFixtureValuesAndOwnership(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "shared.xlsx")
+	result, err := generateSharedSheetUIFixture(path)
+	if err != nil || result["rows"] != 20001 || result["sheets"] != 2 || result["acceptance"] != false {
+		t.Fatal(result, err)
+	}
+	file, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil || info.Size() < 10_000_000 {
+		t.Fatal(info, err)
+	}
+	book, err := xlsx.OpenStream(context.Background(), file, info.Size(), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer book.Close()
+	if book.SharedStrings().Count != 40000 {
+		t.Fatal("fixture has no full shared dictionary", book.SharedStrings())
+	}
+	shape := workbookShape{"shared-storage-ui-only", 20000, 12, []string{"Data", "Other"}}
+	for sheet, name := range shape.Sheets {
+		count := 0
+		err := book.WalkSheet(context.Background(), xlsx.DecodeOptions{SheetName: name}, func(row xlsx.StreamRow) error {
+			if row.Index != count || len(row.Values) != 12 {
+				return fmt.Errorf("invalid row %d: %+v", count, row)
+			}
+			for col, value := range row.Values {
+				if want := workloadValue(shape, sheet, count, col); value != want {
+					return fmt.Errorf("cell %s/%d/%d: %q != %q", name, count, col, value, want)
+				}
+			}
+			count++
+			return nil
+		})
+		if err != nil || count != 20001 {
+			t.Fatal(sheet, count, err)
+		}
+	}
+	if _, err := generateSharedSheetUIFixture(path); err == nil {
+		t.Fatal("overwrote existing fixture")
+	}
+}
+
 func TestCSVWorksheetUIFixtureValuesAndOwnership(t *testing.T) {
 	rows := [][]string{{"id", "value", "group", "payload"}, {"1", "001", "keep", ""},
 		{"2", "9007199254740993", "drop", "comma,quote\"\n\u4e2d\U0001f600"}, {"3", " ", "keep", "tail"}}

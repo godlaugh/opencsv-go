@@ -3,6 +3,7 @@
 package appserver
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -14,6 +15,7 @@ import (
 	"testing"
 
 	"github.com/opencsv/opencsv/pkg/csvcore"
+	"github.com/opencsv/opencsv/pkg/xlsx"
 )
 
 type browserOffsetPlan struct {
@@ -120,11 +122,20 @@ func (faults *browserOffsetFaults) rows(path string) (*csvcore.RowStore, error) 
 	})
 }
 
+func (faults *browserOffsetFaults) workbook(ctx context.Context, path string, source io.ReaderAt, size int64) (*xlsx.StreamWorkbook, error) {
+	return xlsx.OpenBrowserTestStream(ctx, source, size, "", func(kind string, file *os.File) io.Writer {
+		if selected := faults.take(path, kind); selected != nil {
+			return selected.attach(file)
+		}
+		return file
+	})
+}
+
 func (faults *browserOffsetFaults) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /__test/offset-plan", func(w http.ResponseWriter, r *http.Request) {
 		var plan browserOffsetPlan
 		if err := json.NewDecoder(r.Body).Decode(&plan); err != nil || plan.Path == "" || plan.AfterBytes < 0 ||
-			(plan.Kind != "" && plan.Kind != "row-data" && plan.Kind != "row-offsets") ||
+			(plan.Kind != "" && plan.Kind != "row-data" && plan.Kind != "row-offsets" && plan.Kind != "shared-data" && plan.Kind != "shared-offsets") ||
 			(plan.Failure != "disk-full" && plan.Failure != "permission") {
 			http.Error(w, "invalid offset plan", http.StatusBadRequest)
 			return

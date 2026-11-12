@@ -10,6 +10,7 @@ import (
 
 	"github.com/opencsv/opencsv/pkg/csvcore"
 	docstore "github.com/opencsv/opencsv/pkg/document"
+	"github.com/opencsv/opencsv/pkg/xlsx"
 )
 
 const maxLargeSessionResponseBytes = 1 << 20
@@ -222,6 +223,8 @@ func (server *Server) handleLargeWindow(w http.ResponseWriter, r *http.Request, 
 
 func largeReadErrorCode(err error) string {
 	switch {
+	case errors.Is(err, csvcore.ErrIndexStorage), errors.Is(err, xlsx.ErrCacheStorage):
+		return "cache-storage"
 	case errors.Is(err, docstore.ErrLargeReadOnly):
 		return "large-file-read-only"
 	case errors.Is(err, docstore.ErrLargeSourceStale):
