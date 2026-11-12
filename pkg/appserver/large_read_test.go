@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -330,9 +329,9 @@ func TestLargeReadAPIRawPathAndSourceLabelGuards(t *testing.T) {
 			}
 		}
 	}
-	response := postJSONResponse(t, handler, "/api/open", map[string]any{"path": path, "sourceKind": "stdin"})
-	if response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), "large-import-unsupported") {
-		t.Fatal("source label removed large-file protection")
+	imported := decodeLargeOpen(t, postJSONResponse(t, handler, "/api/open", map[string]any{"path": path, "sourceKind": "stdin"}))
+	if err := server.documents.CheckFullDocumentAccess(imported.DocumentID); !errors.Is(err, docstore.ErrLargeReadOnly) {
+		t.Fatal("source label removed large-file protection", err)
 	}
 	if after := fileDigest(t, path); before != after {
 		t.Fatal("raw-path operation changed source bytes")
@@ -428,7 +427,7 @@ func TestLargeReadAPIOpenDeliveryOwnership(t *testing.T) {
 	}
 }
 
-func TestLargeReadAPIUnsupportedFormatsAndUploadBoundary(t *testing.T) {
+func TestLargeReadAPIInterpretationGuards(t *testing.T) {
 	path := largeAPIFixture(t)
 	server := largeAPIServer(t)
 	for _, options := range []map[string]any{
@@ -458,34 +457,8 @@ func TestLargeReadAPIUnsupportedFormatsAndUploadBoundary(t *testing.T) {
 	if wrongEncoding.Code != http.StatusBadRequest || strings.Contains(wrongEncoding.Body.String(), "large-format-unsupported") {
 		t.Fatal("invalid input/encoding combination was not distinguished", wrongEncoding.Code, wrongEncoding.Body.String())
 	}
-	var body bytes.Buffer
-	writer := multipart.NewWriter(&body)
-	part, err := writer.CreateFormFile("file", "large.csv")
-	if err != nil {
-		t.Fatal(err)
-	}
-	file, err := os.Open(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, err = io.Copy(part, file)
-	_ = file.Close()
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = writer.Close()
-	request := httptest.NewRequest(http.MethodPost, "/api/upload-open", &body)
-	request.Header.Set("Content-Type", writer.FormDataContentType())
-	response := httptest.NewRecorder()
-	server.Handler().ServeHTTP(response, request)
-	if response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), "large-import-unsupported") {
-		t.Fatalf("large upload bypass: %s", response.Body.String())
-	}
-	if _, ok := server.documents.Snapshot("1"); ok {
-		t.Fatal("rejected imports created a session")
-	}
 	server.Close()
-	_, err = server.documents.OpenPath(path, docstore.SourceFile, "", csvcore.OpenOptions{})
+	_, err := server.documents.OpenPath(path, docstore.SourceFile, "", csvcore.OpenOptions{})
 	if !errors.Is(err, docstore.ErrManagerClosed) {
 		t.Fatalf("closed manager accepted admission: %v", err)
 	}

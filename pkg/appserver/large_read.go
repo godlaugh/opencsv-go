@@ -224,8 +224,6 @@ func largeReadErrorCode(err error) string {
 	switch {
 	case errors.Is(err, docstore.ErrLargeReadOnly):
 		return "large-file-read-only"
-	case errors.Is(err, docstore.ErrLargeImport):
-		return "large-import-unsupported"
 	case errors.Is(err, docstore.ErrLargeSourceStale):
 		return "source-stale"
 	case errors.Is(err, docstore.ErrIndexGeneration):

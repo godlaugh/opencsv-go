@@ -72,8 +72,15 @@ func TestLargeReadRoutingAndCloseAll(t *testing.T) {
 		t.Fatalf("second session is not queued: %+v %v", second, err)
 	}
 	for _, kind := range []SourceKind{SourceStdin, SourceUpload, SourceSQLResult, "unknown"} {
-		if _, err := manager.OpenPath(path, kind, "spoof", csvcore.OpenOptions{}); !errors.Is(err, ErrLargeImport) {
-			t.Fatalf("source kind %s bypassed policy: %v", kind, err)
+		imported, err := manager.OpenPath(path, kind, "imported", csvcore.OpenOptions{})
+		if err != nil || imported.LargeRead == nil || !imported.ReadOnly || imported.SourceKind != kind || imported.OriginalPath != "" {
+			t.Fatalf("source kind %s did not retain bounded admission and provenance: %+v %v", kind, imported, err)
+		}
+		if _, err := manager.Window(imported.ID, 0, 1); err == nil {
+			t.Fatalf("source kind %s bypassed generation-aware reads", kind)
+		}
+		if err := manager.CheckFullDocumentAccess(imported.ID); !errors.Is(err, ErrLargeReadOnly) {
+			t.Fatalf("source kind %s bypassed materialization protection: %v", kind, err)
 		}
 	}
 	if session := manager.Add(csvcore.Document{}, SourceFile, "bypass", path, path); session != nil {

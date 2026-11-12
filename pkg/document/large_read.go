@@ -143,9 +143,13 @@ func (manager *Manager) prepareLargePreview(ctx context.Context, path string, op
 	return doc, normalized, index, info, err
 }
 
-// OpenLargePathContext is the bounded session entry point selected by
-// OpenPathContext's server-owned size policy, never by client flags.
+// OpenLargePathContext opens a bounded local-file session. Automatic routing
+// goes through OpenPathContext and preserves each source's provenance.
 func (manager *Manager) OpenLargePathContext(ctx context.Context, path, displayName string, options csvcore.OpenOptions) (*Session, error) {
+	return manager.openLargePathContext(ctx, path, SourceFile, displayName, options)
+}
+
+func (manager *Manager) openLargePathContext(ctx context.Context, path string, kind SourceKind, displayName string, options csvcore.OpenOptions) (*Session, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -163,7 +167,7 @@ func (manager *Manager) OpenLargePathContext(ctx context.Context, path, displayN
 		return nil, err
 	}
 	large := &largeReadSession{base: base, options: options, index: index, normalized: normalized, windows: newWindowEpoch()}
-	session, err := manager.admitLarge(ctx, path, displayName, SourceFile, doc, large)
+	session, err := manager.admitLarge(ctx, path, displayName, kind, doc, large)
 	if err != nil && normalized != nil {
 		_ = normalized.store.Close()
 	}

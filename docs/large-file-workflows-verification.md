@@ -28,7 +28,7 @@ on one record, so this is not complete resource or long-record UI acceptance.
 | Checkpoint | Status | Remaining |
 | --- | --- | --- |
 | 1. Contracts, fixtures, feasibility | In progress | C1/C10/X250/X1/XM/XS frozen with independent workbook readers; DuckDB foundation integrated; broader query and edge/format oracles remain |
-| 2. Unified fast opening | In progress | CSV ranges, streamed decoding, explicit encoding/re-read UI, bounded long-record display and XLSX path/range/worksheet cache connected; alternate quote handling, legacy import routes and the full format/XLSX matrix remain |
+| 2. Unified fast opening | In progress | CSV ranges, streamed decoding, explicit encoding/re-read UI, bounded long-record display, legacy upload/stdin routing and XLSX path/range/worksheet cache connected; alternate quote handling and the full format/XLSX matrix remain |
 | 3. Search/filter | In progress | CSV/XLSX view/source search, contains/SQL/Builder filters and paged checklists connected; full format/workload/resource oracles remain |
 | 4. Global sort/composition | In progress | Native views, five explicit UI modes and combined saved views implemented; C1/C10/X1/every-XM headless composition checkpoint recorded; full option/frozen-candidate correctness and performance acceptance remain |
 | 5. Reliability/regression | Not started | Source/job lifecycle, failure matrix and applicable legacy acceptance |
@@ -3182,3 +3182,55 @@ oracle work inside step timings. Its durations cannot establish LQP latency,
 first-use transport or memory gates. Formal three-run performance, remaining
 query options/formats/failures, long-value interactions, actual clipboard/60 Hz
 and the final deliverables remain pending. No LQ/LQP gate or phase exit is claimed.
+
+## Legacy Import Routing Checkpoint
+
+Phase 1 follow-up on 2026-11-12, based on `740633d`. The ordinary file chooser
+already uses demand-driven ranges; this change closes the separate compatibility
+`/api/upload-open` and local stdin-path routes that still rejected CSV above
+10 MB. The old `ErrLargeImport` error and `large-import-unsupported` response are
+removed. File size now selects the existing bounded preview/index/query session
+for every source kind, while preserving source provenance. Uploaded/stdin sources
+do not acquire a local-file save-back destination. Legacy `Add`, generation-aware
+reads, materialization guards and read-only source protection remain enforced.
+
+Multipart compatibility uploads stream directly to owned disk staging, with a
+context check between bounded reads. They still receive the entire file before
+opening; this is **not** first-screen performance evidence or the ordinary large
+file chooser's transport. Browser selection remains on <=4 MiB demand ranges.
+Closing the imported document or server releases its staging after worker join;
+failed body reads, cancellation and failed open-response delivery also clean up.
+Caller-owned stdin paths are not deleted.
+
+New API tests exercise both legacy routes with the generated 100,000-data-row,
+two-column fixture (11,888,903 bytes). Each route checks the real preview, final
+index, a tail filter, descending numeric sort, every resulting cell and source
+coordinate, exact current-view tail search and its mapped coordinate, clear,
+write rejection, source/staging SHA-256 equality and scratch cleanup. The fixture
+and multipart body are streamed rather than accumulated in a test request buffer.
+Manager tests also verify upload/stdin/SQL-result/unknown labels cannot bypass
+bounded admission, full-materialization or generation-aware-read protection.
+
+The tests first failed on the existing size rejection. A cancellation test also
+showed the old route draining 11,889,147 multipart bytes after cancellation at
+64 KiB. The fixed test requires cancellation to stop within the next 32 KiB and
+checks the request body, staging directory and session ownership are released.
+Broken-body, failed-response delivery and server-shutdown cases pass separately.
+The obsolete upload-rejection assertion was replaced with these positive bounded
+workflow and cleanup checks; format, raw-path mutation and closed-manager guards
+were retained.
+
+Verification on the changed Go code:
+
+```sh
+GOCACHE=$PWD/.cache/go-build go test ./... -count=1
+GOCACHE=$PWD/.cache/go-build go test -race ./pkg/document ./pkg/appserver -run 'TestLargeReadRoutingAndCloseAll|TestLegacyLarge|TestLargeReadAPI|TestServerUploadOpen|TestAlphaTemporarySources|TestMultipartExpandedWorkbook|TestRangeUpload|TestOpenEncoding' -count=1
+```
+
+All 17 Go packages pass; the targeted race run passes with no race report. Its
+existing Darwin `LC_DYSYMTAB` linker warning remains. No UI code changed and no
+new browser/desktop performance or clipboard acceptance is claimed. A fresh
+read-only capacity check reports 124 GiB immediately available on the project
+volume, exceeding the 60 GiB test reserve; the earlier cleanup request remains
+withdrawn. Remaining format/query/failure matrices, giant-value interactions,
+formal resource/performance gates and final deliverables are unchanged.

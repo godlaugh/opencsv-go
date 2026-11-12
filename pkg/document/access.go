@@ -10,7 +10,6 @@ import (
 )
 
 var ErrManagerClosed = errors.New("document manager is closed")
-var ErrLargeImport = errors.New("CSV imports over 10 MB are unsupported; open a local file in large-file read-only mode")
 
 // OpenPathContext owns the size policy. Source labels cannot opt out of it.
 func (manager *Manager) OpenPathContext(ctx context.Context, path string, kind SourceKind, displayName string, options csvcore.OpenOptions) (*Session, error) {
@@ -48,10 +47,7 @@ func (manager *Manager) OpenPathContext(ctx context.Context, path string, kind S
 		}
 	}
 	if !isXLSXPath(path) && info.Size() > LargeFileThreshold {
-		if kind != SourceFile {
-			return nil, ErrLargeImport
-		}
-		return manager.OpenLargePathContext(ctx, path, displayName, options)
+		return manager.openLargePathContext(ctx, path, kind, displayName, options)
 	}
 	doc, workingPath, err := openDocumentForPath(path, options)
 	if err != nil {

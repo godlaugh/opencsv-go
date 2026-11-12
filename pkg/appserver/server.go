@@ -541,11 +541,7 @@ func (server *Server) handleUploadOpen(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	isWorkbook := strings.EqualFold(filepath.Ext(filename), ".xlsx")
-	if !isWorkbook {
-		source = io.LimitReader(source, docstore.LargeFileThreshold+1)
-	}
-	n, copyErr := io.Copy(target, source)
+	_, copyErr := io.Copy(target, uploadContextReader{Context: r.Context(), Reader: source})
 	if copyErr != nil {
 		_ = target.Close()
 		writeError(w, http.StatusBadRequest, copyErr)
@@ -553,10 +549,6 @@ func (server *Server) handleUploadOpen(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := target.Close(); err != nil {
 		writeError(w, http.StatusBadRequest, err)
-		return
-	}
-	if !isWorkbook && n > docstore.LargeFileThreshold {
-		writeError(w, http.StatusBadRequest, docstore.ErrLargeImport)
 		return
 	}
 
@@ -577,6 +569,18 @@ func (server *Server) handleUploadOpen(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	delivered = server.deliverOpen(w, r, session)
+}
+
+type uploadContextReader struct {
+	context.Context
+	io.Reader
+}
+
+func (source uploadContextReader) Read(buffer []byte) (int, error) {
+	if err := source.Context.Err(); err != nil {
+		return 0, err
+	}
+	return source.Reader.Read(buffer)
 }
 
 func (server *Server) releaseUpload(id string) {
