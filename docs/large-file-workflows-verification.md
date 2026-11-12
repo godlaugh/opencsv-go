@@ -5464,3 +5464,77 @@ also pass. Broader UI and clean natural performance reruns remain pending at thi
 checkpoint. Everything runs headlessly; no system clipboard or desktop input is
 used. Power snapshots show 20-21% discharging and sustained supply confirmation
 remains pending, so no long XM/C10 matrix is started.
+
+### Growing Window Clean Verification
+
+Clean repair commit `a5ceef826e02fa93e79a84e7bad268129cb53144` passes **30/30**
+affected UI cases (`filter-window-affected`, 139.504 s) and **3/3** additional
+sorted-window cases (`filter-window-sort-regression`, 20.399 s), with no skips,
+retries, flaky/unexpected cases or runner errors. Coverage includes CSV/XLSX
+search ahead of delivered progress, source/view coordinates, stale/late responses,
+tab and worksheet switches, long UTF-8/UTF-16/XLSX values, saved filters, bounded
+copy using mocked clipboard objects, stable multi-key ties and late sort/clear.
+Native browser-harness tests exit cleanly under the race detector. Inspected
+desktop dark and narrow light screenshots remain populated without overlapping
+controls. No native clipboard permission or visible browser is used.
+
+`filter-window-natural-fixed` passes **7/7** fresh natural cases in 65.800 s.
+All use that same clean commit, matching harness/frontend hashes and binary SHA256
+`a9afd2c7ffa463f729b4f3b74909f86b00e52bb0c11833df7e5a20a1317db587`.
+The three-run workloads retain every run below; the 50% case is a one-run harness
+integration check, not a completed repeated workload.
+
+| Workload | Run | First Screen ms | First 160 Rows ms | Full First Use ms |
+| --- | ---: | ---: | ---: | ---: |
+| C100 chooser, all rows | 1 | 95.1 | 136.3 | 721.5 |
+| C100 chooser, all rows | 2 | 100.0 | 138.2 | 722.1 |
+| C100 chooser, all rows | 3 | 92.1 | 137.1 | 722.7 |
+| C100 path, 50% | 1 | 101.9 | 136.8 | 718.9 |
+| X250 chooser, 1% | 1 | 379.0 | 754.7 | 9504.9 |
+| X250 chooser, 1% | 2 | 366.8 | 754.7 | 9502.7 |
+| X250 chooser, 1% | 3 | 361.6 | 755.4 | 9521.5 |
+
+First-page and full-first-use clocks both include UI entry after the correct
+interactive first screen. The XLSX first page is delivered while filtering is
+still partial (212 published matches), not after the final 2500-row result. All
+160 source IDs and full values agree. Complete independent oracles check every
+720,000 rows / 8,640,000 cells for each all-match run, 360,000 / 4,320,000 for
+50%, and 2500 / 60,000 for each XLSX run, plus exact EOF. The inspected final
+XLSX screenshot shows the expected group and populated selected grid. The prior
+49-row defect and separate 122.769 ms RSS sampling failure remain in the ledger;
+later passes do not erase them or imply that the product fix repaired OS sampling.
+
+Across these seven cases, maximum server/page RSS increases are 43.625/78.313 MiB,
+maximum RSS sampling gap is 40.296 ms and maximum sample duration is 0.197 ms.
+The final observed row cache is 160 in every case. Sampled logical scratch peaks
+at 177,791,489 bytes, still a lower bound rather than exact high-water proof.
+All earliest post-close scratch observations contain zero files/bytes, subsequent
+owned-directory reads are empty, and final roots are removed. All 22 recorded
+worker/server/renderer/sampler PIDs are gone. A separate audit also confirms all
+11 recorded baseline PIDs are gone. Source hashes/modification times are unchanged
+and companion small tabs remain editable.
+
+Each C100 chooser run transfers exactly 112,857,510 bytes in 27 blocks; each
+X250 chooser run transfers 55,043,323 bytes in 14 blocks. Blocks are at most
+4 MiB, server byte/sealed status agrees, and no legacy upload is used. Per-run
+snapshots report Battery Power, 19% then 18%, discharging; no power setting is
+changed and no longer XM/C10 batch is started while supply confirmation is pending.
+
+The existing preview at `http://127.0.0.1:59266` serves workspace assets, so no
+process restart or extra preview is needed. Its served `app.js` SHA256 matches
+the repaired file (`e293bc117019da23908538d6680c4d13a36cecd19da6cc37c0fa4e1fd8c19016`);
+the backend executable remains the unchanged `208c1be` product. An already-open
+page needs a normal reload to use the new frontend; the task does not reload or
+take over the user's browser.
+
+These checks certify this repair only. Historical original search/1%-filter
+coverage remains 216/324; the new 486-case matrix, complete first-page coverage,
+other selectivities, full sorts, windows/reuse, resource/lifecycle evidence and
+authorized desktop gates are still incomplete. No full LQ/LQP gate or final goal
+acceptance is claimed. The goal remains active.
+
+```sh
+OPENCSV_TEST_MODE=background ALPHA_RUN=filter-window-affected npx playwright test --project=large-filter --project=long-display --project=search-scope --max-failures=1
+OPENCSV_TEST_MODE=background ALPHA_RUN=filter-window-sort-regression npx playwright test --project=large-sort --grep 'multi-key UI|late published sort|XLSX filtered sort' --max-failures=1
+OPENCSV_TEST_MODE=background ALPHA_RUN=filter-window-natural-fixed npx playwright test --project=large-workflows-perf --grep '(C100 chooser filter-all|X250 chooser filter-one-percent) first use run [123]$|C100 path filter-fifty-percent first use run 1$'
+```
