@@ -76,6 +76,10 @@ Clean `07056df`, with unchanged product/harness sources, then passes all 36 XS
 path/chooser cases with two million shared strings, including complete 250,000-
 match navigation and full filtered values. This brings repeated original-view
 search/1%-filter evidence to 180/324 cases; X1 and every XM sheet remain pending.
+Clean `7617a35` then passes all 36 million-row X1 path/chooser cases with the
+same product/harness sources, complete match/filter oracles and owned cleanup.
+The cumulative repeated slice is now 216/324; the remaining 108 cases cover
+all three XM sheets. No complete LQ/LQP gate is accepted by these slices.
 The full matrix and final report/trial/milestone delivery remain phase-2/3 work.
 A new functional defect invalidates the affected closure until repaired and
 revalidated.

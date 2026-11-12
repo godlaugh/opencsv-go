@@ -63,7 +63,14 @@ All 250,000 many-match locators and every filtered row/cell are checked per run.
 Three-run evidence now covers 180/324 cases; see the
 [shared-string checkpoint](large-file-workflows-verification.md#shared-string-three-run-search-checkpoint).
 
-Next: run the remaining X1/every-XM portion of the matrix, then complete
+Clean `7617a35` also passes all 36 X1 cases, with unchanged product/harness
+sources: the 1,000,000 x 32 workbook opens interactively in at most 1.205 s,
+finds its prefix in at most 301.8 ms and completes first use in at most 49.321 s.
+All 199,998 many-match coordinates and 10,000 filtered rows / 320,000 cells are
+checked per applicable run. Repeated evidence now covers 216/324 cases; see the
+[million-row checkpoint](large-file-workflows-verification.md#million-row-three-run-search-checkpoint).
+
+Next: run the remaining three XM worksheets in the matrix, then complete
 other filter selectivities, first matching pages, global sorts, windows/reuse and
 resource/lifecycle proof. The C1 chooser cleanup audit also shows why session
 removal is not proof of worker/descriptor termination: 18 earliest snapshots
