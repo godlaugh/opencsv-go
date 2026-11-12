@@ -185,14 +185,14 @@ func (manager *Manager) OpenRangeContext(ctx context.Context, source *bytesource
 	options := csvcore.OpenOptions{PreviewRows: 160}
 	if isXLSXPath(displayName) {
 		large := &largeReadSession{ranges: source, options: options, windows: newWindowEpoch()}
-		doc, state, index, base, err := prepareWorkbookPreview(ctx, large, "", displayName, options)
+		doc, state, index, base, err := manager.prepareWorkbookPreview(ctx, large, "", displayName, options)
 		if err != nil {
 			return nil, err
 		}
 		large.workbook, large.index, large.base = state, index, base
 		session, err := manager.admitLarge(ctx, "", displayName, SourceUpload, doc, large)
 		if err != nil {
-			_ = state.store.Close()
+			_ = state.close()
 		}
 		return session, err
 	}
@@ -720,7 +720,7 @@ func (manager *Manager) restartLargeContext(ctx context.Context, id string, gene
 	var workbook *workbookReadState
 	var normalized *normalizedCSVState
 	if large.workbook != nil {
-		doc, workbook, index, base, err = prepareWorkbookPreview(ctx, large, path, name, options)
+		doc, workbook, index, base, err = manager.prepareWorkbookPreview(ctx, large, path, name, options)
 	} else if large.ranges != nil {
 		doc, normalized, index, err = prepareRangePreview(ctx, large.ranges, name, options)
 	} else {
@@ -733,7 +733,7 @@ func (manager *Manager) restartLargeContext(ctx context.Context, id string, gene
 	if err := ctx.Err(); err != nil {
 		manager.mu.Unlock()
 		if workbook != nil {
-			_ = workbook.store.Close()
+			_ = workbook.close()
 		}
 		if normalized != nil {
 			_ = normalized.store.Close()
@@ -768,7 +768,7 @@ func (manager *Manager) restartLargeContext(ctx context.Context, id string, gene
 		_ = oldOffsets.Close()
 	}
 	if oldWorkbook != nil {
-		_ = oldWorkbook.store.Close()
+		_ = oldWorkbook.close()
 	}
 	if oldNormalized != nil {
 		_ = oldNormalized.store.Close()
@@ -810,7 +810,7 @@ func (manager *Manager) closeLarge(id string, large *largeReadSession) (*Session
 		sourceErr = errors.Join(sourceErr, large.offsets.Close())
 	}
 	if large.workbook != nil {
-		sourceErr = errors.Join(sourceErr, large.workbook.store.Close())
+		sourceErr = errors.Join(sourceErr, large.workbook.close())
 	}
 	if large.normalized != nil {
 		sourceErr = errors.Join(sourceErr, large.normalized.store.Close())

@@ -3,6 +3,7 @@ package document
 import (
 	"context"
 	"errors"
+	"io"
 	"os"
 
 	"github.com/opencsv/opencsv/pkg/csvcore"
@@ -13,7 +14,48 @@ import (
 // never these counters, and retain the row store through their window epoch.
 type workbookReadState struct {
 	store                                      *csvcore.RowStore
+	prepared                                   *preparedWorkbook
 	workBytes, processed, missingFormulaCaches int64
+}
+
+// The preview transfers this single-owner reader/cache bundle to its index job.
+// Its context outlives the open request, but never the owning preparation job.
+type preparedWorkbook struct {
+	ctx       context.Context
+	cancel    context.CancelFunc
+	reader    largeReader
+	file      *os.File
+	closeFile func()
+	book      *xlsx.StreamWorkbook
+}
+
+func (prepared *preparedWorkbook) close() error {
+	prepared.cancel()
+	if prepared.closeFile != nil {
+		prepared.closeFile()
+	} else if prepared.reader != nil {
+		_ = prepared.reader.Close()
+	}
+	if prepared.book != nil {
+		err := prepared.book.Close()
+		prepared.book = nil
+		return err
+	}
+	return nil
+}
+
+func (state *workbookReadState) closePrepared() error {
+	if state.prepared == nil {
+		return nil
+	}
+	err := state.prepared.close()
+	state.prepared = nil
+	return err
+}
+
+// Call only before admission or after the index producer has joined.
+func (state *workbookReadState) close() error {
+	return errors.Join(state.closePrepared(), state.store.Close())
 }
 
 func (manager *Manager) OpenLargeWorkbookPathContext(ctx context.Context, path string, kind SourceKind, name string, options csvcore.OpenOptions) (*Session, error) {
@@ -23,25 +65,34 @@ func (manager *Manager) OpenLargeWorkbookPathContext(ctx context.Context, path s
 	options.HasHeader = cloneOpenOption(options.HasHeader)
 	options.HeaderColumns = cloneOpenOption(options.HeaderColumns)
 	large := &largeReadSession{options: options, windows: newWindowEpoch()}
-	doc, state, index, base, err := prepareWorkbookPreview(ctx, large, path, name, options)
+	doc, state, index, base, err := manager.prepareWorkbookPreview(ctx, large, path, name, options)
 	if err != nil {
 		return nil, err
 	}
 	large.workbook, large.index, large.base = state, index, base
 	session, err := manager.admitLarge(ctx, path, name, kind, doc, large)
 	if err != nil {
-		_ = state.store.Close()
+		_ = state.close()
 	}
 	return session, err
 }
 
-func prepareWorkbookPreview(ctx context.Context, large *largeReadSession, path, name string, options csvcore.OpenOptions) (_ csvcore.Document, state *workbookReadState, index csvcore.ProgressiveIndex, base os.FileInfo, err error) {
+func (manager *Manager) prepareWorkbookPreview(ctx context.Context, large *largeReadSession, path, name string, options csvcore.OpenOptions) (_ csvcore.Document, state *workbookReadState, index csvcore.ProgressiveIndex, base os.FileInfo, err error) {
+	ownedCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	prepared := &preparedWorkbook{ctx: ownedCtx, cancel: cancel}
+	stopRequest := context.AfterFunc(ctx, cancel)
+	defer stopRequest()
+	defer func() {
+		if err != nil {
+			_ = prepared.close()
+		}
+	}()
 	var reader largeReader
 	var file *os.File
 	var size int64
 	if large.ranges != nil {
 		size = large.ranges.Size()
-		reader, err = large.ranges.Open(ctx)
+		reader, err = large.ranges.Open(ownedCtx)
 	} else {
 		file, err = os.Open(path)
 		if err == nil {
@@ -55,20 +106,22 @@ func prepareWorkbookPreview(ctx context.Context, large *largeReadSession, path, 
 			}
 		}
 	}
-	if reader != nil {
-		defer reader.Close()
-	}
+	prepared.reader, prepared.file = reader, file
 	if file != nil {
-		defer closeFileOnCancel(ctx, file)()
+		prepared.closeFile = closeFileOnCancel(ownedCtx, file)
 	}
 	if err != nil {
 		return csvcore.Document{}, nil, index, base, err
 	}
-	book, err := xlsx.OpenStream(ctx, reader, size, "")
+	var source io.ReaderAt = reader
+	if file != nil && manager.previewSource != nil {
+		source = manager.previewSource(file)
+	}
+	book, err := xlsx.OpenStream(ownedCtx, source, size, "")
 	if err != nil {
 		return csvcore.Document{}, nil, index, base, err
 	}
-	defer book.Close()
+	prepared.book = book
 	selectedOptions := xlsx.DecodeOptions{SheetName: options.SheetName, SheetIndex: options.SheetIndex}
 	selected, err := book.SelectSheet(selectedOptions)
 	if err != nil {
@@ -87,14 +140,14 @@ func prepareWorkbookPreview(ctx context.Context, large *largeReadSession, path, 
 			_ = store.Close()
 		}
 	}()
-	state = &workbookReadState{store: store, workBytes: workBytes}
+	state = &workbookReadState{store: store, prepared: prepared, workBytes: workBytes}
 	limit := options.PreviewRows
 	if limit <= 0 {
 		limit = 160
 	}
 	limit = min(limit, 160)
 	stopped := false
-	err = book.WalkSheet(ctx, selectedOptions, func(row xlsx.StreamRow) error {
+	err = book.WalkSheet(ownedCtx, selectedOptions, func(row xlsx.StreamRow) error {
 		for store.Rows() < row.Index {
 			if err := store.Append(ctx, nil); err != nil {
 				return err
@@ -145,6 +198,12 @@ func prepareWorkbookPreview(ctx context.Context, large *largeReadSession, path, 
 	}
 	doc.Metadata.SizeBytes, doc.RowIndex.SizeBytes = size, size
 	doc.Metadata.Workbook = workbookInfo(book.Sheets, selected)
+	// Disarm request cancellation before handing the reader to a different job.
+	// A cancellation that won the race still fails admission and closes the bundle.
+	stopRequest()
+	if err = ctx.Err(); err != nil {
+		return csvcore.Document{}, nil, index, base, err
+	}
 	return doc, state, index, base, nil
 }
 
@@ -162,6 +221,14 @@ func (manager *Manager) runWorkbookIndex(id string, large *largeReadSession, job
 	result := state.store.Snapshot()
 	var failure error
 	defer func() { manager.finishIndex(id, large, job, result, failure) }()
+	defer func() { failure = errors.Join(failure, state.closePrepared()) }()
+	prepared := state.prepared
+	if prepared == nil {
+		failure = errors.New("missing prepared workbook")
+		return
+	}
+	stopSource := context.AfterFunc(job.ctx, prepared.cancel)
+	defer stopSource()
 	// Cancellation also interrupts owned writes. All readers remain open until
 	// their generation is joined, so a cancelled prefix stays readable.
 	stop := context.AfterFunc(job.ctx, func() { _ = state.store.CloseWriter() })
@@ -189,27 +256,10 @@ func (manager *Manager) runWorkbookIndex(id string, large *largeReadSession, job
 		failure = checkLargeSource(large, path, nil, base)
 		return
 	}
-	reader, file, err := openLargeSource(job.ctx, large, path, base)
-	if err != nil {
-		failure = err
+	if failure = checkLargeSource(large, path, prepared.file, base); failure != nil {
 		return
 	}
-	defer reader.Close()
-	if file != nil {
-		defer closeFileOnCancel(job.ctx, file)()
-	}
-	size := int64(0)
-	if base != nil {
-		size = base.Size()
-	} else {
-		size = large.ranges.Size()
-	}
-	book, err := xlsx.OpenStream(job.ctx, reader, size, "")
-	if err != nil {
-		failure = err
-		return
-	}
-	defer book.Close()
+	book, file := prepared.book, prepared.file
 	resumeRows := state.store.Rows()
 	lastRows, lastBytes := resumeRows, state.processed
 	publish := func(complete bool) error {

@@ -2453,7 +2453,96 @@ recorded threshold failures are unchanged. Review also confirms that
 `prepareWorkbookPreview` and `runWorkbookIndex` separately call `xlsx.OpenStream`,
 which rebuilds the shared-string table. Removing that duplicate work is a next
 production optimization candidate, requiring explicit source/reader/cache
-ownership and cancellation tests; it is not implemented or credited here.
+ownership and cancellation tests; it is not credited by these baseline runs.
+
+## XLSX Preview-To-Preparation Handoff
+
+The production document manager now transfers the preview's open workbook,
+source reader and bounded shared-string cache to the background producer. It
+continues using the existing Go ZIP/XML decoder. The producer restarts the
+selected worksheet and skips the published prefix, but no longer calls
+`xlsx.OpenStream` a second time. No parser/native dependency, fixture, query
+semantics or performance threshold changed.
+
+The source context follows request cancellation while opening, then belongs to
+the admitted job, not the ended HTTP request. Job cancellation closes local
+descriptors or unblocks missing browser-range reads. Source/shared-string cleanup
+finishes before terminal index publication. Row-store ownership remains separate
+so cancellation or a failed sheet switch preserves the valid old prefix.
+Retained local handles still undergo path/version checks; retry and sheet changes
+create a new bundle after joining the old producer.
+
+`pkg/document/large_workbook_handoff_test.go` adds 17 cases covering:
+
+- Complete-preview and progressive-preview handoff, with physical shared-string
+  reads counted and all resulting rows/cells/coordinates checked.
+- Ended open requests, queued/blocked cancellation, close, retry, successful and
+  failed sheet switching, stale generation rejection and shared-cache removal.
+- Deleted/replaced sources and same-size modification metadata; retained handles
+  cannot publish stale rows or final counts.
+- Failed admission, missing-sheet errors and preview cancellation, with no
+  unadmitted source descriptor or owned row/shared-string directory remaining.
+- Actual unsealed browser ranges: preview does not upload the whole ZIP, the
+  background job requests the missing worksheet range after the open request
+  ends, and completion/cancel/close join and release their source/cache ownership.
+
+Full `go test -p 1 ./... -count=1` passed. Focused workbook/sort/mapped-search
+race tests passed (31.655 s), as did document/appserver/XLSX vet and diff checks.
+Seven background browser regressions passed (54.3 s), covering upload, sheet
+switching, filter, search scope, explicit sorting modes and combined/saved replay.
+Artifacts are under `.cache/alpha/xlsx-handoff-2-ui-results*`; retained narrow
+Chinese sort-menu and desktop dark-filter screenshots were inspected. An initial
+CLI-only run rejected an unsupported inline regex flag before starting tests;
+the successful run uses a compatible test-name filter. The existing Darwin
+`LC_DYSYMTAB` linker warning remains. No visible browser or system clipboard was
+used, and no desktop/60 Hz acceptance is claimed.
+
+### Retained-Code Backend Measurements
+
+Artifacts: `.cache/large-workflows/xs-handoff-{action}-1.json`. The same original
+XS source and independent oracle were used. All nine runs used fresh processes
+and document managers, issued their action immediately after preview, and ran
+serially without profiling, competing tests/builds or source edits. All 127
+recorded source hashes match the retained code; source hashes before/after each
+workflow match the frozen workbook.
+
+| Action | Backend Preview s | Action After Preview s | Result Rows | Peak Process RSS MiB |
+| --- | --- | --- | --- | --- |
+| open (finish preparation) | 2.525 | 10.664 | 250,001 | 37.078 |
+| search-prefix | 2.544 | 10.736 | 1 | 34.578 |
+| search-middle | 2.523 | 10.784 | 1 | 33.734 |
+| search-tail | 2.501 | 10.827 | 1 | 34.625 |
+| search-absent | 2.523 | 10.788 | 0 | 34.234 |
+| search-many | 2.536 | 10.815 | 250,000 | 41.719 |
+| filter | 2.546 | 10.763 | 2,500 | 33.781 |
+| sort1 | 2.538 | 10.816 | 250,000 | 97.891 |
+| sort3 | 2.566 | 10.985 | 250,000 | 130.813 |
+
+Total backend open/preparation is 13.189 s versus the previous 15.360 s, about
+14% lower. The middle search first hit is 5.403 s versus 7.659 s. Prefix/many
+first hits are 12.446/12.142 ms. All open/filter/sort result rows/cells and all
+public search matches/highlights/source coordinates pass the independent oracle;
+the many-match page oracle takes 5.065 s outside action timing. The 200 seeded
+160-row window P95 values for open/filter/sort1/sort3 are
+0.218/0.250/0.185/0.383 ms.
+
+All resource samplers are valid. Maximum RSS sampling gap is 38.983 ms; sampled
+scratch peaks at 272,656,538 logical / 285,859,840 allocated bytes, with maximum
+gap 255.828 ms. No native spill is sampled in these XS cases. After each close,
+owned files/bytes are zero and its empty run root is removed. Sampled peaks are
+lower bounds, not exact instantaneous high-water guarantees.
+
+The additional `x250-handoff-search-tail-1.json` run uses the unchanged X250
+source/oracle: preview 0.318 s, tail search 10.860 s after preview, peak process
+RSS 36.578 MiB, exact result verified and scratch removed. It improves on the
+previous 11.212 s but **still fails the 10 s target**. All 127 source hashes match
+here too. Earlier XM failures are not cleared by XS or this X250 run.
+
+This is one natural backend trial per workload plus focused UI regression, not
+three formal repeats, all selectivities/options, actual large browser-file input,
+real-server/small-tab/renderer memory, all-sheet composition or 60 Hz evidence.
+All LQ/LQP acceptance gates remain pending. The bounded handoff is implemented;
+the full fast CSV/XLSX workflow goal is not complete.
 
 ## Environment and Pending Acceptance
 

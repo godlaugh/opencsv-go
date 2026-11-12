@@ -49,6 +49,23 @@ supported here; alternate quote rules, valid records beyond the existing 1 MiB
 cap, extreme preview payloads and the full resource/performance matrix are not
 claimed complete by this slice.
 
+### Workbook Preparation Ownership
+
+An XLSX preview transfers its already-open ZIP reader and bounded disk-backed
+shared-string cache to the admitted index job. Preparation rereads/skips the
+published worksheet prefix, but does not reopen the workbook or rebuild shared
+strings. A private source context follows request cancellation during preview;
+successful handoff detaches it from the finished HTTP request and binds it to
+the preparation job instead. Missing browser ranges still block that reader,
+and cancelling the job interrupts those reads.
+
+The producer closes the source and removes shared-string scratch before its
+terminal status. Queued cancellation and rejected admission also release this
+bundle. Published row storage has a separate lifetime so a cancelled prefix
+remains readable. Retry/sheet switching join the old producer before retiring
+its store; a new generation gets a new bundle. Retaining a local descriptor does
+not bypass path identity, size or modification checks before/after preparation.
+
 ### Adaptive Workbook Preview Rows
 
 Worksheet preparation still publishes its actual prepared prefix (up to 160 rows).
