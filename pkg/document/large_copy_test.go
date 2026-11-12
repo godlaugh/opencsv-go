@@ -135,6 +135,12 @@ func TestLargeCopyWorkbookSparseCellsAndWorksheetIdentity(t *testing.T) {
 }
 
 func TestLargeCopyWorkbookRowBeyondWholeWindowBudget(t *testing.T) {
+	for _, shortRows := range []int{0, 199} {
+		t.Run(fmt.Sprint(shortRows), func(t *testing.T) { testWideWorkbookDisplayAndCopy(t, shortRows) })
+	}
+}
+
+func testWideWorkbookDisplayAndCopy(t *testing.T, shortRows int) {
 	path := filepath.Join(t.TempDir(), "wide.xlsx")
 	file, err := os.Create(path)
 	if err != nil {
@@ -165,10 +171,10 @@ func TestLargeCopyWorkbookRowBeyondWholeWindowBudget(t *testing.T) {
 		}
 	}
 	write(`<worksheet><sheetData><row r="1"><c t="inlineStr"><is><t>id</t></is></c></row>`)
-	for row := 2; row <= 200; row++ {
+	for row := 2; row <= shortRows+1; row++ {
 		write(fmt.Sprintf(`<row r="%d"><c><v>%d</v></c></row>`, row, row-1))
 	}
-	write(`<row r="201">`)
+	write(fmt.Sprintf(`<row r="%d">`, shortRows+2))
 	for col := 0; col < 256; col++ {
 		value := strings.Repeat("x", 32767)
 		if col == 0 {
@@ -193,15 +199,22 @@ func TestLargeCopyWorkbookRowBeyondWholeWindowBudget(t *testing.T) {
 		t.Fatal(session, err)
 	}
 	waitIndexState(t, manager, session.ID, "ready")
-	if _, err = manager.ReadLargeWindow(context.Background(), session.ID, 1, 200, 1); !errors.Is(err, csvcore.ErrIndexWindowLimit) {
-		t.Fatal("fixture must expose the pending whole-row display restriction", err)
+	if _, err = manager.ReadLargeWindow(context.Background(), session.ID, 1, shortRows+1, 1); !errors.Is(err, csvcore.ErrIndexWindowLimit) {
+		t.Fatal("full-value transport budget must remain unchanged", err)
+	}
+	shown, err := manager.ReadLargeDisplayWindow(context.Background(), session.ID, 1, shortRows+1, 1)
+	if err != nil || len(shown.Rows) != 1 || len(shown.Rows[0]) != 256 || shown.Rows[0][255] != "tail" || len(shown.TruncatedCells) != 254 {
+		t.Fatal("wide worksheet display", err)
+	}
+	if shortRows == 0 && (len(session.Document.Preview) != 2 || len(session.Document.PreviewTruncated) != 254) {
+		t.Fatal("first wide worksheet row missing from preview")
 	}
 	view, err := manager.CurrentLargeView(session.ID, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
-	copy, err := manager.ReadLargeCopyWindow(context.Background(), view.QueryIdentity, 199, 1, []int{255, 0}, 12)
-	if err != nil || !reflect.DeepEqual(copy.Rows, [][]string{{"tail", "last-row"}}) || copy.Bytes != 12 || copy.SourceRows[0] != 200 {
+	copy, err := manager.ReadLargeCopyWindow(context.Background(), view.QueryIdentity, shortRows, 1, []int{255, 0}, 12)
+	if err != nil || !reflect.DeepEqual(copy.Rows, [][]string{{"tail", "last-row"}}) || copy.Bytes != 12 || copy.SourceRows[0] != shortRows+1 {
 		t.Fatal(copy, err)
 	}
 	column := 255
@@ -211,7 +224,7 @@ func TestLargeCopyWorkbookRowBeyondWholeWindowBudget(t *testing.T) {
 	}
 	found := waitSearch(t, manager, search.QueryIdentity, func(status SearchStatus) bool { return status.TotalFinal })
 	page, err := manager.LargeSearchPage(context.Background(), found.QueryIdentity, 0, 10)
-	if err != nil || found.Matches != 1 || len(page.Matches) != 1 || page.Matches[0].Row != 200 || page.Matches[0].Col != 255 {
+	if err != nil || found.Matches != 1 || len(page.Matches) != 1 || page.Matches[0].Row != shortRows+1 || page.Matches[0].Col != 255 {
 		t.Fatal("whole wide worksheet row must be queryable", found, page, err)
 	}
 	filter, err := manager.StartLargeFilter(context.Background(), session.ID, 1, LargeFilterOptions{Query: "tail", Column: &column})
@@ -227,7 +240,11 @@ func TestLargeCopyWorkbookRowBeyondWholeWindowBudget(t *testing.T) {
 		t.Fatal(err)
 	}
 	sorted := waitSort(t, manager, job.QueryIdentity)
-	assertSortedMap(t, manager, *sorted.Result, []int64{200})
+	assertSortedMap(t, manager, *sorted.Result, []int64{int64(shortRows + 1)})
+	mapped, err := manager.ReadLargeViewDisplayWindow(context.Background(), sorted.Result.QueryIdentity, 0, 1)
+	if err != nil || len(mapped.Rows) != 1 || mapped.SourceRows[0] != shortRows+1 || mapped.Rows[0][255] != "tail" || len(mapped.TruncatedCells) != 254 {
+		t.Fatal("sorted wide display", err)
+	}
 	search, err = manager.StartLargeSearch(context.Background(), session.ID, 1, FindOptions{Query: "tail", Column: &column, WholeCell: true})
 	if err != nil {
 		t.Fatal(err)

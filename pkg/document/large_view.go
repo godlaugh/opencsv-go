@@ -144,7 +144,7 @@ func (manager *Manager) StartLargeFilter(ctx context.Context, id string, generat
 	var headers []string
 	header := session.Document.Metadata.Dialect.HasHeader
 	if header && len(session.Document.Preview) > 0 {
-		headers = append([]string(nil), session.Document.Preview[0]...)
+		headers = append([]string(nil), session.Document.Headers()...)
 	}
 	identity := sourceViewStatus(session).QueryIdentity
 	var sortKeys []SortKey
@@ -321,12 +321,18 @@ func (manager *Manager) CancelLargeFilter(identity QueryIdentity) (LargeViewStat
 }
 
 func (manager *Manager) ReadLargeViewWindow(ctx context.Context, identity QueryIdentity, start, count int) (LargeViewWindow, error) {
-	return manager.readLargeViewWindow(ctx, identity, start, count, func(ctx context.Context, rows []int) (LargeWindow, error) {
+	return manager.readLargeViewWindow(ctx, identity, start, count, false, func(ctx context.Context, rows []int) (LargeWindow, error) {
 		return manager.readLargeMappedWindow(ctx, identity.DocumentID, identity.Generation, rows)
 	})
 }
 
-func (manager *Manager) readLargeViewWindow(ctx context.Context, identity QueryIdentity, start, count int, read func(context.Context, []int) (LargeWindow, error)) (LargeViewWindow, error) {
+func (manager *Manager) ReadLargeViewDisplayWindow(ctx context.Context, identity QueryIdentity, start, count int) (LargeViewWindow, error) {
+	return manager.readLargeViewWindow(ctx, identity, start, count, true, func(ctx context.Context, rows []int) (LargeWindow, error) {
+		return manager.readLargeDisplayRows(ctx, identity.DocumentID, identity.Generation, 0, len(rows), rows)
+	})
+}
+
+func (manager *Manager) readLargeViewWindow(ctx context.Context, identity QueryIdentity, start, count int, displayOnly bool, read func(context.Context, []int) (LargeWindow, error)) (LargeViewWindow, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -403,10 +409,11 @@ func (manager *Manager) readLargeViewWindow(ctx context.Context, identity QueryI
 		if err != nil {
 			return window, err
 		}
-		if len(part.Rows) != len(ids) {
+		if len(part.Rows) != len(ids) && !(displayOnly && len(part.Rows) > 0 && len(part.Rows) < len(ids)) {
 			return window, ErrIncompleteSource
 		}
 		window.Rows, window.SourceRows = part.Rows, part.SourceRows
+		window.TruncatedCells = part.TruncatedCells
 	}
 	if _, err := manager.LargeViewStatus(identity); err != nil {
 		return window, err

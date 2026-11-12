@@ -305,6 +305,14 @@ func (r *heldWindowReader) ReadAt(p []byte, offset int64) (int, error) {
 }
 
 func TestLargeReadCancelStopsOutstandingWindow(t *testing.T) {
+	testWindowCancellation(t, false)
+}
+
+func TestLargeDisplayCancellationJoinsReader(t *testing.T) {
+	testWindowCancellation(t, true)
+}
+
+func testWindowCancellation(t *testing.T, display bool) {
 	manager := largeTestManager(t)
 	path := largeTestFixture(t)
 	created := holdIndexFiles(manager)
@@ -321,7 +329,11 @@ func TestLargeReadCancelStopsOutstandingWindow(t *testing.T) {
 	_ = nextHeldFile(t, created)
 	windowDone := make(chan error, 1)
 	go func() {
-		_, err := manager.ReadLargeWindow(context.Background(), session.ID, 1, 1, 1)
+		read := manager.ReadLargeWindow
+		if display {
+			read = manager.ReadLargeDisplayWindow
+		}
+		_, err := read(context.Background(), session.ID, 1, 1, 1)
 		windowDone <- err
 	}()
 	var reader *heldWindowReader
@@ -432,9 +444,11 @@ func TestLargeReadGuardsCompactSnapshotsAndFiveCleanupCycles(t *testing.T) {
 
 func TestLargeReadSourceChangeDuringWindowDiscardsResult(t *testing.T) {
 	for _, test := range []struct {
-		name string
-		poll bool
-	}{{"window version check", false}, {"concurrent status invalidation", true}} {
+		name    string
+		poll    bool
+		display bool
+	}{{"window version check", false, false}, {"concurrent status invalidation", true, false},
+		{"display version check", false, true}, {"display status invalidation", true, true}} {
 		t.Run(test.name, func(t *testing.T) {
 			manager := largeTestManager(t)
 			path := largeTestFixture(t)
@@ -452,7 +466,11 @@ func TestLargeReadSourceChangeDuringWindowDiscardsResult(t *testing.T) {
 			_ = nextHeldFile(t, created)
 			done := make(chan error, 1)
 			go func() {
-				window, err := manager.ReadLargeWindow(context.Background(), session.ID, 1, 1, 1)
+				read := manager.ReadLargeWindow
+				if test.display {
+					read = manager.ReadLargeDisplayWindow
+				}
+				window, err := read(context.Background(), session.ID, 1, 1, 1)
 				if len(window.Rows) != 0 {
 					done <- errors.New("changed-source rows escaped the version check")
 					return

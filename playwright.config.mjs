@@ -31,6 +31,7 @@ export default defineConfig({
     { name: 'encoded-csv', testMatch: /encoded-csv\.spec\.mjs/, timeout: 120_000 },
     { name: 'sort-modes', testMatch: /sort-modes\.spec\.mjs/, timeout: 120_000 },
     { name: 'large-read', testMatch: /large-read\.spec\.mjs/ },
+    { name: 'long-display', testMatch: /long-display\.spec\.mjs/, timeout: 120_000 },
     { name: 'large-filter', testMatch: /large-filter\.spec\.mjs/, timeout: 120_000 },
     { name: 'large-sort', testMatch: /large-sort\.spec\.mjs/, timeout: 120_000 },
     { name: 'large-read-lifecycle', testMatch: /large-read-lifecycle\.spec\.mjs/, timeout: 120_000 },

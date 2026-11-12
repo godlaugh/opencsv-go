@@ -445,6 +445,7 @@ func (manager *Manager) invalidateLargeLocked(session *Session) {
 	status.TotalRowsFinal, status.AvailableRows = false, 0
 	session.large.index = csvcore.ProgressiveIndex{SizeBytes: status.FileBytes}
 	session.Document.Preview, session.Document.RowsScanned = nil, 0
+	session.Document.PreviewTruncated, session.Document.QueryHeaders = nil, nil
 	session.Document.RowIndex = csvcore.RowIndex{Path: session.WorkingPath, SizeBytes: status.FileBytes}
 	session.large.job.cancel()
 	session.large.windows.cancel()

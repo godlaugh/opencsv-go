@@ -9,25 +9,25 @@ Baseline: `bbac755`. The user authorized this goal and progressive commits.
 
 The user-approved three-phase sequence now governs remaining execution. Existing
 diagnostic results below are retained evidence, not phase exits. Initial
-long-record previews and bounded long-value grid display remain functional gaps,
-alongside the full ordinary-UI
+long-record previews and bounded long-value grid display are now implemented;
+remaining work includes the full ordinary-UI
 composition/oracle and failure matrix. No further performance tuning is an
 independent workstream during phase 1; formal resource and display acceptance
 remain pending. Current copy/encoding work advances LQ-01/03/06/08/09/10/11/12
 coverage, but does not close those requirements or freeze a functional candidate.
 Native copy-event coordination now shares the complete-value transport and has
 headless promise/cancellation coverage; actual system clipboard acceptance remains
-pending and no display-fragment cache has been enabled.
+pending. Display fragments are now explicitly separate from complete query/copy values.
 Backend long-record indexing/decoding and complete-value query reads now cross
 the old 1 MiB record / 4 MiB query-window boundaries. Their memory still depends
-on one record, so this is not a complete resource or long-record UI acceptance.
+on one record, so this is not complete resource or long-record UI acceptance.
 
 ## Checkpoint Ledger
 
 | Checkpoint | Status | Remaining |
 | --- | --- | --- |
 | 1. Contracts, fixtures, feasibility | In progress | C1/C10/X250/X1/XM/XS frozen with independent workbook readers; DuckDB foundation integrated; broader query and edge/format oracles remain |
-| 2. Unified fast opening | In progress | CSV ranges, streamed decoding, explicit encoding/re-read UI and XLSX path/range/worksheet cache connected; initial long-record preview/grid, alternate quote handling, legacy import routes and the full format/XLSX matrix remain |
+| 2. Unified fast opening | In progress | CSV ranges, streamed decoding, explicit encoding/re-read UI, bounded long-record display and XLSX path/range/worksheet cache connected; alternate quote handling, legacy import routes and the full format/XLSX matrix remain |
 | 3. Search/filter | In progress | CSV/XLSX view/source search, contains/SQL/Builder filters and paged checklists connected; full format/workload/resource oracles remain |
 | 4. Global sort/composition | In progress | Native views, five explicit UI modes, bounded scans and combined saved views with inherited ties implemented; full workload correctness/performance acceptance remains |
 | 5. Reliability/regression | Not started | Source/job lifecycle, failure matrix and applicable legacy acceptance |
@@ -3011,3 +3011,74 @@ display representations. The parser/store still materialize one record, so
 memory depends on its size; arbitrary giant-field resource safety is **not**
 established. No complete long-record UI, phase exit or formal LQ/LQP gate is
 claimed. Phase 1 and the original goal remain active.
+
+## Long-Record Display Checkpoint
+
+Checkpoint after `8964c39`, 2026-11-12. Initial direct/decoded CSV and XLSX previews
+now project bounded display prefixes; the ordinary grid requests the same explicit
+display representation for source and sorted/filtered windows. Whole-value query
+and copy readers are unchanged. Shortened cells append an ellipsis and carry
+relative row/column coordinates. JSON budgets stay 256 KiB for preview documents
+and 4 MiB for grid windows, including escaped text and fragment metadata. Pages
+can contain fewer rows without changing source/view counts or coordinates.
+
+The full source header is retained separately, excluded from JSON, and used for
+predicate compilation. Browser Builder uses a positional alias for a shortened
+header. Header copy fetches the original value under current-view identity and
+the existing copy budget. Selected-value quick filters read complete values
+before submission, rather than filtering with a display prefix. Automatic find
+and Builder seeds do not use shortened cells. Search matches past the visible
+prefix show the existing bounded, highlighted source-cell excerpt without
+clearing the filtered/sorted view.
+
+Evidence added in this checkpoint:
+
+- UTF-8, UTF-16LE/BOM and UTF-16BE/BOM files whose first data field exceeds 5 MiB
+  open normally, infer the representative header from complete parsed values,
+  display bounded Unicode prefixes and retain correct filtered/sorted source IDs.
+  Sort differences occur after the shared long prefix; selected ID copy is exact.
+- A real 256-column XLSX row over 4 MiB now runs in both the initial data position
+  and after 199 short rows. Preview, source/mapped display, full search/filter/sort
+  and selected-column copy are checked against constructed values/coordinates.
+- Core tests check Unicode boundaries, heavily escaped values, partial display
+  pages, complete retained headers, unchanged stored values and cancellation.
+- HTTP tests check a long first preview, bounded display response, original header
+  copy and over-budget rejection, complete quoted-header SQL filtering and mapped
+  results, and rejection of a retired header-copy identity.
+- The shared source-window barrier tests now also exercise display cancellation,
+  descriptor closure and source mutation with/without concurrent status invalidation.
+- Four ordinary headless UI cases cover UTF-8, UTF-16 and real wide XLSX first-row
+  display, tail search excerpts, filter plus full-value text sort, original header
+  copy, clearing, source hashes, and desktop/mobile canvas screenshots. A fourth
+  case checks long-header Builder aliases/copy and complete selected-value filtering.
+
+`make test` passes all Go packages. The focused race run passes csvcore/document/
+appserver (2.790 / 81.662 / 7.620 s); the known Darwin `LC_DYSYMTAB` linker warning
+is present, without a race report. `go vet` and 25 JavaScript view/preset tests
+pass. Expanded display cancellation/source-change and full-header query tests
+also pass under race (document 7.821 s, appserver 3.152 s).
+
+`long-display-final` passes all 50 headless workbench, encoded-CSV, large-read,
+long-display, large-filter and large-sort tests in 362.777 s, with no skipped,
+unexpected or flaky tests. This includes ordinary small editing, source/view late
+responses, native promise-backed copy substitutes, XLSX sheet switching and the
+new long-header/long-record cases. Desktop 1440px wide-XLSX and 390px long-CSV
+screenshots were inspected, and canvas-pixel assertions pass at both sizes.
+Artifacts: `.cache/alpha/long-display-final-ui-results*`. No visible browser or
+system clipboard was used. These are functional checks, not formal performance
+or real-desktop acceptance. Syntax, vet and diff checks pass.
+
+Retained initial failures: `long-display-1` used non-semantic names on a 256-column
+fixture but expected automatic header inference; its fixture now uses the supported
+`fieldN` convention. `long-display-2` clicked a first column that search had scrolled
+off-screen and expected a numeric literal from the text-equality Builder. Tests
+now navigate through ArrowLeft and assert the actual quoted literal. No production
+force-click, disabled check or acceptance-threshold change was introduced.
+
+Remaining: selected-value queries beyond the existing copy/request input budgets
+need source references, automatic full-value seed/inspection interactions need
+completion, and extreme-width metadata plus giant-field memory remain unaccepted.
+One complete record is still materialized; bounded response size is not bounded
+parser memory. The full C1/C10/X1/every-XM ordinary-UI/options/failure matrix,
+performance stabilization, formal LQ/LQP gates, real clipboard and desktop
+acceptance, final report and trial guide remain pending. Phase 1 stays active.

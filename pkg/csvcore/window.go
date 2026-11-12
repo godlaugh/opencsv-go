@@ -11,10 +11,12 @@ import (
 )
 
 type RecordWindow struct {
-	Start      int        `json:"start"`
-	Rows       [][]string `json:"rows"`
-	TotalRows  int        `json:"totalRows"`
-	SourceRows []int      `json:"sourceRows,omitempty"`
+	Start          int           `json:"start"`
+	Rows           [][]string    `json:"rows"`
+	TotalRows      int           `json:"totalRows"`
+	SourceRows     []int         `json:"sourceRows,omitempty"`
+	TruncatedCells []DisplayCell `json:"truncatedCells,omitempty"`
+	DetectedHeader bool          `json:"-"`
 }
 
 func ReadRecordWindowWithIndex(path string, metadata FileMetadata, index RowIndex, start int, count int) (RecordWindow, error) {

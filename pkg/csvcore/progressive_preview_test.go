@@ -46,12 +46,16 @@ func TestProgressivePreviewFinishesRecordAcrossSampleAndUTF8Boundary(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(doc.Preview) != 2 || doc.Preview[1][1] != value || index.Rows != 2 || index.Complete {
+	if len(doc.Preview) != 2 || doc.Preview[1][1] != value[:4096]+"..." || len(doc.PreviewTruncated) != 1 || index.Rows != 2 || index.Complete {
 		t.Fatalf("preview rows=%d index rows=%d complete=%t", len(doc.Preview), index.Rows, index.Complete)
+	}
+	record, err := ReadProgressiveRecord(context.Background(), strings.NewReader(data), doc.Metadata, index, 1)
+	if err != nil || record[1] != value {
+		t.Fatal("display changed source value", err)
 	}
 }
 
-func TestProgressivePreviewRejectsUnsupportedAndOversizedOutput(t *testing.T) {
+func TestProgressivePreviewRejectsUnsupportedFormats(t *testing.T) {
 	for _, test := range []struct {
 		data    string
 		options OpenOptions
@@ -61,7 +65,6 @@ func TestProgressivePreviewRejectsUnsupportedAndOversizedOutput(t *testing.T) {
 		{"i\x00d\x00,\x00n\x00\n\x00", OpenOptions{}, ErrProgressiveFormat},
 		{"id;note\n1;hello\n", OpenOptions{}, ErrProgressiveFormat},
 		{"id,note\r1,hello\r", OpenOptions{}, ErrProgressiveFormat},
-		{"id,note\n1,\"" + strings.Repeat("x", MaxProgressivePreviewJSONBytes) + "\"\n", OpenOptions{}, ErrProgressivePreviewLimit},
 	} {
 		_, _, err := ReadProgressivePreview(context.Background(), strings.NewReader(test.data), "input.csv", int64(len(test.data)), test.options)
 		if !errors.Is(err, test.want) {

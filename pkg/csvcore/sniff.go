@@ -288,6 +288,10 @@ func inferHeader(sample []byte, delimiter rune, quoteChar string, quoteEscape st
 		}
 		records = append(records, record)
 	}
+	return inferHeaderRecords(records)
+}
+
+func inferHeaderRecords(records [][]string) bool {
 	if len(records) < 2 || len(records[0]) == 0 || len(records[1]) == 0 {
 		return false
 	}

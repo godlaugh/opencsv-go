@@ -93,14 +93,19 @@ func (server *Server) handleLargeViewWindow(w http.ResponseWriter, r *http.Reque
 	r.Body = http.MaxBytesReader(w, r.Body, 4096)
 	var request struct {
 		docstore.QueryIdentity
-		Start int `json:"start"`
-		Count int `json:"count"`
+		Start   int  `json:"start"`
+		Count   int  `json:"count"`
+		Display bool `json:"display"`
 	}
 	if err := readJSON(r, &request); err != nil {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	window, err := server.documents.ReadLargeViewWindow(r.Context(), request.QueryIdentity, request.Start, request.Count)
+	read := server.documents.ReadLargeViewWindow
+	if request.Display {
+		read = server.documents.ReadLargeViewDisplayWindow
+	}
+	window, err := read(r.Context(), request.QueryIdentity, request.Start, request.Count)
 	if err != nil {
 		writeError(w, requestContextStatus(err, http.StatusBadRequest), err)
 		return

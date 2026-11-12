@@ -6385,6 +6385,15 @@ function valueAt(row, col) {
   return record[sourceColFor(col)] ?? "";
 }
 
+function cellDisplayTruncated(row, col) {
+  return Boolean(largeRead && rows.get(row)?.truncatedColumns?.has(sourceColFor(col)));
+}
+
+function cacheDisplayRecord(record, truncated, row) {
+  record.truncatedColumns = new Set((truncated || []).filter(cell => cell.row === row).map(cell => cell.column));
+  return record;
+}
+
 function valueAtSourceColumn(row, sourceCol) {
   if (!documentId) return "";
   const aggregateRow = aggregateRowAt(row);
@@ -12833,7 +12842,7 @@ function conditionTemplateDraft(template) {
     status.textContent = t("condition.status.selectCell");
     return null;
   }
-  const value = String(valueAt(selected.row, selected.col) ?? "");
+  const value = cellDisplayTruncated(selected.row, selected.col) ? "" : String(valueAt(selected.row, selected.col) ?? "");
   switch (template) {
     case "selectedEquals":
       return { column: activeColumn, operator: "equals", value };
@@ -13432,7 +13441,7 @@ function normalizedDateLiteral(value) {
 
 function sqlColumnIdentifier(sourceCol) {
   const name = columnNameForSource(sourceCol);
-  if (!metadata?.dialect?.hasHeader || !name || /^Column \d+$/.test(name)) {
+  if (!metadata?.dialect?.hasHeader || !name || allColumns.find(column => column.sourceCol === sourceCol)?.nameTruncated || /^Column \d+$/.test(name)) {
     return `c${sourceCol + 1}`;
   }
   return `"${String(name).replaceAll('"', '""')}"`;
@@ -16492,7 +16501,7 @@ function loadDocument(document, indexStatus = null, viewStatus = null) {
   document.preview.forEach((record, index) => {
     if (index < dataStartRow) return;
     const displayRow = index - dataStartRow;
-    rows.set(displayRow, record);
+    rows.set(displayRow, cacheDisplayRecord(record, document.previewTruncated, index));
     rowSource.set(displayRow, index);
   });
   windowStart = 0;
@@ -16854,7 +16863,7 @@ function largeCopyAllowed(ranges) {
   return false;
 }
 
-async function largeCopyMatrix(ranges) {
+async function largeCopyMatrix(ranges, header = false) {
   if (!largeCopyAllowed(ranges)) return null;
   const id = documentId;
   const generation = largeRead.generation;
@@ -16884,7 +16893,7 @@ async function largeCopyMatrix(ranges) {
       for (let row = range.startRow; row <= range.endRow;) {
         const count = Math.min(windowSize, range.endRow - row + 1);
         const response = await fetch("/api/copy/window", { method: "POST", headers: { "Content-Type": "application/json" }, signal: controller.signal,
-          body: JSON.stringify({ ...queryIdentity(view), start: row, count, columns: selectedColumns, maxBytes: (1 << 20) - bytes }) });
+          body: JSON.stringify({ ...queryIdentity(view), start: row, count, columns: selectedColumns, header, maxBytes: (1 << 20) - bytes }) });
         const payload = await response.json();
         if (!current()) return null;
         if (!response.ok || !sameQueryIdentity(view, payload.status) || payload.pending || payload.rows?.length !== count ||
@@ -16951,12 +16960,17 @@ async function copyLargeSelection(format, options) {
   const id = documentId, generation = largeRead.generation, activation = documentActivationVersion;
   const view = largeView, selection = selectionSummary();
   const includeHeaders = options.includeHeaders ?? includeHeadersInSelection;
-  const headers = includeHeaders ? [...(options.headers || selectedHeaders())] : [];
+  let headers = includeHeaders ? [...(options.headers || selectedHeaders())] : [];
   const current = () => version === largeClipboardVersion && id === documentId && generation === largeRead?.generation &&
     largeRead?.state !== "stale" && activation === documentActivationVersion && selection === selectionSummary() &&
     (sameQueryIdentity(view, largeView) || (!view && !largeView));
   const cancelled = () => new DOMException("Copy selection changed", "AbortError");
   const prepared = (async () => {
+    if (includeHeaders && metadata?.dialect?.hasHeader && columns.some(column => column.nameTruncated)) {
+      const headerRows = await largeCopyMatrix(ranges.slice(0, 1).map(range => ({ ...range, startRow: 0, endRow: 0 })), true);
+      if (!headerRows || !current()) throw cancelled();
+      headers = headerRows.flat();
+    }
     const matrix = await largeCopyMatrix(ranges);
     if (!matrix || !current()) throw cancelled();
     const copyMatrix = includeHeaders ? [headers, ...matrix] : matrix;
@@ -19015,6 +19029,7 @@ function buildColumns(document) {
     Math.max(document.metadata.dialect.estimatedColumns || 0, previewColumnCount);
   return Array.from({ length: columnCount }, (_, index) => ({
     name: hasHeader && first[index] ? first[index] : `Column ${index + 1}`,
+    nameTruncated: hasHeader && document.previewTruncated?.some(cell => cell.row === 0 && cell.column === index),
     sourceCol: index,
     width: Math.max(minColumnWidth, Math.min(240, String(first[index] ?? "").length * 9 + 64)),
     type: index === 0 ? "mixed" : "string",
@@ -19102,10 +19117,10 @@ async function maybeLoadWindow(row) {
   const displayStart = Math.max(0, row - 20);
   const sourceStart = viewMapped ? displayStart : displayStart + dataStartRow;
   try {
-    const indexQuery = indexGeneration ? `&generation=${indexGeneration}` : "";
+    const indexQuery = indexGeneration ? `&generation=${indexGeneration}&display=true` : "";
     const response = view?.active
       ? await fetch("/api/view/window", { method: "POST", headers: { "Content-Type": "application/json" }, signal: controller.signal,
-        body: JSON.stringify({ ...queryIdentity(view), start: displayStart, count: windowSize }) })
+        body: JSON.stringify({ ...queryIdentity(view), start: displayStart, count: windowSize, display: true }) })
       : await fetch(`/api/window?id=${encodeURIComponent(requestedDocumentId)}&start=${sourceStart}&count=${windowSize}${indexQuery}`, { signal: controller.signal });
     const payload = await response.json();
     if (generation !== windowGeneration || requestedDocumentId !== documentId || controller !== windowRequestController) return;
@@ -19119,7 +19134,7 @@ async function maybeLoadWindow(row) {
       const sourceRow = payload.sourceRows?.[index] ?? payload.start + index;
       const displayRow = viewMapped ? payload.start + index : sourceRow - dataStartRow;
       rows.delete(displayRow);
-      rows.set(displayRow, record);
+      rows.set(displayRow, cacheDisplayRecord(record, payload.truncatedCells, index));
       rowSource.set(displayRow, sourceRow);
     });
     windowStart = displayStart;
@@ -19440,6 +19455,7 @@ function findSeedFromSelection(target) {
   }
   if (commandInput.value.trim()) return null;
   if (selectionCellCount() !== 1 || aggregateRowAt(selected.row)) return null;
+  if (cellDisplayTruncated(selected.row, selected.col)) return null;
   const value = String(valueAt(selected.row, selected.col) ?? "");
   return value ? { source: "cell", value } : null;
 }
@@ -19628,12 +19644,14 @@ async function showFindSourcePreview(match) {
   clearFindSourcePreview();
   const state = findState, id = documentId, activation = documentActivationVersion;
   const generation = largeRead?.generation, job = largeFindJobs.get(id);
+  const viewVersion = searchViewVersion;
   const controller = findPreviewController = new AbortController();
   const current = () => findPreviewController === controller && findState === state && state.matches[state.index] === match &&
-    documentId === id && activation === documentActivationVersion && viewMapped && !largeReadControl && largeRead?.state !== "stale" &&
+    documentId === id && activation === documentActivationVersion && viewVersion === searchViewVersion && !largeReadControl && largeRead?.state !== "stale" &&
     generation === largeRead?.generation && (!generation || largeFindJobs.get(id) === job);
   findSourceCoordinate.textContent = tf("find.sourceCoordinate", { row: formatCount(match.row + 1), column: formatCount(match.col + 1) });
   findSourcePreview.hidden = false;
+  findRevealButton.hidden = !(viewMapped && state.search?.scope === "source");
   findRevealButton.disabled = true;
   try {
     let value = match.value;
@@ -19740,6 +19758,9 @@ async function selectFindMatch(match, query) {
   await maybeLoadWindow(displayRow);
   if (activation !== documentActivationVersion || targetId !== documentId || state !== findState || state.matches[state.index] !== match ||
     viewVersion !== searchViewVersion || (view && !sameQueryIdentity(view, largeView))) return;
+  if (largeRead && rawServerMatchRanges(match).some(range => range.end > String(rows.get(displayRow)?.[match.col] ?? "").length)) {
+    if (!await showFindSourcePreview(match)) return;
+  }
   draw();
   updateFindMatchCount();
   updateFindHighlightDataset();
@@ -21316,7 +21337,12 @@ async function filterActiveColumnForCommand(commandID) {
 async function filterColumnBySelectedValue(column = activeCommandColumn()) {
   closeColumnMenu();
   if (!documentId || !columns[column]) return;
-  const value = valueAt(selected.row, column);
+  let value = valueAt(selected.row, column);
+  if (cellDisplayTruncated(selected.row, column)) {
+    const matrix = await largeCopyMatrix([{ startRow: selected.row, endRow: selected.row, startCol: column, endCol: column }]);
+    if (!matrix) return;
+    value = matrix[0][0];
+  }
   if (value === "") {
     status.textContent = t("view.status.selectedBlank");
     return;

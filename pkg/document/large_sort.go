@@ -112,7 +112,7 @@ func (manager *Manager) startLargeSortLocked(ctx context.Context, id string, lar
 	header := session.Document.Metadata.Dialect.HasHeader
 	var headers []string
 	if header && len(session.Document.Preview) > 0 {
-		headers = append([]string(nil), session.Document.Preview[0]...)
+		headers = append([]string(nil), session.Document.Headers()...)
 	}
 	manager.mu.Unlock()
 	var match func([]string) (bool, error)

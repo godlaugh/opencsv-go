@@ -34,10 +34,23 @@ type WorkbookSheetInfo struct {
 }
 
 type Document struct {
-	Metadata    FileMetadata `json:"metadata"`
-	Preview     [][]string   `json:"preview"`
-	RowsScanned int          `json:"rowsScanned"`
-	RowIndex    RowIndex     `json:"rowIndex"`
+	Metadata         FileMetadata  `json:"metadata"`
+	Preview          [][]string    `json:"preview"`
+	RowsScanned      int           `json:"rowsScanned"`
+	RowIndex         RowIndex      `json:"rowIndex"`
+	PreviewTruncated []DisplayCell `json:"previewTruncated,omitempty"`
+	// QueryHeaders retains original names independently of bounded display text.
+	QueryHeaders []string `json:"-"`
+}
+
+func (doc Document) Headers() []string {
+	if doc.QueryHeaders != nil {
+		return doc.QueryHeaders
+	}
+	if len(doc.Preview) > 0 {
+		return doc.Preview[0]
+	}
+	return nil
 }
 
 var ErrStreamingUnsupported = errors.New("streaming records unsupported for this file metadata")

@@ -64,7 +64,7 @@ func prepareNormalizedCSVPreview(ctx context.Context, source io.ReaderAt, name s
 		if err = store.Append(ctx, row); err != nil {
 			return csvcore.Document{}, nil, index, err
 		}
-		if stream.SourceBytesRead() >= csvcore.DefaultSampleBytes {
+		if stream.SourceBytesRead() >= csvcore.DefaultSampleBytes && store.Rows() >= 2 {
 			break
 		}
 	}
@@ -78,12 +78,16 @@ func prepareNormalizedCSVPreview(ctx context.Context, source io.ReaderAt, name s
 			return csvcore.Document{}, nil, index, err
 		}
 	}
-	window, err := store.Window(ctx, index, 0, limit)
+	window, headers, err := store.DisplayRows(ctx, index, csvcore.DisplayRowRange(index, 0, limit), csvcore.MaxProgressivePreviewJSONBytes-(16<<10))
 	if err != nil {
 		return csvcore.Document{}, nil, index, err
 	}
 	metadata.Dialect.EstimatedColumns = max(metadata.Dialect.EstimatedColumns, store.Columns())
+	if options.HasHeader == nil && len(window.Rows) >= 2 && len(window.TruncatedCells) > 0 {
+		metadata.Dialect.HasHeader = window.DetectedHeader
+	}
 	doc := csvcore.Document{Metadata: metadata, Preview: window.Rows, RowsScanned: len(window.Rows),
+		PreviewTruncated: window.TruncatedCells, QueryHeaders: headers,
 		RowIndex: csvcore.RowIndex{Path: name, SizeBytes: size, Rows: index.Rows, Complete: complete}}
 	encoded, err := json.Marshal(doc)
 	if err == nil && len(encoded) > csvcore.MaxProgressivePreviewJSONBytes {

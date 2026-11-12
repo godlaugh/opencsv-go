@@ -18,6 +18,10 @@ import (
 )
 
 func longQueryCSV(t *testing.T, encoding csvcore.EncodingInfo, prefix string) string {
+	return longQueryCSVWithShortRows(t, encoding, prefix, 200)
+}
+
+func longQueryCSVWithShortRows(t *testing.T, encoding csvcore.EncodingInfo, prefix string, shortRows int) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "long-records.csv")
 	file, err := os.Create(path)
@@ -49,16 +53,70 @@ func longQueryCSV(t *testing.T, encoding csvcore.EncodingInfo, prefix string) st
 		}
 	}
 	write([]string{"id", "value", "tag"})
-	for row := 1; row <= 200; row++ {
+	for row := 1; row <= shortRows; row++ {
 		write([]string{strconv.Itoa(row), "short", "ordinary"})
 	}
 	for i, suffix := range []string{"tail-c", "tail-a", "tail-b"} {
-		write([]string{strconv.Itoa(201 + i), prefix + suffix, "long"})
+		write([]string{strconv.Itoa(shortRows + 1 + i), prefix + suffix, "long"})
 	}
 	if err := buffer.Flush(); err != nil {
 		t.Fatal(err)
 	}
 	return path
+}
+
+func TestLongCSVFirstPreviewAndMappedDisplay(t *testing.T) {
+	for _, encoding := range []csvcore.EncodingInfo{{Name: csvcore.EncodingUTF8}, {Name: csvcore.EncodingUTF16LE, HasBOM: true}, {Name: csvcore.EncodingUTF16BE, HasBOM: true}} {
+		t.Run(string(encoding.Name), func(t *testing.T) {
+			ctx := context.Background()
+			prefix := strings.Repeat("\u4e2d\U0001f680", 800000) + "\n\"quoted\","
+			path := longQueryCSVWithShortRows(t, encoding, prefix, 0)
+			manager := largeTestManager(t)
+			session, err := manager.OpenPath(path, SourceFile, "", csvcore.OpenOptions{})
+			if err != nil || session.LargeRead == nil || !session.Document.Metadata.Dialect.HasHeader || len(session.Document.Preview) < 2 {
+				t.Fatal("ordinary first long-record preview", err)
+			}
+			if shown := session.Document.Preview[1][1]; len(shown) > 4099 || !strings.HasSuffix(shown, "...") || !strings.HasPrefix(prefix, strings.TrimSuffix(shown, "...")) || len(session.Document.PreviewTruncated) != 1 {
+				t.Fatal("invalid first display fragment")
+			}
+			waitIndexState(t, manager, session.ID, "ready")
+			window, err := manager.ReadLargeDisplayWindow(ctx, session.ID, 1, 1, 160)
+			if err != nil || len(window.Rows) != 3 || !reflect.DeepEqual(window.SourceRows, []int{1, 2, 3}) || len(window.TruncatedCells) != 3 {
+				t.Fatal("source display", window.SourceRows, err)
+			}
+			filter, err := manager.StartLargeFilter(ctx, session.ID, 1, LargeFilterOptions{Mode: "sql", Expression: `id >= 2`})
+			if err != nil {
+				t.Fatal(err)
+			}
+			waitView(t, manager, filter.QueryIdentity, func(status LargeViewStatus) bool { return status.TotalFinal })
+			job, err := manager.StartLargeSort(ctx, session.ID, 1, LargeSortOptions{Keys: []SortKey{{Column: 1, Mode: SortText, Descending: true}}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			sorted := waitSort(t, manager, job.QueryIdentity)
+			view, err := manager.ReadLargeViewDisplayWindow(ctx, sorted.Result.QueryIdentity, 0, 160)
+			if err != nil || !reflect.DeepEqual(view.SourceRows, []int{3, 2}) || len(view.TruncatedCells) != 2 || view.Rows[0][0] != "3" || view.Rows[1][0] != "2" {
+				t.Fatal("mapped display order", view.SourceRows, err)
+			}
+			copy, err := manager.ReadLargeCopyWindow(ctx, sorted.Result.QueryIdentity, 0, 2, []int{0}, 2)
+			if err != nil || !reflect.DeepEqual(copy.Rows, [][]string{{"3"}, {"2"}}) || len(copy.TruncatedCells) != 0 {
+				t.Fatal(copy, err)
+			}
+			old := sorted.Result.QueryIdentity
+			if _, err := manager.ClearLargeView(session.ID, 1); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := manager.ReadLargeViewDisplayWindow(ctx, old, 0, 1); !errors.Is(err, ErrQueryIdentity) {
+				t.Fatal("old display accepted", err)
+			}
+			if _, err := manager.ReadLargeDisplayWindow(ctx, session.ID, 2, 0, 1); !errors.Is(err, ErrIndexGeneration) {
+				t.Fatal("wrong generation accepted", err)
+			}
+			if _, err := manager.Close(session.ID, true); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
 }
 
 func TestLongCSVCompleteQueryValuesBeyondTransportBudget(t *testing.T) {

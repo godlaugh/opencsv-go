@@ -88,14 +88,15 @@ not bypass path identity, size or modification checks before/after preparation.
 ### Adaptive Workbook Preview Rows
 
 Worksheet preparation still publishes its actual prepared prefix (up to 160 rows).
-The row-store preview independently reduces the number of whole rows when the
-ordinary window or 256 KiB document-JSON budget would be exceeded. It preserves
-complete cell values, estimated column count and the published index; omitted
+The row-store preview independently bounds displayed cell prefixes and reduces
+the number of returned rows to fit the 256 KiB document-JSON budget. It preserves
+complete stored values, estimated column count and the published index; omitted
 preview rows remain readable and are included in subsequent queries. `RowsScanned`
 reports the delivered preview length, not a false reduction of indexed rows.
 Header-bearing previews keep a data row when one was requested and is available.
-An individual row that cannot fit still needs the pending long-value workflow;
-it is not silently truncated or replaced by a header-only success.
+Oversized cells carry explicit fragment coordinates and an ellipsis. Full source
+headers remain separate from displayed labels, and query/copy reads never consume
+these fragments. The display contract below does not certify parsing memory.
 
 ## Jobs and Views
 
@@ -328,10 +329,9 @@ changes, cancellation, stale sources and reader retirement are checked before
 publication. Direct UTF-8 CSV currently reads one complete source record first,
 then excerpts it; this path does not yet provide record-size-independent memory.
 Far offsets scan the preceding portion of the selected value, without retaining
-it. This API is a long-value prerequisite, not a completed long-record workflow:
-the initial preview, grid cache and long-record resource behavior still need
-coordinated work. Fragment transport does not imply record-size-independent
-parsing or a completed grid display path.
+it. Grid search matches beyond the displayed prefix also use this API, without
+clearing the current view. Fragment transport does not imply record-size-independent
+parsing or completion of the long-record resource matrix.
 
 ### Selected-Cell Copy Transport
 
@@ -369,10 +369,10 @@ supersession are checked before handing off values. Rejections do not substitute
 cached values or an empty payload; permission failures cancel pending reads and
 report failure without retrying a stale write. The plain-text compatibility path
 also waits for complete values. Small-file native copy remains synchronous.
-This does not enable truncated grid values, complete long-record support or
-certify real system clipboard behavior; that still requires authorized desktop
-acceptance. Any future header display fragments must likewise not replace full
-header values in copy payloads.
+This does not certify real system clipboard behavior; that still requires
+authorized desktop acceptance. When displayed headers are shortened, `header:true`
+on the same endpoint reads the original source header under the current view's
+identity and copy budget. It cannot substitute the shortened label.
 
 ### Long-Record Query Reads
 
@@ -392,9 +392,34 @@ budgets. No display fragments are used as filter or sort keys.
 Working memory is O(largest record plus the normal bounded batch), not constant
 with respect to record size. Standard parsing and row-store decoding still
 materialize that record; this checkpoint does not prove arbitrary giant-field
-resource safety. Long records in the initial preview and grid still require a
-bounded display representation. These are remaining phase-1/resource checks,
-not permission to mark the overall long-record workflow or LQ/LQP gates passed.
+resource safety. The following display path is functional evidence, not permission
+to mark the overall long-record workflow or LQ/LQP gates passed.
+
+### Bounded Display Values
+
+Initial CSV/normalized-CSV/XLSX previews and `display:true` source/view windows
+project complete records into display-only prefixes. Each cell keeps at most
+4,096 UTF-8 bytes, reduced for wide rows to a shared 16 KiB row prefix allowance;
+boundaries preserve whole UTF-8 runes. Shortened values append `...` and expose
+`previewTruncated` or `truncatedCells` coordinates relative to the returned rows.
+JSON escaping and fragment metadata count toward the response allowance. Display
+pages may contain fewer rows than requested; source/view total counts and row
+coordinates remain authoritative. The ordinary full-value window path is unchanged.
+
+Preview document JSON remains <=256 KiB, grid responses <=4 MiB. Full source
+headers are server-only and used to compile predicates; shortened browser labels
+use positional column aliases in Builder expressions. Original header/value copy
+uses the bounded complete-value endpoint. Selected-value quick filters fetch a
+complete value before submitting it; they still have the existing copy/request
+input budgets, so oversized selected-value query references remain follow-up work.
+Automatic find and Builder seeds never silently use a shortened display prefix.
+User-entered searches/filters and all sort keys are evaluated against full values.
+
+Source/window epochs, view pins, cancellation and late-response rejection are
+shared with existing reads. Display projection does not stream fields: one full
+record is still materialized. Arbitrary-width rows whose column metadata alone
+cannot fit, giant-field memory, full fragment inspection/navigation, and the full
+ordinary-UI/resource matrix remain unaccepted.
 
 ### Filter Map Slice
 

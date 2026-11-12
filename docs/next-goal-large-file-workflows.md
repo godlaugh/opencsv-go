@@ -14,8 +14,9 @@ full-result correctness tests. The ordinary open dialog now offers automatic or
 explicit CSV encoding for paths, multipart and range uploads. Large CSV sessions
 warn on uncertain detection and can re-read the same source with another encoding
 or return to automatic detection, advancing generation and retiring old queries.
-Long records in the initial preview/grid and the complete format/performance/
-resource matrix remain pending. Backend indexing/decoding no longer imposes the
+Long records now have bounded initial previews and opt-in grid display windows;
+the complete format/performance/resource matrix remains pending.
+Backend indexing/decoding no longer imposes the
 old default 1 MiB record cap. Full-value source and mapped queries consume an
 oversized record individually without increasing browser transport budgets.
 UTF-8/UTF-16 fields over 5 MiB and a 256-column XLSX row over 4 MiB now have
@@ -23,8 +24,8 @@ search/filter/sort/copy correctness coverage. Working memory still depends on
 the largest individual record; this is not record-size-independent memory or
 formal resource acceptance.
 A generation-aware bounded cell-fragment API now serves whole-source search
-previews. It avoids whole-row transport but does not complete the initial
-long-record preview or long-value grid workflow.
+previews. Grid matches beyond a displayed prefix also use this fragment path.
+Complete UI and resource acceptance remain pending.
 Copy commands now fetch only selected source columns through a current-view-bound
 endpoint, rather than trusting cached display values or transferring whole rows.
 Normalized CSV/XLSX storage skips unselected fields; a real 256-column XLSX row
@@ -32,13 +33,13 @@ larger than the whole-row window budget now permits complete small selections.
 Original copy limits, source protection and late-response rejection remain.
 Native copy events now use that same complete-value transport, with gesture-time
 promise-backed writes and rejection of superseded, changed or oversized payloads.
-This is a long-value prerequisite: initial long-record preview, bounded grid
-display and the complete long-record/resource matrix remain pending; real system clipboard behavior
+Initial long-record previews and bounded grid display are implemented. The complete
+long-record/resource matrix remains pending; real system clipboard behavior
 awaits authorized desktop acceptance. No long-record or formal LQ/LQP acceptance
 is implied.
 All five ordering modes are now selectable in the column menu, including stable
-multi-key and saved-view composition. Workbook previews adapt their whole-row
-count to the existing response budget; individual oversized rows remain pending.
+multi-key and saved-view composition. Workbook previews adapt displayed row counts
+and cell prefixes to the existing response budget, including oversized rows.
 Actual C10 three-key sorting now completes with a bounded 128 MiB native buffer.
 The sequential-source/native-position-map search strategy is integrated into the
 production parser, matcher, sorted-view lifecycle and UI. A real first 1,024-row

@@ -14,12 +14,19 @@ func (server *Server) handleLargeCopyWindow(w http.ResponseWriter, r *http.Reque
 		Count    int   `json:"count"`
 		Columns  []int `json:"columns"`
 		MaxBytes int64 `json:"maxBytes"`
+		Header   bool  `json:"header"`
 	}
 	if err := readJSON(r, &request); err != nil {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	window, err := server.documents.ReadLargeCopyWindow(r.Context(), request.QueryIdentity, request.Start, request.Count, request.Columns, request.MaxBytes)
+	var window docstore.LargeCopyWindow
+	var err error
+	if request.Header {
+		window, err = server.documents.ReadLargeCopyHeader(r.Context(), request.QueryIdentity, request.Columns, request.MaxBytes)
+	} else {
+		window, err = server.documents.ReadLargeCopyWindow(r.Context(), request.QueryIdentity, request.Start, request.Count, request.Columns, request.MaxBytes)
+	}
 	if err != nil {
 		writeError(w, requestContextStatus(err, http.StatusBadRequest), err)
 		return

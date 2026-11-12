@@ -12,7 +12,7 @@ import (
 	"testing"
 )
 
-func TestRowStorePreviewAdaptsRowsWithoutTruncatingValues(t *testing.T) {
+func TestRowStorePreviewBoundsDisplayWithoutChangingStoredValues(t *testing.T) {
 	for _, value := range []string{strings.Repeat("x", 2400), strings.Repeat("<&>\x00\u2028", 800), strings.Repeat("y", 64<<10)} {
 		store, err := NewRowStore(t.TempDir())
 		if err != nil {
@@ -42,8 +42,9 @@ func TestRowStorePreviewAdaptsRowsWithoutTruncatingValues(t *testing.T) {
 				t.Fatal(len(encoded), err)
 			}
 			for row := 1; row < len(doc.Preview); row++ {
-				if !reflect.DeepEqual(doc.Preview[row], []string{fmt.Sprint(row), value}) {
-					t.Fatal("preview changed a cell", row)
+				shown := doc.Preview[row][1]
+				if doc.Preview[row][0] != fmt.Sprint(row) || !(shown == value || (strings.HasSuffix(shown, "...") && strings.HasPrefix(value, strings.TrimSuffix(shown, "...")) && len(doc.PreviewTruncated) > 0)) {
+					t.Fatal("invalid display fragment", row)
 				}
 			}
 			last, err := store.Window(ctx, index, 200, 1)
@@ -75,8 +76,9 @@ func TestRowStorePreviewDoesNotHideOversizedFirstDataRow(t *testing.T) {
 		t.Fatal(err)
 	}
 	header := true
-	if _, err := store.Preview(ctx, "oversized.xlsx", OpenOptions{HasHeader: &header}); !errors.Is(err, ErrProgressivePreviewLimit) {
-		t.Fatal("oversized data row was replaced by a header-only preview", err)
+	doc, err := store.Preview(ctx, "oversized.xlsx", OpenOptions{HasHeader: &header})
+	if err != nil || len(doc.Preview) != 3 || doc.Preview[1][1] != strings.Repeat("x", 4096)+"..." || len(doc.PreviewTruncated) != 1 {
+		t.Fatal("oversized data row was not shown as a fragment", err)
 	}
 }
 

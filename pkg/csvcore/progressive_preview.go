@@ -53,7 +53,7 @@ func ReadProgressivePreview(ctx context.Context, source io.ReaderAt, path string
 	boundary := errors.New("preview boundary reached")
 	index, err := BuildProgressiveIndex(ctx, io.NopCloser(io.NewSectionReader(input, 0, size)), metadata,
 		ProgressiveIndexOptions{MaxRows: previewRows, PublishBytes: 1}, func(index ProgressiveIndex) error {
-			if index.IndexedBytes >= DefaultSampleBytes && !index.Complete {
+			if index.IndexedBytes >= DefaultSampleBytes && index.Rows >= 2 && !index.Complete {
 				return boundary
 			}
 			return nil
@@ -61,11 +61,15 @@ func ReadProgressivePreview(ctx context.Context, source io.ReaderAt, path string
 	if err != nil && !errors.Is(err, boundary) {
 		return Document{}, index, err
 	}
-	window, err := ReadProgressiveWindow(ctx, source, metadata, index, 0, previewRows)
+	window, headers, err := ReadProgressiveDisplayRows(ctx, source, metadata, index, DisplayRowRange(index, 0, previewRows), MaxProgressivePreviewJSONBytes-(16<<10))
 	if err != nil {
 		return Document{}, index, err
 	}
+	if options.HasHeader == nil && len(window.Rows) >= 2 && len(window.TruncatedCells) > 0 {
+		metadata.Dialect.HasHeader = window.DetectedHeader
+	}
 	doc := Document{Metadata: metadata, Preview: window.Rows, RowsScanned: len(window.Rows),
+		PreviewTruncated: window.TruncatedCells, QueryHeaders: headers,
 		RowIndex: RowIndex{Path: path, SizeBytes: size, Rows: index.Rows, Complete: index.Complete}}
 	encoded, err := json.Marshal(doc)
 	if err != nil {

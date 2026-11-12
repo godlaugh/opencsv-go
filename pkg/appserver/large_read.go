@@ -23,14 +23,16 @@ type browserRowIndex struct {
 
 // Keep core/CLI serialization unchanged while never transporting offset arrays.
 type browserDocument struct {
-	Metadata    csvcore.FileMetadata `json:"metadata"`
-	Preview     [][]string           `json:"preview"`
-	RowsScanned int                  `json:"rowsScanned"`
-	RowIndex    browserRowIndex      `json:"rowIndex"`
+	Metadata         csvcore.FileMetadata  `json:"metadata"`
+	Preview          [][]string            `json:"preview"`
+	RowsScanned      int                   `json:"rowsScanned"`
+	RowIndex         browserRowIndex       `json:"rowIndex"`
+	PreviewTruncated []csvcore.DisplayCell `json:"previewTruncated,omitempty"`
 }
 
 func documentForBrowser(doc csvcore.Document) browserDocument {
 	return browserDocument{Metadata: doc.Metadata, Preview: doc.Preview, RowsScanned: doc.RowsScanned,
+		PreviewTruncated: doc.PreviewTruncated,
 		RowIndex: browserRowIndex{Path: doc.RowIndex.Path, SizeBytes: doc.RowIndex.SizeBytes,
 			Rows: doc.RowIndex.Rows, Complete: doc.RowIndex.Complete}}
 }
@@ -205,13 +207,17 @@ func (server *Server) handleLargeWindow(w http.ResponseWriter, r *http.Request, 
 		writeError(w, http.StatusBadRequest, errors.New("a positive index generation is required"))
 		return
 	}
-	window, err := server.documents.ReadLargeWindow(r.Context(), id, generation, start, count)
+	read := server.documents.ReadLargeWindow
+	if r.URL.Query().Get("display") == "true" {
+		read = server.documents.ReadLargeDisplayWindow
+	}
+	window, err := read(r.Context(), id, generation, start, count)
 	if err != nil {
 		writeError(w, requestContextStatus(err, http.StatusBadRequest), err)
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, http.StatusOK, window)
+	_ = writeJSONDelivery(w, r, window, 4<<20)
 }
 
 func largeReadErrorCode(err error) string {
