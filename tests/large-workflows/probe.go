@@ -12,6 +12,7 @@ import (
 	"runtime"
 	"syscall"
 
+	"github.com/opencsv/opencsv/internal/appruntime"
 	"github.com/opencsv/opencsv/internal/workflowprobe"
 	"github.com/opencsv/opencsv/pkg/queryview"
 )
@@ -46,11 +47,16 @@ func main() {
 	workbookOutput := flag.String("workbook-output", "", "new workload workbook path; refuses overwrite")
 	wait := flag.Bool("wait", false, "wait for sampler handshakes")
 	flag.Parse()
+	applicationRuntime := *workbookPath != "" || *documentSort != "" || *documentCSV != ""
+	if applicationRuntime {
+		appruntime.Configure()
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	input := bufio.NewReader(os.Stdin)
 	if *wait {
-		emit(map[string]any{"phase": "ready", "pid": os.Getpid(), "go": runtime.Version()})
+		emit(map[string]any{"phase": "ready", "pid": os.Getpid(), "go": runtime.Version(),
+			"applicationRuntime": applicationRuntime, "runtimeSettings": appruntime.Snapshot()})
 		if _, err := input.ReadString('\n'); err != nil {
 			fail(err)
 		}
@@ -125,6 +131,8 @@ func main() {
 		fail(err)
 	}
 	result["phase"] = "complete"
+	result["applicationRuntime"] = applicationRuntime
+	result["runtimeSettings"] = appruntime.Snapshot()
 	emit(result)
 	if *wait {
 		_, _ = input.ReadString('\n')

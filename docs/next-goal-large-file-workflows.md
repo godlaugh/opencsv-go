@@ -39,8 +39,22 @@ Nine fresh backend workloads pass complete result checks: previews 2.501-2.566 s
 actions after preview 10.664-10.985 s, peak process RSS at most 130.813 MiB.
 Total backend open/preparation falls from 15.360 to 13.189 s; no parser dependency
 changed. Full Go regression, focused race checks and seven headless XLSX workflows
-pass. These are not formal acceptance. X250 tail search is still over its 10 s
-target at 10.860 s; earlier XM failures and the remaining matrix are not cleared.
+pass. These handoff-only measurements are historical, not formal acceptance.
+The following runtime checkpoint uses a server-only default GOGC of 400, respects
+explicit environment settings and imposes no fixed Go memory limit. Twenty-three
+fresh XLSX backend runs pass result oracles. XS total open/preparation is now
+11.847 s; X1 tail search/three-key sorting take 52.189/52.595 s. XM's three sheets
+take 25.963-27.550 s for tail search and 26.196-28.180 s for three-key sorting.
+X250 tail repeats are 9.958/10.110/9.935 s and filters 9.983/10.065/10.276 s:
+the 10 s targets still fail, including absent/many searches at 10.003/10.021 s.
+The final-default C10 run sorts in 171.740 s and checks all 50 million rows/cells;
+sorted tail/absent searches take 26.775/26.677 s. Peak process RSS is 757.313 MiB.
+Full Go regression, focused race checks and 69 background browser tests pass.
+Actual headless 1 GB reading uses server/renderer increases of 17.063/143.203 MiB;
+this is telemetry calibration, not formal performance acceptance. Two XLSX RSS
+runs have sampling gaps above 100 ms and cannot certify continuous memory gates.
+The ledger retains unsuccessful tuning, all timing boundaries and earlier
+failures. All LQ/LQP gates and the remaining browser/resource matrix are pending.
 Engine decision: after isolated C1/precision/spill/cancellation measurements,
 the user authorized internal DuckDB integration on 2026-11-11. See the verification
 ledger for timings, resource tradeoffs and still-pending product acceptance.

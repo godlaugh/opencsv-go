@@ -5,7 +5,7 @@ import {
 } from './large-read-perf-helpers.mjs';
 
 // This project only calibrates instrumentation. It never satisfies LP/AP gates.
-test.use({ serverLaunch: diagnosticsLaunch, headless: true, permissions: [], trace: 'off' });
+test.use({ serverLaunch: { ...diagnosticsLaunch, env: { GOGC: '', GOMEMLIMIT: '' } }, headless: true, permissions: [], trace: 'off' });
 test.beforeEach(async ({ server }) => { await server.restart(); });
 test.afterEach(async ({ page, request }) => { await closeTestDocuments(page, request); });
 
@@ -31,6 +31,12 @@ for (const [sampleShape, windowCount] of [[shape, 10], [referenceFixtures[1], 10
     expect(memory.maxIntervalMs).toBeLessThanOrEqual(100);
     expect(memory.maxSampleDurationMs).toBeLessThanOrEqual(100);
     expect(memory.peakGoHeapBytes).toBeGreaterThan(0);
+    for (const { go } of memory.heapSamples) {
+      expect(go.runtime).toEqual({ gcPercent: 400, memoryLimitBytes: '9223372036854775807' });
+      expect(go.goManagedBytes).toBe(go.sysBytes - go.heapReleasedBytes);
+    }
+    expect(memory.serverIncreaseBytes).toBeLessThanOrEqual(512 * 1024 ** 2);
+    expect(memory.rendererIncreaseBytes).toBeLessThanOrEqual(256 * 1024 ** 2);
     expect(workload.counts).toHaveLength(windowCount);
     expect(workload.maxCachedRows).toBeLessThanOrEqual(4096);
     expect(workload.transport.some(item => item.route === '/api/open')).toBe(true);

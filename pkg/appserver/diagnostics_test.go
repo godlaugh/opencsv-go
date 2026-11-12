@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/opencsv/opencsv/internal/appruntime"
 )
 
 func TestMemoryDiagnosticsAreOptInAndReadOnly(t *testing.T) {
@@ -25,6 +27,9 @@ func TestMemoryDiagnosticsAreOptInAndReadOnly(t *testing.T) {
 	}
 	if stats.HeapAllocBytes == 0 || stats.HeapInuseBytes < stats.HeapAllocBytes || stats.HeapSysBytes < stats.HeapInuseBytes || stats.SysBytes < stats.HeapSysBytes || stats.Goroutines < 1 {
 		t.Fatalf("invalid memory counters: %+v", stats)
+	}
+	if stats.HeapReleasedBytes > stats.HeapSysBytes || stats.GoManagedBytes != stats.SysBytes-stats.HeapReleasedBytes || stats.Runtime != appruntime.Snapshot() {
+		t.Fatalf("invalid runtime accounting: %+v", stats)
 	}
 	if response.Header().Get("Cache-Control") != "no-store" || response.Body.Len() > 4096 {
 		t.Fatal("diagnostics must be uncached and compact")

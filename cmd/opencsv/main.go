@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/opencsv/opencsv/internal/appruntime"
 	"github.com/opencsv/opencsv/pkg/appserver"
 	"github.com/opencsv/opencsv/pkg/csvcore"
 	"github.com/opencsv/opencsv/pkg/csvdiff"
@@ -923,6 +924,7 @@ func serve(args []string) error {
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
+	appruntime.Configure()
 	if *diagnostics {
 		return appserver.ListenAndServeWithDiagnostics(*addr, *webDir)
 	}

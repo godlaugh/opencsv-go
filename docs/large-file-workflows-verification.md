@@ -2544,6 +2544,175 @@ real-server/small-tab/renderer memory, all-sheet composition or 60 Hz evidence.
 All LQ/LQP acceptance gates remain pending. The bounded handoff is implemented;
 the full fast CSV/XLSX workflow goal is not complete.
 
+## Application GC Policy And Workflow Recheck
+
+The server entry point now uses GOGC 400 unless the user explicitly supplies
+`GOGC`. Embedded document managers and other CLI commands retain Go's own
+defaults. No fixed Go memory limit, input cap, parser dependency, fixture or
+acceptance threshold is introduced. `GOMEMLIMIT` remains entirely user/runtime
+controlled. Opt-in diagnostics and ordinary-document probes report actual
+settings; the source fingerprint now includes the entry point and runtime policy.
+
+### Investigation And Rejected Settings
+
+The separate `x250-handoff-profile-1.json` run on the handoff baseline sampled
+about 4.56 GB of allocations. `encoding/xml` Token, including rawToken, accounted
+for about 83.7% cumulatively. Darwin syscall samples dominate parts of the CPU profile,
+so those samples alone do not establish the wall-time bottleneck. Profiled times
+are not natural performance evidence. Artifacts include `x250-handoff.cpu`
+and its `.allocs` companion under
+`.cache/large-workflows/`; no replacement decoder was adopted.
+
+Bounded environment-only comparisons preceded the retained policy:
+
+| Artifact | Runtime Override | X250 Tail s | Peak RSS MiB |
+| --- | --- | --- | --- |
+| `x250-gc200-search-tail-1.json` | GOGC 200 | 10.048 | 43.266 |
+| `x250-gc400-limit256-tail-1.json` | GOGC 400, GOMEMLIMIT 256 MiB | 9.792 | 58.563 |
+
+The matching `c10-gc400-limit256-sort3-1.json` experiment sorted in 164.305 s,
+verified all 50 million rows/cells and sampled 718.953 MiB RSS. Its imposed
+256 MiB Go limit is **not** the retained application default. Go's
+[GC guide](https://go.dev/doc/gc-guide) distinguishes its soft, Go-managed limit
+from native/process memory and cautions against fixed limits for uncontrolled
+CLI/desktop inputs. This application leaves that decision to its environment.
+
+Eight later fresh `x250-gc800-{action}-{run}.json` comparisons explicitly used
+GOGC 800 with no imposed limit. Tail searches took 10.453/10.397/10.470 s;
+filters took 10.401/10.465/10.534 s; absent/many searches took 10.472/10.473 s.
+Peak process RSS ranged from 84.328 to 88.094 MiB. Correctness and cleanup passed,
+but these observations did not justify the extra memory or changing the default
+to 800. They are chronological comparisons, not proof of a causal regression.
+No further parameter sweep or unapproved native parser dependency is included.
+
+### Final-Policy XLSX Matrix
+
+Artifacts: `.cache/large-workflows/{x250,xs,x1,xm}-runtime400-{action}-sheet{index}-{run}.json`.
+All 23 runs use the unchanged frozen workbook and independent operation oracle,
+a fresh process/manager, and an action submitted immediately after preview.
+Pending preparation is inside action time. Runs are serial, unprofiled and have
+no competing tests/builds or source edits. Source hashes warm the filesystem and
+are outside timing; these are not cold-filesystem or browser-input trials.
+All 130 recorded implementation hashes match the final code in this checkpoint;
+startup and completion report GC 400 and soft limit `9223372036854775807`.
+
+| X250 Action/Run | Preview s | Action After Preview s | Peak Process RSS MiB |
+| --- | --- | --- | --- |
+| open/1 | 0.303 | 9.970 | 52.797 |
+| search-prefix/1 | 0.298 | 9.946 | 57.078 |
+| search-tail/1 | 0.302 | 9.958 | 57.594 |
+| search-absent/1 | 0.298 | **10.003188** | 57.359 |
+| search-many/1 | 0.302 | **10.020737** | 55.563 |
+| filter/1 | 0.303 | 9.983 | 55.453 |
+| sort1/1 | 0.298 | 10.120 | 112.391 |
+| sort3/1 | 0.300 | 10.139 | 128.250 |
+| search-tail/2 | 0.303 | **10.109904** | 57.797 |
+| filter/2 | 0.299 | **10.065362** | 55.484 |
+| search-tail/3 | 0.299 | 9.935 | 57.500 |
+| filter/3 | 0.298 | **10.275654** | 57.938 |
+
+The bold search/filter results exceed 10 seconds; rounding must not turn them
+into passes. Sort has a separate 15-second target, not this 10-second target.
+Prefix/many first matches arrive in 12.334/11.419 ms, while complete many-match
+count is 49,998. Open checks all 250,001 rows, filters all 2,500 rows, and sorts
+all 250,000 data rows, including every cell and source coordinate. Search checks
+every public match, highlight and terminal page, not just its reported count.
+
+| Fixture/Sheet | Action | Preview s | Action After Preview s | Peak Process RSS MiB |
+| --- | --- | --- | --- | --- |
+| XS/SharedStrings | open | 2.381 | 9.466 | 54.500 |
+| XS/SharedStrings | search-tail | 2.386 | 9.453 | 55.688 |
+| XS/SharedStrings | sort3 | 2.460 | 9.694 | 154.672 |
+| X1/Data | search-tail | 1.174 | 52.189 | 75.453 |
+| X1/Data | sort3 | 1.177 | 52.595 | 267.516 |
+| XM/North | search-tail | 1.758 | 25.963 | 69.359 |
+| XM/North | sort3 | 1.791 | 26.196 | 194.672 |
+| XM/Central | search-tail | 1.760 | 27.550 | 70.453 |
+| XM/Central | sort3 | 1.814 | 27.863 | 194.688 |
+| XM/South | search-tail | 2.024 | 26.344 | 69.547 |
+| XM/South | sort3 | 1.774 | 28.180 | 194.609 |
+
+XS total open/preparation is 11.847 s versus handoff-only 13.189 s and the earlier
+15.360 s. X1 sorts and verifies all 1 million x 32 cells; each XM sheet sorts and
+verifies all 500,000 x 32 cells; XS verifies every open/sorted cell. Oracle work is
+outside action timing. The 200 seeded 160-row window P95 is at most 1.522 ms
+across these open/filter/sort runs. Earlier threshold failures remain in the
+ledger; one successful backend trial per larger sheet does not accept its gate.
+
+The samplers exit successfully and after-close owned file/logical/allocated/spill
+counts are zero in all 23 runs; all empty run roots are removed. Sampled scratch
+peaks are 694,614,695 logical / 700,841,984 allocated bytes, including up to
+71,663,616 bytes of native spill on X1 sorting. However, X250 filter/3 has an RSS
+gap of 148.895 ms and XM Central tail/1 a gap of 172.784 ms. They **cannot certify
+the <=100 ms continuous-memory sampling gate**, regardless of the runner's
+`valid` field. Maximum scratch gap is 521.549 ms. All sampled peaks are lower
+bounds; neither missing peaks nor formal resource passes may be inferred.
+
+### Final-Policy C10 Recheck
+
+Artifact: `.cache/large-workflows/c10-runtime400-sort3-search-1.json`.
+This fresh, unprofiled production-manager run has the same 130 final source hashes
+and GC 400/no imposed soft limit as the XLSX matrix. The frozen 11,307,744,299-byte
+C10 source hash is unchanged before and after the run.
+
+- Preview: 21 ms; index completion: 29.807 s.
+- Three-key sort submitted after preview: 171.740 s, including preparation
+  113.360 s and ordering/map publication 58.380 s. This is below 180 s numerically,
+  but slower than the separate 256 MiB-limit comparison; both remain recorded.
+- Complete 50 million x 16 cell/source-coordinate oracle: 217.059 s outside
+  action timing. Ordered ID SHA-256 remains
+  `3608e5dc826918a47989c955281ae8170c7b9e85c1a81500e9830dc41d329bc7`.
+- Sorted ID tail/absent searches: 26.775/26.677 s, exactly 1/0 matches. Public
+  pages, highlights and terminal empty pages are checked. This run does not
+  repeat default all-column text or many-match searches from the previous matrix.
+- 200 x 160-row windows: P95 20.822 ms, max 24.358 ms; identical-query reuse
+  0.584 ms. Peak process RSS 757.313 MiB, increase 739.797 MiB; max gap 97.126 ms.
+- Sampled scratch: 8,749,188,104 logical / 8,800,649,216 allocated bytes,
+  including 8,349,188,096 spill bytes; max sampling gap 327.419 ms. After close
+  all owned counts are zero and the run root is removed.
+
+These are natural backend diagnostics, not three formal browser/server/renderer
+trials. Actual small-tab coexistence, browser file transport, complete operation
+matrix and real 60 Hz evidence remain necessary; the result is `acceptance:false`.
+
+### Regression And Headless Memory
+
+Full `go test -p 1 ./... -count=1` passed. Focused runtime/diagnostics race tests
+passed (7.587/2.045 s), as did entry-point/runtime/server/probe vet. After adding
+completion runtime metadata, runtime/probe tests passed again (0.563/4.918 s).
+Runtime subprocess tests verify defaults, explicit GC/soft-limit settings,
+`off`, Go's invalid-GOGC fallback, idempotence and exact JSON integer encoding.
+Diagnostics tests retain default-off, read-only, no-session and compact-response
+checks. The existing Darwin `LC_DYSYMTAB` linker warning remains.
+
+69 headless browser tests passed in 376.5 s, with no skips/failures/flakes among
+the selected tests. Projects: workflows, large-read, large-read-telemetry,
+large-filter, large-sort, saved-views, sort-modes, search-scope and encoded-csv.
+`@desktop` tests were explicitly excluded, so this does not claim their coverage.
+Artifacts are `.cache/alpha/runtime-gc400-1-ui-results*`; the narrow Chinese XLSX
+sort menu and desktop dark XLSX filter screenshots were inspected. No UI code
+changed. Coverage includes five natural 1 GB open/cancel/close cycles, small-file
+Alpha regressions, existing XLSX composition tests and encoded CSV workflows.
+
+The actual `serve` process, not a standalone manager, confirms GC 400 and the
+unchanged default soft limit during both telemetry workloads. No forced GC is
+used. The 1 GB workload coexists with an editable small tab and verifies all
+fields/source coordinates in 100 nonadjacent windows:
+
+| Headless Workload | Server Peak/Increase MiB | Renderer Peak/Increase MiB | Go Heap Peak MiB | Max RSS Gap ms | Cached Rows |
+| --- | --- | --- | --- | --- | --- |
+| telemetry-smoke | 35.656 / 15.000 | 216.703 / 77.219 | 15.441 | 35.151 | 1,760 |
+| 1 GB | 38.109 / 17.063 | 282.094 / 143.203 | 15.108 | 35.374 | 4,096 |
+
+Artifacts are `.cache/alpha/runtime-gc400-1-telemetry-{telemetry-smoke,1gb}.json`.
+Assertions retain server increase <=512 MiB, renderer increase <=256 MiB,
+cache <=4,096 and RSS gaps <=100 ms. These measurements calibrate background
+instrumentation only; they are not formal LP/AP/LQP performance acceptance.
+
+All LQ/LQP gates remain pending. X250's search/filter target still fails, and the
+remaining long-record, encoding-override, full-operation/browser, lifecycle and
+formal repeated resource/display matrix must still be completed.
+
 ## Environment and Pending Acceptance
 
 Only generated data and ignored `.cache/large-workflows/` artifacts were used.

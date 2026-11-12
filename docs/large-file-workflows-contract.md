@@ -188,6 +188,28 @@ LQP-07 process RSS budget (idle + 1 GiB), the reading-only 512 MiB budget, or th
 LQP-04 180-second C10 target. Exact result, real RSS and disk-spill measurements
 remain necessary; a memory-limit setting alone does not certify any of them.
 
+### Application Runtime Policy
+
+The `serve` entry point configures `GOGC=400` when the environment variable is
+unset or empty. Explicit settings, including `off`, take priority; parsing and
+invalid-value behavior remain Go runtime responsibilities. This policy is not a
+package initializer and does not change embedded document managers or unrelated
+CLI commands. Ordinary-document workflow probes apply the same startup policy
+and record its actual values; isolated engine/parser probes do not apply it.
+
+No fixed `GOMEMLIMIT` is imposed. Explicit user settings are preserved. The Go
+soft limit excludes native allocations and is not a process RSS or input-size
+cap. Increasing GOGC trades memory for collection overhead, not a guaranteed
+wall-time improvement; Go's [GC guide](https://go.dev/doc/gc-guide) also cautions
+against baking a memory limit into CLI/desktop programs with unknown inputs.
+The existing RSS, cache and scratch acceptance budgets remain unchanged.
+
+Opt-in `/api/debug/memory` diagnostics expose actual GC/soft-limit settings,
+released heap bytes and `Sys - HeapReleased` Go-managed bytes without forcing GC.
+The soft limit is encoded as a decimal string to preserve 64-bit precision in
+JSON. This endpoint remains disabled by default, read-only and uncached; neither
+these counters nor the native buffer setting substitute for process RSS sampling.
+
 ## Evidence and Compatibility
 
 Checkpoint 1 gathers baseline behavior, 1 GB sort/spill metrics and XLSX shared-string
