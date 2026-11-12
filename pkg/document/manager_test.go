@@ -658,6 +658,66 @@ func TestManagerOpenEditAndSaveXLSX(t *testing.T) {
 	}
 }
 
+func TestManagerWorkbookRegionSurvivesSaveAndRestore(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "region.xlsx")
+	data, err := xlsx.EncodeWorkbookSheets([]xlsx.WorkbookSheet{
+		{Name: "Summary", Records: [][]string{{"id", "value"}, {"0", "untouched"}}},
+		{Name: "Data", Records: [][]string{{"id", "value"}, {"1", "original"}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	manager := NewManager()
+	defer manager.CloseAll()
+	session, err := manager.OpenPath(path, SourceFile, "region.xlsx", csvcore.OpenOptions{SheetName: "Data", NumberFormatRegion: "ja-jp"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := manager.Edit(session.ID, 1, 1, "edited"); err != nil {
+		t.Fatal(err)
+	}
+	saved, err := manager.Save(session.ID, "", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(want string) {
+		t.Helper()
+		current, ok := manager.Snapshot(session.ID)
+		if !ok || current.Document.Metadata.Workbook == nil || current.Document.Metadata.Workbook.NumberFormatRegion != "ja-jp" ||
+			current.Document.Metadata.Workbook.SelectedSheetName != "Data" || current.Document.Metadata.Path != path {
+			t.Fatal(current)
+		}
+		window, err := manager.Window(session.ID, 1, 1)
+		if err != nil || len(window.Rows) != 1 || window.Rows[0][1] != want {
+			t.Fatal(window, err)
+		}
+	}
+	check("edited")
+	if _, err := manager.RestoreBackup(session.ID, saved.BackupPath); err != nil {
+		t.Fatal(err)
+	}
+	check("original")
+	if _, err := manager.Undo(session.ID); err != nil {
+		t.Fatal(err)
+	}
+	check("edited")
+	if _, err := manager.Redo(session.ID); err != nil {
+		t.Fatal(err)
+	}
+	check("original")
+	if _, err := manager.Save(session.ID, "", false); err != nil {
+		t.Fatal(err)
+	}
+	check("original")
+	summary, _, _, err := xlsx.DecodeFileWithOptions(path, xlsx.DecodeOptions{SheetName: "Summary"})
+	if err != nil || !reflect.DeepEqual(summary, [][]string{{"id", "value"}, {"0", "untouched"}}) {
+		t.Fatal(summary, err)
+	}
+}
+
 func TestManagerOpenSelectedXLSXSheetAndPreserveWorkbook(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "multi-sheet.xlsx")

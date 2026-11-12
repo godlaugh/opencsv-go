@@ -100,6 +100,7 @@ export function mountWorkbench(actions) {
   move(dataMenu, 'recentFilterSelect', 'diffButton');
   move(formatMenu, 'formatPresetSelect', 'saveFormatPresetButton', 'applyFormatPresetButton', 'formatRuleInput', 'saveFormatRuleButton');
   formatMenu.append(button('fileFormatButton', 'File format...', '文件格式...', () => toggleInspector(true), 'settings-2'));
+  formatMenu.append(button('workbookRegionButton', 'XLSX format region...', 'XLSX 格式地区...', () => actions.workbookRegion(), 'settings-2'));
   const topActions = node('div', 'top-actions');
   move(topActions, 'paletteButton');
   setIcon($('paletteButton'), 'list-filter', true);
@@ -191,7 +192,19 @@ export function mountWorkbench(actions) {
   }
   const encodingField = node('div', 'open-encoding-field');
   encodingField.append(encodingLabel, encoding);
-  dialog.append(dialogHeader, pathLabel, form, encodingField, browse);
+  const regionLabel = translated(node('label', ''), 'XLSX format region', 'XLSX 格式地区');
+  regionLabel.htmlFor = 'openWorkbookRegionSelect';
+  const region = node('select', '');
+  region.id = 'openWorkbookRegionSelect';
+  for (const [value, en, zh] of [['raw', 'Unspecified', '未指定'], ['zh-cn', 'China (mainland)', '中国大陆'],
+    ['zh-tw', 'Taiwan', '台湾'], ['ja-jp', 'Japan', '日本'], ['ko-kr', 'Korea', '韩国']]) {
+    const option = translated(node('option', ''), en, zh);
+    option.value = value;
+    region.append(option);
+  }
+  const regionField = node('div', 'open-encoding-field');
+  regionField.append(regionLabel, region);
+  dialog.append(dialogHeader, pathLabel, form, encodingField, regionField, browse);
   document.body.append(dialog);
   dialog.addEventListener('close', () => actions.closeOpen?.());
   dialog.addEventListener('click', event => { if (event.target === dialog) { const r = dialog.getBoundingClientRect(); if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) dialog.close(); } });
@@ -236,17 +249,22 @@ export function mountWorkbench(actions) {
 
   function openFileDialog(options = {}) {
     actions.openDialog?.(options);
-    translated(dialogTitle, options.reopen ? 'Reopen CSV' : 'Open File', options.reopen ? '重新读取 CSV' : '打开文件');
+    const workbook = options.reopen === 'workbook';
+    translated(dialogTitle, workbook ? 'Reopen XLSX' : options.reopen ? 'Reopen CSV' : 'Open File', workbook ? '重新读取 XLSX' : options.reopen ? '重新读取 CSV' : '打开文件');
     translated($('openButton'), options.reopen ? 'Reopen' : 'Open', options.reopen ? '重新读取' : '打开');
     $('pathInput').readOnly = Boolean(options.reopen);
     if (options.path !== undefined) $('pathInput').value = options.path;
     encoding.value = options.encodingName || 'auto';
     if (!encoding.value) encoding.value = 'utf-8';
+    region.value = options.numberFormatRegion || 'raw';
+    regionField.hidden = Boolean(options.reopen) && !workbook;
+    encodingField.hidden = workbook;
     browse.hidden = Boolean(options.reopen);
     localize(document.documentElement.lang || 'en');
     error.hidden = true;
     if (!dialog.open) dialog.showModal();
-    if (options.reopen) encoding.focus();
+    if (workbook) region.focus();
+    else if (options.reopen) encoding.focus();
     else { $('pathInput').focus(); $('pathInput').select(); }
   }
   function showFind(replace = false) {
@@ -302,7 +320,7 @@ export function mountWorkbench(actions) {
   error.hidden = true;
   dialog.append(error);
   $('pathInput').addEventListener('input', () => { error.hidden = true; actions.openPathChanged?.(); });
-  return { openFileDialog, openEncodingName: () => encoding.value, closeOpen: () => dialog.close(), showOpenError: message => { error.textContent = message; error.hidden = false; }, showFind, toggleInspector, localize, sync, syncScroll, setIcon };
+  return { openFileDialog, openEncodingName: () => encoding.value, openWorkbookRegion: () => region.value, closeOpen: () => dialog.close(), showOpenError: message => { error.textContent = message; error.hidden = false; }, showFind, toggleInspector, localize, sync, syncScroll, setIcon };
 }
 
 function $in(parent, id) { return parent.querySelector(`#${id}`); }

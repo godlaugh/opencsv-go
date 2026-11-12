@@ -140,3 +140,126 @@ func TestSemanticFixtureOrdinaryOpenAndWorksheetIsolation(t *testing.T) {
 		}
 	}
 }
+
+func TestSemanticFixtureWorkbookRegionReopen(t *testing.T) {
+	for _, large := range []bool{false, true} {
+		for _, epoch1904 := range []bool{false, true} {
+			for _, kind := range []document.SourceKind{document.SourceFile, document.SourceUpload} {
+				t.Run(fmt.Sprintf("large=%t/1904=%t/%s", large, epoch1904, kind), func(t *testing.T) {
+					path := filepath.Join(t.TempDir(), "region.xlsx")
+					if _, err := generateSemanticsUIFixture(path, large, epoch1904); err != nil {
+						t.Fatal(err)
+					}
+					before, err := os.ReadFile(path)
+					if err != nil {
+						t.Fatal(err)
+					}
+					manager := document.NewManager()
+					defer manager.CloseAll()
+					header := true
+					session, err := manager.OpenPath(path, kind, "region.xlsx", csvcore.OpenOptions{HasHeader: &header, NumberFormatRegion: "zh-cn"})
+					if err != nil {
+						t.Fatal(err)
+					}
+					id := session.ID
+					generation := func() uint64 {
+						if session.LargeRead != nil {
+							return session.LargeRead.Generation
+						}
+						return 0
+					}
+					check := func(region, value string) {
+						t.Helper()
+						if session.ID != id || session.Document.Metadata.Workbook.NumberFormatRegion != region {
+							t.Fatal(session)
+						}
+						if large {
+							waitFormulaIndex(t, manager, id, generation(), 24)
+						}
+						for start := 0; start < 321; start += 80 {
+							var rows [][]string
+							if large {
+								window, err := manager.ReadLargeWindow(context.Background(), id, generation(), start, min(80, 321-start))
+								if err != nil {
+									t.Fatal(err)
+								}
+								rows = window.Rows
+							} else {
+								window, err := manager.Window(id, start, min(80, 321-start))
+								if err != nil {
+									t.Fatal(err)
+								}
+								rows = window.Rows
+							}
+							if len(rows) != min(80, 321-start) {
+								t.Fatal("truncated", start)
+							}
+							for i, row := range rows {
+								want := expectedSemanticRow(start + i)
+								if start+i != 0 && start+i != 2 {
+									want[22] = value
+								}
+								padded := make([]string, len(want))
+								copy(padded, row)
+								if !reflect.DeepEqual(padded, want) {
+									t.Fatal(start+i, row, want)
+								}
+							}
+						}
+					}
+					check("zh-cn", "03:00:00")
+					for _, region := range []string{"ja-jp", "ko-kr", "zh-tw", "raw"} {
+						oldGeneration := generation()
+						session, err = manager.ReopenWorkbookRegionContext(context.Background(), id, oldGeneration, region)
+						if err != nil {
+							t.Fatal(err)
+						}
+						value, stored := "03:00:00", region
+						if region == "ja-jp" || region == "ko-kr" {
+							value = "1900-02-11"
+							if epoch1904 {
+								value = "1904-02-12"
+							}
+						}
+						if region == "raw" {
+							value, stored = "42.1250", ""
+						}
+						check(stored, value)
+						if _, err := manager.ReopenWorkbookRegionContext(context.Background(), id, generation(), "invalid"); err == nil {
+							t.Fatal("invalid accepted")
+						}
+						ctx, cancel := context.WithCancel(context.Background())
+						cancel()
+						if _, err := manager.ReopenWorkbookRegionContext(ctx, id, generation(), "zh-cn"); err == nil {
+							t.Fatal("cancelled accepted")
+						}
+						if large {
+							if generation() != oldGeneration+1 {
+								t.Fatal("wrong generation")
+							}
+							session, err = manager.RetryIndexContext(context.Background(), id, generation())
+						} else {
+							session, err = manager.Refresh(id, false)
+						}
+						if err != nil {
+							t.Fatal(err)
+						}
+						check(stored, value)
+					}
+					if !large {
+						if err := manager.Edit(id, 1, 0, "changed"); err != nil {
+							t.Fatal(err)
+						}
+						if _, err := manager.ReopenWorkbookRegionContext(context.Background(), id, 0, "zh-cn"); err == nil {
+							t.Fatal("discarded dirty workbook")
+						}
+					}
+					after, err := os.ReadFile(path)
+					if err != nil || sha256.Sum256(before) != sha256.Sum256(after) {
+						t.Fatal("source changed", err)
+					}
+				})
+			}
+		}
+	}
+}

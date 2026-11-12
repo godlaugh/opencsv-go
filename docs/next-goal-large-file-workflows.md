@@ -23,18 +23,20 @@ coverage, including sparse coordinates, rich strings, nested date/numeric
 predicates, 0%/100% replacement and retained stable sorting. This closes that
 specific parity gap. Explicit custom number-format sections now also have
 month-only, elapsed-quantity and conditional-format query coverage. Remaining
-format work: 23 locale-invariant regional builtin IDs now produce canonical
-dates/times, with both-epoch and small/large query coverage. Six ambiguous IDs
-retain exact numbers and report selected-sheet partial/final counts. A file-level
-region selector has been proposed to resolve those IDs explicitly; the choice
-and implementation are still open. This does not close FC-04 or LQ-07.
+format work now has functional checkpoint coverage: 23 locale-invariant regional
+builtin IDs produce canonical dates/times, while six ambiguous IDs retain exact
+numbers by default. An explicit file-level region option resolves those six IDs
+across path/multipart/range opens, retry/refresh and worksheet changes. Both epochs,
+small/large query values, source isolation and late responses have coverage.
+This closes FC-04's functional audit, not LQ-07 or any formal acceptance gate.
 FC-03's search-option audit now has functional
 checkpoint coverage: the small/large CSV/XLSX matrix checks complete match
 coordinates and UTF-16 highlights for all declared options across original,
 filtered/sorted and whole-source scopes, including navigation across 10,000.
 Small-file whole-column search no longer depends on loaded mapped rows, and
 search/replace navigation preserves captured column and partial-cell scopes.
-FC-04 and FC-05 remain open; this is not formal search performance acceptance.
+FC-05's frozen single-candidate composition remains open; this is not formal
+search performance acceptance.
 Phase 1 remains active.
 Ordinary CSV paths/uploads now include streamed encoding/CR normalization with
 full-result correctness tests. The ordinary open dialog now offers automatic or

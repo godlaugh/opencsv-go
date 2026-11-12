@@ -4217,3 +4217,87 @@ IDs; preserving numeric text with a warning is not full regional-date support.
 FC-05's frozen single-candidate composition and all formal LQ/LQP gates remain
 pending. Phase 1 is active; no performance/resource, 60 Hz or system-clipboard
 gate is accepted by this checkpoint.
+
+## Explicit Workbook Format Region
+
+Functional checkpoint after `c5bd5e5`, 2026-11-13. Ordinary path, multipart and
+browser-range opens now accept an optional file-level region. The six implicit
+region-dependent number-format IDs resolve consistently through both XLSX
+readers. Stored formatCode values retain precedence; unspecified/raw remains the
+default with exact numeric text and the existing source-sheet notice. UI locale
+and system theme do not change data interpretation. This is canonical query
+interpretation, not a localized Excel display renderer or a persistent OS setting.
+
+Region changes re-read the same session without writing the source. Large
+sessions advance generation and retire old queries. Small dirty sessions reject
+re-reading; a concurrent edit or metadata/working-source change also prevents
+publication. Retry, refresh, worksheet changes and post-save refresh retain the
+choice. Small refresh checks the actual workbook source and refuses whole-file
+decoding if it has grown into the streaming route; ordinary reopen still accepts
+it through that route, without a new product size restriction.
+
+Decoder coverage crosses six ambiguous IDs, both date epochs and six choices
+(unspecified, four regions, then raw again), with complete numeric/formula/text
+values. Explicit overrides are checked under every region. Repeated walks on one
+streaming workbook cannot mutate its original styles. Eight manager combinations
+cover small/large, both epochs and file/upload sources with complete rows,
+same-session re-read, retry/refresh, invalid options, cancellation, dirty guards
+and unchanged source hashes. HTTP tests reject invalid regions before consuming
+multipart/range sources and reject applying workbook interpretation to CSV.
+
+Eight added browser workflows exercise full source/mapped values, whole-cell
+search counts, typed global sorting/filtering, raw fallback, language independence,
+failed re-read preservation and worksheet retention. Held responses reproduce and
+guard two actual UI bugs: dismissing the dialog left stale grid values, and a
+later response cleared edits/dirty state made after dismissal. The small-file
+flow now reloads current session state instead of publishing the earlier preview.
+Tests verify retained edits, undo, and switching away/back without cross-tab
+publication. Save/backup-restore coverage also exposed lost workbook metadata in
+small-file CSV materialization; workbook identity, selected sheet and region now
+survive restore, undo/redo and subsequent save without overwriting another sheet.
+
+Failure evidence is retained, not overwritten. The first browser attempt failed
+at loopback setup under the sandbox; the authorized headless run passed 8/8 in
+40.022 s. `workbook-region-late-check` reproduced the stale-grid issue, then
+`workbook-region-late-fixed` passed 2/2 in 10.516 s. The first combined run passed
+76 cases, skipped three desktop cases and failed one because new tests leaked
+large sessions into later cases. The next run passed 75, skipped three and failed
+two cleanup assertions because small chooser workflows retained another tab.
+Tests now close all their owned tabs; the product's eight-large-session bound was
+not raised. The initial edit guard targeted an offscreen cell and timed out;
+after scrolling it into view, `workbook-region-edit-repro` demonstrated dirty
+state changing from true to false. The fix passed the edit/undo assertions; its
+first run then timed out closing a tab behind the narrow inspector drawer. The
+test now closes that drawer after editing before later narrow-screen checks.
+
+Final `workbook-region-complete` passes **77 cases in 370.000 s**, with three
+desktop-only Alpha cases skipped. There are no unexpected/flaky tests, harness
+errors or errors in the 77 browser console attachments. All 19 worksheet-semantic
+cases pass, including the late-edit guard and both cleanup corrections. Inspected
+light desktop/narrow and dark narrow region dialogs fit their viewports, with
+populated grids and no overlapping dialog controls. Evidence remains in
+`.cache/alpha/workbook-region-complete-ui-results*` alongside the earlier runs.
+
+All 17 Go packages passed after the materialization fix, with document tests
+completing in 44.978 s. Focused race tests for XLSX, document,
+HTTP and workload code, vet, formatting, JavaScript syntax/diff checks and all
+35 Node policy/transport/preset/view tests passed. Darwin's existing LC_DYSYMTAB
+linker warning had no accompanying race report.
+
+```sh
+GOCACHE=$PWD/.cache/go-build go test ./... -count=1
+GOCACHE=$PWD/.cache/go-build go test -race ./pkg/xlsx ./pkg/document ./pkg/appserver ./tests/large-workflows -run 'Region|Regional|SemanticFixture|WorkbookRegionSurvivesSaveAndRestore' -count=1
+node --test tests/ui/desktop-policy.test.mjs tests/ui/query-transport.test.mjs tests/ui/filter-presets.test.mjs tests/ui/large-views.test.mjs
+OPENCSV_TEST_MODE=background ALPHA_RUN=workbook-region-complete npx playwright test --project=workbook-semantics --project=formula-cache --project=workbench --project=workflows --project=encoded-csv --project=search-options --project=saved-views
+```
+
+The fresh read-only capacity check reports 117 GiB immediately available on the
+project volume, above the 60 GiB test reserve. The earlier request to clear space
+remains withdrawn. No user files or snapshots were removed.
+
+FC-04 has functional checkpoint coverage; FC-05 still needs a frozen committed
+candidate and the C1/C10/X1/all-XM path/chooser composition plus applicable
+regression reconciliation. Phase 1 remains active. No formal LQ/LQP, natural-run
+latency, continuous RSS/temp high-water, real 60 Hz or system-clipboard gate is
+accepted here. All work in this checkpoint is headless with no desktop input or
+system clipboard access.

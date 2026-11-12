@@ -22,6 +22,7 @@ import (
 	"github.com/opencsv/opencsv/pkg/dataprofile"
 	docstore "github.com/opencsv/opencsv/pkg/document"
 	"github.com/opencsv/opencsv/pkg/sqlconsole"
+	"github.com/opencsv/opencsv/pkg/xlsx"
 )
 
 type Server struct {
@@ -88,6 +89,7 @@ func (server *Server) routes() {
 	server.mux.HandleFunc("POST /api/cell/page", server.handleLargeCellPage)
 	server.mux.HandleFunc("POST /api/copy/window", server.handleLargeCopyWindow)
 	server.mux.HandleFunc("POST /api/index-encoding", server.handleIndexEncoding)
+	server.mux.HandleFunc("POST /api/index-workbook-region", server.handleWorkbookRegion)
 	server.mux.HandleFunc("GET /api/index-status", server.handleIndexStatus)
 	server.mux.HandleFunc("POST /api/index-cancel", server.handleIndexCancel)
 	server.mux.HandleFunc("POST /api/index-retry", server.handleIndexRetry)
@@ -187,22 +189,23 @@ func (server *Server) handleUpdateCheck(w http.ResponseWriter, r *http.Request) 
 }
 
 type openRequest struct {
-	Path          string `json:"path"`
-	PreviewRows   int    `json:"previewRows"`
-	IndexRows     *int   `json:"indexRows"`
-	SourceKind    string `json:"sourceKind,omitempty"`
-	DisplayName   string `json:"displayName,omitempty"`
-	Delimiter     string `json:"delimiter,omitempty"`
-	DelimiterName string `json:"delimiterName,omitempty"`
-	QuoteChar     string `json:"quoteChar,omitempty"`
-	QuoteMode     string `json:"quoteMode,omitempty"`
-	QuoteEscape   string `json:"quoteEscape,omitempty"`
-	LineEnding    string `json:"lineEnding,omitempty"`
-	HasHeader     *bool  `json:"hasHeader,omitempty"`
-	HeaderColumns *int   `json:"headerColumns,omitempty"`
-	EncodingName  string `json:"encodingName,omitempty"`
-	SheetName     string `json:"sheetName,omitempty"`
-	SheetIndex    int    `json:"sheetIndex,omitempty"`
+	Path               string `json:"path"`
+	PreviewRows        int    `json:"previewRows"`
+	IndexRows          *int   `json:"indexRows"`
+	SourceKind         string `json:"sourceKind,omitempty"`
+	DisplayName        string `json:"displayName,omitempty"`
+	Delimiter          string `json:"delimiter,omitempty"`
+	DelimiterName      string `json:"delimiterName,omitempty"`
+	QuoteChar          string `json:"quoteChar,omitempty"`
+	QuoteMode          string `json:"quoteMode,omitempty"`
+	QuoteEscape        string `json:"quoteEscape,omitempty"`
+	LineEnding         string `json:"lineEnding,omitempty"`
+	HasHeader          *bool  `json:"hasHeader,omitempty"`
+	HeaderColumns      *int   `json:"headerColumns,omitempty"`
+	EncodingName       string `json:"encodingName,omitempty"`
+	SheetName          string `json:"sheetName,omitempty"`
+	SheetIndex         int    `json:"sheetIndex,omitempty"`
+	NumberFormatRegion string `json:"numberFormatRegion,omitempty"`
 }
 
 type openResponse struct {
@@ -259,6 +262,12 @@ func (server *Server) handleOpen(w http.ResponseWriter, r *http.Request) {
 		PreviewRows: request.PreviewRows,
 		IndexRows:   indexRows,
 	}
+	region, err := xlsx.ParseNumberFormatRegion(request.NumberFormatRegion)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	options.NumberFormatRegion = region
 	if request.Delimiter != "" {
 		delimiter, delimiterName, err := csvcore.NormalizeDelimiter(request.Delimiter, request.DelimiterName)
 		if err != nil {
@@ -486,6 +495,11 @@ func (server *Server) handleFileSample(w http.ResponseWriter, r *http.Request) {
 }
 
 func (server *Server) handleUploadOpen(w http.ResponseWriter, r *http.Request) {
+	region, err := xlsx.ParseNumberFormatRegion(r.URL.Query().Get("numberFormatRegion"))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
 	encoding, err := csvcore.ParseOpenEncoding(r.URL.Query().Get("encodingName"))
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err)
@@ -553,7 +567,7 @@ func (server *Server) handleUploadOpen(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	session, err := server.documents.OpenPathContext(r.Context(), targetPath, docstore.SourceUpload, filepath.Base(filename), csvcore.OpenOptions{PreviewRows: 160, IndexRows: -1, Encoding: encoding})
+	session, err := server.documents.OpenPathContext(r.Context(), targetPath, docstore.SourceUpload, filepath.Base(filename), csvcore.OpenOptions{PreviewRows: 160, IndexRows: -1, Encoding: encoding, NumberFormatRegion: region})
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err)
 		return

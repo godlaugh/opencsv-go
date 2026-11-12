@@ -13,6 +13,8 @@ const fileTransfers = new Map();
 const pendingFileTransfers = new Map();
 let pendingOpenFile = null;
 let encodingReopenTarget = null;
+let workbookReopenTarget = null;
+let workbookRegionBusy = false;
 const largeFindJobs = new Map();
 const largeFindStarts = new Map();
 const largeValueStarts = new Map();
@@ -30,10 +32,17 @@ const largeViews = createLargeViews({
 const workbench = mountWorkbench({
   openDialog: options => {
     pendingOpenFile = null;
-    encodingReopenTarget = options.reopen
+    encodingReopenTarget = options.reopen && options.reopen !== "workbook"
+      ? { id: documentId, generation: largeRead?.generation, activation: documentActivationVersion } : null;
+    workbookReopenTarget = options.reopen === "workbook"
       ? { id: documentId, generation: largeRead?.generation, activation: documentActivationVersion } : null;
   },
-  closeOpen: () => { pendingOpenFile = null; encodingReopenTarget = null; },
+  closeOpen: () => { pendingOpenFile = null; encodingReopenTarget = null; workbookReopenTarget = null; },
+  workbookRegion: () => {
+    if (!documentId || !metadata?.workbook || dirty || largeReadControl || workbookRegionBusy) return;
+    workbench.openFileDialog({ reopen: "workbook", path: metadata.path || activeFileEntry?.name || "",
+      numberFormatRegion: metadata.workbook.numberFormatRegion });
+  },
   openPathChanged: () => { pendingOpenFile = null; },
   command: (id) => executeCommand(id),
   find: () => focusFindInput(),
@@ -7836,6 +7845,7 @@ function workbookSheetSignature(sheets = workbookSheetOptions()) {
 
 function syncWorkbookSheetControls() {
   if (!workbookSheetSelect) return;
+  document.querySelector("#workbookRegionButton").disabled = !documentId || !metadata?.workbook || dirty || Boolean(largeReadControl) || workbookRegionBusy;
   const sheets = workbookSheetOptions();
   const signature = workbookSheetSignature(sheets);
   const renderSignature = `${localePreference}:${signature}`;
@@ -7930,7 +7940,7 @@ async function switchWorkbookSheet() {
   try {
     await openPath(path, {
       applyRules: false,
-      formatOverride: { sheetIndex: sheet.index },
+      formatOverride: { sheetIndex: sheet.index, numberFormatRegion: metadata.workbook.numberFormatRegion || "raw" },
       showOpeningStatus: false,
     });
     status.textContent = tf("workbook.status.opened", { sheet: sheetLabel });
@@ -16190,7 +16200,7 @@ async function controlLargeRead(action, parameters = {}) {
     const payload = await response.json();
     if (target !== largeReadControl || target.id !== documentId || target.version !== documentActivationVersion) return;
     if (!response.ok) throw new Error(largeOpenError(payload, "index control failed"));
-    if (action === "retry" || action === "worksheet" || action === "encoding") {
+    if (action === "retry" || action === "worksheet" || action === "encoding" || action === "workbook-region") {
       const selection = action === "worksheet" ? { row: 0, col: 0 } : { ...selected };
       metadata = payload.document.metadata;
       largeViews.forget(target.id);
@@ -16444,8 +16454,11 @@ function scrollRangeIntoView(range) {
   scrollX = Math.max(0, Math.min(maxX, widthBeforeColumn));
 }
 
-async function uploadAndOpen(file, encodingName = "auto") {
-  const encodingQuery = encodingName === "auto" ? "" : `?encodingName=${encodeURIComponent(encodingName)}`;
+async function uploadAndOpen(file, encodingName = "auto", numberFormatRegion = "raw") {
+  const query = new URLSearchParams();
+  if (encodingName !== "auto") query.set("encodingName", encodingName);
+  if (numberFormatRegion !== "raw") query.set("numberFormatRegion", numberFormatRegion);
+  const encodingQuery = query.size ? `?${query}` : "";
   const activation = beginDocumentActivation();
   captureActiveOpenFileTabState();
   saveCurrentScrollPosition();
@@ -26614,6 +26627,39 @@ pathInput.addEventListener("keydown", async (event) => {
 
 async function openPathInputOrPicker() {
   const encodingName = workbench.openEncodingName();
+  const numberFormatRegion = workbench.openWorkbookRegion();
+  if (workbookReopenTarget) {
+    if (workbookRegionBusy || largeReadControl) return;
+    const target = workbookReopenTarget;
+    if (target.id !== documentId || target.generation !== largeRead?.generation || target.activation !== documentActivationVersion || dirty) {
+      workbench.closeOpen();
+      return;
+    }
+    workbookRegionBusy = true;
+    syncWorkbookSheetControls();
+    try {
+      if (largeRead) {
+        const reopened = await controlLargeRead("workbook-region", { numberFormatRegion });
+        if (target !== workbookReopenTarget) return;
+        if (!reopened) throw new Error(largeReadNote);
+      } else {
+        const response = await fetch("/api/index-workbook-region", { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ documentId: target.id, numberFormatRegion }) });
+        const payload = await response.json();
+        if (target.id !== documentId || target.activation !== documentActivationVersion) return;
+        if (!response.ok) throw new Error(payload.error || "workbook reopen failed");
+        // Edits made after dismissing the dialog may be newer than this reply.
+        await switchOpenFileTab(target.id);
+      }
+      if (target === workbookReopenTarget) workbench.closeOpen();
+    } catch (error) {
+      if (target === workbookReopenTarget) workbench.showOpenError(error.message);
+    } finally {
+      workbookRegionBusy = false;
+      syncWorkbookSheetControls();
+    }
+    return;
+  }
   if (encodingReopenTarget) {
     if (largeReadControl) return;
     const target = encodingReopenTarget;
@@ -26633,8 +26679,11 @@ async function openPathInputOrPicker() {
     return;
   }
   try {
-    if (pendingOpenFile && pendingOpenFile.name === path) await uploadAndOpen(pendingOpenFile, encodingName);
-    else await openPath(path, { formatOverride: encodingName === "auto" ? null : { encodingName } });
+    if (pendingOpenFile && pendingOpenFile.name === path) await uploadAndOpen(pendingOpenFile, encodingName, numberFormatRegion);
+    else await openPath(path, { formatOverride: {
+      ...(encodingName === "auto" ? {} : { encodingName }),
+      ...(numberFormatRegion === "raw" ? {} : { numberFormatRegion }),
+    } });
     workbench.closeOpen();
     canvas.focus();
   } catch (error) {
@@ -26912,7 +26961,7 @@ fileInput.addEventListener("change", async () => {
   pendingOpenFile = file;
   pathInput.value = file.name;
   try {
-    await uploadAndOpen(file, workbench.openEncodingName());
+    await uploadAndOpen(file, workbench.openEncodingName(), workbench.openWorkbookRegion());
     workbench.closeOpen();
     canvas.focus();
   } catch (error) {

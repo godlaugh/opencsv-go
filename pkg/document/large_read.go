@@ -11,6 +11,7 @@ import (
 
 	"github.com/opencsv/opencsv/pkg/bytesource"
 	"github.com/opencsv/opencsv/pkg/csvcore"
+	"github.com/opencsv/opencsv/pkg/xlsx"
 )
 
 const LargeFileThreshold int64 = 10_000_000
@@ -713,14 +714,14 @@ func (manager *Manager) CancelIndex(id string, generation uint64) (LargeReadStat
 }
 
 func (manager *Manager) RetryIndexContext(ctx context.Context, id string, generation uint64) (*Session, error) {
-	return manager.restartLargeContext(ctx, id, generation, nil, nil)
+	return manager.restartLargeContext(ctx, id, generation, nil, nil, nil)
 }
 
 func (manager *Manager) ReopenLargeEncodingContext(ctx context.Context, id string, generation uint64, encodingName string) (*Session, error) {
-	return manager.restartLargeContext(ctx, id, generation, nil, &encodingName)
+	return manager.restartLargeContext(ctx, id, generation, nil, &encodingName, nil)
 }
 
-func (manager *Manager) restartLargeContext(ctx context.Context, id string, generation uint64, sheet *csvcore.OpenOptions, encodingName *string) (*Session, error) {
+func (manager *Manager) restartLargeContext(ctx context.Context, id string, generation uint64, sheet *csvcore.OpenOptions, encodingName, numberFormatRegion *string) (*Session, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -737,6 +738,16 @@ func (manager *Manager) restartLargeContext(ctx context.Context, id string, gene
 	}
 	if sheet != nil && large.workbook == nil {
 		return nil, errors.New("streaming workbook session required")
+	}
+	if numberFormatRegion != nil {
+		if large.workbook == nil {
+			return nil, errors.New("streaming workbook session required")
+		}
+		region, parseErr := xlsx.ParseNumberFormatRegion(*numberFormatRegion)
+		if parseErr != nil {
+			return nil, parseErr
+		}
+		numberFormatRegion = &region
 	}
 	var encoding *csvcore.EncodingInfo
 	if encodingName != nil {
@@ -776,6 +787,9 @@ func (manager *Manager) restartLargeContext(ctx context.Context, id string, gene
 	}
 	if encodingName != nil {
 		options.Encoding = encoding
+	}
+	if numberFormatRegion != nil {
+		options.NumberFormatRegion = *numberFormatRegion
 	}
 	var doc csvcore.Document
 	var index csvcore.ProgressiveIndex

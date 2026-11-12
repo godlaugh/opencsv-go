@@ -115,10 +115,27 @@ explicit-format overrides do not add to that count. Large-read status carries
 `ambiguousNumberFormats` as a partial/final source-sheet count; the localized
 notice is independent of filtered row counts and clears with sheet/source state.
 The counter adds no per-cell retained index and is skipped when styles contain
-no ambiguous IDs. A file-level region selector has been proposed to resolve these
-six IDs explicitly; it is not implemented or accepted by the current checkpoint.
-FC-04 and LQ-07 remain open rather than calling preserved numeric values full
-regional-date support.
+no ambiguous IDs.
+
+The ordinary Open dialog and Format > XLSX format region offer an explicit
+per-workbook `numberFormatRegion`: unspecified/raw (default), `zh-cn`, `zh-tw`,
+`ja-jp` or `ko-kr`. This choice resolves only those six implicit IDs, never an
+explicit formatCode. In `zh-tw` all six are clock values; in `zh-cn` 52/53 are
+dates and the other four are clocks; in `ja-jp`/`ko-kr` all six are dates.
+Unspecified remains exact numeric text with a notice. UI language, system locale
+and theme never select a region implicitly.
+
+Path, multipart and browser-range opens carry the same option. An invalid option
+is rejected before consuming the source. Changing it re-reads the current source
+without writing the workbook or silently discarding edits. Large sessions advance
+generation and retire old queries; small sessions keep their document identity.
+Failed re-reads retain the prior data/view. Retry, refresh, worksheet switching,
+backup decoding and post-save refresh preserve the current choice. It is session
+metadata, not a persistent OS preference or a modification to the XLSX package;
+a separately opened file defaults to unspecified unless the caller chooses a
+region again. This is canonical query interpretation, not a full localized Excel
+display engine. FC-04 now has functional checkpoint coverage; LQ-07 still awaits
+frozen-candidate reconciliation and formal acceptance.
 
 Rich-string base runs are concatenated; phonetic annotations are not cell text.
 Merges do not synthesize or overwrite cell values. Omitted worksheet rows keep

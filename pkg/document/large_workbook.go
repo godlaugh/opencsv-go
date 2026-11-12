@@ -132,7 +132,7 @@ func (manager *Manager) prepareWorkbookPreview(ctx context.Context, large *large
 		return csvcore.Document{}, nil, index, base, err
 	}
 	prepared.book = book
-	selectedOptions := xlsx.DecodeOptions{SheetName: options.SheetName, SheetIndex: options.SheetIndex}
+	selectedOptions := xlsx.DecodeOptions{SheetName: options.SheetName, SheetIndex: options.SheetIndex, NumberFormatRegion: options.NumberFormatRegion}
 	selected, err := book.SelectSheet(selectedOptions)
 	if err != nil {
 		return csvcore.Document{}, nil, index, base, err
@@ -294,7 +294,7 @@ func (manager *Manager) runWorkbookIndex(id string, large *largeReadSession, job
 		lastRows, lastBytes = state.store.Rows(), state.processed
 		return nil
 	}
-	failure = book.WalkSheet(job.ctx, xlsx.DecodeOptions{SheetName: large.options.SheetName, SheetIndex: large.options.SheetIndex}, func(row xlsx.StreamRow) error {
+	failure = book.WalkSheet(job.ctx, xlsx.DecodeOptions{SheetName: large.options.SheetName, SheetIndex: large.options.SheetIndex, NumberFormatRegion: large.options.NumberFormatRegion}, func(row xlsx.StreamRow) error {
 		if row.Index < resumeRows {
 			return nil
 		}
@@ -329,5 +329,26 @@ func (manager *Manager) runWorkbookIndex(id string, large *largeReadSession, job
 }
 
 func (manager *Manager) SwitchWorksheetContext(ctx context.Context, id string, generation uint64, sheetName string, sheetIndex int) (*Session, error) {
-	return manager.restartLargeContext(ctx, id, generation, &csvcore.OpenOptions{SheetName: sheetName, SheetIndex: sheetIndex}, nil)
+	return manager.restartLargeContext(ctx, id, generation, &csvcore.OpenOptions{SheetName: sheetName, SheetIndex: sheetIndex}, nil, nil)
+}
+
+func (manager *Manager) ReopenWorkbookRegionContext(ctx context.Context, id string, generation uint64, region string) (*Session, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	parsed, err := xlsx.ParseNumberFormatRegion(region)
+	if err != nil {
+		return nil, err
+	}
+	session, ok := manager.snapshot(id)
+	if !ok {
+		return nil, errors.New("document not found")
+	}
+	if session.LargeRead == nil {
+		if generation != 0 {
+			return nil, ErrIndexGeneration
+		}
+		return manager.refreshContext(ctx, id, false, &parsed)
+	}
+	return manager.restartLargeContext(ctx, id, generation, nil, nil, &region)
 }

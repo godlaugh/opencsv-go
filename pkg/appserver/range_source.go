@@ -12,6 +12,7 @@ import (
 	"github.com/opencsv/opencsv/pkg/bytesource"
 	"github.com/opencsv/opencsv/pkg/csvcore"
 	docstore "github.com/opencsv/opencsv/pkg/document"
+	"github.com/opencsv/opencsv/pkg/xlsx"
 )
 
 type browserSource struct {
@@ -149,6 +150,11 @@ func (server *Server) handleSourceBlock(w http.ResponseWriter, r *http.Request) 
 }
 
 func (server *Server) handleOpenSource(w http.ResponseWriter, r *http.Request) {
+	region, err := xlsx.ParseNumberFormatRegion(r.URL.Query().Get("numberFormatRegion"))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
 	encoding, err := csvcore.ParseOpenEncoding(r.URL.Query().Get("encodingName"))
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err)
@@ -168,7 +174,7 @@ func (server *Server) handleOpenSource(w http.ResponseWriter, r *http.Request) {
 	source.opening = true
 	source.expiry.Stop()
 	source.mu.Unlock()
-	session, err := server.documents.OpenRangeOptionsContext(r.Context(), source.data, source.name, csvcore.OpenOptions{PreviewRows: 160, Encoding: encoding})
+	session, err := server.documents.OpenRangeOptionsContext(r.Context(), source.data, source.name, csvcore.OpenOptions{PreviewRows: 160, Encoding: encoding, NumberFormatRegion: region})
 	source.mu.Lock()
 	source.opening = false
 	source.opened = err == nil

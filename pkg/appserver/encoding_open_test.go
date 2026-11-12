@@ -74,3 +74,38 @@ func TestEncodingOverrideOpenTransportsAndValidation(t *testing.T) {
 		}
 	}
 }
+
+func TestWorkbookRegionValidationBeforeOpeningSource(t *testing.T) {
+	server := largeAPIServer(t)
+	handler := server.Handler()
+	path := filepath.Join(t.TempDir(), "input.csv")
+	if err := os.WriteFile(path, []byte("id,name\n1,unchanged\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	response := postJSONResponse(t, handler, "/api/open", map[string]any{"path": path, "numberFormatRegion": "unknown"})
+	if response.Code != http.StatusBadRequest || !bytes.Contains(response.Body.Bytes(), []byte("unsupported XLSX number format region")) {
+		t.Fatal(response.Code, response.Body.String())
+	}
+	response = httptest.NewRecorder()
+	handler.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/api/upload-open?numberFormatRegion=unknown", nil))
+	if response.Code != http.StatusBadRequest || !bytes.Contains(response.Body.Bytes(), []byte("unsupported XLSX number format region")) {
+		t.Fatal(response.Code, response.Body.String())
+	}
+	created := postJSON(t, handler, "/api/sources", map[string]any{"name": "region.xlsx", "size": 20_000_000})
+	id := created["id"].(string)
+	base := "/api/sources/" + id
+	response = httptest.NewRecorder()
+	handler.ServeHTTP(response, httptest.NewRequest(http.MethodPost, base+"/open?numberFormatRegion=unknown", nil))
+	if response.Code != http.StatusBadRequest || !bytes.Contains(response.Body.Bytes(), []byte("unsupported XLSX number format region")) {
+		t.Fatal(response.Code, response.Body.String())
+	}
+	if source := server.sources[id]; source == nil || source.opening || source.opened {
+		t.Fatal("invalid region consumed the source")
+	}
+	handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodDelete, base, nil))
+	opened := postJSON(t, handler, "/api/open", map[string]any{"path": path})
+	response = postJSONResponse(t, handler, "/api/index-workbook-region", map[string]any{"documentId": opened["documentId"], "numberFormatRegion": "ja-jp"})
+	if response.Code != http.StatusBadRequest || !bytes.Contains(response.Body.Bytes(), []byte("workbook session required")) {
+		t.Fatal("CSV accepted workbook reinterpretation", response.Code, response.Body.String())
+	}
+}

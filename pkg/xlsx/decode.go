@@ -22,13 +22,15 @@ type WorksheetInfo struct {
 	Path           string `json:"path,omitempty"`
 	RelationshipID string `json:"-"`
 	// Populated only for the selected, fully decoded worksheet.
-	MissingFormulaCaches   int64 `json:"missingFormulaCaches,omitempty"`
-	AmbiguousNumberFormats int64 `json:"ambiguousNumberFormats,omitempty"`
+	MissingFormulaCaches   int64  `json:"missingFormulaCaches,omitempty"`
+	AmbiguousNumberFormats int64  `json:"ambiguousNumberFormats,omitempty"`
+	NumberFormatRegion     string `json:"numberFormatRegion,omitempty"`
 }
 
 type DecodeOptions struct {
-	SheetName  string
-	SheetIndex int
+	SheetName          string
+	SheetIndex         int
+	NumberFormatRegion string
 }
 
 func DecodeFile(path string) ([][]string, error) {
@@ -50,6 +52,10 @@ func DecodeWorkbook(data []byte) ([][]string, error) {
 }
 
 func DecodeWorkbookWithOptions(data []byte, options DecodeOptions) ([][]string, []WorksheetInfo, WorksheetInfo, error) {
+	region, err := ParseNumberFormatRegion(options.NumberFormatRegion)
+	if err != nil {
+		return nil, nil, WorksheetInfo{}, err
+	}
 	reader, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
 	if err != nil {
 		return nil, nil, WorksheetInfo{}, err
@@ -82,6 +88,8 @@ func DecodeWorkbookWithOptions(data []byte, options DecodeOptions) ([][]string, 
 	if err != nil {
 		return nil, nil, WorksheetInfo{}, err
 	}
+	styles = regionalNumberFormats(styles, region)
+	selected.NumberFormatRegion = region
 	sheet, ok := entries[selected.Path]
 	if !ok {
 		return nil, nil, WorksheetInfo{}, fmt.Errorf("worksheet %q not found", selected.Path)

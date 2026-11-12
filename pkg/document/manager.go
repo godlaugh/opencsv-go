@@ -161,8 +161,9 @@ func openDocumentForPath(path string, options csvcore.OpenOptions) (csvcore.Docu
 
 func openXLSXDocument(path string, options csvcore.OpenOptions) (csvcore.Document, string, error) {
 	records, sheets, selected, err := xlsx.DecodeFileWithOptions(path, xlsx.DecodeOptions{
-		SheetName:  options.SheetName,
-		SheetIndex: options.SheetIndex,
+		SheetName:          options.SheetName,
+		SheetIndex:         options.SheetIndex,
+		NumberFormatRegion: options.NumberFormatRegion,
 	})
 	if err != nil {
 		return csvcore.Document{}, "", err
@@ -195,6 +196,7 @@ func workbookInfo(sheets []xlsx.WorksheetInfo, selected xlsx.WorksheetInfo) *csv
 		SelectedSheetPath:      selected.Path,
 		MissingFormulaCaches:   selected.MissingFormulaCaches,
 		AmbiguousNumberFormats: selected.AmbiguousNumberFormats,
+		NumberFormatRegion:     selected.NumberFormatRegion,
 	}
 	for _, sheet := range sheets {
 		info.Sheets = append(info.Sheets, csvcore.WorkbookSheetInfo{
@@ -1876,18 +1878,19 @@ func (manager *Manager) SaveWithOptions(id string, path string, createBackup boo
 	hasHeader := session.Document.Metadata.Dialect.HasHeader
 	headerColumns := session.Document.Metadata.Dialect.HeaderColumns
 	refreshed, refreshedWorkingPath, openErr := openDocumentForPath(outputPath, csvcore.OpenOptions{
-		PreviewRows:   max(1, len(session.Document.Preview)),
-		IndexRows:     max(1, len(session.Document.Preview)),
-		Delimiter:     &delimiter,
-		DelimiterName: delimiterName,
-		HasHeader:     &hasHeader,
-		HeaderColumns: &headerColumns,
-		Encoding:      &session.Document.Metadata.Encoding,
-		QuoteChar:     &session.Document.Metadata.Dialect.QuoteChar,
-		QuoteMode:     session.Document.Metadata.Dialect.QuoteMode,
-		QuoteEscape:   session.Document.Metadata.Dialect.QuoteEscape,
-		SheetName:     selectedWorkbookSheetName(session.Document.Metadata),
-		SheetIndex:    selectedWorkbookSheetIndex(session.Document.Metadata),
+		PreviewRows:        max(1, len(session.Document.Preview)),
+		IndexRows:          max(1, len(session.Document.Preview)),
+		Delimiter:          &delimiter,
+		DelimiterName:      delimiterName,
+		HasHeader:          &hasHeader,
+		HeaderColumns:      &headerColumns,
+		Encoding:           &session.Document.Metadata.Encoding,
+		QuoteChar:          &session.Document.Metadata.Dialect.QuoteChar,
+		QuoteMode:          session.Document.Metadata.Dialect.QuoteMode,
+		QuoteEscape:        session.Document.Metadata.Dialect.QuoteEscape,
+		SheetName:          selectedWorkbookSheetName(session.Document.Metadata),
+		SheetIndex:         selectedWorkbookSheetIndex(session.Document.Metadata),
+		NumberFormatRegion: selectedWorkbookNumberFormatRegion(session.Document.Metadata),
 	})
 	manager.mu.Lock()
 	defer manager.mu.Unlock()
@@ -1974,6 +1977,13 @@ func selectedWorkbookSheetIndex(metadata csvcore.FileMetadata) int {
 	return metadata.Workbook.SelectedSheetIndex
 }
 
+func selectedWorkbookNumberFormatRegion(metadata csvcore.FileMetadata) string {
+	if metadata.Workbook == nil {
+		return ""
+	}
+	return metadata.Workbook.NumberFormatRegion
+}
+
 func (manager *Manager) ListBackups(id string) ([]BackupInfo, error) {
 	session, ok := manager.snapshot(id)
 	if !ok {
@@ -2056,8 +2066,9 @@ func (manager *Manager) RestoreBackup(id string, backupPath string) (MutationRes
 	var records [][]string
 	if isXLSXPath(session.trackedPath()) {
 		records, _, _, err = xlsx.DecodeFileWithOptions(cleanBackupPath, xlsx.DecodeOptions{
-			SheetName:  selectedWorkbookSheetName(session.Document.Metadata),
-			SheetIndex: selectedWorkbookSheetIndex(session.Document.Metadata),
+			SheetName:          selectedWorkbookSheetName(session.Document.Metadata),
+			SheetIndex:         selectedWorkbookSheetIndex(session.Document.Metadata),
+			NumberFormatRegion: selectedWorkbookNumberFormatRegion(session.Document.Metadata),
 		})
 	} else {
 		if err := manager.CheckMaterializationPaths(cleanBackupPath); err != nil {
@@ -3322,6 +3333,13 @@ func (manager *Manager) FileStatus(id string) (FileStatus, error) {
 }
 
 func (manager *Manager) Refresh(id string, discardDirty bool) (*Session, error) {
+	return manager.refreshContext(context.Background(), id, discardDirty, nil)
+}
+
+func (manager *Manager) refreshContext(ctx context.Context, id string, discardDirty bool, region *string) (*Session, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	session, ok := manager.snapshot(id)
 	if !ok {
 		return nil, errors.New("document not found")
@@ -3335,7 +3353,30 @@ func (manager *Manager) Refresh(id string, discardDirty bool) (*Session, error) 
 	if session.Dirty && !discardDirty {
 		return nil, errors.New("document has unsaved edits")
 	}
+	if region != nil && session.Document.Metadata.Workbook == nil {
+		return nil, errors.New("workbook session required")
+	}
 	path := session.trackedPath()
+	if session.Document.Metadata.Workbook != nil {
+		path = session.Document.Metadata.Path
+		file, err := os.Open(path)
+		if err != nil {
+			return nil, err
+		}
+		info, err := file.Stat()
+		if err != nil {
+			_ = file.Close()
+			return nil, err
+		}
+		stream, err := xlsx.RequiresStreaming(file, info.Size(), LargeFileThreshold)
+		_ = file.Close()
+		if err != nil {
+			return nil, err
+		}
+		if stream {
+			return nil, errors.New("workbook changed size; reopen the file")
+		}
+	}
 	if path == "" {
 		return nil, errors.New("document has no file path")
 	}
@@ -3343,27 +3384,46 @@ func (manager *Manager) Refresh(id string, discardDirty bool) (*Session, error) 
 	delimiterName := session.Document.Metadata.Dialect.DelimiterName
 	hasHeader := session.Document.Metadata.Dialect.HasHeader
 	headerColumns := session.Document.Metadata.Dialect.HeaderColumns
-	refreshed, refreshedWorkingPath, err := openDocumentForPath(path, csvcore.OpenOptions{
-		PreviewRows:   max(160, len(session.Document.Preview)),
-		IndexRows:     -1,
-		Delimiter:     &delimiter,
-		DelimiterName: delimiterName,
-		HasHeader:     &hasHeader,
-		HeaderColumns: &headerColumns,
-		Encoding:      &session.Document.Metadata.Encoding,
-		SheetName:     selectedWorkbookSheetName(session.Document.Metadata),
-		SheetIndex:    selectedWorkbookSheetIndex(session.Document.Metadata),
-	})
+	options := csvcore.OpenOptions{
+		PreviewRows:        max(160, len(session.Document.Preview)),
+		IndexRows:          -1,
+		Delimiter:          &delimiter,
+		DelimiterName:      delimiterName,
+		HasHeader:          &hasHeader,
+		HeaderColumns:      &headerColumns,
+		Encoding:           &session.Document.Metadata.Encoding,
+		SheetName:          selectedWorkbookSheetName(session.Document.Metadata),
+		SheetIndex:         selectedWorkbookSheetIndex(session.Document.Metadata),
+		NumberFormatRegion: selectedWorkbookNumberFormatRegion(session.Document.Metadata),
+	}
+	if region != nil {
+		options.NumberFormatRegion = *region
+	}
+	refreshed, refreshedWorkingPath, err := openDocumentForPath(path, options)
 	if err != nil {
 		return nil, err
 	}
+	admitted := false
+	defer func() {
+		if !admitted && isXLSXPath(path) {
+			_ = os.RemoveAll(filepath.Dir(refreshedWorkingPath))
+		}
+	}()
 
 	manager.mu.Lock()
 	defer manager.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	current, ok := manager.sessions[id]
 	if !ok {
 		return nil, errors.New("document not found")
 	}
+	if region != nil && (current.Dirty || current.WorkingPath != session.WorkingPath ||
+		!reflect.DeepEqual(current.Document.Metadata, session.Document.Metadata)) {
+		return nil, errors.New("document changed while reopening workbook")
+	}
+	admitted = true
 	current.WorkingPath = refreshedWorkingPath
 	current.Document = refreshed
 	current.Edits = make(map[Cell]string)
@@ -3556,7 +3616,7 @@ func openMaterializedDocument(path string, metadata csvcore.FileMetadata, previe
 	delimiterName := metadata.Dialect.DelimiterName
 	hasHeader := metadata.Dialect.HasHeader
 	headerColumns := metadata.Dialect.HeaderColumns
-	return csvcore.OpenDocument(path, csvcore.OpenOptions{
+	document, err := csvcore.OpenDocument(path, csvcore.OpenOptions{
 		PreviewRows:   previewRows,
 		IndexRows:     -1,
 		Delimiter:     &delimiter,
@@ -3568,6 +3628,15 @@ func openMaterializedDocument(path string, metadata csvcore.FileMetadata, previe
 		QuoteMode:     metadata.Dialect.QuoteMode,
 		QuoteEscape:   metadata.Dialect.QuoteEscape,
 	})
+	if err == nil && metadata.Workbook != nil {
+		// CSV is only the working representation; keep the workbook save target.
+		workbook := *metadata.Workbook
+		workbook.Sheets = append([]csvcore.WorkbookSheetInfo(nil), workbook.Sheets...)
+		document.Metadata.Workbook = &workbook
+		document.Metadata.Path = metadata.Path
+		document.Metadata.SizeBytes = metadata.SizeBytes
+	}
+	return document, err
 }
 
 func (manager *Manager) setMaterializedDocument(id string, workingPath string, document csvcore.Document, dirty bool) (*Session, error) {

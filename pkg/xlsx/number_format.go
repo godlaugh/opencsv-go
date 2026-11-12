@@ -1,10 +1,43 @@
 package xlsx
 
 import (
+	"fmt"
 	"math"
 	"strconv"
 	"strings"
 )
+
+func ParseNumberFormatRegion(value string) (string, error) {
+	region := strings.ToLower(strings.TrimSpace(value))
+	switch region {
+	case "", "raw":
+		return "", nil
+	case "zh-cn", "zh-tw", "ja-jp", "ko-kr":
+		return region, nil
+	default:
+		return "", fmt.Errorf("unsupported XLSX number format region %q", value)
+	}
+}
+
+func regionalNumberFormats(styles []cellStyle, region string) []cellStyle {
+	if region == "" || !hasAmbiguousNumberFormats(styles) {
+		return styles
+	}
+	resolved := append([]cellStyle(nil), styles...)
+	for i, style := range resolved {
+		if !ambiguousNumberFormat(style) {
+			continue
+		}
+		// The file-level choice affects only implicit, region-dependent IDs.
+		clock := region == "zh-tw" || region == "zh-cn" && style.NumFmtID != 52 && style.NumFmtID != 53
+		resolved[i].FormatCode = "yyyy-mm-dd"
+		if clock {
+			resolved[i].FormatCode = "hh:mm:ss"
+		}
+		resolved[i].sections = compileNumberFormat(resolved[i])
+	}
+	return resolved
+}
 
 type numberFormatSection struct {
 	kind      string

@@ -124,6 +124,15 @@ sheet isolation. Date Builder SQL handoff and saved-view tie isolation protect
 affected small-file paths. Padding selects a route, not a performance workload;
 copy capture is page-only and never accesses the system clipboard.
 
+The same project includes eight file-level format-region cases across both epochs,
+small/large routing and path/chooser opens. They check complete values, typed
+search/filter/sort results, raw fallback, locale independence, same-session region
+changes, worksheet retention and failed re-read preservation. Held replies check
+dialog dismissal, a subsequent small-file edit/undo, and switching away/back
+without stale grid values, lost dirty state or cross-tab publication. Region
+dialog screenshots cover desktop/narrow widths and both
+system color schemes. These remain headless functional checks, not latency gates.
+
 Formula-cache availability and blank-versus-zero query semantics have a headless
 regression through ordinary small/large XLSX path and chooser opens:
 

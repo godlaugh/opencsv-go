@@ -198,6 +198,71 @@ func TestRegionalNumberFormatOverridesAndRawPrecision(t *testing.T) {
 			if got := cellValue("n", sample.value, "", nil, styles, 0, false); got != sample.want {
 				t.Fatalf("got %q, want %q", got, sample.want)
 			}
+			if sample.code != "" {
+				for _, region := range []string{"zh-cn", "zh-tw", "ja-jp", "ko-kr"} {
+					resolved := regionalNumberFormats(styles, region)
+					if got := cellValue("n", sample.value, "", nil, resolved, 0, false); got != sample.want {
+						t.Fatalf("explicit format changed under %s: %q", region, got)
+					}
+				}
+			}
 		})
+	}
+}
+
+func TestFileNumberFormatRegionAcrossReaders(t *testing.T) {
+	for _, epoch1904 := range []bool{false, true} {
+		for _, id := range []int{34, 35, 52, 53, 55, 56} {
+			parts := streamTestParts()
+			parts["xl/workbook.xml"] = strings.ReplaceAll(parts["xl/workbook.xml"], `date1904="1"`, fmt.Sprintf(`date1904="%t"`, epoch1904))
+			parts["xl/styles.xml"] = fmt.Sprintf(`<styleSheet><numFmts><numFmt numFmtId="164" formatCode="0.000"/></numFmts><cellXfs><xf numFmtId="%d"/><xf numFmtId="164"/></cellXfs></styleSheet>`, id)
+			raw := "40729.5000"
+			if epoch1904 {
+				raw = "39267.5000"
+			}
+			parts["xl/worksheets/sheet1.xml"] = fmt.Sprintf(`<worksheet><sheetData><row><c s="0"><v>%s</v></c><c s="0"><f>1+1</f><v>%s</v></c><c s="0" t="str"><v>%s</v></c><c s="1"><v>%s</v></c></row></sheetData></worksheet>`, raw, raw, raw, raw)
+			data := zippedWorkbook(t, parts)
+			book, err := OpenStream(context.Background(), bytes.NewReader(data), int64(len(data)), t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, region := range []string{"", "zh-cn", "zh-tw", "ja-jp", "ko-kr", "raw"} {
+				t.Run(fmt.Sprintf("id=%d/1904=%t/region=%s", id, epoch1904, region), func(t *testing.T) {
+					value, ambiguous := "2011-07-05", int64(0)
+					if region == "zh-tw" || region == "zh-cn" && id != 52 && id != 53 {
+						value = "12:00:00"
+					}
+					if region == "" || region == "raw" {
+						value, ambiguous = raw, 2
+					}
+					want := [][]string{{value, value, raw, raw}}
+					options := DecodeOptions{NumberFormatRegion: region}
+					rows, _, selected, err := DecodeWorkbookWithOptions(data, options)
+					if err != nil || !reflect.DeepEqual(rows, want) || selected.AmbiguousNumberFormats != ambiguous {
+						t.Fatal("small", rows, selected, err)
+					}
+					var streamed [][]string
+					var warnings int64
+					err = book.WalkSheet(context.Background(), options, func(row StreamRow) error {
+						streamed = append(streamed, row.Values)
+						warnings += row.AmbiguousNumberFormats
+						return nil
+					})
+					if err != nil || !reflect.DeepEqual(streamed, want) || warnings != ambiguous {
+						t.Fatal("stream", streamed, warnings, err)
+					}
+				})
+			}
+			if _, _, _, err := DecodeWorkbookWithOptions(data, DecodeOptions{NumberFormatRegion: "unknown"}); err == nil {
+				t.Fatal("small decoder accepted unknown region")
+			}
+			if err := book.WalkSheet(context.Background(), DecodeOptions{NumberFormatRegion: "unknown"}, func(StreamRow) error { t.Fatal("invalid region emitted a row"); return nil }); err == nil {
+				t.Fatal("stream decoder accepted unknown region")
+			}
+			book.Close()
+		}
+	}
+	if got, err := ParseNumberFormatRegion(" ZH-CN "); err != nil || got != "zh-cn" {
+		t.Fatal(got, err)
 	}
 }

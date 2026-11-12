@@ -202,6 +202,32 @@ func (server *Server) handleWorksheet(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+func (server *Server) handleWorkbookRegion(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 4096)
+	var request struct {
+		indexControlRequest
+		NumberFormatRegion string `json:"numberFormatRegion"`
+	}
+	if err := readJSON(r, &request); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	if request.DocumentID == "" {
+		writeError(w, http.StatusBadRequest, errors.New("documentId is required"))
+		return
+	}
+	session, err := server.documents.ReopenWorkbookRegionContext(r.Context(), request.DocumentID, request.Generation, request.NumberFormatRegion)
+	if err != nil {
+		writeError(w, requestContextStatus(err, http.StatusBadRequest), err)
+		return
+	}
+	if err := writeSessionJSON(w, r, session, openResponseFromSession(session)); err != nil {
+		if session.LargeRead != nil {
+			_, _ = server.documents.CancelIndex(session.ID, session.LargeRead.Generation)
+		}
+	}
+}
+
 func (server *Server) handleLargeWindow(w http.ResponseWriter, r *http.Request, id string, start, count int) {
 	generation, err := strconv.ParseUint(r.URL.Query().Get("generation"), 10, 64)
 	if err != nil || generation == 0 {

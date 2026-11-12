@@ -177,7 +177,13 @@ func (book *StreamWorkbook) SelectSheet(options DecodeOptions) (WorksheetInfo, e
 	if book.closed {
 		return WorksheetInfo{}, errors.New("workbook is closed")
 	}
-	return selectWorksheet(book.Sheets, options)
+	region, err := ParseNumberFormatRegion(options.NumberFormatRegion)
+	if err != nil {
+		return WorksheetInfo{}, err
+	}
+	selected, err := selectWorksheet(book.Sheets, options)
+	selected.NumberFormatRegion = region
+	return selected, err
 }
 
 // WalkSheet emits stored worksheet rows with their actual zero-based coordinates.
@@ -198,7 +204,8 @@ func (book *StreamWorkbook) WalkSheet(ctx context.Context, options DecodeOptions
 	defer reader.Close()
 	decoder := xml.NewDecoder(contextInput{ctx, reader})
 	var row StreamRow
-	checkAmbiguous := hasAmbiguousNumberFormats(book.styles)
+	styles := regionalNumberFormats(book.styles, selected.NumberFormatRegion)
+	checkAmbiguous := hasAmbiguousNumberFormats(styles)
 	inRow, nextRow := false, 0
 	widthHint := 0
 	for {
@@ -235,7 +242,7 @@ func (book *StreamWorkbook) WalkSheet(ctx context.Context, options DecodeOptions
 				if column < len(row.Values) || column >= 16384 {
 					return errors.New("invalid XLSX column order or coordinate")
 				}
-				text, missing, err := book.readCell(decoder, value)
+				text, missing, err := book.readCell(decoder, value, styles)
 				if err != nil {
 					return err
 				}
@@ -243,7 +250,7 @@ func (book *StreamWorkbook) WalkSheet(ctx context.Context, options DecodeOptions
 				if missing {
 					row.MissingFormulaCache = append(row.MissingFormulaCache, column)
 				}
-				if checkAmbiguous && ambiguousFormatCell(value, text, book.styles) {
+				if checkAmbiguous && ambiguousFormatCell(value, text, styles) {
 					row.AmbiguousNumberFormats++
 				}
 			}
@@ -268,7 +275,7 @@ func (book *StreamWorkbook) WalkSheet(ctx context.Context, options DecodeOptions
 	}
 }
 
-func (book *StreamWorkbook) readCell(decoder *xml.Decoder, start xml.StartElement) (string, bool, error) {
+func (book *StreamWorkbook) readCell(decoder *xml.Decoder, start xml.StartElement, styles []cellStyle) (string, bool, error) {
 	typeName, style := "", -1
 	for _, attr := range start.Attr {
 		if attr.Name.Local == "t" {
@@ -327,7 +334,7 @@ func (book *StreamWorkbook) readCell(decoder *xml.Decoder, start xml.StartElemen
 					text, err := book.shared.get(index)
 					return text, false, err
 				}
-				return cellValue(typeName, raw.String(), inline.String(), nil, book.styles, style, book.date1904), false, nil
+				return cellValue(typeName, raw.String(), inline.String(), nil, styles, style, book.date1904), false, nil
 			}
 		}
 	}

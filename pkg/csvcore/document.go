@@ -29,6 +29,7 @@ type WorkbookInfo struct {
 	SelectedSheetPath      string              `json:"selectedSheetPath,omitempty"`
 	MissingFormulaCaches   int64               `json:"missingFormulaCaches,omitempty"`
 	AmbiguousNumberFormats int64               `json:"ambiguousNumberFormats,omitempty"`
+	NumberFormatRegion     string              `json:"numberFormatRegion,omitempty"`
 }
 
 type WorkbookSheetInfo struct {
@@ -64,19 +65,20 @@ type OpenOptions struct {
 	// IndexRows controls synchronous indexing during open. Use 0 for no row
 	// indexing, a positive value for a small first-page index, and -1 for full
 	// indexing.
-	IndexRows     int `json:"indexRows"`
-	SampleBytes   int `json:"sampleBytes"`
-	Delimiter     *rune
-	DelimiterName string
-	QuoteChar     *string
-	QuoteMode     string
-	QuoteEscape   string
-	HasHeader     *bool
-	HeaderColumns *int
-	Encoding      *EncodingInfo
-	LineEnding    *LineEndingInfo
-	SheetName     string
-	SheetIndex    int
+	IndexRows          int `json:"indexRows"`
+	SampleBytes        int `json:"sampleBytes"`
+	Delimiter          *rune
+	DelimiterName      string
+	QuoteChar          *string
+	QuoteMode          string
+	QuoteEscape        string
+	HasHeader          *bool
+	HeaderColumns      *int
+	Encoding           *EncodingInfo
+	LineEnding         *LineEndingInfo
+	SheetName          string
+	SheetIndex         int
+	NumberFormatRegion string
 }
 
 func OpenDocument(path string, options OpenOptions) (Document, error) {

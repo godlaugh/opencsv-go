@@ -1,4 +1,4 @@
-import { test, expect, fixture, openFile, command, snapshot, clickControl, populatedPixels, apiRows } from './helpers.mjs';
+import { test, expect, fixture, openFile, command, snapshot, clickControl, populatedPixels, apiRows, editCell } from './helpers.mjs';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdir, readFile } from 'node:fs/promises';
@@ -71,7 +71,7 @@ async function openColumn(page, column) {
   await expect(page.locator('#columnMenu')).toBeVisible();
 }
 
-async function assertRows(page, request, expected, csvPadding) {
+async function assertRows(page, request, expected, csvPadding, regionValue) {
   await expect.poll(async () => (await snapshot(page)).sourceRowCount).toBe(expected.length);
   const state = await snapshot(page);
   if (state.largeRead) {
@@ -88,7 +88,11 @@ async function assertRows(page, request, expected, csvPadding) {
     const width = headers.length + Number(csvPadding !== undefined);
     for (const row of window.rows) expect(row?.length || 0).toBeLessThanOrEqual(width);
     expect(window.rows.map(row => Array.from({ length: width }, (_, column) => row?.[column] ?? '')))
-      .toEqual(ids.map(id => csvPadding === undefined ? record(id) : [...record(id), csvPadding]));
+      .toEqual(ids.map(id => {
+        const values = csvPadding === undefined ? record(id) : [...record(id), csvPadding];
+        if (regionValue !== undefined && id !== 2) values[22] = regionValue;
+        return values;
+      }));
   }
 }
 
@@ -114,6 +118,176 @@ async function changeFilter(page, action) {
 }
 
 const variants = ['small-csv', 'large-csv', ...['small', 'large'].flatMap(size => ['1900', '1904'].flatMap(epoch => ['path', 'chooser'].map(method => `${size}-${epoch}-${method}`)))];
+for (const variant of variants.filter(value => !value.endsWith('csv'))) {
+test(`${variant} applies a file-level format region across reopen and worksheet queries`, async ({ page, request }, info) => {
+  const large = variant.startsWith('large'), chooser = variant.endsWith('chooser'), epoch1904 = variant.includes('1904');
+  await mkdir(info.outputDir, { recursive: true });
+  const path = info.outputPath('region.xlsx');
+  execFileSync('go', ['run', './tests/large-workflows', '-generate-workbook-ui', path,
+    '-workbook-ui-semantics', `${large ? 'large' : 'small'}-${epoch1904 ? '1904' : '1900'}`], {
+    env: { ...process.env, GOCACHE: resolve('.cache/go-build') },
+  });
+  const original = hash(await readFile(path));
+  const date = epoch1904 ? '1904-02-12' : '1900-02-11';
+  const region = chooser ? 'ko-kr' : 'zh-cn';
+  const initialValue = chooser ? date : '03:00:00';
+  await page.emulateMedia({ colorScheme: chooser ? 'dark' : 'light' });
+  await page.goto('/');
+  await page.keyboard.press('ControlOrMeta+o');
+  await page.locator('#openWorkbookRegionSelect').selectOption(region);
+  if (chooser) {
+    await page.locator('#fileInput').setInputFiles(path);
+    await expect.poll(async () => (await snapshot(page)).documentId).toBeTruthy();
+  } else await openFile(page, path);
+  const waitReady = async () => {
+    if (large) await expect.poll(async () => (await snapshot(page)).largeRead?.state).toBe('ready');
+  };
+  await waitReady();
+  await assertRows(page, request, sources, undefined, initialValue);
+  await expect(page.locator('#workbookNotice')).not.toContainText('319');
+  await clickControl(page, '#settingsTabButton');
+  await page.locator('#localeSelect').selectOption('zh-cn');
+  await clickControl(page, '#gridTabButton');
+  await assertRows(page, request, sources, undefined, initialValue);
+
+  const reopen = async (value, fail = false) => {
+    const before = await snapshot(page);
+    await clickControl(page, '#workbookRegionButton');
+    await page.locator('#openWorkbookRegionSelect').selectOption(value);
+    const response = page.waitForResponse(r => r.url().endsWith('/api/index-workbook-region'));
+    await page.locator('#openButton').click();
+    const reply = await response;
+    if (fail) {
+      expect(reply.status()).toBe(400);
+      await expect(page.locator('#openFileError')).toContainText('injected region failure');
+      await page.locator('#closeOpenFileButton').click();
+      return;
+    }
+    expect(reply.ok(), await reply.text()).toBe(true);
+    await expect(page.locator('#openFileDialog')).toBeHidden();
+    await waitReady();
+    expect((await snapshot(page)).documentId).toBe(before.documentId);
+    if (large) expect((await snapshot(page)).largeRead.generation).toBe(before.largeRead.generation + 1);
+    expect((await snapshot(page)).viewMapped).toBe(false);
+  };
+  await reopen('raw');
+  await assertRows(page, request, sources, undefined, '42.1250');
+  await expect(page.locator('#workbookNotice')).toContainText('319');
+  await reopen('ja-jp');
+  await assertRows(page, request, sources, undefined, date);
+  await expect(page.locator('#workbookNotice')).not.toContainText('319');
+
+  await page.keyboard.press('ControlOrMeta+f');
+  await page.locator('#findWholeButton').click();
+  await page.locator('#commandInput').fill(date);
+  await page.locator('#commandInput').press('Enter');
+  await expect(page.locator('#findMatchCount')).toHaveText('1/319');
+  await openColumn(page, 22);
+  await page.locator('#columnSortMode').selectOption('date');
+  await page.locator('#columnSortDesc').click();
+  await expect.poll(async () => (await snapshot(page)).viewMapped).toBe(true);
+  if (large) await expect(page.locator('body')).toHaveAttribute('data-large-sort-state', 'ready');
+  await assertRows(page, request, [...sources.filter(id => id !== 2), 2], undefined, date);
+  await changeFilter(page, async () => {
+    await page.locator('#commandInput').fill(`where ambiguous = '${date}'`);
+    await clickControl(page, '#filterButton');
+  });
+  const filtered = sources.filter(id => id !== 2);
+  await assertRows(page, request, filtered, undefined, date);
+  const state = await snapshot(page);
+  const invalid = await request.post('/api/index-workbook-region', { data: {
+    documentId: state.documentId, generation: state.largeRead?.generation || 0, numberFormatRegion: 'unknown',
+  } });
+  expect(invalid.status()).toBe(400);
+  await assertRows(page, request, filtered, undefined, date);
+  await page.route('**/api/index-workbook-region', route => route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ error: 'injected region failure' }) }));
+  await reopen('zh-tw', true);
+  await page.unroute('**/api/index-workbook-region');
+  await assertRows(page, request, filtered, undefined, date);
+  await reopen('zh-tw');
+  await assertRows(page, request, sources, undefined, '03:00:00');
+
+  if (!chooser && !epoch1904) {
+    for (const action of large ? ['dismiss', 'switch'] : ['dismiss', 'edit', 'switch']) {
+    const originalId = (await snapshot(page)).documentId;
+    let reached, release;
+    const prepared = new Promise(done => { reached = done; });
+    const held = new Promise(done => { release = done; });
+    await page.route('**/api/index-workbook-region', async route => {
+      const response = await route.fetch();
+      reached();
+      await held;
+      await route.fulfill({ response });
+    });
+    try {
+      await clickControl(page, '#workbookRegionButton');
+      await page.locator('#openWorkbookRegionSelect').selectOption('ja-jp');
+      const response = page.waitForResponse(r => r.url().endsWith('/api/index-workbook-region'));
+      await page.locator('#openButton').click();
+      await prepared;
+      await page.locator('#closeOpenFileButton').click();
+      let other;
+      if (action === 'switch') {
+        other = await openFile(page, await fixture(info, 'other-region.csv', 'id,name\n99,unrelated\n'));
+      } else if (action === 'edit') {
+        await page.locator('#grid').hover();
+        await page.mouse.wheel(-(await snapshot(page)).scrollX, 0);
+        await expect.poll(async () => (await snapshot(page)).scrollX).toBe(0);
+        await editCell(page, 0, 0, 'edited');
+        expect((await snapshot(page)).dirty).toBe(true);
+        await page.locator('#inspectorToggleButton').click();
+      }
+      release();
+      expect((await response).ok()).toBe(true);
+      if (action === 'switch') {
+        expect((await snapshot(page)).documentId).toBe(other.documentId);
+        expect((await snapshot(page, [0])).records[0].values).toEqual(['99', 'unrelated']);
+        await page.locator(`.file-button[data-document-id="${originalId}"]`).click();
+        await expect.poll(async () => (await snapshot(page)).documentId).toBe(originalId);
+      }
+      await waitReady();
+      await expect.poll(async () => (await snapshot(page, [0])).records[0].values?.[22]).toBe(date);
+      if (action === 'edit') {
+        expect((await snapshot(page)).dirty).toBe(true);
+        expect((await snapshot(page, [0])).records[0].values?.[0]).toBe('edited');
+        await command(page, 'edit.undo');
+        await expect.poll(async () => (await snapshot(page, [0])).records[0].values?.[0]).toBe('1');
+        await expect.poll(async () => (await snapshot(page)).dirty).toBe(false);
+        await assertRows(page, request, sources, undefined, date);
+      }
+    } finally {
+      release();
+      await page.unroute('**/api/index-workbook-region');
+    }
+    await reopen('zh-tw');
+    }
+  }
+
+  await page.locator('#workbookSheetSelect').selectOption('2');
+  await expect.poll(async () => (await snapshot(page, [0])).records[0].values?.[0]).toBe('900');
+  await page.locator('#workbookSheetSelect').selectOption('1');
+  await waitReady();
+  await assertRows(page, request, sources, undefined, '03:00:00');
+  await clickControl(page, '#workbookRegionButton');
+  await expect(page.locator('#openWorkbookRegionSelect')).toHaveValue('zh-tw');
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await page.locator('#openFileDialog').evaluate(node => {
+      const bounds = node.getBoundingClientRect();
+      return bounds.left >= 0 && bounds.right <= innerWidth && bounds.bottom <= innerHeight && node.scrollWidth <= node.clientWidth;
+    })).toBe(true);
+    await page.screenshot({ path: info.outputPath(`region-dialog-${width}.png`) });
+  }
+  await page.locator('#closeOpenFileButton').click();
+  expect(await populatedPixels(page)).toBeGreaterThan(10);
+  expect(hash(await readFile(path))).toBe(original);
+  while (await page.locator('.file-tab-close').count()) {
+    const count = await page.locator('.file-tab-close').count();
+    await page.locator('.file-tab-close').first().click();
+    await expect(page.locator('.file-tab-close')).toHaveCount(count - 1);
+  }
+});
+}
 for (const variant of variants) {
 test(`${variant} preserves worksheet values through nested predicates and stable date sorting`, async ({ page, request }, info) => {
   const large = variant.startsWith('large'), workbook = !variant.endsWith('csv');
@@ -326,5 +500,10 @@ test(`${variant} preserves worksheet values through nested predicates and stable
     await assertRows(page, request, sources, csvPadding);
   }
   expect(hash(await readFile(path))).toBe(beforeHash);
+  while (await page.locator('.file-tab-close').count()) {
+    const count = await page.locator('.file-tab-close').count();
+    await page.locator('.file-tab-close').first().click();
+    await expect(page.locator('.file-tab-close')).toHaveCount(count - 1);
+  }
 });
 }
