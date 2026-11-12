@@ -3375,3 +3375,103 @@ This checkpoint is bounded row-index storage recovery, not the full XLSX,
 normalized-row-store or query-spill fault matrix, five-cycle/restart resource
 acceptance, timing acceptance or phase-1 exit. Desktop/clipboard permissions were
 not used. All formal LQ/LQP gates and remaining phase exits are still pending.
+
+## Normalized Row-Cache Recovery Checkpoint
+
+Phase 1 follow-up on 2026-11-12, based on `075464d`. Both normalized CSV and
+streamed XLSX use the same row-data/offset store. Data-file creation, write,
+flush and close errors previously escaped without the storage classification,
+so an indexing failure could still display the source-format suggestion fixed
+for direct CSV offsets in the prior checkpoint. New tests first reproduced four
+data-write classification failures and one creation failure. Row-store I/O now
+retains both `ErrIndexStorage` and the underlying OS error. The sentinel's text
+is generalized from row-offset storage to row storage; cancellation, record
+budgets, successful writes and publication boundaries are unchanged.
+
+Eight core cases cover data/offset files, ENOSPC/EACCES and failure during append
+or explicit publication. Each allows five bytes of a real file write, checks
+that the published prefix is unchanged and readable, rejects a later attempt to
+publish a complete result, and verifies descriptor/directory cleanup. A separate
+creation test keeps a caller-owned file intact when used as an invalid cache
+root. Test-only row factories are source/kind-specific, single-use and installed
+before the server starts. Normal `go list` output excludes the hooks and wrappers;
+ordinary path/range/workbook storage still uses `NewRowStore` without injection.
+
+The new four-case `row-storage-first` UI run passes **4/4 in 74.605 s**, with no
+skipped/unexpected/flaky cases or harness errors. Each case uses 12,000 data rows
+and three columns, then runs disk-full injection through direct paths and
+permission injection through ordinary browser file selection. The formats are
+UTF-16LE CSV and a two-sheet XLSX; each is tested against data and offset writes.
+These are eight recovery workflows, not a full Cartesian error/transport matrix.
+The XLSX fixture includes unused ZIP padding and is not a performance fixture.
+
+Data faults occur after 512 KiB plus three bytes; offset faults after 32 KiB plus
+three bytes. Tests inspect the real readable prefix, partial/final flags and
+actual fault/closure probes. Whole-source search and filtering cannot
+turn an incomplete failed source into a final empty result. An additional
+five-byte fault during retry cleans the unsuccessful new store while retaining
+the old generation and readable prefix. The following successful retry advances
+generation and removes the old store. Filter, descending sort, tail search and
+page-only CSV copy verify every cell of the complete three-row query result.
+CSV clearing restores source order. On XLSX, a failed sheet switch also retains
+the prior worksheet and sorted view; a subsequent successful switch clears it
+and displays the new worksheet's values. Source hashes remain unchanged.
+The final probe attachment records all 20 injected writers closed and all 20
+owned store directories removed; this does not stand in for the full-size
+five-cycle/restart resource gate.
+
+The new cases exercise English/light and Chinese/dark, desktop and 390-pixel
+layouts, populated canvases and message bounds. Actual screenshots were
+inspected. Whole-file browser `arrayBuffer()` remains forbidden and clipboard
+writes stay inside the test page. These runs use the race-enabled test server;
+their elapsed time is not a performance measurement. Initial focused race checks
+pass for row stores, paged offsets, source-specific fault plans and normalized
+CSV byte accounting. All 17 packages pass the full ordinary Go suite.
+
+The broader tagged race run also passes `TestRowStore`, `TestPaged`,
+`TestNormalizedCSV`, `TestLargeWorkbook`, `TestLargeRead` and all three fault-plan
+consumption checks in csvcore/document/appserver. No data race is reported; the
+existing Darwin `LC_DYSYMTAB` linker warning remains.
+
+The combined UI run exposed an existing workbench test readiness race, outside
+the storage path: after resizing to 600 pixels, it focused and pressed ArrowRight
+while the horizontal scrollbar still had `hidden`. The retained trace shows the
+attribute at 8565.591 ms during the key action and removed by 8574.387 ms; focus
+stayed on the vertical scrollbar. The test now waits for visibility and verifies
+focus before sending each scrollbar key. The actual horizontal/vertical movement
+assertions remain unchanged; no sleep, retry allowance or production UI behavior
+was added to hide the failure.
+
+Retained final-code evidence:
+
+- `row-storage-final` ran all 45 selected cases in 325.724 s: the 38 encoding,
+  quote, long-display and lifecycle cases passed; workbench passed six and failed
+  the one readiness assertion described above. No case was skipped and the
+  harness-error list is empty. This is not recorded as a 45/45 passing run.
+- After the test-only readiness fix, `row-storage-workbench-repeat` ran the full
+  seven-case workbench suite five times: **35/35 pass in 37.678 s**, no skips,
+  unexpected results or flaky classifications, and no harness errors.
+- `row-storage-retained` reran all four new fault cases after adding fresh backend
+  reads of the old sorted view following a failed sheet switch. All pass, including
+  complete values/source coordinates/final flags, retirement of the old query
+  after successful switching, and 404 range-source cleanup after closing an upload.
+  This verifies server-side retention, not just previously cached UI rows.
+
+The broader Go/race and UI commands were:
+
+```sh
+GOCACHE=$PWD/.cache/go-build go test ./... -count=1
+GOCACHE=$PWD/.cache/go-build go test -race -tags=opencsv_browser_test ./pkg/csvcore ./pkg/document ./pkg/appserver -run 'TestRowStore|TestPaged|TestNormalizedCSV|TestLargeWorkbook|TestLargeRead|TestBrowser(Read|Offset|Row)PlanConsumedOnce' -count=1
+OPENCSV_TEST_MODE=background ALPHA_RUN=row-storage-final npx playwright test --project=workbench --project=encoded-csv --project=quoted-csv --project=long-display --project=large-read-lifecycle
+OPENCSV_TEST_MODE=background ALPHA_RUN=row-storage-workbench-repeat npx playwright test --project=workbench --repeat-each=5
+OPENCSV_TEST_MODE=background ALPHA_RUN=row-storage-retained npx playwright test --project=large-read-lifecycle --grep 'storage faults'
+```
+
+JavaScript syntax and `git diff --check` pass. Reports, screenshots, the failed
+workbench trace and fault probes remain under the named `.cache/alpha/*-ui-results*`
+paths. No display/input/OS clipboard permission was used.
+
+This extends recovery evidence to normalized CSV/XLSX row caches. Shared-string
+cache faults, native query-spill faults, complete lifecycle resource acceptance,
+the remaining functional matrix and formal performance/desktop gates are not
+certified here. Phase 1 remains active; no LQ/LQP gate or phase exit is claimed.

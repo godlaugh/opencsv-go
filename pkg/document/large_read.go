@@ -128,7 +128,7 @@ func (manager *Manager) prepareLargePreview(ctx context.Context, path string, op
 	doc, index, err := csvcore.ReadProgressivePreview(ctx, source, path, info.Size(), options)
 	var normalized *normalizedCSVState
 	if errors.Is(err, csvcore.ErrProgressiveFormat) {
-		doc, normalized, index, err = prepareNormalizedCSVPreview(ctx, source, path, info.Size(), options)
+		doc, normalized, index, err = manager.prepareNormalizedCSVPreview(ctx, source, path, info.Size(), options)
 	}
 	if err == nil {
 		err = checkLargeVersion(path, file, info)
@@ -209,7 +209,7 @@ func (manager *Manager) OpenRangeOptionsContext(ctx context.Context, source *byt
 		}
 		return session, err
 	}
-	doc, normalized, index, err := prepareRangePreview(ctx, source, displayName, options)
+	doc, normalized, index, err := manager.prepareRangePreview(ctx, source, displayName, options)
 	if err != nil {
 		return nil, err
 	}
@@ -221,7 +221,7 @@ func (manager *Manager) OpenRangeOptionsContext(ctx context.Context, source *byt
 	return session, err
 }
 
-func prepareRangePreview(ctx context.Context, source *bytesource.Ranges, name string, options csvcore.OpenOptions) (csvcore.Document, *normalizedCSVState, csvcore.ProgressiveIndex, error) {
+func (manager *Manager) prepareRangePreview(ctx context.Context, source *bytesource.Ranges, name string, options csvcore.OpenOptions) (csvcore.Document, *normalizedCSVState, csvcore.ProgressiveIndex, error) {
 	reader, err := source.Open(ctx)
 	if err != nil {
 		return csvcore.Document{}, nil, csvcore.ProgressiveIndex{}, err
@@ -229,7 +229,7 @@ func prepareRangePreview(ctx context.Context, source *bytesource.Ranges, name st
 	defer reader.Close()
 	doc, index, err := csvcore.ReadProgressivePreview(ctx, reader, name, source.Size(), options)
 	if errors.Is(err, csvcore.ErrProgressiveFormat) {
-		return prepareNormalizedCSVPreview(ctx, reader, name, source.Size(), options)
+		return manager.prepareNormalizedCSVPreview(ctx, reader, name, source.Size(), options)
 	}
 	return doc, nil, index, err
 }
@@ -772,7 +772,7 @@ func (manager *Manager) restartLargeContext(ctx context.Context, id string, gene
 	if large.workbook != nil {
 		doc, workbook, index, base, err = manager.prepareWorkbookPreview(ctx, large, path, name, options)
 	} else if large.ranges != nil {
-		doc, normalized, index, err = prepareRangePreview(ctx, large.ranges, name, options)
+		doc, normalized, index, err = manager.prepareRangePreview(ctx, large.ranges, name, options)
 	} else {
 		doc, normalized, index, base, err = manager.prepareLargePreview(ctx, path, options)
 	}

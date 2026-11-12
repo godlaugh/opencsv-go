@@ -18,6 +18,7 @@ import (
 
 type browserOffsetPlan struct {
 	Path       string `json:"path"`
+	Kind       string `json:"kind,omitempty"`
 	AfterBytes int64  `json:"afterBytes"`
 	Failure    string `json:"failure"`
 }
@@ -37,6 +38,7 @@ type browserOffsetFault struct {
 	mu    sync.Mutex
 	probe browserOffsetProbe
 	file  *os.File
+	dir   string
 }
 
 func (fault *browserOffsetFault) Write(p []byte) (int, error) {
@@ -64,7 +66,7 @@ func (fault *browserOffsetFault) snapshot() browserOffsetProbe {
 	if fault.file != nil {
 		_, err := fault.file.Stat()
 		probe.Closed = errors.Is(err, os.ErrClosed)
-		_, err = os.Stat(filepath.Dir(fault.file.Name()))
+		_, err = os.Stat(fault.dir)
 		probe.Removed = errors.Is(err, os.ErrNotExist)
 	}
 	return probe
@@ -76,25 +78,45 @@ type browserOffsetFaults struct {
 	pending []*browserOffsetFault
 }
 
-func (faults *browserOffsetFaults) source(path string) (*csvcore.PagedOffsets, error) {
+func (faults *browserOffsetFaults) take(path, kind string) *browserOffsetFault {
 	faults.mu.Lock()
+	defer faults.mu.Unlock()
 	var selected *browserOffsetFault
 	for i, fault := range faults.pending {
-		if fault.probe.Path == path {
+		if fault.probe.Path == path && fault.probe.Kind == kind {
 			selected = fault
 			faults.pending = append(faults.pending[:i], faults.pending[i+1:]...)
 			break
 		}
 	}
-	faults.mu.Unlock()
+	return selected
+}
+
+func (fault *browserOffsetFault) attach(file *os.File) io.Writer {
+	fault.mu.Lock()
+	defer fault.mu.Unlock()
+	fault.file, fault.probe.Started = file, true
+	fault.dir = filepath.Dir(file.Name())
+	if fault.probe.Kind == "row-offsets" {
+		fault.dir = filepath.Dir(fault.dir)
+	}
+	return fault
+}
+
+func (faults *browserOffsetFaults) source(path string) (*csvcore.PagedOffsets, error) {
+	selected := faults.take(path, "")
 	if selected == nil {
 		return csvcore.NewPagedOffsets("")
 	}
-	return csvcore.NewBrowserTestPagedOffsets("", func(file *os.File) io.Writer {
-		selected.mu.Lock()
-		selected.file, selected.probe.Started = file, true
-		selected.mu.Unlock()
-		return selected
+	return csvcore.NewBrowserTestPagedOffsets("", selected.attach)
+}
+
+func (faults *browserOffsetFaults) rows(path string) (*csvcore.RowStore, error) {
+	return csvcore.NewBrowserTestRowStore("", func(kind string, file *os.File) io.Writer {
+		if selected := faults.take(path, kind); selected != nil {
+			return selected.attach(file)
+		}
+		return file
 	})
 }
 
@@ -102,6 +124,7 @@ func (faults *browserOffsetFaults) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /__test/offset-plan", func(w http.ResponseWriter, r *http.Request) {
 		var plan browserOffsetPlan
 		if err := json.NewDecoder(r.Body).Decode(&plan); err != nil || plan.Path == "" || plan.AfterBytes < 0 ||
+			(plan.Kind != "" && plan.Kind != "row-data" && plan.Kind != "row-offsets") ||
 			(plan.Failure != "disk-full" && plan.Failure != "permission") {
 			http.Error(w, "invalid offset plan", http.StatusBadRequest)
 			return
@@ -121,6 +144,48 @@ func (faults *browserOffsetFaults) routes(mux *http.ServeMux) {
 		faults.mu.Unlock()
 		writeJSON(w, http.StatusOK, probes)
 	})
+}
+
+func TestBrowserRowPlanConsumedOnce(t *testing.T) {
+	data := &browserOffsetFault{probe: browserOffsetProbe{browserOffsetPlan: browserOffsetPlan{Path: "source", Kind: "row-data", AfterBytes: 5, Failure: "permission"}}}
+	offsets := &browserOffsetFault{probe: browserOffsetProbe{browserOffsetPlan: browserOffsetPlan{Path: "source", Kind: "row-offsets", AfterBytes: 3, Failure: "disk-full"}}}
+	faults := &browserOffsetFaults{all: []*browserOffsetFault{data, offsets}, pending: []*browserOffsetFault{data, offsets}}
+	if faults.take("other", "row-data") != nil || faults.take("source", "") != nil || len(faults.pending) != 2 {
+		t.Fatal("unrelated storage consumed row plans")
+	}
+	store, err := faults.rows("source")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	if len(faults.pending) != 0 || !data.snapshot().Started || !offsets.snapshot().Started || data.dir != offsets.dir {
+		t.Fatal("row plans not independently attached to the owned directory")
+	}
+	for _, item := range []struct {
+		fault *browserOffsetFault
+		err   error
+	}{{data, syscall.EACCES}, {offsets, syscall.ENOSPC}} {
+		if n, err := item.fault.Write(make([]byte, 16)); int64(n) != item.fault.probe.AfterBytes || !errors.Is(err, item.err) {
+			t.Fatalf("n=%d err=%v", n, err)
+		}
+	}
+	if err := store.CloseWriter(); err != nil || !data.snapshot().Closed || !offsets.snapshot().Closed {
+		t.Fatal("row writers not closed", err)
+	}
+	if data.snapshot().Removed || offsets.snapshot().Removed {
+		t.Fatal("prefix retired before readers joined")
+	}
+	retry, err := faults.rows("source")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer retry.Close()
+	if !data.snapshot().Closed || !offsets.snapshot().Closed {
+		t.Fatal("consumed row plan reused")
+	}
+	if err := store.Close(); err != nil || !data.snapshot().Removed || !offsets.snapshot().Removed {
+		t.Fatal("owned row directory not removed", err)
+	}
 }
 
 func TestBrowserOffsetPlanConsumedOnce(t *testing.T) {

@@ -131,7 +131,11 @@ func (manager *Manager) prepareWorkbookPreview(ctx context.Context, large *large
 	if err != nil {
 		return csvcore.Document{}, nil, index, base, err
 	}
-	store, err := csvcore.NewRowStore("")
+	storeName := name
+	if path != "" {
+		storeName = path
+	}
+	store, err := manager.newRowStore(storeName)
 	if err != nil {
 		return csvcore.Document{}, nil, index, base, err
 	}

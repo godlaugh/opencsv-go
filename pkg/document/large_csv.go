@@ -27,7 +27,14 @@ func (large *largeReadSession) rowStore() *csvcore.RowStore {
 	return nil
 }
 
-func prepareNormalizedCSVPreview(ctx context.Context, source io.ReaderAt, name string, size int64, options csvcore.OpenOptions) (_ csvcore.Document, state *normalizedCSVState, index csvcore.ProgressiveIndex, err error) {
+func (manager *Manager) newRowStore(name string) (*csvcore.RowStore, error) {
+	if manager.newRows != nil {
+		return manager.newRows(name)
+	}
+	return csvcore.NewRowStore("")
+}
+
+func (manager *Manager) prepareNormalizedCSVPreview(ctx context.Context, source io.ReaderAt, name string, size int64, options csvcore.OpenOptions) (_ csvcore.Document, state *normalizedCSVState, index csvcore.ProgressiveIndex, err error) {
 	metadata, err := csvcore.SniffStreamMetadata(ctx, source, name, size, options)
 	if err != nil {
 		return csvcore.Document{}, nil, index, err
@@ -36,7 +43,7 @@ func prepareNormalizedCSVPreview(ctx context.Context, source io.ReaderAt, name s
 	if err != nil {
 		return csvcore.Document{}, nil, index, err
 	}
-	store, err := csvcore.NewRowStore("")
+	store, err := manager.newRowStore(name)
 	if err != nil {
 		return csvcore.Document{}, nil, index, err
 	}

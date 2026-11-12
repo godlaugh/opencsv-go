@@ -8,6 +8,7 @@ import (
 	"encoding/csv"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -48,6 +49,7 @@ func (writer *rowCountingWriter) WriteString(value string) (int, error) {
 }
 
 func NewRowStore(root string) (store *RowStore, err error) {
+	defer func() { err = rowStorageError(err) }()
 	dir, err := os.MkdirTemp(root, "opencsv-rows-*")
 	if err != nil {
 		return nil, err
@@ -90,12 +92,12 @@ func (store *RowStore) Append(ctx context.Context, record []string) error {
 		}
 		if store.buffer.Available() < 4 {
 			if err := store.buffer.Flush(); err != nil {
-				return err
+				return rowStorageError(err)
 			}
 		}
 		data := binary.LittleEndian.AppendUint32(store.buffer.AvailableBuffer(), uint32(length))
 		_, err := store.count.Write(data)
-		return err
+		return rowStorageError(err)
 	}
 	if err := writeLength(len(record)); err != nil {
 		return err
@@ -108,7 +110,7 @@ func (store *RowStore) Append(ctx context.Context, record []string) error {
 			return err
 		}
 		if _, err := io.WriteString(store.count, value); err != nil {
-			return err
+			return rowStorageError(err)
 		}
 	}
 	if err := store.offsets.append(start); err != nil {
@@ -127,7 +129,7 @@ func (store *RowStore) Publish(ctx context.Context, complete bool) (ProgressiveI
 		return store.Snapshot(), err
 	}
 	if err := store.buffer.Flush(); err != nil {
-		return store.Snapshot(), err
+		return store.Snapshot(), rowStorageError(err)
 	}
 	if err := store.offsets.flush(); err != nil {
 		return store.Snapshot(), err
@@ -301,7 +303,7 @@ func (store *RowStore) CloseWriter() error {
 			store.writerErr = errors.Join(store.writerErr, store.offsets.CloseWriter())
 		}
 	})
-	return store.writerErr
+	return rowStorageError(store.writerErr)
 }
 
 func (store *RowStore) Close() error {
@@ -315,5 +317,12 @@ func (store *RowStore) Close() error {
 		}
 		store.closeErr = errors.Join(store.closeErr, os.RemoveAll(store.dir))
 	})
-	return store.closeErr
+	return rowStorageError(store.closeErr)
+}
+
+func rowStorageError(err error) error {
+	if err == nil || errors.Is(err, ErrIndexStorage) {
+		return err
+	}
+	return fmt.Errorf("%w: %w", ErrIndexStorage, err)
 }

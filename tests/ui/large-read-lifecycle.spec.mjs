@@ -1,7 +1,7 @@
 import { test as base, expect, fixture, openFile, cell, editCell, command, snapshot, populatedPixels, alphaDir, clickControl } from './helpers.mjs';
 import { execFileSync } from 'node:child_process';
-import { join, resolve } from 'node:path';
-import { open, readFile, rename, truncate, unlink, utimes, writeFile } from 'node:fs/promises';
+import { basename, join, resolve } from 'node:path';
+import { mkdir, open, readFile, rename, truncate, unlink, utimes, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 
 const test = base.extend({
@@ -34,6 +34,11 @@ const probes = async request => (await request.get('/__test/reads')).json();
 const probe = async (request, id) => (await probes(request)).find(item => item.id === id);
 const offsetProbes = async request => (await request.get('/__test/offsets')).json();
 const offsetProbe = async (request, id) => (await offsetProbes(request)).find(item => item.id === id);
+async function storagePlan(request, path, kind, afterBytes, failure) {
+  const response = await request.post('/__test/offset-plan', { data: { path, kind, afterBytes, failure } });
+  expect(response.ok()).toBe(true);
+  return (await response.json()).id;
+}
 async function release(request, id) {
   expect((await request.post(`/__test/read-release/${id}`)).ok()).toBe(true);
 }
@@ -351,6 +356,157 @@ for (const language of ['en', 'zh-cn']) {
     expect(hash(await readFile(normalized))).toBe(before);
     await info.attach('offset-write-probes', { body: JSON.stringify(await offsetProbes(request), null, 2), contentType: 'application/json' });
   });
+}
+
+for (const format of ['utf16', 'xlsx']) {
+for (const kind of ['row-data', 'row-offsets']) {
+test(`${format} ${kind} storage faults retain the prefix and recover complete queries`, async ({ page, request }, info) => {
+  const total = 12000;
+  const record = source => [String(source), `group-${source % 3}`, `\u4e2d\u6587,"quoted"\n${'x'.repeat(1000)}-needle-${source}`];
+  const encode = values => values.map(value => /[",\r\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value).join(',');
+  const csv = [encode(['id', 'category', 'note']), ...Array.from({ length: total }, (_, i) => encode(record(i + 1)))].join('\n');
+  let path = await fixture(info, `${kind}.csv`, format === 'utf16'
+    ? Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(csv, 'utf16le')]) : csv);
+  if (format === 'xlsx') {
+    await mkdir(info.outputDir, { recursive: true });
+    const workbook = info.outputPath(`${kind}.xlsx`);
+    execFileSync('go', ['run', './tests/large-workflows', '-generate-workbook-ui', workbook, '-workbook-ui-csv', path], {
+      env: { ...process.env, GOCACHE: resolve('.cache/go-build') },
+    });
+    path = workbook;
+  }
+  const hash = bytes => createHash('sha256').update(bytes).digest('hex');
+  const before = hash(await readFile(path));
+  await page.addInitScript(() => {
+    const original = Blob.prototype.arrayBuffer;
+    Blob.prototype.arrayBuffer = function () {
+      if (this.size > 4 * 1024 * 1024) throw new Error('whole-file array buffer is forbidden');
+      return original.call(this);
+    };
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { write: async () => {}, writeText: async () => {} } });
+  });
+  for (const failure of ['disk-full', 'permission']) {
+    const chooser = failure === 'permission';
+    const name = chooser ? basename(path) : path;
+    const limit = kind === 'row-data' ? (512 << 10) + 3 : (32 << 10) + 3;
+    const fault = await storagePlan(request, name, kind, limit, failure);
+    await page.emulateMedia({ colorScheme: chooser ? 'dark' : 'light' });
+    await locale(page, chooser ? 'zh-cn' : 'en');
+    let opened;
+    if (!chooser) opened = await openFile(page, path);
+    else {
+      const opening = page.waitForResponse(response => /\/api\/sources\/[^/]+\/open$/.test(response.url()));
+      await page.keyboard.press('ControlOrMeta+o');
+      await page.locator('#fileInput').setInputFiles(path);
+      const response = await opening;
+      expect(response.ok()).toBe(true);
+      opened = await response.json();
+      expect(opened.sourceKind).toBe('upload');
+    }
+    expect(opened.largeRead.phase).toBe(format === 'xlsx' ? 'worksheet' : 'decoding');
+    await expect.poll(async () => (await snapshot(page)).largeRead.state).toBe('failed');
+    const failed = (await snapshot(page)).largeRead;
+    expect(failed.errorCode).toBe('index_storage');
+    expect(failed.totalRowsFinal).toBe(false);
+    expect(failed.availableRows).toBeGreaterThan(160);
+    expect(failed.availableRows).toBeLessThan(total);
+    expect(await offsetProbe(request, fault)).toMatchObject({ started: true, failed: true, closed: true, removed: false, bytes: limit });
+    const prefix = await windowRows(request, opened.documentId, 1, failed.availableRows - 2, 3);
+    expect(prefix.rows).toEqual([record(failed.availableRows - 2), record(failed.availableRows - 1)]);
+    expect(prefix.pending).toBe(true);
+    expect(prefix.totalRowsFinal).toBe(false);
+    await expect(page.locator('#largeReadMessage')).toContainText(chooser ? '\u53ef\u7528\u7a7a\u95f4\u548c\u5199\u5165\u6743\u9650' : 'free space and permissions');
+    await expect(page.locator('#sortButton')).toBeDisabled();
+    for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(viewport);
+      expect(await populatedPixels(page)).toBeGreaterThan(10);
+      expect(await page.locator('#largeReadMessage').evaluate(element => {
+        const rect = element.getBoundingClientRect();
+        return rect.left >= 0 && rect.right <= innerWidth && element.scrollWidth <= element.clientWidth;
+      })).toBe(true);
+      await page.screenshot({ path: info.outputPath(`${failure}-${viewport.width}.png`) });
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.keyboard.press('ControlOrMeta+f');
+    await page.locator('#findScopeSelect').selectOption('source');
+    await page.locator('#commandInput').fill(`needle-${total}`);
+    await page.locator('#commandInput').press('Enter');
+    await expect(page.locator('body')).toHaveAttribute('data-large-find-state', 'failed');
+    await expect(page.locator('body')).toHaveAttribute('data-large-find-final', 'false');
+    await page.locator('#commandInput').fill(`where id >= ${total - 2}`);
+    await page.locator('#filterButton').click();
+    await expect.poll(async () => (await snapshot(page)).largeView?.state).toBe('failed');
+    expect((await snapshot(page)).largeView.totalFinal).toBe(false);
+    await command(page, 'view.clear');
+
+    // A second fault during preview must not replace the old generation/store.
+    const failedRetry = await storagePlan(request, name, kind, 5, failure);
+    const retryResponse = page.waitForResponse(response => response.url().endsWith('/api/index-retry'));
+    await page.locator('#retryIndexButton').click();
+    expect((await retryResponse).status()).toBe(400);
+    await expect.poll(async () => (await snapshot(page)).largeReadBusy).toBe(false);
+    expect((await snapshot(page)).largeRead.generation).toBe(1);
+    expect(await offsetProbe(request, failedRetry)).toMatchObject({ failed: true, closed: true, removed: true, bytes: 5 });
+    expect((await offsetProbe(request, fault)).removed).toBe(false);
+    expect((await windowRows(request, opened.documentId, 1, failed.availableRows - 1, 1)).rows).toEqual([record(failed.availableRows - 1)]);
+    await page.locator('#retryIndexButton').click();
+    await expect.poll(async () => (await snapshot(page)).largeRead.generation).toBe(2);
+    await expect.poll(async () => (await snapshot(page)).largeRead.state).toBe('ready');
+    expect((await snapshot(page)).sourceRowCount).toBe(total);
+    expect((await snapshot(page)).largeRead.totalRowsFinal).toBe(true);
+    expect((await offsetProbe(request, fault)).removed).toBe(true);
+    await page.locator('#commandInput').fill(`where id >= ${total - 2}`);
+    await page.locator('#filterButton').click();
+    await expect.poll(async () => (await snapshot(page)).largeView?.totalFinal).toBe(true);
+    expect((await snapshot(page)).sourceRowCount).toBe(3);
+    await cell(page, 0, 0);
+    await command(page, 'column.sortDescending');
+    await expect(page.locator('body')).toHaveAttribute('data-large-sort-state', 'ready');
+    await expect.poll(async () => (await snapshot(page, [0, 1, 2])).records.map(row => row.values)).toEqual([total, total - 1, total - 2].map(record));
+    await page.locator('#findScopeSelect').selectOption('view');
+    await page.locator('#commandInput').fill(`needle-${total - 2}`);
+    await page.locator('#commandInput').press('Enter');
+    await expect(page.locator('body')).toHaveAttribute('data-large-find-state', 'ready');
+    await expect(page.locator('body')).toHaveAttribute('data-large-find-final', 'true');
+    await expect.poll(async () => (await snapshot(page)).selected).toEqual({ row: 2, col: 2 });
+    await command(page, 'edit.copyRowCsv');
+    await expect.poll(() => page.evaluate(() => window.__opencsvLastCopiedText)).toBe(encode(record(total - 2)));
+    if (format === 'xlsx') {
+      const oldView = (await snapshot(page)).largeView;
+      const oldIdentity = Object.fromEntries(['documentId', 'generation', 'worksheet', 'viewVersion', 'jobId'].map(key => [key, oldView[key]]));
+      const switchFault = await storagePlan(request, name, kind, 5, failure);
+      const switching = page.waitForResponse(response => response.url().endsWith('/api/worksheet'));
+      await page.locator('#workbookSheetSelect').selectOption('2');
+      expect((await switching).status()).toBe(400);
+      await expect.poll(async () => (await snapshot(page)).largeReadBusy).toBe(false);
+      await expect(page.locator('#workbookSheetSelect')).toHaveValue('1');
+      expect((await snapshot(page)).largeRead.generation).toBe(2);
+      expect((await snapshot(page)).largeView.jobId).toBe(oldView.jobId);
+      expect((await snapshot(page, [0, 1, 2])).records.map(row => row.values)).toEqual([total, total - 1, total - 2].map(record));
+      const retainedResponse = await request.post('/api/view/window', { data: { ...oldIdentity, start: 0, count: 3 } });
+      expect(retainedResponse.ok()).toBe(true);
+      const retained = await retainedResponse.json();
+      expect(retained.rows).toEqual([total, total - 1, total - 2].map(record));
+      expect(retained.sourceRows).toEqual([total, total - 1, total - 2]);
+      expect(retained.totalRowsFinal).toBe(true);
+      expect(await offsetProbe(request, switchFault)).toMatchObject({ failed: true, closed: true, removed: true });
+      await page.locator('#workbookSheetSelect').selectOption('2');
+      await expect.poll(async () => (await snapshot(page)).largeRead.generation).toBe(3);
+      await expect.poll(async () => (await snapshot(page, [0])).records[0].values).toEqual(['1', '2', 'other', '']);
+      expect((await snapshot(page)).largeView.active).toBe(false);
+      expect((await request.post('/api/view/status', { data: oldIdentity })).ok()).toBe(false);
+    } else {
+      await command(page, 'view.clear');
+      await expect.poll(async () => (await snapshot(page)).sourceRowCount).toBe(total);
+      await expect.poll(async () => (await snapshot(page, [0])).records[0].values).toEqual(record(1));
+    }
+    expect(hash(await readFile(path))).toBe(before);
+    await tabs(page, opened.documentId).locator('.file-tab-close').click();
+    if (chooser) await expect.poll(async () => (await request.get(`/api/sources/${opened.sourceId}`)).status()).toBe(404);
+  }
+  await info.attach('row-storage-probes', { body: JSON.stringify(await offsetProbes(request), null, 2), contentType: 'application/json' });
+});
+}
 }
 
 const changes = {

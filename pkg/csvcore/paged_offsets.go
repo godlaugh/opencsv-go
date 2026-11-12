@@ -17,7 +17,7 @@ const (
 	OffsetCacheBytes = 4 << 20
 )
 
-var ErrIndexStorage = errors.New("row-offset storage failed")
+var ErrIndexStorage = errors.New("row storage failed")
 
 // PagedOffsets has one append/flush owner and concurrent prefix readers. The
 // owner must join those users before Close; CloseWriter may interrupt a write.

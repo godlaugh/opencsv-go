@@ -552,7 +552,7 @@ func TestNormalizedCSVProgressUsesRawBytesNotExpandedStorage(t *testing.T) {
 	record = append(record, '\r')
 	data := bytes.Repeat(record, 3000)
 	encoding := csvcore.EncodingInfo{Name: csvcore.EncodingWindows1252}
-	_, state, index, err := prepareNormalizedCSVPreview(context.Background(), bytes.NewReader(data), "accented.csv", int64(len(data)), csvcore.OpenOptions{Encoding: &encoding})
+	_, state, index, err := NewManager().prepareNormalizedCSVPreview(context.Background(), bytes.NewReader(data), "accented.csv", int64(len(data)), csvcore.OpenOptions{Encoding: &encoding})
 	if err != nil {
 		t.Fatal(err)
 	}

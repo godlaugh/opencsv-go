@@ -20,3 +20,8 @@ func (manager *Manager) SetBrowserTestSources(preview func(*os.File) io.ReaderAt
 func (manager *Manager) SetBrowserTestOffsets(factory func(string) (*csvcore.PagedOffsets, error)) {
 	manager.newOffsets = factory
 }
+
+// SetBrowserTestRows installs the row-store factory before serving requests.
+func (manager *Manager) SetBrowserTestRows(factory func(string) (*csvcore.RowStore, error)) {
+	manager.newRows = factory
+}

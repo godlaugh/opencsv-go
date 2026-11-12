@@ -22,8 +22,11 @@ completion of the full format matrix or any LQ/LQP acceptance gate.
 Legacy lifecycle coverage now treats valid records above 1 MiB as successful
 opens. Source-specific test-only offset-write faults cover disk-full/permission
 errors, preserved published prefixes and retry into filter/sort/search/clear;
-storage failures have actionable localized messages. This is not completion of
-the XLSX/query-spill failure matrix or phase-1 exit.
+storage failures have actionable localized messages. Normalized CSV/XLSX row
+data and offset caches now have partial-write failure/retry tests, including a
+failed second preview and failed sheet switch preserving the previous data/view.
+Shared-string and native query-spill failures remain separate; this is not phase-1
+exit or completion of the full failure matrix.
 Long records now have bounded initial previews and opt-in grid display windows;
 the complete format/performance/resource matrix remains pending.
 Backend indexing/decoding no longer imposes the

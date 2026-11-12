@@ -9,8 +9,101 @@ import (
 	"reflect"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 )
+
+func TestRowStoreStorageFailureKeepsPublishedPrefix(t *testing.T) {
+	for _, target := range []string{"data", "offsets"} {
+		for _, failure := range []struct {
+			name string
+			err  error
+		}{{"disk-full", syscall.ENOSPC}, {"permission", syscall.EACCES}} {
+			for _, duringAppend := range []bool{false, true} {
+				t.Run(fmt.Sprintf("%s/%s/append-%t", target, failure.name, duringAppend), func(t *testing.T) {
+					store, err := NewRowStore(t.TempDir())
+					if err != nil {
+						t.Fatal(err)
+					}
+					defer store.Close()
+					ctx := context.Background()
+					want := [][]string{{"id", "note"}, {"1", "kept\r\nvalue"}, {}, {"", "tail"}}
+					for _, row := range want {
+						if err = store.Append(ctx, row); err != nil {
+							t.Fatal(err)
+						}
+					}
+					published, err := store.Publish(ctx, false)
+					if err != nil {
+						t.Fatal(err)
+					}
+					writer := &offsetFailureWriter{left: 5, err: failure.err}
+					if target == "data" {
+						writer.writer = store.writer
+						store.buffer.Reset(writer)
+					} else {
+						writer.writer = store.offsets.writer
+						store.offsets.buffer.Reset(writer)
+					}
+					count := 1
+					if duringAppend {
+						count = indexBlockRows + 1
+					}
+					for row := 0; row < count; row++ {
+						err = store.Append(ctx, []string{fmt.Sprint(row), strings.Repeat("x", 32)})
+						if err != nil {
+							break
+						}
+					}
+					if duringAppend && err == nil || !duringAppend && err != nil {
+						t.Fatal("failure occurred at wrong write boundary", err)
+					}
+					if !duringAppend {
+						_, err = store.Publish(ctx, true)
+					}
+					if !writer.failed || writer.left != 0 || !errors.Is(err, failure.err) || !errors.Is(err, ErrIndexStorage) {
+						t.Fatalf("storage classification lost: writer=%+v err=%v", writer, err)
+					}
+					index, err := store.Publish(ctx, true)
+					if !errors.Is(err, failure.err) || index.Rows != published.Rows || index.IndexedBytes != published.IndexedBytes || index.Complete {
+						t.Fatalf("failed publication advanced: %+v err=%v", index, err)
+					}
+					window, err := store.Window(ctx, index, 0, len(want)+1)
+					if err != nil || !reflect.DeepEqual(window.Rows, want) || !window.Pending || window.TotalRowsFinal {
+						t.Fatal("published prefix changed", window, err)
+					}
+					if err = store.CloseWriter(); err != nil {
+						t.Fatal(err)
+					}
+					for _, file := range []*os.File{store.writer, store.offsets.writer} {
+						if _, err = file.Stat(); !errors.Is(err, os.ErrClosed) {
+							t.Fatal("writer not closed", err)
+						}
+					}
+					if err = store.Close(); err != nil {
+						t.Fatal(err)
+					}
+					if _, err = os.Stat(store.dir); !errors.Is(err, os.ErrNotExist) {
+						t.Fatal("scratch directory remains", err)
+					}
+				})
+			}
+		}
+	}
+}
+
+func TestRowStoreCreationFailureIsStorageError(t *testing.T) {
+	root := t.TempDir() + "/not-a-directory"
+	if err := os.WriteFile(root, []byte("keep"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := NewRowStore(root); !errors.Is(err, ErrIndexStorage) || !errors.Is(err, syscall.ENOTDIR) {
+		t.Fatal("creation failure misclassified", err)
+	}
+	if data, err := os.ReadFile(root); err != nil || string(data) != "keep" {
+		t.Fatal("caller file changed", err)
+	}
+}
 
 func TestRowStorePreviewBoundsDisplayWithoutChangingStoredValues(t *testing.T) {
 	for _, value := range []string{strings.Repeat("x", 2400), strings.Repeat("<&>\x00\u2028", 800), strings.Repeat("y", 64<<10)} {

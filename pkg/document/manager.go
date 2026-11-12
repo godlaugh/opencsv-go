@@ -133,6 +133,7 @@ type Manager struct {
 	sortSlots     chan struct{} // Serializes native sorts and mapped searches across documents.
 	indexSource   func(*os.File) io.ReadCloser
 	newOffsets    func(string) (*csvcore.PagedOffsets, error)
+	newRows       func(string) (*csvcore.RowStore, error)
 	windowSource  func(context.Context, *os.File) io.ReaderAt
 	previewSource func(*os.File) io.ReaderAt
 }

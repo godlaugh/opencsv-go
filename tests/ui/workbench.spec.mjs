@@ -131,12 +131,16 @@ test('scrollbars navigate real data and open failures stay visible in the dialog
   await page.locator('#closeOpenFileButton').click();
   await openFile(page, await fixture(info, 'scroll.csv', csv));
   const vertical = page.locator('#gridVerticalScroll');
+  await expect(vertical).toBeVisible();
   await vertical.focus();
+  await expect(vertical).toBeFocused();
   await vertical.press('End');
   await expect.poll(async () => (await snapshot(page)).scrollY).toBeGreaterThan(1000);
   await page.setViewportSize({ width: 600, height: 700 });
   const horizontal = page.locator('#gridHorizontalScroll');
+  await expect(horizontal).toBeVisible();
   await horizontal.focus();
+  await expect(horizontal).toBeFocused();
   await horizontal.press('ArrowRight');
   await expect.poll(async () => (await snapshot(page)).scrollX).toBeGreaterThan(0);
   await page.locator('#editMenu > summary').click();
