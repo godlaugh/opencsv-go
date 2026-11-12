@@ -1659,6 +1659,74 @@ long-value solution; broader quote/encoding ambiguity behavior is unfinished.
 No LQ/LQP gate is accepted by this slice. XLSX performance, full workloads,
 resources/failure acceptance, desktop evidence and the final trial guide remain.
 
+## Bounded Source-Cell Preview Slice
+
+The whole-source search preview now uses `POST /api/cell/page` instead of fetching
+one complete source row. The response carries source/document generation and
+coordinates, UTF-16 fragment offsets, decoded byte length and an explicit `more`
+flag. The API allows 2..4096 UTF-16 units and enforces a 32 KiB JSON budget;
+the UI requests at most 512 units and displays about 240 around the first match.
+Search still inspects complete values and preserves original match coordinates.
+There is no new dependency or parser-limit change.
+
+Normalized CSV/XLSX row storage skips unrequested length-prefixed fields and uses
+a 32 KiB reader for the selected cell. A storage test contains adjacent 12 MiB and
+14 MiB fields: fetching the second field's prefix reads at most 32 KiB plus framing,
+and fetching a four-byte third field reads at most 20 bytes including framing.
+Whole-row reading of that fixture correctly exceeds the existing 4 MiB window
+budget while cell paging succeeds. This is **storage-unit evidence**, not proof
+that ordinary CSV ingestion currently accepts those records. Direct UTF-8 CSV
+still materializes one existing bounded record before excerpting it, and far
+offsets scan the preceding part of the selected value without retaining it.
+
+Correctness coverage includes:
+
+- Complete UTF-16-offset pagination against an independent `unicode/utf16`
+  oracle, offsets inside surrogate pairs, explicit U+FFFD, Chinese, embedded
+  CR/LF/NUL, markup, U+2028, empty/missing cells and malformed/truncated UTF-8.
+- Direct UTF-8 and normalized UTF-16BE full-value reconstruction, source hashes,
+  retry generations, same-size source invalidation, sparse XLSX cells, worksheet
+  switches and close. Held direct-source reads prove cancel/retry/close/stale
+  cancellation joins and closes the owned descriptor without publishing a page.
+- Escaping-heavy HTTP responses remain within 32 KiB, never contain row arrays
+  and are non-cacheable. Invalid parameters, old generations and closed sessions
+  fail. Three browser-range encodings serve a cell while only their first 4 MiB
+  source block has arrived, without requiring upload completion.
+- Two headless UI fixtures have 30,000 rows and a hidden tail match more than
+  180,000 UTF-16 units into a cell, beside an unrelated 360,000-byte field. Both
+  direct UTF-8 and normalized UTF-16LE request only the matched cell fragment,
+  highlight the correct text, keep markup inert and leave the filtered/sorted
+  view unchanged. Light desktop and dark 390-pixel layouts are screenshot-checked;
+  find-bar bounds and populated canvas pixels are asserted.
+- Existing delayed-preview tests now hold the cell-page response and verify that
+  tab/query changes or source invalidation discard it. Existing XLSX source
+  reveal/navigation and small editable search/replace behavior remain covered.
+
+The first API test run failed because its reused ready helper hard-coded the
+original fixture row count; this test appends one row. It now uses the existing
+explicit-count helper. No product behavior or acceptance threshold changed.
+The corrected focused run passed: csvcore 0.935 s, document 2.028 s and appserver
+2.515 s. Full `go test ./... -count=1` passed, including document 34.547 s,
+appserver 9.383 s, csvcore 5.318 s and XLSX 5.562 s. Focused
+`go test -race ./pkg/csvcore ./pkg/document ./pkg/appserver -run
+'CellPage|RangeUploadFirstScreen' -count=1` passed (11.361 / 46.618 / 35.856 s).
+The existing Darwin `LC_DYSYMTAB` linker warning remains; Go race testing does
+not instrument native C/C++. These are correctness checks, not performance trials.
+
+Final headless `cell-page-final` Playwright run: **14 passed**, zero skipped,
+unexpected or flaky tests, 103.365 s. It covers all ten search-scope cases and
+four encoded-CSV path/upload workflows, including the existing XLSX source-search
+case. Evidence is `.cache/alpha/cell-page-final-ui-results.json` and its screenshot
+directory; light/dark screenshots were inspected. All five desktop-policy tests,
+JavaScript syntax checks and `git diff --check` passed. No visible browser,
+physical input, system clipboard or display changes were used. The earlier
+`cell-page-first` run also passed all ten search-scope cases before final layout
+assertions and the expanded regression run.
+
+Long-record ingestion, oversized preview/window handling, bounded grid caching,
+full-value copy semantics and the formal CSV/XLSX performance/resource matrix
+remain pending. No LQ/LQP acceptance item is completed by this prerequisite.
+
 ## Environment and Pending Acceptance
 
 Only generated data and ignored `.cache/large-workflows/` artifacts were used.

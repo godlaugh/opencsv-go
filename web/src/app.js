@@ -19511,22 +19511,33 @@ async function showFindSourcePreview(match) {
   findRevealButton.disabled = true;
   try {
     let value = match.value;
+    let excerptOffset = 0, excerptMore = false;
     if (largeRead) {
-      const response = await fetch(`/api/window?id=${encodeURIComponent(id)}&generation=${largeRead.generation}&start=${match.row}&count=1`, { signal: controller.signal });
+      const firstRange = rawServerMatchRanges(match).find(range => Number.isInteger(range?.start) && range.start >= 0);
+      const response = await fetch("/api/cell/page", { method: "POST", headers: { "Content-Type": "application/json" }, signal: controller.signal,
+        body: JSON.stringify({ documentId: id, generation, row: match.row, column: match.col,
+          offset: Math.max(0, (firstRange?.start || 0) - 60), limit: 512 }) });
       const payload = await response.json();
       if (!current()) return false;
       if (!response.ok) throw new Error(payload.error || "source row unavailable");
-      if (payload.rows?.length !== 1) throw new Error("source row unavailable");
-      value = payload.rows[0][match.col];
+      if (payload.documentId !== id || payload.generation !== generation || payload.row !== match.row || payload.column !== match.col ||
+          !Number.isInteger(payload.offset) || !Number.isInteger(payload.nextOffset) || payload.offset < 0 ||
+          typeof payload.value !== "string" || payload.nextOffset - payload.offset !== payload.value.length) throw new Error("source cell unavailable");
+      value = payload.value;
+      excerptOffset = payload.offset;
+      excerptMore = payload.more;
     }
     if (!current()) return false;
     value = String(value ?? "");
-    const ranges = normalizeServerFindRanges(value, match);
+    const excerptMatch = largeRead ? { ranges: rawServerMatchRanges(match).filter(Boolean).map(range => ({
+      start: Math.max(0, range.start - excerptOffset), end: Math.min(value.length, range.end - excerptOffset),
+    })) } : match;
+    const ranges = normalizeServerFindRanges(value, excerptMatch);
     let start = Math.max(0, (ranges[0]?.start || 0) - 60);
     let end = Math.min(value.length, start + 240);
     if (start && /[\uDC00-\uDFFF]/.test(value[start])) start--;
     if (end < value.length && /[\uDC00-\uDFFF]/.test(value[end])) end--;
-    if (start) findSourceValue.append("...");
+    if (start || excerptOffset) findSourceValue.append("...");
     let cursor = start;
     for (const range of ranges) {
       const from = Math.max(cursor, range.start), to = Math.min(end, range.end);
@@ -19537,7 +19548,7 @@ async function showFindSourcePreview(match) {
       findSourceValue.append(highlight);
       cursor = to;
     }
-    findSourceValue.append(value.slice(cursor, end), end < value.length ? "..." : "");
+    findSourceValue.append(value.slice(cursor, end), end < value.length || excerptMore ? "..." : "");
     findRevealButton.disabled = false;
     return true;
   } catch (error) {

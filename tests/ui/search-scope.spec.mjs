@@ -1,4 +1,4 @@
-import { test, expect, fixture, openFile, command, snapshot, cell, clickControl } from './helpers.mjs';
+import { test, expect, fixture, openFile, command, snapshot, cell, clickControl, populatedPixels } from './helpers.mjs';
 import { execFileSync } from 'node:child_process';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -135,9 +135,7 @@ test('late source previews cannot overwrite a new query or tab', async ({ page }
   await openFile(page, path);
   await filterAndSort(page, 'keep', 15000);
   const held = deferred(), release = deferred();
-  await page.route('**/api/window?*', async route => {
-    const url = new URL(route.request().url());
-    if (url.searchParams.get('count') !== '1') return route.continue();
+  await page.route('**/api/cell/page', async route => {
     const response = await route.fetch();
     held.resolve();
     await release.promise;
@@ -206,6 +204,62 @@ test('bounded source preview preserves Unicode and treats cell markup as text', 
   expect(await page.locator('#findSourceValue script').count()).toBe(0);
 });
 
+for (const encoding of ['utf-8', 'utf-16le']) {
+test(`large ${encoding} source preview pages only the matched cell`, async ({ page }, info) => {
+  const count = 30000, sourceRow = count - 1;
+  const value = 'x'.repeat(180000) + '\u4e2d\ud83d\ude00\u6587<script>needle</script>' + 'z'.repeat(180000);
+  const csv = 'id,label,group,note\n' + Array.from({ length: count }, (_, index) => {
+    const row = index + 1;
+    return `${row},${row === sourceRow ? value : 'ordinary'},${row % 2 ? 'hide' : 'keep'},${'p'.repeat(row === sourceRow ? 360000 : 400)}\n`;
+  }).join('');
+  const bytes = encoding === 'utf-8' ? Buffer.from(csv) : Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(csv, 'utf16le')]);
+  const path = await fixture(info, 'cell-page.csv', bytes);
+  await page.goto('/');
+  await openFile(page, path);
+  await filterAndSort(page, 'keep', count / 2);
+  const view = (await snapshot(page)).largeView;
+  const cellResponse = page.waitForResponse(response => response.url().endsWith('/api/cell/page'));
+  const rowRequests = [];
+  const capture = request => { if (request.url().includes('/api/window?')) rowRequests.push(request.url()); };
+  page.on('request', capture);
+  await find(page, 'needle', 'source');
+  const response = await cellResponse;
+  expect(response.ok()).toBe(true);
+  const payload = await response.json();
+  expect(payload.row).toBe(sourceRow);
+  expect(payload.column).toBe(1);
+  expect(payload.offset).toBeGreaterThan(170000);
+  expect(payload.nextOffset - payload.offset).toBe(payload.value.length);
+  expect(payload.value.length).toBeLessThanOrEqual(512);
+  expect(payload.more).toBe(true);
+  expect(payload.rows).toBeUndefined();
+  expect((await response.body()).byteLength).toBeLessThan(32 << 10);
+  await expect(page.locator('#findSourceValue mark')).toHaveText('needle');
+  const snippet = await page.locator('#findSourceValue').textContent();
+  expect(snippet.length).toBeLessThanOrEqual(247);
+  expect(snippet).toContain('\u4e2d\ud83d\ude00\u6587<script>needle</script>');
+  expect(snippet.startsWith('...')).toBe(true);
+  expect(snippet.endsWith('...')).toBe(true);
+  expect(await page.locator('#findSourceValue script').count()).toBe(0);
+  expect((await snapshot(page)).largeView).toEqual(view);
+  page.off('request', capture);
+  expect(rowRequests.some(url => new URL(url).searchParams.get('start') === String(sourceRow) && new URL(url).searchParams.get('count') === '1')).toBe(false);
+  await page.emulateMedia({ colorScheme: encoding === 'utf-8' ? 'light' : 'dark' });
+  await page.setViewportSize({ width: encoding === 'utf-8' ? 1440 : 390, height: 900 });
+  await expect(page.locator('body')).toHaveAttribute('data-theme', encoding === 'utf-8' ? 'light' : 'dark');
+  const overflow = await page.locator('#findBar').evaluate(bar => {
+    const outer = bar.getBoundingClientRect();
+    return [...bar.querySelectorAll('button,select,input,span')].filter(element => {
+      const rect = element.getBoundingClientRect();
+      return rect.width && (rect.left < outer.left || rect.right > outer.right + 1);
+    }).map(element => element.id);
+  });
+  expect(overflow).toEqual([]);
+  expect(await populatedPixels(page)).toBeGreaterThan(10);
+  await page.screenshot({ path: info.outputPath('bounded-cell-preview.png') });
+});
+}
+
 test('late small-file search cannot select a row or publish cancellation on another tab', async ({ page }, info) => {
   const path = await fixture(info, 'old.csv', 'id,name\n1,old\n2,old\n');
   const other = await fixture(info, 'new.csv', 'id,name\n1,new\n');
@@ -238,8 +292,7 @@ test('source invalidation clears a successful but delayed match preview', async 
   const opened = await openFile(page, path);
   await filterAndSort(page, 'keep', 15000);
   const held = deferred(), release = deferred(), delivered = deferred();
-  await page.route('**/api/window?*', async route => {
-    if (new URL(route.request().url()).searchParams.get('count') !== '1') return route.continue();
+  await page.route('**/api/cell/page', async route => {
     const response = await route.fetch();
     held.resolve();
     await release.promise;

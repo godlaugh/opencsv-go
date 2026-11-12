@@ -216,14 +216,41 @@ When a source result is selected while a view is mapped, the UI keeps that view
 and shows the source record coordinate plus a bounded text preview around the
 first match. The one-based source row label includes a header where present.
 The preview contains at most approximately 240 UTF-16 units plus ellipses, preserves
-surrogate boundaries and renders cell markup as text. A large result fetches one
-generation-aware source window; old query/tab preview responses are discarded.
+surrogate boundaries and renders cell markup as text. A large result fetches a
+generation-aware cell fragment, not a whole source row; old query/tab preview
+responses are discarded.
 The explicit Show Row action clears filtering/sorting and selects the source row.
 It preserves the existing source-search job/page instead of starting a new scan.
 Next/previous navigation remains paginated beyond 10,000 results. New documents
 start in current-view scope; restoring a large-file search restores its scope and
 matching options. Scope/navigation functionality does not establish latency,
 memory, temporary-storage or desktop acceptance.
+
+### Bounded Cell Preview Transport
+
+`POST /api/cell/page` takes `documentId`, source `generation`, source `row`,
+`column`, UTF-16 `offset` and `limit` (2..4096 UTF-16 units). It returns the same
+identity, `value`, actual `offset`, `nextOffset`, decoded `totalBytes` and `more`.
+An offset inside a supplementary character moves back one UTF-16 unit; a page
+never splits that character. Callers continue from `nextOffset`, not the requested
+offset plus limit. Empty sparse cells return an empty final page. An unpublished
+source row is unavailable, never a fabricated empty cell or final EOF. Responses
+are non-cacheable and limited to 32 KiB, including JSON escaping and identity.
+
+The source-search preview requests at most 512 units around the first match and
+rebases the original match ranges into that fragment. Search still evaluates the
+complete value and returns original coordinates; preview truncation is not query
+truncation. Its DOM contains only text nodes and mark elements.
+
+Normalized CSV/XLSX storage seeks past unrequested length-prefixed fields and
+reads the selected field through a 32 KiB buffer. Source generation, worksheet
+changes, cancellation, stale sources and reader retirement are checked before
+publication. Direct UTF-8 CSV currently reads one existing bounded record first,
+then excerpts it; this path does not yet provide record-size-independent memory.
+Far offsets scan the preceding portion of the selected value, without retaining
+it. This API is a long-value prerequisite, not a completed long-record workflow:
+the 1 MiB CSV record cap, preview/window budgets, grid cache and full-value copy
+semantics still need coordinated work. No parser limit is raised by this slice.
 
 ### Filter Map Slice
 

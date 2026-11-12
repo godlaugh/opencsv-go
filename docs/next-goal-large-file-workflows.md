@@ -6,6 +6,9 @@ No acceptance item has passed under this goal.
 Ordinary CSV paths/uploads now include a streamed encoding/CR normalization
 slice with full-result correctness tests. Long records, ambiguous encoding
 overrides and the complete performance/resource matrix remain pending.
+A generation-aware bounded cell-fragment API now serves whole-source search
+previews. It avoids whole-row transport but does not remove the CSV record cap
+or complete the long-value rendering/copy workflow.
 Engine decision: after isolated C1/precision/spill/cancellation measurements,
 the user authorized internal DuckDB integration on 2026-11-11. See the verification
 ledger for timings, resource tradeoffs and still-pending product acceptance.

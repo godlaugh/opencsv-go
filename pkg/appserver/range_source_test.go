@@ -88,6 +88,11 @@ func TestRangeUploadFirstScreenBeforeFullTransfer(t *testing.T) {
 			if source.data.Status().Sealed || source.data.Status().Received != bytesource.BlockBytes {
 				t.Fatal("preview required full transfer", source.data.Status())
 			}
+			cell := postJSON(t, handler, "/api/cell/page", map[string]any{"documentId": session.DocumentID, "generation": 1,
+				"row": 1, "column": 1, "offset": 3, "limit": 7})
+			if cell["value"] != "xxxxxxx" || cell["nextOffset"] != float64(10) || cell["more"] != true || source.data.Status().Received != bytesource.BlockBytes {
+				t.Fatal("cell page required whole transfer or changed coordinates", cell, source.data.Status())
+			}
 			snapshot, ok := server.documents.Snapshot(session.DocumentID)
 			if !ok || snapshot.OriginalPath != "" || snapshot.WorkingPath != "" {
 				t.Fatal("browser source acquired a guessed path")
