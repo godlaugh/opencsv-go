@@ -37,7 +37,8 @@ func NewDecodedCSV(ctx context.Context, source io.Reader, metadata FileMetadata)
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	if DialectQuoteChar(metadata.Dialect) != `"` || DialectQuoteEscape(metadata.Dialect) == QuoteEscapeBackslash {
+	quote := DialectQuoteChar(metadata.Dialect)
+	if len(quote) != 1 {
 		return nil, ErrProgressiveFormat
 	}
 	raw := &countedCSVInput{ctx: ctx, reader: source}
@@ -72,7 +73,11 @@ func NewDecodedCSV(ctx context.Context, source io.Reader, metadata FileMetadata)
 	default:
 		return nil, ErrStreamingUnsupported
 	}
-	reader := csv.NewReader(&csvRecordSeparators{source: decoded})
+	var input io.Reader = &csvRecordSeparators{source: decoded}
+	if quote != `"` || DialectQuoteEscape(metadata.Dialect) == QuoteEscapeBackslash {
+		input = transform.NewReader(decoded, newCSVDialectNormalizer(metadata.Dialect))
+	}
+	reader := csv.NewReader(input)
 	reader.Comma, reader.FieldsPerRecord, reader.ReuseRecord = metadata.Dialect.Delimiter, -1, true
 	return &DecodedCSV{raw: raw, reader: reader}, nil
 }

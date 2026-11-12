@@ -29,6 +29,7 @@ export default defineConfig({
     { name: 'saved-views', testMatch: /saved-views\.spec\.mjs/, timeout: 120_000 },
     { name: 'search-scope', testMatch: /search-scope\.spec\.mjs/, timeout: 120_000 },
     { name: 'encoded-csv', testMatch: /encoded-csv\.spec\.mjs/, timeout: 120_000 },
+    { name: 'quoted-csv', testMatch: /quoted-csv\.spec\.mjs/, timeout: 120_000 },
     { name: 'sort-modes', testMatch: /sort-modes\.spec\.mjs/, timeout: 120_000 },
     { name: 'large-read', testMatch: /large-read\.spec\.mjs/ },
     { name: 'long-display', testMatch: /long-display\.spec\.mjs/, timeout: 120_000 },

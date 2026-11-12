@@ -78,6 +78,11 @@ func sniff(sample []byte, partial bool) Dialect {
 		{delimiter: '|', name: "pipe", quoteChar: "'", quoteEscape: QuoteEscapeDouble},
 		{delimiter: '|', name: "pipe", quoteChar: "'", quoteEscape: QuoteEscapeBackslash},
 	} {
+		// A foreign quote dialect can expose separators inside real quoted cells
+		// as extra columns. Require evidence before inferring a nonstandard quote.
+		if candidate.quoteChar != `"` && quoteUsageScore(sample, candidate.delimiter, candidate.quoteChar) == 0 {
+			continue
+		}
 		score, columns, rows := scoreDelimiter(sample, candidate.delimiter, candidate.quoteChar, candidate.quoteEscape, partial)
 		candidate.score = score
 		candidate.columns = columns

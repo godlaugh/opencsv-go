@@ -92,6 +92,20 @@ and window runs, three natural cancellation/descriptor runs, and one continuous
 memory run. Fresh servers and explicit session cleanup prevent unfinished indexes
 from contaminating later cases. These scripts being present is not a passing run.
 
+## Quoted CSV Workflows
+
+`OPENCSV_TEST_MODE=background ALPHA_RUN=quoted-csv npx playwright test --project=quoted-csv`
+runs six path/file-chooser cases for single-quote/doubled escapes,
+single-quote/backslash escapes and double-quote/backslash escapes. The generated
+files exceed 10 MB and include UTF-8/UTF-16, CR/CRLF/LF, embedded newlines and
+literal quotes/backslashes. The existing UI opens, filters, sorts, searches,
+navigates to the last match, copies a row inside the test page, clears and replays
+a saved view. Bounded API pages independently verify every filtered/sorted cell
+and source coordinate. Source hashes, range-source release and actual canvas
+pixels are checked. No system clipboard or desktop input is used; these are
+functional regressions, not formal performance trials. The workflow target
+includes this project alongside the existing encoding tests.
+
 ## Frozen Large-File Composition
 
 `OPENCSV_TEST_MODE=background ALPHA_RUN=composition make test-large-workflows-composition`

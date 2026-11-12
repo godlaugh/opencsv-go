@@ -1,9 +1,40 @@
 package csvcore
 
 import (
+	"bytes"
+	"encoding/csv"
+	"strconv"
 	"strings"
 	"testing"
 )
+
+func TestSniffDoesNotInventAlternateQuoteDialect(t *testing.T) {
+	for _, delimiter := range []rune{',', '\t', ';', '|'} {
+		var input bytes.Buffer
+		writer := csv.NewWriter(&input)
+		writer.Comma = delimiter
+		if err := writer.Write([]string{"id", "value", "padding"}); err != nil {
+			t.Fatal(err)
+		}
+		for row := 1; row <= 80; row++ {
+			value := "9007199254740993"
+			if row%7 == 0 {
+				value = "1" + string(delimiter) + "234.50"
+			}
+			if err := writer.Write([]string{strconv.Itoa(row), value, strings.Repeat("x", 100)}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		writer.Flush()
+		if err := writer.Error(); err != nil {
+			t.Fatal(err)
+		}
+		dialect := Sniff(input.Bytes())
+		if dialect.Delimiter != delimiter || dialect.QuoteChar != `"` || dialect.QuoteEscape != QuoteEscapeDouble || dialect.EstimatedColumns != 3 {
+			t.Fatal("invented a quote dialect without field-start evidence", delimiter, dialect)
+		}
+	}
+}
 
 func TestSniffPartialWideRecordDoesNotDefeatCompleteWidths(t *testing.T) {
 	for _, delimiter := range []string{",", "\t", ";", "|"} {

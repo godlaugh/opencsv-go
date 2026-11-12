@@ -9,6 +9,8 @@ import (
 	"io"
 	"os"
 	"strings"
+
+	"golang.org/x/text/transform"
 )
 
 type FileMetadata struct {
@@ -347,6 +349,13 @@ func normalizeQuoteEscapeInput(input []byte, dialect Dialect) []byte {
 	quoteByte := quote[0]
 	normalizeQuoteChar := quoteByte != '"'
 	normalizeBackslashEscape := DialectQuoteEscape(dialect) == QuoteEscapeBackslash
+	if normalizeQuoteChar || normalizeBackslashEscape {
+		if output, _, err := transform.Bytes(newCSVDialectNormalizer(dialect), input); err == nil {
+			return output
+		}
+		// Keep the small-file LazyQuotes compatibility path for malformed input.
+		// Valid dialects share the streaming adapter, including literal quotes.
+	}
 	if !normalizeQuoteChar && !normalizeBackslashEscape && !bytes.ContainsRune(input, '\r') {
 		return input
 	}

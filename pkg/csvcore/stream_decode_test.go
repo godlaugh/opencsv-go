@@ -10,6 +10,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 type csvFragmentReader struct {
@@ -157,4 +158,169 @@ func TestStreamMetadataIgnoresQuotedNewlinesForRecordSeparator(t *testing.T) {
 			t.Fatal(metadata, err)
 		}
 	}
+}
+
+func TestDecodedCSVQuoteDialectBoundaries(t *testing.T) {
+	for _, sample := range []struct {
+		name, quote, escape, input string
+		delimiter                  rune
+		want                       [][]string
+	}{
+		{"single-double", "'", QuoteEscapeDouble, "id;note;extra\r1;'O''Brien \"hi\"; x\r\ny';C:\\tmp\r2;unquoted \"literal\";tail", ';',
+			[][]string{{"id", "note", "extra"}, {"1", "O'Brien \"hi\"; x\ny", `C:\tmp`}, {"2", `unquoted "literal"`, "tail"}}},
+		{"single-backslash", "'", QuoteEscapeBackslash, "id,note\r\n1,'O\\'Brien \"hi\" \\\\ path \\q'\r\n2,''\r\n3,", ',',
+			[][]string{{"id", "note"}, {"1", `O'Brien "hi" \ path \q`}, {"2", ""}, {"3", ""}}},
+		{"double-backslash", `"`, QuoteEscapeBackslash, "id,note\n1,\"a \\\"quote\\\" \\\\ path\"\n\n2,\"line\rreturn\nend\"", ',',
+			[][]string{{"id", "note"}, {"1", `a "quote" \ path`}, {"2", "line\rreturn\nend"}}},
+		{"custom-double", "^", QuoteEscapeDouble, "id\tnote\r1\t^two ^^ marks \"and\" a\tb^\r2\t^x^", '\t',
+			[][]string{{"id", "note"}, {"1", "two ^ marks \"and\" a\tb"}, {"2", "x"}}},
+		{"unicode-delimiter", "'", QuoteEscapeDouble, "id\u00a7note\r1\u00a7'\u4e2d\u6587\u00a7O''Brien'\r2\u00a7\"literal\"", '\u00a7',
+			[][]string{{"id", "note"}, {"1", "\u4e2d\u6587\u00a7O'Brien"}, {"2", `"literal"`}}},
+	} {
+		t.Run(sample.name+"/small-parser-parity", func(t *testing.T) {
+			got, err := ParseRecordsFromUTF8([]byte(sample.input), Dialect{Delimiter: sample.delimiter, QuoteChar: sample.quote, QuoteEscape: sample.escape})
+			if err != nil || !reflect.DeepEqual(got, sample.want) {
+				t.Fatal("small/streaming dialect values differ", got, sample.want, err)
+			}
+		})
+		for _, encoding := range []EncodingInfo{{Name: EncodingUTF8}, {Name: EncodingUTF16LE, HasBOM: true}, {Name: EncodingUTF16BE}} {
+			data, err := EncodeFromUTF8([]byte(sample.input), encoding)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, chunk := range []int{1, 2, 3, 7, 4096} {
+				t.Run(fmt.Sprintf("%s/%s/chunk%d", sample.name, encoding.Name, chunk), func(t *testing.T) {
+					stream, err := NewDecodedCSV(context.Background(), csvFragmentReader{bytes.NewReader(data), chunk}, FileMetadata{
+						Encoding: encoding, Dialect: Dialect{Delimiter: sample.delimiter, QuoteChar: sample.quote, QuoteEscape: sample.escape}})
+					if err != nil {
+						t.Fatal(err)
+					}
+					var got [][]string
+					for {
+						row, err := stream.Read()
+						if errors.Is(err, io.EOF) {
+							break
+						}
+						if err != nil {
+							t.Fatal(err)
+						}
+						got = append(got, append([]string(nil), row...))
+					}
+					if !reflect.DeepEqual(got, sample.want) || stream.SourceBytesRead() != int64(len(data)) {
+						t.Fatal(got, sample.want, stream.SourceBytesRead())
+					}
+				})
+			}
+		}
+	}
+}
+
+func TestDecodedCSVQuoteDialectRejectsBrokenSuffix(t *testing.T) {
+	for _, sample := range []struct{ quote, escape, suffix string }{
+		{"'", QuoteEscapeDouble, "2,'unfinished"},
+		{"'", QuoteEscapeDouble, "2,'closed'x"},
+		{"'", QuoteEscapeBackslash, "2,'escaped\\'"},
+		{"'", QuoteEscapeBackslash, "2,'tail\\"},
+		{`"`, QuoteEscapeBackslash, `2,bare"quote`},
+		{`"`, QuoteEscapeBackslash, `2,"closed""not escaped"`},
+	} {
+		for _, chunk := range []int{1, 4096} {
+			stream, err := NewDecodedCSV(context.Background(), csvFragmentReader{strings.NewReader("id,note\n1,valid\n" + sample.suffix), chunk}, FileMetadata{
+				Encoding: EncodingInfo{Name: EncodingUTF8}, Dialect: Dialect{Delimiter: ',', QuoteChar: sample.quote, QuoteEscape: sample.escape}})
+			if err != nil {
+				t.Fatal("dialect rejected before parsing", sample, err)
+			}
+			for _, want := range [][]string{{"id", "note"}, {"1", "valid"}} {
+				row, err := stream.Read()
+				if err != nil || !reflect.DeepEqual(row, want) {
+					t.Fatal("valid prefix lost", sample, chunk, row, err)
+				}
+			}
+			if row, err := stream.Read(); err == nil || errors.Is(err, io.EOF) || row != nil {
+				t.Fatal("malformed suffix became valid data or EOF", sample, chunk, row, err)
+			}
+		}
+	}
+}
+
+func TestDecodedCSVQuoteDialectReadAheadAndCancellation(t *testing.T) {
+	data := "id,note\r1,'first'\r" + strings.Repeat(`2,'later \'quoted\''`+"\r", 100000)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	stream, err := NewDecodedCSV(ctx, strings.NewReader(data), FileMetadata{Encoding: EncodingInfo{Name: EncodingUTF8},
+		Dialect: Dialect{Delimiter: ',', QuoteChar: "'", QuoteEscape: QuoteEscapeBackslash}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if row, err := stream.Read(); err != nil || !reflect.DeepEqual(row, []string{"id", "note"}) || stream.SourceBytesRead() > 8192 {
+		t.Fatal("unbounded dialect preview", row, err, stream.SourceBytesRead())
+	}
+	cancel()
+	if _, err := stream.Read(); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+}
+
+func TestDecodedCSVQuoteDialectLongRecord(t *testing.T) {
+	value := strings.Repeat("O'Brien \"q\" \\ \r\n", 1<<19)
+	for _, dialect := range []Dialect{
+		{Delimiter: ',', QuoteChar: "'", QuoteEscape: QuoteEscapeDouble},
+		{Delimiter: '\t', QuoteChar: "'", QuoteEscape: QuoteEscapeBackslash},
+		{Delimiter: ',', QuoteChar: `"`, QuoteEscape: QuoteEscapeBackslash},
+	} {
+		escaped := value
+		if dialect.QuoteEscape == QuoteEscapeBackslash {
+			escaped = strings.ReplaceAll(strings.ReplaceAll(escaped, `\`, `\\`), dialect.QuoteChar, `\`+dialect.QuoteChar)
+		} else {
+			escaped = strings.ReplaceAll(escaped, dialect.QuoteChar, dialect.QuoteChar+dialect.QuoteChar)
+		}
+		data := dialect.QuoteChar + escaped + dialect.QuoteChar + "\r\ntail"
+		stream, err := NewDecodedCSV(context.Background(), strings.NewReader(data), FileMetadata{Encoding: EncodingInfo{Name: EncodingUTF8}, Dialect: dialect})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if row, err := stream.Read(); err != nil || len(row) != 1 || row[0] != strings.ReplaceAll(value, "\r\n", "\n") {
+			t.Fatal("long dialect value differs", dialect, err)
+		}
+		if row, err := stream.Read(); err != nil || !reflect.DeepEqual(row, []string{"tail"}) {
+			t.Fatal(row, err)
+		}
+		if _, err := stream.Read(); !errors.Is(err, io.EOF) || stream.SourceBytesRead() != int64(len(data)) {
+			t.Fatal("wrong terminal state", err, stream.SourceBytesRead())
+		}
+	}
+}
+
+func FuzzDecodedCSVQuoteRoundTrip(f *testing.F) {
+	for _, seed := range []string{"", "O'Brien", "\"quoted\"", "\\\"'", "a,b\t\r\nc\rd\ne", "\u4e2d\u6587\U0001f680"} {
+		f.Add(seed)
+	}
+	f.Fuzz(func(t *testing.T, value string) {
+		if len(value) > 65536 || !utf8.ValidString(value) {
+			t.Skip()
+		}
+		for _, dialect := range []Dialect{
+			{Delimiter: ',', QuoteChar: "'", QuoteEscape: QuoteEscapeDouble},
+			{Delimiter: '\t', QuoteChar: "'", QuoteEscape: QuoteEscapeBackslash},
+			{Delimiter: ',', QuoteChar: `"`, QuoteEscape: QuoteEscapeBackslash},
+		} {
+			escaped := value
+			if dialect.QuoteEscape == QuoteEscapeBackslash {
+				escaped = strings.ReplaceAll(strings.ReplaceAll(escaped, `\`, `\\`), dialect.QuoteChar, `\`+dialect.QuoteChar)
+			} else {
+				escaped = strings.ReplaceAll(escaped, dialect.QuoteChar, dialect.QuoteChar+dialect.QuoteChar)
+			}
+			data := dialect.QuoteChar + escaped + dialect.QuoteChar + string(dialect.Delimiter) + "tail"
+			stream, err := NewDecodedCSV(context.Background(), csvFragmentReader{strings.NewReader(data), 3}, FileMetadata{Encoding: EncodingInfo{Name: EncodingUTF8}, Dialect: dialect})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if row, err := stream.Read(); err != nil || !reflect.DeepEqual(row, []string{strings.ReplaceAll(value, "\r\n", "\n"), "tail"}) {
+				t.Fatal(dialect, row, err)
+			}
+			if _, err := stream.Read(); !errors.Is(err, io.EOF) || stream.SourceBytesRead() != int64(len(data)) {
+				t.Fatal(err, stream.SourceBytesRead())
+			}
+		}
+	})
 }

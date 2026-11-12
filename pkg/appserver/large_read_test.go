@@ -430,16 +430,7 @@ func TestLargeReadAPIOpenDeliveryOwnership(t *testing.T) {
 func TestLargeReadAPIInterpretationGuards(t *testing.T) {
 	path := largeAPIFixture(t)
 	server := largeAPIServer(t)
-	for _, options := range []map[string]any{
-		{"quoteEscape": "backslash"},
-	} {
-		options["path"] = path
-		response := postJSONResponse(t, server.Handler(), "/api/open", options)
-		if response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), "large-format-unsupported") {
-			t.Fatalf("unsupported format did not fail clearly: %s", response.Body.String())
-		}
-	}
-	for _, options := range []map[string]any{{"delimiter": ";"}, {"lineEnding": "CR"}} {
+	for _, options := range []map[string]any{{"delimiter": ";"}, {"lineEnding": "CR"}, {"quoteEscape": "backslash"}, {"quoteChar": "single"}} {
 		options["path"] = path
 		response := postJSONResponse(t, server.Handler(), "/api/open", options)
 		var opened openResponse

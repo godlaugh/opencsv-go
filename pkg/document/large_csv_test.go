@@ -48,6 +48,11 @@ func normalizedCSVRow(row int, text string) []string {
 
 func normalizedCSVFixture(t *testing.T, encoding csvcore.EncodingInfo, ending, text string, delimiter rune) string {
 	t.Helper()
+	return normalizedCSVQuotedFixture(t, encoding, ending, text, delimiter, "", "")
+}
+
+func normalizedCSVQuotedFixture(t *testing.T, encoding csvcore.EncodingInfo, ending, text string, delimiter rune, quote, escape string) string {
+	t.Helper()
 	path := filepath.Join(t.TempDir(), "encoded.csv")
 	file, err := os.Create(path)
 	if err != nil {
@@ -67,12 +72,27 @@ func normalizedCSVFixture(t *testing.T, encoding csvcore.EncodingInfo, ending, t
 	}
 	for row := 0; row <= normalizedCSVRows; row++ {
 		var record bytes.Buffer
-		writer := csv.NewWriter(&record)
-		writer.Comma = delimiter
-		if err := writer.Write(normalizedCSVRow(row, text)); err != nil {
-			t.Fatal(err)
+		if quote == "" {
+			writer := csv.NewWriter(&record)
+			writer.Comma = delimiter
+			if err := writer.Write(normalizedCSVRow(row, text)); err != nil {
+				t.Fatal(err)
+			}
+			writer.Flush()
+		} else {
+			for column, value := range normalizedCSVRow(row, text) {
+				if column > 0 {
+					record.WriteRune(delimiter)
+				}
+				if escape == csvcore.QuoteEscapeBackslash {
+					value = strings.ReplaceAll(strings.ReplaceAll(value, `\`, `\\`), quote, `\`+quote)
+				} else {
+					value = strings.ReplaceAll(value, quote, quote+quote)
+				}
+				record.WriteString(quote + value + quote)
+			}
+			record.WriteByte('\n')
 		}
-		writer.Flush()
 		data := bytes.TrimSuffix(record.Bytes(), []byte("\n"))
 		if row != normalizedCSVRows {
 			data = append(data, ending...)
@@ -108,25 +128,31 @@ func assertNormalizedValues(t *testing.T, record []string, source int, text stri
 
 func TestNormalizedCSVFullQueryWorkflows(t *testing.T) {
 	for _, sample := range []struct {
-		encoding     csvcore.EncodingInfo
-		ending, text string
-		delimiter    rune
-		explicit     bool
+		encoding      csvcore.EncodingInfo
+		ending, text  string
+		delimiter     rune
+		explicit      bool
+		quote, escape string
 	}{
-		{csvcore.EncodingInfo{Name: csvcore.EncodingUTF8}, "\r", "\u4e2d\u6587", ',', false},
-		{csvcore.EncodingInfo{Name: csvcore.EncodingUTF8BOM}, "\r", "\u4e2d\u6587", '\t', false},
-		{csvcore.EncodingInfo{Name: csvcore.EncodingUTF16LE, HasBOM: true}, "\n", "\u4e2d\u6587\U0001f680", ',', false},
-		{csvcore.EncodingInfo{Name: csvcore.EncodingUTF16BE, HasBOM: true}, "\r", "\u4e2d\u6587\U0001f680", '\t', false},
-		{csvcore.EncodingInfo{Name: csvcore.EncodingUTF16LE}, "\n", "ASCII only", ',', false},
-		{csvcore.EncodingInfo{Name: csvcore.EncodingGBK}, "\r\n", "\u4e2d\u6587", ',', false},
-		{csvcore.EncodingInfo{Name: csvcore.EncodingShiftJIS}, "\n", "\u65e5\u672c\u8a9e \u304b\u306a", '\t', false},
+		{csvcore.EncodingInfo{Name: csvcore.EncodingUTF8}, "\r", "\u4e2d\u6587", ',', false, "", ""},
+		{csvcore.EncodingInfo{Name: csvcore.EncodingUTF8BOM}, "\r", "\u4e2d\u6587", '\t', false, "", ""},
+		{csvcore.EncodingInfo{Name: csvcore.EncodingUTF16LE, HasBOM: true}, "\n", "\u4e2d\u6587\U0001f680", ',', false, "", ""},
+		{csvcore.EncodingInfo{Name: csvcore.EncodingUTF16BE, HasBOM: true}, "\r", "\u4e2d\u6587\U0001f680", '\t', false, "", ""},
+		{csvcore.EncodingInfo{Name: csvcore.EncodingUTF16LE}, "\n", "ASCII only", ',', false, "", ""},
+		{csvcore.EncodingInfo{Name: csvcore.EncodingGBK}, "\r\n", "\u4e2d\u6587", ',', false, "", ""},
+		{csvcore.EncodingInfo{Name: csvcore.EncodingShiftJIS}, "\n", "\u65e5\u672c\u8a9e \u304b\u306a", '\t', false, "", ""},
 		// Kanji-only Shift-JIS is ambiguous to the existing sample heuristic.
 		// Keep the exact failing values and cover explicit decoding separately.
-		{csvcore.EncodingInfo{Name: csvcore.EncodingShiftJIS}, "\n", "\u65e5\u672c\u8a9e", '\t', true},
-		{csvcore.EncodingInfo{Name: csvcore.EncodingWindows1252}, "\r", "caf\u00e9 \u20ac", ',', false},
+		{csvcore.EncodingInfo{Name: csvcore.EncodingShiftJIS}, "\n", "\u65e5\u672c\u8a9e", '\t', true, "", ""},
+		{csvcore.EncodingInfo{Name: csvcore.EncodingWindows1252}, "\r", "caf\u00e9 \u20ac", ',', false, "", ""},
+		{csvcore.EncodingInfo{Name: csvcore.EncodingUTF8}, "\r\n", "\u4e2d\u6587 O'Brien C:\\path", ',', false, "'", csvcore.QuoteEscapeDouble},
+		{csvcore.EncodingInfo{Name: csvcore.EncodingUTF8}, "\r", "\u4e2d\u6587 O'Brien C:\\path", '\t', false, "'", csvcore.QuoteEscapeBackslash},
+		{csvcore.EncodingInfo{Name: csvcore.EncodingUTF8}, "\n", "\u4e2d\u6587 O'Brien C:\\path", ',', false, `"`, csvcore.QuoteEscapeBackslash},
+		{csvcore.EncodingInfo{Name: csvcore.EncodingUTF16LE, HasBOM: true}, "\r\n", "\u4e2d\u6587 O'Brien C:\\path", '\t', false, "'", csvcore.QuoteEscapeBackslash},
+		{csvcore.EncodingInfo{Name: csvcore.EncodingWindows1252}, "\r", "caf\u00e9 \u20ac O'Brien C:\\path", ';', false, "'", csvcore.QuoteEscapeDouble},
 	} {
-		t.Run(fmt.Sprintf("%s/bom=%v/explicit=%v", sample.encoding.Name, sample.encoding.HasBOM, sample.explicit), func(t *testing.T) {
-			path := normalizedCSVFixture(t, sample.encoding, sample.ending, sample.text, sample.delimiter)
+		t.Run(fmt.Sprintf("%s/bom=%v/explicit=%v/quote=%s/escape=%s", sample.encoding.Name, sample.encoding.HasBOM, sample.explicit, sample.quote, sample.escape), func(t *testing.T) {
+			path := normalizedCSVQuotedFixture(t, sample.encoding, sample.ending, sample.text, sample.delimiter, sample.quote, sample.escape)
 			before := hashSortSource(t, path)
 			manager := largeTestManager(t)
 			options := csvcore.OpenOptions{}
@@ -143,6 +169,9 @@ func TestNormalizedCSVFullQueryWorkflows(t *testing.T) {
 			}
 			if session.LargeRead == nil || session.LargeRead.Phase != "decoding" || session.Document.Metadata.Encoding.Name != sample.encoding.Name || session.Document.Metadata.Dialect.Delimiter != sample.delimiter || !session.Document.Metadata.Dialect.HasHeader {
 				t.Fatal("normal open chose wrong metadata/path", session.Document.Metadata, session.LargeRead)
+			}
+			if sample.quote != "" && (session.Document.Metadata.Dialect.QuoteChar != sample.quote || session.Document.Metadata.Dialect.QuoteEscape != sample.escape) {
+				t.Fatal("normal open chose wrong quote interpretation", session.Document.Metadata.Dialect)
 			}
 			ctx := context.Background()
 			search, err := manager.StartLargeSearch(ctx, session.ID, 1, FindOptions{Query: "source-tail"})
@@ -226,6 +255,58 @@ func TestNormalizedCSVFullQueryWorkflows(t *testing.T) {
 			}
 			if after := hashSortSource(t, path); after != before {
 				t.Fatal("queries modified source")
+			}
+		})
+	}
+}
+
+func TestNormalizedCSVQuoteSuffixFailureAndRetry(t *testing.T) {
+	for _, escape := range []string{csvcore.QuoteEscapeDouble, csvcore.QuoteEscapeBackslash} {
+		t.Run(escape, func(t *testing.T) {
+			path := normalizedCSVQuotedFixture(t, csvcore.EncodingInfo{Name: csvcore.EncodingUTF8}, "\r", "O'Brien", ',', "'", escape)
+			original, err := os.Stat(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			before := hashSortSource(t, path)
+			file, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0o600)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = file.WriteString("\r'broken','unfinished")
+			if err := errors.Join(err, file.Close()); err != nil {
+				t.Fatal(err)
+			}
+			manager := largeTestManager(t)
+			session, err := manager.OpenPath(path, SourceFile, "", csvcore.OpenOptions{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			status := waitIndexState(t, manager, session.ID, "failed")
+			if status.TotalRowsFinal || status.IndexedRows != normalizedCSVRows+1 || status.ErrorCode != "index_failed" {
+				t.Fatal("malformed quote suffix published EOF or lost prefix", status)
+			}
+			window, err := manager.ReadLargeWindow(context.Background(), session.ID, 1, normalizedCSVRows, 1)
+			if err != nil || len(window.Rows) != 1 {
+				t.Fatal(err)
+			}
+			assertNormalizedValues(t, window.Rows[0], normalizedCSVRows, "O'Brien")
+			if err := os.Truncate(path, original.Size()); err != nil {
+				t.Fatal(err)
+			}
+			retried, err := manager.RetryIndexContext(context.Background(), session.ID, 1)
+			if err != nil || retried.LargeRead.Generation != 2 {
+				t.Fatal(retried, err)
+			}
+			status = waitIndexState(t, manager, session.ID, "ready")
+			if !status.TotalRowsFinal || status.IndexedRows != normalizedCSVRows+1 {
+				t.Fatal(status)
+			}
+			if _, err := manager.ReadLargeWindow(context.Background(), session.ID, 1, 0, 1); !errors.Is(err, ErrIndexGeneration) {
+				t.Fatal("retry kept old generation readable", err)
+			}
+			if _, err := manager.Close(session.ID, true); err != nil || hashSortSource(t, path) != before {
+				t.Fatal("retry changed repaired source", err)
 			}
 		})
 	}

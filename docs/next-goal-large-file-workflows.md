@@ -14,6 +14,11 @@ full-result correctness tests. The ordinary open dialog now offers automatic or
 explicit CSV encoding for paths, multipart and range uploads. Large CSV sessions
 warn on uncertain detection and can re-read the same source with another encoding
 or return to automatic detection, advancing generation and retiring old queries.
+The legacy multipart/stdin routes also select bounded query sessions above the
+internal editing threshold. Streamed normalization now accepts single-byte quote
+characters and backslash escapes, with full-result CSV query regressions and
+small-file literal-quote parity checks. These are functional checkpoints, not
+completion of the full format matrix or any LQ/LQP acceptance gate.
 Long records now have bounded initial previews and opt-in grid display windows;
 the complete format/performance/resource matrix remains pending.
 Backend indexing/decoding no longer imposes the

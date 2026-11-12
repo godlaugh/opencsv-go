@@ -28,7 +28,7 @@ on one record, so this is not complete resource or long-record UI acceptance.
 | Checkpoint | Status | Remaining |
 | --- | --- | --- |
 | 1. Contracts, fixtures, feasibility | In progress | C1/C10/X250/X1/XM/XS frozen with independent workbook readers; DuckDB foundation integrated; broader query and edge/format oracles remain |
-| 2. Unified fast opening | In progress | CSV ranges, streamed decoding, explicit encoding/re-read UI, bounded long-record display, legacy upload/stdin routing and XLSX path/range/worksheet cache connected; alternate quote handling and the full format/XLSX matrix remain |
+| 2. Unified fast opening | In progress | CSV ranges, streamed encoding/quote decoding, explicit encoding/re-read UI, bounded long-record display, legacy upload/stdin routing and XLSX path/range/worksheet cache connected; full format/XLSX matrix and formal acceptance remain |
 | 3. Search/filter | In progress | CSV/XLSX view/source search, contains/SQL/Builder filters and paged checklists connected; full format/workload/resource oracles remain |
 | 4. Global sort/composition | In progress | Native views, five explicit UI modes and combined saved views implemented; C1/C10/X1/every-XM headless composition checkpoint recorded; full option/frozen-candidate correctness and performance acceptance remain |
 | 5. Reliability/regression | Not started | Source/job lifecycle, failure matrix and applicable legacy acceptance |
@@ -3234,3 +3234,76 @@ read-only capacity check reports 124 GiB immediately available on the project
 volume, exceeding the 60 GiB test reserve; the earlier cleanup request remains
 withdrawn. Remaining format/query/failure matrices, giant-value interactions,
 formal resource/performance gates and final deliverables are unchanged.
+
+## Streamed Quote Dialects Checkpoint
+
+Phase 1 follow-up on 2026-11-12, based on `bb7cf66`. Alternate single-byte quote
+characters and backslash escapes now use a bounded `x/text/transform` input
+adapter before the existing Go `encoding/csv` reader and normalized row store.
+No parser/database dependency was added. The direct byte-offset reader retains
+its narrow format guard; ordinary opening automatically chooses normalization.
+The standard double-quote/doubled-escape stream retains its existing fast path.
+
+The adapter preserves unknown backslash sequences and literal double quotes in
+alternate-quote fields, decodes doubled/backslash quote escapes, and normalizes
+only record separators. Embedded CR remains data; embedded CRLF follows the
+existing `encoding/csv` CRLF-to-LF convention. Lookahead is bounded across source
+chunks; no record or file is buffered by the adapter. The downstream CSV parser
+still uses memory proportional to one record, so this is not independent-of-record-
+size memory acceptance. Unsupported multi-byte quote characters are not expanded
+into a new format promise by this checkpoint.
+
+Valid small-file quote dialects share the adapter. A literal-quote parity test
+first reproduced the old small-file loss of double quotes from an unquoted
+`"literal"` value under a single-quote dialect; the complete value is now retained.
+The existing small-file `LazyQuotes` compatibility fallback for malformed input
+is unchanged. Large-file parsing remains strict: malformed quotes are errors,
+never repaired EOF or silently skipped records.
+
+Shared normalization exposed an automatic-sniff regression in the original
+`TestLargeSortTypedModesFullOracle`: a quote dialect with no field-start quote
+evidence could win by counting separators inside real quoted values. A dedicated
+comma/tab/semicolon/pipe test reproduced that misclassification. Nonstandard
+quote inference now requires actual field-start evidence. The unchanged full
+permutation oracle passes all five modes in both directions again; no ordering
+expectation or acceptance threshold was modified.
+
+Coverage and retained evidence:
+
+- 75 literal-result chunk/encoding cases cover single/double/custom single-byte
+  quotes, doubled/backslash escaping, a multi-byte delimiter, UTF-8 and both
+  UTF-16 endiannesses, with input chunks of 1/2/3/7/4,096 bytes. Small-parser parity,
+  malformed suffixes, bounded read-ahead and cancellation have separate checks.
+- Three quote dialects decode individual values above 5 MiB without the old
+  record cap. The 20-second, two-worker fuzz campaign completed 647,481 executions
+  without failure; it generates valid UTF-8 values up to 64 KiB for three dialects,
+  not arbitrary-format or resource acceptance.
+- The full normalized-CSV query matrix now has 14 >10 MB variants, including five
+  new quote/encoding combinations. It checks every source value/coordinate and
+  complete filtered/sorted results, tail/current-view search, clear and unchanged
+  source hashes. Two >10 MB broken-quote suffix cases retain the complete valid
+  prefix, fail without a final count, then retry after repair with a new generation.
+- `quoted-csv-checkpoint` passed the initial 16 encoding/dialect UI cases before
+  the shared small-file/sniff follow-up. `quoted-csv-final` reran the final code:
+  **23/23 pass in 188.117 s**, zero skipped/unexpected/flaky cases and no harness
+  errors. It includes seven workbench, ten encoding and six new quote workflows.
+- The six new UI workflows use ordinary path/file selection on 20,000-row UTF-8
+  or UTF-16 fixtures. Controls perform filter, sort, search, last-match navigation,
+  page-only CSV copy, clear and saved-view replay. Independent bounded API pages
+  verify all 10,000 filtered/sorted rows and five cells per row per case; source
+  hashes remain unchanged and uploaded range sources disappear after tab close.
+  Whole-file `Blob.arrayBuffer()` is rejected. Light English and dark Chinese
+  tail screenshots were inspected; populated canvas and mapped selection agree.
+
+Final-code `go test ./... -count=1` passes all 17 packages. Targeted `-race` tests
+pass for decoded CSV/sniffing, the full normalized-CSV matrix, typed-sort full
+oracles and API interpretation guards; the existing Darwin `LC_DYSYMTAB` linker
+warning remains. JavaScript syntax and `git diff --check` pass. UI reports and
+screenshots are under `.cache/alpha/quoted-csv-final-ui-results*`.
+
+The workflow Make targets now retain the quoted-CSV project, API interpretation
+checks and previous legacy-import regressions. All tests stayed headless or
+backend-only, without physical input, clipboard permission or display changes.
+Formal three-run performance/resource gates, the remaining functional matrices,
+giant-value interactions, actual clipboard/60 Hz and final deliverables remain
+pending. No phase exit or LQ/LQP acceptance is claimed.
