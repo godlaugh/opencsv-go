@@ -1810,6 +1810,190 @@ system power setting was changed to obtain the rerun result.
 Natural performance and all LQ/LQP gates remain pending. No visible browser,
 physical input or system clipboard was used by these checks.
 
+## C10 Integrated Sort And Fresh CSV Query Diagnostics
+
+The clean `e846ed4` C1 rerun (`workflow-c1-three-e846-1.json`) submitted three-key
+sort immediately after its 22 ms API preview. Preparation was 10.770 s and full
+publication 14.073 s; 200 seeded windows had P95 3.455 ms and identical-query
+reuse 3.667 ms. Every cell and source coordinate in all 5,000,000 rows passed,
+with ordered ID SHA-256
+`d8f0f2eb0d4fba520965283f8d3531e3fd704d68a8909f558abf88e7f9085dd1`.
+Complete validation took 107.915 s, outside sort timing. Peak process RSS was
+187.031 MiB; maximum 25 ms sampler gap was 36.023 ms. The original source hash
+was unchanged. Sorted-view tail/absent searches took 8.158 / 8.250 s, still above
+the 8 s C1 comparison target; these post-sort scans are not the separate fresh
+source-search LQP-02 trial. These are backend diagnostics with hash-warmed filesystem
+cache, not cold filesystem or browser acceptance.
+
+The first actual C10 integrated three-key run on the same build prepared all
+50,000,000 rows in 111.986 s, then failed during ordering: DuckDB could not pin
+a 256 KiB block within the configured 64 MiB buffer budget. This is not disk
+exhaustion; the project volume had about 124 GiB immediately free before the run.
+The old diagnostic runner then lost its structured result because RSS sampling
+reported that the failed backend had exited. The observed primary/secondary
+errors are retained, explicitly reconstructed from terminal output, in
+`workflow-c10-three-e846-1-failure.json`. No complete RSS series or full-result
+oracle is claimed for that failure. Its task-owned temporary directory was
+empty after cleanup.
+
+The bounded 256 MiB buffer configuration completed the same C10 workload
+(`workflow-c10-three-256-1.json`, exact implementation/source hashes in the
+artifact). No thread count, comparator, source fixture or acceptance gate changed.
+The spill regression fixture was expanded from 100,000 to 300,000 1 KiB keys so
+it still verifies real spill with the larger buffer, plus the complete ordered
+map and cleanup. The configuration tests query the actual engine settings.
+
+| C10 Three-Key Measurement | Result |
+| --- | --- |
+| API preview | 21 ms |
+| Full index from open | 28.922 s |
+| Key preparation | 109.398 s |
+| Ordering/materialization/publication | 39.782 s |
+| First-use complete sort | **149.180 s**, below the 180 s backend comparison target |
+| Complete row/cell oracle, outside sort timing | 1,098.165 s; all 50,000,000 rows x 16 cells passed |
+| Ordered source-row ID SHA-256 | `3608e5dc826918a47989c955281ae8170c7b9e85c1a81500e9830dc41d329bc7` |
+| 200 seeded 160-row windows P95 / maximum | 3.621 / 3.977 ms |
+| Identical-query first-page reuse | 3.372 ms |
+| Process idle / peak / increase RSS | 17.094 / 981.719 / 964.625 MiB |
+| RSS maximum sample gap | 44.853 ms, valid joined 25 ms sampler |
+| Sampled logical / allocated scratch peak | 7.705 / 7.741 GiB |
+| Sampled spill-file peak | 7.333 GiB |
+| Scratch maximum sample gap | 264.223 ms, requested 250 ms |
+| After-close owned files / bytes | 0 / 0; empty run root removed |
+| Sorted-view tail / absent full scans | 86.028 / 85.801 s, exact coordinates/counts |
+
+The original C10 bytes/SHA-256 were verified before and after the whole run.
+The sort now completes on real C10, but the peak process increment is close to
+the 1 GiB ceiling. This standalone process did not include the real server,
+renderer or small editable tab; LQP-07 is not accepted. Likewise one natural
+backend run, sampled temporary usage and post-sort searches do not pass the
+three-repeat browser, lifecycle or fresh-search gates. Sorted-view search remains
+slower than the 60 s comparison target and is reported separately from source
+search, not relabelled as fast because sorting passed.
+
+The runner now persists primary failure, sampler validity/secondary error and
+observed events, and joins the child even when sampling fails. A forced invalid
+two-key diagnostic retained the actual validation error and partial one-sample
+RSS evidence (`probe-failure-evidence-test.json`), not a success. Every subsequent
+probe owns a fresh temporary root for both `TMPDIR` and the engine cache. A joined
+250 ms scratch sampler includes all regular files/sidecars, logical/allocated
+bytes and spill bytes, rejects symlinks, and records after-close usage. Sampled
+peaks are lower bounds, not a proven exact high-water mark or complete LQP-08
+acceptance. Nonempty scratch is retained for diagnosis instead of deleted.
+
+Fresh CSV diagnostics now have separate `-document-csv` / `-csv-action` entries.
+Each action opens its own manager, submits immediately after preview, verifies
+the first returned result/page and waits for exact EOF counts. Full verification
+and source hashing are separate from query timing; no preceding filter/sort or
+index wait prewarms application storage. Frozen C1/C10 shapes use these workloads:
+
+| Action | Predicate | Independent expected source rows |
+| --- | --- | --- |
+| `search-prefix` | Exact, case-sensitive ID `1` | `1` |
+| `search-middle` | Exact ID `N/2` | `N/2` |
+| `search-tail` | Exact ID `N` | `N` |
+| `search-many` | Exact `segment_1` in column 2 | `2, 14, 26, ... <= N` |
+| `search-absent` | Exact ID `absent-id` | None |
+| `search-text-tail` | All columns, contains `NOTE ROW N COL 4`, case-insensitive | Source `N`, column 4 |
+| `search-text-absent` | All columns, contains `no-such-marker`, case-insensitive | None |
+| `filter-none` | `CAST(c1 AS number) <= 0` | None |
+| `filter-one-percent` | `CAST(c1 AS number) <= N/100` | `1 ... N/100` |
+| `filter-half` | `CAST(c1 AS number) <= N/2` | `1 ... N/2` |
+| `filter-all` | `CAST(c1 AS number) <= N` | `1 ... N` |
+
+The algebraic oracle uses constant memory, verifies every match coordinate or
+every filtered row/cell, checks empty trailing pages and hashes only the complete
+result stream, not the 200 random-window sample. Unit tests compare it with the
+existing deterministic CSV generator and actual predicate evaluator over boundary
+counts, including 120,017 rows, and reject incorrect coordinates, cells and finality.
+This matrix does not replace the pending regex/case/column/view/encoding/UI matrix.
+
+The first separate C1 matrix (`workflow-c1-<action>-256-1.json`) passed all complete
+result and unchanged-source checks. All nine sessions processed exactly 5,000,001
+source rows including the header, began with 21.3-22.1 ms API previews, and left
+zero owned files/bytes after close. These five search workloads are explicitly
+column-scoped exact matches, not the default all-column text search.
+
+| C1 Action | Complete Query | First Result/Page | Exact Final Count |
+| --- | --- | --- | --- |
+| Search prefix | 2.959 s | 11.374 ms | 1 |
+| Search middle | 2.942 s | 1.490 s | 1 |
+| Search tail | 2.939 s | 2.939 s | 1 |
+| Search many | 2.914 s | 11.208 ms | 416,667, every match page verified |
+| Search absent | 2.958 s | No hit | 0, EOF required |
+| Filter 0% | 3.891 s | No matching page | 0 |
+| Filter 1% | 3.944 s | 11.305 ms for 160 rows | 50,000 |
+| Filter 50% | 4.016 s | 13.674 ms for 160 rows | 2,500,000 |
+| Filter 100% | 4.172 s | 13.425 ms for 160 rows | 5,000,000 |
+
+Peak process RSS ranged from 32.109 to 34.141 MiB, with valid sampling and maximum
+gaps below 35.7 ms. Sampled owned storage ranged from 40,000,031 to 80,000,031
+bytes. Filtered 200-window P95 was at most 0.155 ms. Complete post-timing oracle
+cost is separate: the 416,667 search matches took 8.919 s to page/check, and all
+5 million filtered rows/cells took 12.905 s, including the final source hash.
+One background run of each scenario is not three-repeat UI acceptance.
+
+The first C10 fresh-source subset (`workflow-c10-<action>-256-1.json`) also passed
+all complete result, original-hash and after-close empty-scratch checks. Every
+session processed 50,000,001 rows, including the header, from a fresh manager.
+
+| C10 Action | Complete Query | First Matching 160 Rows | Final Result |
+| --- | --- | --- | --- |
+| Exact-column tail search | 30.235 s | Not applicable | One correct tail coordinate |
+| Exact-column absent search | 30.302 s | Not applicable | Zero matches, full EOF scan |
+| Filter 1% | 39.946 s | 14.211 ms | All 500,000 rows/cells verified |
+| Filter 100% | 41.930 s | 11.233 ms | All 50,000,000 rows/cells verified |
+
+These four runs had 21.8-22.0 ms API previews and 33.891-35.813 MiB peak process
+RSS. Sampled scratch peaks were 400,000,031-800,000,031 bytes; filtered windows
+had P95 at most 0.156 ms. The 100% filter's complete post-timing row/cell oracle
+and final source hash took 135.576 s. Its RSS sampler remained healthy but had
+one **148.533 ms** maximum gap, unlike the other three runs' gaps below 37.5 ms.
+That gap is retained, not hidden by the sampler's healthy-process flag. No formal
+resource gate is accepted. The remaining C10 scenarios and natural repeats stay
+pending.
+
+Default-style all-column, case-insensitive contains searches were measured
+separately (`workflow-{c1,c10}-search-text-{tail,absent}-256-1.json`). The tail
+query is uppercase `NOTE ROW N COL 4`, while the source is lowercase; only the
+last data row's fourth column matches. The absent query requires checking every
+column of every data row. Both final counts/coordinates and original hashes
+passed for both fixtures:
+
+| Default Text Search | Tail | Absent | Peak Process RSS |
+| --- | --- | --- | --- |
+| C1 | 5.345 s | 5.334 s | 32.438 / 32.484 MiB |
+| C10 | 54.653 s | 55.114 s | 34.094 / 33.734 MiB |
+
+All four runs left zero owned scratch files/bytes; maximum RSS sampling gaps
+were below 44.8 ms. This distinguishes default text search from the faster
+column-exact trials, and from the slower post-sort scan. Each is still a single
+backend run, not a browser performance acceptance result.
+
+Final checkpoint regressions on the retained code:
+
+- `go test ./... -count=1` passed all packages, including document 38.925 s,
+  appserver 10.900 s, queryview 10.547 s and fixture diagnostics 9.212 s.
+- Focused `go test -race ./pkg/queryview ./pkg/document -run 'Native|LargeSort'
+  -count=1` passed (6.285 / 25.691 s). The existing Darwin `LC_DYSYMTAB` warning
+  remains; Go race detection does not instrument native C/C++.
+- All 31 scratch-sampler, desktop-policy, large-view-controller and saved-filter
+  Node tests passed. JavaScript syntax and `git diff --check` passed.
+- Headless `c10-query-checkpoint` Playwright run: **10 passed**, zero skipped,
+  unexpected or flaky tests, 162.221 s. Covers all five modes on small/large CSV,
+  UTF-16 and XLSX, full result ordering, filter/sort/search composition, saved
+  replay, stable ties, cancellation, stale responses and worksheet isolation.
+- The final forced invalid-key probe (`probe-failure-evidence-final.json`)
+  correctly exited nonzero, persisted its primary validation error and separate
+  invalid/partial RSS status, joined workers and removed its empty owned root.
+- A post-run audit found all **18** new 256 MiB-configured diagnostic roots
+  removed, with zero after-close files/bytes in every result. This does not
+  replace the required same-server five-cycle/restart and browser-upload matrix.
+
+These correctness regressions ran after the serial natural diagnostics. No
+visible browser, physical input, system clipboard or display change was used.
+All LQ/LQP gates remain pending; the full goal and final trial guide are not done.
+
 ## Environment and Pending Acceptance
 
 Only generated data and ignored `.cache/large-workflows/` artifacts were used.

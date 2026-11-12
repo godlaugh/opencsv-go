@@ -152,7 +152,7 @@ This is an experiment, not an engine-selection or performance-acceptance result.
 
 Following the comparison and explicit user approval on 2026-11-11, `queryview.New`
 now uses DuckDB; `NewSQLite` retains the baseline. The native sort builder uses a
-64 MiB buffer-manager budget, one worker, private spill storage and approximately
+256 MiB buffer-manager budget, one worker, private spill storage and approximately
 2 MiB commit batches. The buffer setting is not a total RSS guarantee. Engine
 external access and extension loading are disabled after private spill setup.
 Failed builds cannot be reused or published. A successful seal joins/releases
@@ -160,6 +160,13 @@ native handles and key storage, retaining only the immutable paged row-ID file.
 Readers must be joined before the owner closes a view. Session/job integration is
 described below; ordinary UI integration now follows that contract. The complete
 resource/latency gates remain.
+
+The original 64 MiB setting passed C1 feasibility but failed the actual C10
+three-key ordering phase after preparing all 50 million rows. The 256 MiB
+setting is a bounded engine configuration correction, not a change to the
+LQP-07 process RSS budget (idle + 1 GiB), the reading-only 512 MiB budget, or the
+LQP-04 180-second C10 target. Exact result, real RSS and disk-spill measurements
+remain necessary; a memory-limit setting alone does not certify any of them.
 
 ## Evidence and Compatibility
 

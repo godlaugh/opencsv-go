@@ -12,6 +12,13 @@ or complete the long-value rendering/copy workflow.
 All five ordering modes are now selectable in the column menu, including stable
 multi-key and saved-view composition. Workbook previews adapt their whole-row
 count to the existing response budget; individual oversized rows remain pending.
+Actual C10 three-key sorting now completes with a bounded 256 MiB native buffer
+after the 64 MiB configuration failed during ordering. One fresh run took 149.180 s
+and verified all 50 million rows/cells; process RSS increase was 964.625 MiB, close
+to the 1 GiB budget and not yet the real-server/small-tab acceptance setup.
+Fresh CSV source-search/filter diagnostics also exist for C1/C10, including
+default all-column text search. Sorted-view scans, repeated browser/resource
+acceptance and the full XLSX matrix remain pending; no gate is accepted here.
 Engine decision: after isolated C1/precision/spill/cancellation measurements,
 the user authorized internal DuckDB integration on 2026-11-11. See the verification
 ledger for timings, resource tradeoffs and still-pending product acceptance.

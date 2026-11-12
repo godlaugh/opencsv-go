@@ -17,7 +17,7 @@ import (
 	duckdb "github.com/duckdb/duckdb-go/v2"
 )
 
-const NativeMemoryLimitBytes = 64 << 20
+const NativeMemoryLimitBytes = 256 << 20
 const nativeAppendBatchBytes = 2 << 20
 
 type EngineInfo struct {
@@ -71,7 +71,7 @@ func New(ctx context.Context, root string, keys int) (_ *Store, err error) {
 		}
 	}()
 	options := url.Values{
-		"memory_limit": {"64MiB"}, "threads": {"1"},
+		"memory_limit": {fmt.Sprintf("%dB", NativeMemoryLimitBytes)}, "threads": {"1"},
 		"autoload_known_extensions":    {"false"},
 		"autoinstall_known_extensions": {"false"}, "preserve_insertion_order": {"false"},
 	}
