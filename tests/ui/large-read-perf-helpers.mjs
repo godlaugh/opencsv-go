@@ -28,6 +28,23 @@ export async function generatedFixture(shape) {
   return { ...shape, path, bytes, encoding: 'UTF-8', delimiter: ',', header: true, lineEnding: 'LF' };
 }
 
+export function captureBenchmarkEnvironment(command = execFileSync, filesystem = statfsSync) {
+  const observedAt = new Date().toISOString();
+  const options = { encoding: 'utf8', timeout: 5000 };
+  const battery = command('pmset', ['-g', 'batt'], options).trim();
+  const settings = command('pmset', ['-g', 'custom'], options).trim();
+  if (!battery || !settings) throw new Error('Benchmark power snapshot is empty');
+  const disk = filesystem(alphaDir);
+  if (!['bsize', 'bavail', 'bfree', 'blocks'].every(key => Number.isSafeInteger(disk[key])) || disk.bsize <= 0) {
+    throw new Error('Benchmark filesystem snapshot is invalid');
+  }
+  return { observedAt, power: { battery, settings }, storage: {
+    path: alphaDir, measurement: 'statfs blocks; not Finder or important-usage available capacity',
+    blockSizeBytes: disk.bsize, availableBytes: disk.bavail * disk.bsize,
+    freeBytes: disk.bfree * disk.bsize, capacityBytes: disk.blocks * disk.bsize,
+  } };
+}
+
 export async function recordPerformance(info, name, browser, data) {
   const body = JSON.stringify({
     measuredAt: new Date().toISOString(),

@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtemp, readFile, readdir, rmdir, stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { test as base, expect, binary, fixture, openFile, cell, snapshot, populatedPixels, editCell } from './helpers.mjs';
-import { pageRenderer, startMemorySampling, recordPerformance, closeTestDocuments } from './large-read-perf-helpers.mjs';
+import { pageRenderer, startMemorySampling, recordPerformance, closeTestDocuments, captureBenchmarkEnvironment } from './large-read-perf-helpers.mjs';
 import { performanceFixtures, performanceRow, performanceFilter, performanceFilterSources, searchActions, searchWorkload } from '../large-workflows/performance-oracle.mjs';
 import { startScratchSampler } from '../large-workflows/scratch-sampler.mjs';
 
@@ -122,7 +122,8 @@ for (const spec of performanceFixtures) for (const method of ['path', 'chooser']
         executable, binarySHA256: await sha256(executable), buildInfo: execFileSync('go', ['version', '-m', executable], { encoding: 'utf8' }),
         harnessSHA256: {}, webSHA256: {}, transport: { blocks: 0, bytes: 0, maxBlock: 0, legacyUploads: 0,
           measurement: 'Actual request Content-Length headers plus server received-byte/sealed status; no body interception' },
-        search: plan ? { query: plan.query, options: plan.options, expectedMatches: plan.count } : null, cleanupErrors: [] };
+        search: plan ? { query: plan.query, options: plan.options, expectedMatches: plan.count } : null,
+        hostEnvironment: {}, cleanupErrors: [] };
       for (const path of ['tests/ui/large-workflows-perf.spec.mjs', 'tests/ui/large-read-perf-helpers.mjs',
         'tests/ui/helpers.mjs', 'tests/large-workflows/composition-oracle.mjs', 'tests/large-workflows/performance-oracle.mjs',
         'tests/large-workflows/workbook-manifests.json']) report.harnessSHA256[path] = await sha256(path);
@@ -186,6 +187,7 @@ for (const spec of performanceFixtures) for (const method of ['path', 'chooser']
       report.renderer = renderer;
       let memory, scratch;
       try {
+        report.hostEnvironment.before = captureBenchmarkEnvironment();
         memory = await startMemorySampling(page, server, renderer.pid);
         scratch = await startScratchSampler(serverLaunch.env.TMPDIR);
         console.log(`${spec.label}/${method}/${action}/${run}: opening`);
@@ -330,6 +332,7 @@ for (const spec of performanceFixtures) for (const method of ['path', 'chooser']
           ['documents', async () => { report.closedDocuments = await closeTestDocuments(page, request); }],
           ['memory', async () => { if (memory) report.memory = await memory.stop(); }],
           ['scratch', async () => { if (scratch) report.scratch = await scratch.stop(); }],
+          ['hostEnvironment', async () => { report.hostEnvironment.after = captureBenchmarkEnvironment(); }],
         ]) {
           try { await cleanup(); } catch (error) { report.cleanupErrors.push({ name, error: String(error) }); }
         }
