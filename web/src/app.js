@@ -19204,14 +19204,15 @@ async function maybeLoadWindow(row, waitForPending = false) {
     await windowLoadPromise;
     if (id !== documentId || generation !== windowGeneration) return;
   }
-  windowLoadPromise = loadRowWindow(row);
+  windowLoadPromise = loadRowWindow(row, waitForPending);
   return windowLoadPromise;
 }
 
-async function loadRowWindow(row) {
+async function loadRowWindow(row, knownSearchMatch = false) {
   if (!documentId || loadingWindow || largeReadControl) return;
   if (largeRead?.state === "stale") return;
-  if (row >= sourceRowCount) return;
+  // A search can publish a valid row before its index-progress notification arrives.
+  if (row >= sourceRowCount && !(knownSearchMatch && largeRead)) return;
   if (row >= windowStart && row < windowEnd) {
     const nearWindowEnd = row >= windowEnd - 20;
     if (!nearWindowEnd || windowEnd >= sourceRowCount) return;
@@ -19862,13 +19863,16 @@ async function selectFindMatch(match, query) {
     saveHiddenColumnsState();
   }
   const visibleCol = Math.max(0, visibleColForSource(match.col));
-  selected = { row: displayRow, col: visibleCol };
+  const matchSelection = { row: displayRow, col: visibleCol };
+  selected = matchSelection;
   selectionAnchor = { ...selected };
   scrollRangeIntoView({ startRow: displayRow, startCol: visibleCol });
   wheelRemainderY = 0;
   await maybeLoadWindow(displayRow, true);
-  if (activation !== documentActivationVersion || targetId !== documentId || state !== findState || state.matches[state.index] !== match ||
+  if (activation !== documentActivationVersion || targetId !== documentId || selected !== matchSelection || state !== findState || state.matches[state.index] !== match ||
     viewVersion !== searchViewVersion || (view && !sameQueryIdentity(view, largeView))) return;
+  // The bounded window may have advanced the known row count beyond the old clamp.
+  scrollRangeIntoView({ startRow: displayRow, startCol: visibleCol });
   if (largeRead && rawServerMatchRanges(match).some(range => range.end > String(rows.get(displayRow)?.[match.col] ?? "").length)) {
     if (!await showFindSourcePreview(match)) return;
   }

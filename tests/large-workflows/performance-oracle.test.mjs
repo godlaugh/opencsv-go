@@ -13,6 +13,7 @@ test('performance matrix retains every required fixture, worksheet and original 
   for (const spec of performanceFixtures) {
     assert.equal(performanceRow(spec, 1).length, spec.columns);
     assert.match(spec.sha256, /^[0-9a-f]{64}$/);
+    if (spec.format === 'xlsx') assert.equal(spec.worksheetPath, workbookManifests[spec.name].manifest.sheets[spec.sheetIndex].path);
   }
 });
 

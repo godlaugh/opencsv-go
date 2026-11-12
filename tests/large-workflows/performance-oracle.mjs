@@ -15,7 +15,7 @@ export const performanceFixtures = [
     queryLimitMs: csvLimits[spec.name][1], prefixLimitMs: 500 })),
   ...Object.entries(workbookManifests).flatMap(([name, { manifest }]) => manifest.sheets.map((sheet, sheetIndex) => ({
     name, label: name === 'XM' ? `${name}-${sheet.name}` : name, path: `.cache/large-workflows/${name}.xlsx`,
-    format: 'xlsx', rows: sheet.rows, columns: sheet.columns, sheet: sheet.name, sheetIndex,
+    format: 'xlsx', rows: sheet.rows, columns: sheet.columns, sheet: sheet.name, sheetIndex, worksheetPath: sheet.path,
     bytes: manifest.sourceBytes, sha256: manifest.sourceSHA256, sharedStrings: manifest.sharedStrings,
     firstScreenLimitMs: workbookLimits[name][0], queryLimitMs: workbookLimits[name][1], prefixLimitMs: 1000,
   }))),

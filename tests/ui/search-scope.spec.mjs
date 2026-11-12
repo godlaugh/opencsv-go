@@ -27,6 +27,49 @@ async function find(page, query, scope = 'view') {
   await page.locator('#commandInput').press('Enter');
 }
 
+for (const format of ['csv', 'xlsx']) {
+  test(`${format} reveals a search match ahead of delivered index progress`, async ({ page }, info) => {
+    const count = format === 'csv' ? 30000 : 800, target = count / 2;
+    const csv = await fixture(info, 'progress.csv', 'id,marker,payload\n' + Array.from({ length: count }, (_, index) =>
+      `${index + 1},${index + 1 === target ? 'middle-hit' : 'ordinary'},${'x'.repeat(format === 'csv' ? 400 : 20)}\n`).join(''));
+    let path = csv;
+    if (format === 'xlsx') {
+      await mkdir(info.outputDir, { recursive: true });
+      path = info.outputPath('progress.xlsx');
+      execFileSync('go', ['run', './tests/large-workflows', '-generate-workbook-ui', path, '-workbook-ui-csv', csv], {
+        env: { ...process.env, GOCACHE: resolve('.cache/go-build') },
+      });
+    }
+    const held = deferred(), release = deferred();
+    await page.route('**/api/index-status?**', async route => {
+      held.resolve();
+      await release.promise;
+      await route.continue();
+    });
+    await page.goto('/');
+    try {
+      await openFile(page, path);
+      await held.promise;
+      expect((await snapshot(page)).largeRead).toBeTruthy();
+      expect((await snapshot(page)).sourceRowCount).toBeLessThan(target);
+      await find(page, 'middle-hit');
+      await expect(page.locator('body')).toHaveAttribute('data-large-find-final', 'true');
+      await expect.poll(async () => (await snapshot(page, [target - 1])).records[0].values?.[1]).toBe('middle-hit');
+      const state = await snapshot(page, [target - 1]);
+      expect(state.records[0].source).toBe(target);
+      expect(state.selected).toEqual({ row: target - 1, col: 1 });
+      const y = state.headerHeight + (target - 1) * state.rowHeight - state.scrollY;
+      expect(y).toBeGreaterThanOrEqual(state.headerHeight);
+      expect(y + state.rowHeight).toBeLessThanOrEqual(await page.locator('#grid').evaluate(canvas => canvas.clientHeight));
+      await expect(page.locator('body')).toHaveAttribute('data-find-highlight', `${target - 1}:1:0-10`);
+      await expect(page.locator('#findSourcePreview')).toBeHidden();
+      await page.screenshot({ path: info.outputPath('match-before-progress.png') });
+    } finally { release.resolve(); }
+    await expect.poll(async () => (await snapshot(page)).largeRead.state).toBe('ready');
+    await expect(page.locator('body')).toHaveAttribute('data-find-highlight', `${target - 1}:1:0-10`);
+  });
+}
+
 for (const count of [12, 30000]) {
   test(`view and source search preserve coordinates and navigate ${count} CSV rows`, async ({ page, request }, info) => {
     const path = await fixture(info, 'scope.csv', 'id,label,group,note\n' + Array.from({ length: count }, (_, i) =>

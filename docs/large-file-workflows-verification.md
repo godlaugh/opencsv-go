@@ -4789,3 +4789,76 @@ selection. These are single preflight runs, not the three-run acceptance matrix.
 node --test tests/ui/*.test.mjs tests/large-workflows/*.test.mjs
 OPENCSV_TEST_MODE=background ALPHA_RUN=workflow-search-preflight OPENCSV_PERF_BINARY=.cache/large-workflows/opencsv-pgo-preview npx playwright test --project=large-workflows-perf --grep '(C100 path search-(prefix|many|absent)|X250 path search-prefix|X250 chooser search-absent|XS path search-prefix|XM-Central path search-prefix) first use run 1$' --max-failures=1
 ```
+
+### Progressive Match Navigation Regression
+
+The first clean `a199e78` core run, `workflow-search-core`, did **not** complete:
+75 cases passed, the X250 path middle-search case was explicitly interrupted
+after diagnosis, and 32 cases did not run. The runner groups the latter 33 as
+skipped in its summary; this is not an all-green 108-case result. The 36 C100
+and 36 C1 cases passed, respectively taking 0.571-0.723 s and 3.007-5.537 s for
+first use. Those records remain historical evidence from before the repair.
+The binary SHA256 was
+`a758fd31a9150dbcc0395d11f1c3b6291349471da6003a544e8064ec1be86d3e`.
+
+The backend had completed all 250,001 rows and returned the correct unique
+`middle-hit` at source row 125,000 / column 7. Live inspection of the owned
+headless worker showed selected display row 124,999 with the correct cached
+value, but the viewport remained around display row 123,106 and the highlight
+was empty. Evidence is retained in
+`.cache/alpha/workflow-search-core-middle-live.json` and the adjacent PNG. A
+temporary loopback-only inspector read this existing test page; no visible
+browser or desktop input was used. The interrupted case has no complete per-run
+performance record and cannot certify resource/timing gates. Its runner, worker,
+browser, server, inspector and owned scratch were verified gone after cleanup.
+
+Root cause: a search can publish a valid row before the separate index-progress
+notification reaches the UI. The viewport was clamped against that stale count,
+and normal window loading rejected a row beyond the UI's known range. A bounded
+explicit search-window read now asks the backend for that known match; its
+generation-checked response establishes the available count. Selection is
+scrolled into view again after that read, with a selection-identity guard so a
+new user selection is not displaced by a delayed result. Ordinary scroll loads,
+source/version guards and response/cache budgets are unchanged.
+
+The deterministic regression delays a real index-status request while allowing
+real search/window requests; it does not manufacture records or timing data.
+`search-progress-before` initially selected no tests because of an anchored name
+filter. The corrected `search-progress-before-csv` fails on the old product:
+the selected middle row's value stays unloaded. After the repair,
+`search-progress-after` passes CSV/XLSX three times each (six cases, 8.0 s).
+All 48 Node tests also pass. Full affected UI and natural performance reruns are
+required before restoring this affected functional closure.
+
+The performance harness now saves failure state/pixels before cleanup and uses
+a bounded diagnostic timeout (at least 30 s, otherwise twice the existing query
+limit). Original performance thresholds remain unchanged. It also records
+post-timing oracle duration and checks the exact worksheet part in search
+identity. These do not pre-scan sources or alter queries.
+
+During the original core run, `pmset` reported AC Power, battery 61% discharging,
+and `powermode 1`; these are raw observations, not an inferred power profile.
+`df` reported 115 GiB immediately free. No power/display settings were changed.
+
+`search-progress-regression` then passes all 45 affected headless workbench,
+search-scope/options and progressive-read cases in 150.194 s, with no skips,
+unexpected/flaky cases or runner errors. This includes mapped/source paging,
+late requests, source invalidation, small replace, bounded in-page clipboard
+regressions and five open/cancel/close cycles. No Go/runtime dependency changed.
+
+The original X250 workload also passes `search-middle-natural` through path and
+chooser: complete scans 9.388 / 9.587 s, middle-hit visibility 4.754 / 4.753 s,
+and first screens 373.4 / 369.9 ms. Middle hits use the full-scan gate, not the
+prefix-hit gate. Exact locator/EOF/source checks pass, maximum native RSS gap is
+35.214 ms, and owned scratch is empty after close. Inspected chooser pixels show
+row 125,000 visibly selected/highlighted, with no unnecessary source-preview
+fallback. These are single repair confirmations, not three-run acceptance.
+The affected navigation regression has functional repair evidence; the frozen
+core performance rerun and all remaining phase-2/3 gates remain required.
+
+```sh
+OPENCSV_TEST_MODE=background ALPHA_RUN=search-progress-before-csv npx playwright test --project=search-scope --grep 'csv reveals a search match ahead'
+OPENCSV_TEST_MODE=background ALPHA_RUN=search-progress-after npx playwright test --project=search-scope --grep 'reveals a search match ahead' --repeat-each=3
+OPENCSV_TEST_MODE=background ALPHA_RUN=search-progress-regression npx playwright test --project=search-scope --project=search-options --project=large-read --project=workbench
+OPENCSV_TEST_MODE=background ALPHA_RUN=search-middle-natural npx playwright test --project=large-workflows-perf --grep 'X250 (path|chooser) search-middle first use run 1$' --max-failures=1
+```

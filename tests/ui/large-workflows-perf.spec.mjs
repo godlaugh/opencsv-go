@@ -100,7 +100,7 @@ async function waitSearchMatch(page, spec, match, recordTiming = false) {
       }));
     }
     return timing.firstMatchPainted > 0;
-  }, { match, value: performanceRow(spec, match.row)[match.col], recordTiming }, { timeout: 600_000 });
+  }, { match, value: performanceRow(spec, match.row)[match.col], recordTiming }, { timeout: Math.max(30_000, spec.queryLimitMs * 2) });
 }
 
 // This is not the complete LQP matrix. Every action
@@ -247,7 +247,7 @@ for (const spec of performanceFixtures) for (const method of ['path', 'chooser']
                 state.largeFind.status.matches !== count || state.largeFind.status.processedRows !== rows + 1) return false;
             globalThis.__workflowTiming.queryEnd = performance.now();
             return true;
-          }, { count: plan.count, rows: spec.rows }, { timeout: 600_000 });
+          }, { count: plan.count, rows: spec.rows }, { timeout: Math.max(30_000, spec.queryLimitMs * 2) });
         } else {
           await page.locator('#commandInput').fill(performanceFilter(spec));
           await page.locator('#filterButton').click();
@@ -259,7 +259,7 @@ for (const spec of performanceFixtures) for (const method of ['path', 'chooser']
                 state.records[0].source !== first) return false;
             globalThis.__workflowTiming.queryEnd = performance.now();
             return true;
-          }, { count: spec.rows / 100, first }, { timeout: 600_000 });
+          }, { count: spec.rows / 100, first }, { timeout: Math.max(30_000, spec.queryLimitMs * 2) });
         }
         report.times = await page.evaluate(() => {
           const time = globalThis.__workflowTiming;
@@ -271,14 +271,17 @@ for (const spec of performanceFixtures) for (const method of ['path', 'chooser']
         });
         console.log(`${spec.label}/${method}/${action}/${run}: ${JSON.stringify(report.times)}`);
         expect(report.times.submitted).toBeGreaterThan(report.times.interactiveEnd);
+        const verificationStarted = performance.now();
         if (plan) {
           // Typing may start a debounced job before Enter replaces it. Verify the
           // final job selected by the UI, not a superseded first start response.
           const current = (await snapshot(page)).largeFind;
           expect(current.identity.documentId).toBe(opened.documentId);
           expect(current.identity.generation).toBe(report.selectedSource.generation);
+          expect(current.identity.worksheet || '').toBe(spec.worksheetPath || '');
           report.searchIdentity = current.identity;
           report.oracle = await verifySearch(server, current, spec, plan);
+          report.oracleMs = performance.now() - verificationStarted;
           if (plan.count > 10000) {
             await page.locator('#findPrevButton').click();
             await waitSearchMatch(page, spec, plan.matchAt(plan.count - 1));
@@ -288,7 +291,10 @@ for (const spec of performanceFixtures) for (const method of ['path', 'chooser']
             await expect(page.locator('#findMatchCount')).toHaveText(`1/${plan.count.toLocaleString('en-US')}`);
             report.navigation = { lastOrdinal: plan.count - 1, wrapToFirst: true };
           }
-        } else report.oracle = await verifyFiltered(page, server, spec);
+        } else {
+          report.oracle = await verifyFiltered(page, server, spec);
+          report.oracleMs = performance.now() - verificationStarted;
+        }
         report.maxObservedCachedRows = (await snapshot(page)).cacheRows;
         await page.screenshot({ path: info.outputPath('query-complete.png') });
         await page.locator(`.file-tab-row[data-document-id="${small.documentId}"] .file-button`).click();
@@ -310,6 +316,14 @@ for (const spec of performanceFixtures) for (const method of ['path', 'chooser']
         expect(report.transport.maxBlock).toBeLessThanOrEqual(4 * 1024 * 1024);
       } catch (error) {
         report.failure = String(error);
+        try {
+          report.failureState = await page.evaluate(() => ({
+            state: globalThis.__alphaRead?.([globalThis.__alphaRead?.().selected.row ?? 0]),
+            timing: globalThis.__workflowTiming, highlight: document.body.dataset.findHighlight,
+            query: document.querySelector('#commandInput')?.value,
+          }));
+          await page.screenshot({ path: info.outputPath('query-failed.png'), timeout: 5000 });
+        } catch (diagnosticError) { report.diagnosticError = String(diagnosticError); }
         throw error;
       } finally {
         for (const [name, cleanup] of [
