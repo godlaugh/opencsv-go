@@ -4990,3 +4990,92 @@ precise resource/lifecycle accounting and authorized desktop gates remain open.
 OPENCSV_TEST_MODE=background ALPHA_RUN=workflow-search-core-fixed npx playwright test --project=large-workflows-perf --grep '(C100|C1|X250) (path|chooser)' --max-failures=1
 node .cache/alpha/summarize-workflow-perf.mjs workflow-search-core-fixed C100 C1 X250
 ```
+
+## C10 Three-Run Search Checkpoint
+
+`workflow-search-c10` passes **36/36** headless cases in 2429.724 s on clean
+`71aef476e754305feabad2789d4e5ee1c0ea16f8`, with no skips, retries, unexpected/
+flaky cases or runner errors. Product, module and harness sources are unchanged
+from `05b0fd0`; the intervening commit only recorded evidence. The binary SHA256
+is `c2969049af2de41ec3fde022dfebcc462eedd904eea25411cf4f7e12d13cf22d`.
+Every record has the same clean build/web/harness identity, Go 1.24.5/default PGO,
+macOS 26.6.2, M2 Max/64 GiB and Chromium 158.0.8127.18 at 1440 x 900.
+
+The existing frozen source is 11,307,744,299 bytes, 50,000,000 data rows x 16
+columns, SHA256
+`2d4d79226edafc3888647d33e92c61017123ea023b76327b7e4ed0e1c7c2861a`.
+No source pre-scan/hash, OS-cache flush, display use, physical input or system
+clipboard is part of the measurement. Every action starts in a fresh browser
+context/server after its own interactive preview; all-request interception stays
+off. Each chooser case transfers exactly the source size in 2696 distinct blocks
+of at most 4 MiB, with server received-byte/sealing confirmation and no legacy
+whole-file upload. Source hashes and stat metadata remain unchanged after every
+run. Free storage was 115 GiB before/after the batch and 104 GiB during an active
+chooser run. At completion, `pmset` reported AC Power, battery 37% discharging;
+no power/display setting was changed.
+
+| Cases | First Screen Max ms | Prefix Hit Max ms | Full First Use Max ms | Server RSS Increase Max MiB | Renderer RSS Increase Max MiB | RSS Gap Max ms | Cached Rows Max |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 36 | 106.1 | 88.7 | 56051.3 | 51.875 | 96.109 | 43.701 | 492 |
+
+| Fixture / Open | Action | Run 1 ms | Run 2 ms | Run 3 ms | Max ms |
+| --- | --- | ---: | ---: | ---: | ---: |
+| C10 / path | search-prefix | 53169.0 | 53170.1 | 52953.7 | 53170.1 |
+| C10 / path | search-middle | 51737.3 | 51751.4 | 51553.4 | 51751.4 |
+| C10 / path | search-tail | 51788.6 | 51571.3 | 51553.6 | 51788.6 |
+| C10 / path | search-absent | 52968.4 | 52953.0 | 53153.2 | 53153.2 |
+| C10 / path | search-many | 29320.3 | 29355.6 | 29371.7 | 29371.7 |
+| C10 / path | filter-one-percent | 38635.7 | 38421.3 | 38404.5 | 38635.7 |
+| C10 / chooser | search-prefix | 56051.3 | 54184.5 | 54000.2 | 56051.3 |
+| C10 / chooser | search-middle | 52600.9 | 52818.0 | 52584.0 | 52818.0 |
+| C10 / chooser | search-tail | 52402.9 | 52621.4 | 52820.5 | 52820.5 |
+| C10 / chooser | search-absent | 53802.3 | 53802.0 | 54002.4 | 54002.4 |
+| C10 / chooser | search-many | 40536.3 | 40736.5 | 40934.3 | 40934.3 |
+| C10 / chooser | filter-one-percent | 40733.4 | 40718.2 | 40519.7 | 40733.4 |
+
+All match coordinates/ranges and exact EOF agree with the independent oracle.
+Each many-match run checks every one of 4,166,667 locators, then navigates to the
+last result and wraps back to the first. The first direct-path run's complete
+oracle takes 100.646 s after the 29.320 s query; those boundaries are separate.
+Every filtered result checks all 500,000 source rows and 8,000,000 cell values.
+Inspected pixels show the correct selected/highlighted 25-millionth row and the
+50-millionth row, with correct final counts. The small companion tab remains
+editable and native RSS sampler exits are successful.
+
+Sampled scratch peaks reach 11,774,413,770 logical bytes; this remains a sampled
+lower bound, not exact high-water certification. All 18 chooser cases retain
+one 400,000,008-byte index file in the earliest post-session-removal snapshot,
+then show an empty owned directory in the later check. All 18 path cases already
+have empty earliest snapshots. No residual record is dropped. Final worker
+teardown removes the empty directory; all 109 recorded worker/server/renderer/
+sampler PIDs are gone. No `performance-scratch-*` directory remains. The earlier
+subsecond physical-cleanup evidence boundary still applies.
+
+Raw records/screenshots/runner output are retained under
+`.cache/alpha/workflow-search-c10-*`; the local summary audit checks all 36 unique
+cases, original thresholds, same implementation identity, complete results,
+source protection and eventual cleanup. Its generated summary retains every
+run and the 18 initial residual snapshots. Together with the preceding core
+slice, 144/324 original-view search/1%-filter cases have three-run evidence.
+The remaining 180 cover X1, every XM sheet and XS. Other filter selectivities/
+first pages, full sorts, reuse/windows, precise lifecycle/resources and desktop
+gates remain open. No complete LQ/LQP gate is accepted here.
+
+### In-Flight Close Regression (Before Repair)
+
+After the performance batch terminated, the separate ignored Go overlay
+`closeall-overlay.json` reproduced an ownership defect on this unchanged product:
+`TestCloseAllJoinsAlreadyRemovingLargeSession` fails in 0.03 s because `CloseAll`
+returns while another close still owns an open source descriptor. The test holds
+physical reader cleanup after the session is removed from the manager's public
+map; two concurrent `CloseAll` callers must both wait. Its held reader is released
+and the original close is joined in test cleanup. This is deterministic
+correctness evidence, not a natural latency test. Raw failure is retained in
+`.cache/alpha/closeall-before.jsonl` (exit 1). No product file was changed for this
+reproduction. Repair and targeted lifecycle revalidation remain required.
+
+```sh
+OPENCSV_TEST_MODE=background ALPHA_RUN=workflow-search-c10 npx playwright test --project=large-workflows-perf --grep 'C10 (path|chooser)' --max-failures=1
+node .cache/alpha/summarize-workflow-perf.mjs workflow-search-c10 C10
+GOCACHE=$PWD/.cache/go-build go test -overlay=.cache/alpha/closeall-overlay.json ./pkg/document -run '^TestCloseAllJoinsAlreadyRemovingLargeSession$' -count=1 -json > .cache/alpha/closeall-before.jsonl
+```

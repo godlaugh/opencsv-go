@@ -41,7 +41,17 @@ six deterministic cases, 45 affected UI cases and the natural three-run matrix
 revalidate that repair. The earlier interrupted run remains in the ledger.
 See the [core search checkpoint](large-file-workflows-verification.md#core-search-three-run-checkpoint).
 
-Next: run the remaining C10/X1/every-XM/XS portion of that matrix, then complete
+Clean `71aef47` also passes all 36 C10 path/chooser cases, with the same product
+and harness sources as `05b0fd0`. The 11.3 GB / 50-million-row fixture reaches an
+interactive first screen in at most 106.1 ms; full first use is at most 56.051 s.
+All 4,166,667 many-match locators and 500,000 filtered rows / 8,000,000 cells are
+checked per applicable run. Thus 144 of the 324 enumerated cases have repeated
+checkpoint evidence. See the [C10 checkpoint](large-file-workflows-verification.md#c10-three-run-search-checkpoint).
+A separate deterministic test confirms that `CloseAll` can return before another
+already-removing session finishes reader cleanup. Repair and affected resource/
+lifecycle revalidation are required; the original timing gates are unchanged.
+
+Next: repair that shutdown ownership defect, run the remaining X1/every-XM/XS portion of the matrix, then complete
 other filter selectivities, first matching pages, global sorts, windows/reuse and
 resource/lifecycle proof. The C1 chooser cleanup audit also shows why session
 removal is not proof of worker/descriptor termination: 18 earliest snapshots
