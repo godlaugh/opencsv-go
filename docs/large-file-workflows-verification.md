@@ -3307,3 +3307,71 @@ backend-only, without physical input, clipboard permission or display changes.
 Formal three-run performance/resource gates, the remaining functional matrices,
 giant-value interactions, actual clipboard/60 Hz and final deliverables remain
 pending. No phase exit or LQ/LQP acceptance is claimed.
+
+## Index Storage Recovery Checkpoint
+
+Phase 1 follow-up on 2026-11-12, based on `c632c81`. The initial headless
+`lifecycle-audit` run had 11 passing and two failing cases: both locale variants
+still expected a valid >1 MiB CSV record to fail with `resource_limit`. The
+application correctly reached `ready`; the tests were not evidence of a product
+failure. That obsolete expectation is replaced, not skipped: a positive long-
+record test verifies final row count, a tail window and search highlighting beyond
+the displayed prefix. Existing malformed-input and source-mutation checks remain.
+
+The test-only server now injects ENOSPC or EACCES at the actual paged-offset file
+writer. It writes through 64 KiB plus five bytes before returning an error, so the
+fault includes an incomplete eight-byte offset. No disk is filled and no real
+permissions are changed. Plans are single-use and source-specific; probes record
+actual written bytes, descriptor closure and removal of the owned directory.
+Normal builds exclude both the factory setter and writer wrapper/routes, verified
+with `go list`. The production factory's extra source-path argument is used only
+to scope fault plans; normal storage creation is unchanged.
+
+Four new core cases cover ENOSPC/EACCES from explicit publication flushes and
+automatic full-buffer writes, with either a readable 8,192-row prefix or no
+published rows. They verify every published offset, reject the unflushed tail,
+retain both storage and underlying error identities, close the writer and remove
+owned storage. Browser cases exercise both errors in English/Chinese, preserve
+the real indexed prefix and reject mutations without POSTs or source changes.
+Retry advances generation, removes the previous owned store and re-enables
+filter/sort/search/clear; all three resulting rows/cells are checked against the
+independent fixture oracle. Repair/retry for malformed CSV is retained separately.
+
+Storage failures previously fell through to a misleading source-format message.
+They now identify index writing and suggest checking available space/permissions,
+while explaining that indexed data remains readable. English/Chinese screenshots
+were inspected. Source read-only still protects editing; it does not disable
+queries on valid large files. Failed-index sort remains disabled until recovery.
+The existing filter/sort suites provide the positive LQ-03 through LQ-06 coverage
+that supersedes LF-06's old blanket query-disable expectations.
+
+The first changed-code lifecycle run, `lifecycle-storage`, passed **14/14**, with
+no skips. Targeted core/manager tests and the test-harness race checks passed.
+`make test-large-workflows-lifecycle` now retains core/storage/socket race checks
+plus the read/filter/sort UI projects; the ordinary workflow target also checks
+single-use storage plans. Browser artifacts are under
+`.cache/alpha/lifecycle-storage-ui-results*`.
+
+Final-code verification:
+
+```sh
+OPENCSV_TEST_MODE=background ALPHA_RUN=lifecycle-query-final make test-large-workflows-lifecycle
+GOCACHE=$PWD/.cache/go-build go test ./... -count=1
+node --check tests/ui/large-read-lifecycle.spec.mjs
+node --check web/src/app.js
+git diff --check
+```
+
+The combined target passes targeted race checks in all three packages and
+**27/27 headless cases in 260.060 s**, with zero skipped/unexpected/flaky cases and
+an empty harness-error list. It includes CSV/XLSX filter/sort composition, sheet
+and tab isolation, late start/window replies, cancellation, mapped copy and all
+14 read lifecycle cases. The retained Darwin `LC_DYSYMTAB` linker warning does
+not report a race. All 17 packages pass the full ordinary Go suite. Reports are
+under `.cache/alpha/lifecycle-query-final-ui-results*`. Existing preview processes
+were left intact; the current preview health check succeeds.
+
+This checkpoint is bounded row-index storage recovery, not the full XLSX,
+normalized-row-store or query-spill fault matrix, five-cycle/restart resource
+acceptance, timing acceptance or phase-1 exit. Desktop/clipboard permissions were
+not used. All formal LQ/LQP gates and remaining phase exits are still pending.

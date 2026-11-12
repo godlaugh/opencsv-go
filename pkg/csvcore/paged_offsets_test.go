@@ -3,13 +3,84 @@ package csvcore
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 )
+
+type offsetFailureWriter struct {
+	writer io.Writer
+	left   int64
+	err    error
+	failed bool
+}
+
+func (writer *offsetFailureWriter) Write(p []byte) (int, error) {
+	n, err := writer.writer.Write(p[:min(int64(len(p)), writer.left)])
+	writer.left -= int64(n)
+	if err != nil || n == len(p) {
+		return n, err
+	}
+	writer.failed = true
+	return n, writer.err
+}
+
+func TestPagedProgressivePartialStorageWriteKeepsPublishedPrefix(t *testing.T) {
+	for _, failure := range []struct {
+		name string
+		err  error
+	}{{"disk-full", syscall.ENOSPC}, {"permission", syscall.EACCES}} {
+		for _, publishBytes := range []int64{8192, 3 * offsetPageBytes} {
+			t.Run(fmt.Sprintf("%s/publish-%d", failure.name, publishBytes), func(t *testing.T) {
+				store, err := NewPagedOffsets(t.TempDir())
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer store.Close()
+				writer := &offsetFailureWriter{writer: store.writer, left: offsetPageBytes + 5, err: failure.err}
+				store.buffer.Reset(writer)
+				data := strings.Repeat("a\n", 3*indexBlockRows)
+				var published ProgressiveIndex
+				index, err := BuildProgressiveIndex(context.Background(), io.NopCloser(strings.NewReader(data)), progressiveMetadata(data, ','),
+					ProgressiveIndexOptions{OffsetStore: store, PublishBytes: publishBytes}, func(index ProgressiveIndex) error {
+						published = index
+						return nil
+					})
+				if !writer.failed || writer.left != 0 || !errors.Is(err, ErrIndexStorage) || !errors.Is(err, failure.err) || index.Complete {
+					t.Fatalf("writer=%+v index=%+v err=%v", writer, index, err)
+				}
+				if index.Rows != published.Rows || index.IndexedBytes != published.IndexedBytes || index.OffsetBytes != int64(index.Rows)*8 {
+					t.Fatalf("published partial offset: index=%+v published=%+v", index, published)
+				}
+				if publishBytes == 8192 && index.Rows != indexBlockRows || publishBytes != 8192 && index.Rows != 0 {
+					t.Fatalf("unexpected prefix rows=%d", index.Rows)
+				}
+				for row := 0; row < index.Rows; row++ {
+					if offset, err := store.offset(int64(row), int64(index.Rows)); err != nil || offset != int64(row*2) {
+						t.Fatalf("row=%d offset=%d err=%v", row, offset, err)
+					}
+				}
+				if _, err := store.offset(int64(index.Rows), int64(index.Rows+1)); !errors.Is(err, ErrIndexStorage) {
+					t.Fatal("unpublished tail readable", err)
+				}
+				if _, err := store.writer.Stat(); !errors.Is(err, os.ErrClosed) {
+					t.Fatal("writer not joined", err)
+				}
+				if err := store.Close(); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := os.Stat(store.dir); !errors.Is(err, os.ErrNotExist) {
+					t.Fatal("owned directory remains", err)
+				}
+			})
+		}
+	}
+}
 
 func TestPagedOffsetsPrefixGrowthCacheAndCleanup(t *testing.T) {
 	root := t.TempDir()

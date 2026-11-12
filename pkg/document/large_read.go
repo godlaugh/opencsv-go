@@ -333,9 +333,9 @@ func (manager *Manager) runIndex(id string, large *largeReadSession, job *indexJ
 	}
 	newOffsets := manager.newOffsets
 	if newOffsets == nil {
-		newOffsets = func() (*csvcore.PagedOffsets, error) { return csvcore.NewPagedOffsets("") }
+		newOffsets = func(string) (*csvcore.PagedOffsets, error) { return csvcore.NewPagedOffsets("") }
 	}
-	offsets, err := newOffsets()
+	offsets, err := newOffsets(path)
 	if err != nil {
 		_ = reader.Close()
 		failure = err

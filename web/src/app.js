@@ -1354,6 +1354,7 @@ const localeCatalog = {
     "large.encodingUncertain": "Encoding uncertain: {{encoding}}.",
     "large.reopenEncoding": "Reopen with encoding",
     "large.indexError": "Indexing failed. Check the source format, then retry.",
+    "large.storageError": "Unable to write the index. Check free space and permissions, then retry. Indexed data remains readable.",
     "file.new": "New",
     "file.export": "Export",
     "export.formatAria": "Export format",
@@ -3086,6 +3087,7 @@ const localeCatalog = {
     "large.encodingUncertain": "编码识别不确定：{{encoding}}。",
     "large.reopenEncoding": "按指定编码重新读取",
     "large.indexError": "索引失败，请检查源文件格式后重试。",
+    "large.storageError": "无法写入索引，请检查可用空间和写入权限后重试。已完成索引的数据仍可读取。",
     "file.new": "新建",
     "file.export": "导出",
     "export.formatAria": "导出格式",
@@ -16033,7 +16035,7 @@ function syncLargeReadUI() {
   largeReadRowLabel.textContent = t("large.row");
   largeReadGoButton.disabled = busy || largeRead.state === "stale";
   largeReadRowInput.disabled = largeReadGoButton.disabled;
-  const errorKey = { resource_limit: "large.resourceLimit", format_unsupported: "large.formatError" }[largeRead.errorCode] || "large.indexError";
+  const errorKey = { resource_limit: "large.resourceLimit", format_unsupported: "large.formatError", index_storage: "large.storageError" }[largeRead.errorCode] || "large.indexError";
   const error = largeRead.state === "stale" ? t("large.changed")
     : largeRead.state === "failed" ? t(errorKey) : "";
   largeEncodingButton.hidden = Boolean(metadata?.workbook);

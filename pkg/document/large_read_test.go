@@ -674,7 +674,7 @@ func TestLargeReadPagedIndexLifecycle(t *testing.T) {
 	path := largeTestFixture(t)
 	root := t.TempDir()
 	manager := largeTestManager(t)
-	manager.newOffsets = func() (*csvcore.PagedOffsets, error) { return csvcore.NewPagedOffsets(root) }
+	manager.newOffsets = func(string) (*csvcore.PagedOffsets, error) { return csvcore.NewPagedOffsets(root) }
 	for cycle := 0; cycle < 3; cycle++ {
 		session, err := manager.OpenPath(path, SourceFile, "", csvcore.OpenOptions{})
 		if err != nil {
@@ -726,7 +726,7 @@ func TestLargeReadPagedIndexLifecycle(t *testing.T) {
 func TestLargeReadPagedIndexCreationFailureRetainsPreview(t *testing.T) {
 	path := largeTestFixture(t)
 	manager := largeTestManager(t)
-	manager.newOffsets = func() (*csvcore.PagedOffsets, error) { return nil, csvcore.ErrIndexStorage }
+	manager.newOffsets = func(string) (*csvcore.PagedOffsets, error) { return nil, csvcore.ErrIndexStorage }
 	session, err := manager.OpenPath(path, SourceFile, "", csvcore.OpenOptions{})
 	if err != nil {
 		t.Fatal(err)

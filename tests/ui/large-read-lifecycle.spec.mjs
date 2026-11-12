@@ -1,4 +1,4 @@
-import { test as base, expect, fixture, openFile, cell, editCell, snapshot, populatedPixels, alphaDir, clickControl } from './helpers.mjs';
+import { test as base, expect, fixture, openFile, cell, editCell, command, snapshot, populatedPixels, alphaDir, clickControl } from './helpers.mjs';
 import { execFileSync } from 'node:child_process';
 import { join, resolve } from 'node:path';
 import { open, readFile, rename, truncate, unlink, utimes, writeFile } from 'node:fs/promises';
@@ -32,6 +32,8 @@ async function plan(request, path, kind = 'index', options = {}) {
 }
 const probes = async request => (await request.get('/__test/reads')).json();
 const probe = async (request, id) => (await probes(request)).find(item => item.id === id);
+const offsetProbes = async request => (await request.get('/__test/offsets')).json();
+const offsetProbe = async (request, id) => (await offsetProbes(request)).find(item => item.id === id);
 async function release(request, id) {
   expect((await request.post(`/__test/read-release/${id}`)).ok()).toBe(true);
 }
@@ -240,25 +242,57 @@ test('LF-03/04 queued tabs, small edits and blocked-window cancellation own thei
   await info.attach('lifecycle-read-probes', { body: JSON.stringify(await probes(request), null, 2), contentType: 'application/json' });
 });
 
+test('LF-03 valid long record has no legacy resource cap', async ({ page }, info) => {
+  const path = await fixture(info, 'long-record.csv', dataset() + `100001,${'z'.repeat((1 << 20) + 1)}long-record-tail\n`);
+  const before = createHash('sha256').update(await readFile(path)).digest('hex');
+  await page.goto('/');
+  const opened = await openFile(page, path);
+  await expect.poll(async () => (await snapshot(page)).largeRead.state).toBe('ready');
+  expect((await snapshot(page)).sourceRowCount).toBe(count + 1);
+  expect((await snapshot(page)).largeRead.totalRowsFinal).toBe(true);
+  await jump(page, count + 1);
+  await expect.poll(async () => (await snapshot(page, [count])).records[0].values?.[0]).toBe('100001');
+  await page.keyboard.press('ControlOrMeta+f');
+  await page.locator('#commandInput').fill('long-record-tail');
+  await page.locator('#commandInput').press('Enter');
+  await expect(page.locator('body')).toHaveAttribute('data-large-find-state', 'ready');
+  await expect(page.locator('body')).toHaveAttribute('data-large-find-matches', '1');
+  await expect(page.locator('#findSourceValue mark')).toHaveText('long-record-tail');
+  expect(createHash('sha256').update(await readFile(path)).digest('hex')).toBe(before);
+  await tabs(page, opened.documentId).locator('.file-tab-close').click();
+});
+
 for (const language of ['en', 'zh-cn']) {
   test(`LF-03/06 failed states, guarded writes and normalized delimiter (${language})`, async ({ page, request }, info) => {
     await locale(page, language);
     const valid = dataset();
     const hash = buffer => createHash('sha256').update(buffer).digest('hex');
     for (const [name, suffix, code] of [
-      ['resource', `100001,${'z'.repeat((1 << 20) + 1)}\n`, 'resource_limit'],
+      ['disk-full', '', 'index_storage'],
+      ['permission', '', 'index_storage'],
       ['malformed', '100001,"unfinished', 'index_failed'],
     ]) {
       const path = await fixture(info, `${name}.csv`, valid + suffix);
       const before = hash(await readFile(path));
+      let fault;
+      if (code === 'index_storage') {
+        const response = await request.post('/__test/offset-plan', { data: { path, afterBytes: (64 << 10) + 5, failure: name } });
+        expect(response.ok()).toBe(true);
+        fault = (await response.json()).id;
+      }
       const opened = await openFile(page, path);
       await expect.poll(async () => (await snapshot(page)).largeRead.state).toBe('failed');
       expect((await snapshot(page)).largeRead.errorCode).toBe(code);
       expect((await snapshot(page)).largeRead.totalRowsFinal).toBe(false);
       await expect(page.locator('#largeReadState')).toHaveText(language === 'en' ? 'Index failed' : '\u7d22\u5f15\u5931\u8d25');
       await expect(page.locator('#largeReadMessage')).toContainText(language === 'en'
-        ? name === 'resource' ? 'resource limit' : 'source format'
-        : name === 'resource' ? '\u8d44\u6e90\u4e0a\u9650' : '\u6e90\u6587\u4ef6\u683c\u5f0f');
+        ? fault ? 'free space and permissions' : 'source format'
+        : fault ? '\u53ef\u7528\u7a7a\u95f4\u548c\u5199\u5165\u6743\u9650' : '\u6e90\u6587\u4ef6\u683c\u5f0f');
+      if (fault) {
+        expect(await offsetProbe(request, fault)).toMatchObject({ started: true, failed: true, closed: true, removed: false, bytes: (64 << 10) + 5 });
+        expect((await snapshot(page)).largeRead.availableRows).toBeLessThanOrEqual(8192);
+        await page.screenshot({ path: info.outputPath(`${name}-${language}.png`) });
+      }
       await expect(page.locator('#cancelIndexButton')).toBeDisabled();
       await expect(page.locator('#retryIndexButton')).toBeEnabled();
       await jump(page, 2000);
@@ -277,11 +311,30 @@ for (const language of ['en', 'zh-cn']) {
       expect(mutations).toEqual([]);
       expect(hash(await readFile(path))).toBe(before);
       expect((await snapshot(page)).readOnly).toBe(true);
-      await writeFile(path, valid);
+      if (suffix) await writeFile(path, valid);
       await page.locator('#retryIndexButton').click();
       await expect.poll(async () => (await snapshot(page)).largeRead.generation).toBe(2);
       await expect.poll(async () => (await snapshot(page)).largeRead.state).toBe('ready');
       expect((await snapshot(page)).sourceRowCount).toBe(count);
+      if (fault) expect((await offsetProbe(request, fault)).removed).toBe(true);
+      // Query actions are enabled after recovery; only mutation stays blocked.
+      await expect(page.locator('#sortButton')).toBeEnabled();
+      await page.keyboard.press('ControlOrMeta+f');
+      await page.locator('#commandInput').fill('where id >= 99998');
+      await page.locator('#filterButton').click();
+      await expect.poll(async () => (await snapshot(page)).sourceRowCount).toBe(3);
+      await cell(page, 0, 0);
+      await command(page, 'column.sortDescending');
+      await expect(page.locator('body')).toHaveAttribute('data-large-sort-state', 'ready');
+      await expect.poll(async () => (await snapshot(page, [0, 1, 2])).records.map(row => row.values)).toEqual([99999, 99998, 99997].map(oracle));
+      await page.locator('#commandInput').fill('line-100000-');
+      await page.locator('#commandInput').press('Enter');
+      await expect(page.locator('body')).toHaveAttribute('data-large-find-state', 'ready');
+      await expect(page.locator('body')).toHaveAttribute('data-large-find-matches', '1');
+      await expect.poll(async () => (await snapshot(page)).selected).toEqual({ row: 0, col: 1 });
+      await command(page, 'view.clear');
+      await expect.poll(async () => (await snapshot(page)).sourceRowCount).toBe(count);
+      expect(hash(await readFile(path))).toBe(hash(Buffer.from(valid)));
       await tabs(page, opened.documentId).locator('.file-tab-close').click();
     }
     const normalized = await fixture(info, 'semicolon.csv', dataset({ delimiter: ';' }));
@@ -296,6 +349,7 @@ for (const language of ['en', 'zh-cn']) {
     expect((await probes(request)).filter(item => item.path === normalized && item.kind === 'index').length).toBeGreaterThan(0);
     await tabs(page, opened.documentId).locator('.file-tab-close').click();
     expect(hash(await readFile(normalized))).toBe(before);
+    await info.attach('offset-write-probes', { body: JSON.stringify(await offsetProbes(request), null, 2), contentType: 'application/json' });
   });
 }
 

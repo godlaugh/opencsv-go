@@ -19,6 +19,11 @@ internal editing threshold. Streamed normalization now accepts single-byte quote
 characters and backslash escapes, with full-result CSV query regressions and
 small-file literal-quote parity checks. These are functional checkpoints, not
 completion of the full format matrix or any LQ/LQP acceptance gate.
+Legacy lifecycle coverage now treats valid records above 1 MiB as successful
+opens. Source-specific test-only offset-write faults cover disk-full/permission
+errors, preserved published prefixes and retry into filter/sort/search/clear;
+storage failures have actionable localized messages. This is not completion of
+the XLSX/query-spill failure matrix or phase-1 exit.
 Long records now have bounded initial previews and opt-in grid display windows;
 the complete format/performance/resource matrix remains pending.
 Backend indexing/decoding no longer imposes the

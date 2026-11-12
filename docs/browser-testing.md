@@ -92,6 +92,26 @@ and window runs, three natural cancellation/descriptor runs, and one continuous
 memory run. Fresh servers and explicit session cleanup prevent unfinished indexes
 from contaminating later cases. These scripts being present is not a passing run.
 
+## Large-File Lifecycle
+
+`OPENCSV_TEST_MODE=background ALPHA_RUN=lifecycle make test-large-workflows-lifecycle`
+runs targeted Go race checks and the headless read/filter/sort lifecycle projects.
+The test-only server can hold source reads or inject ENOSPC/EACCES into real row-
+offset file writes. Faults are single-use and source-specific; they do not fill
+the volume or modify filesystem permissions. Probes record bytes written, the
+actual closed file descriptor and removal of the owned scratch directory.
+
+The read lifecycle suite keeps valid records above 1 MiB as successful opens,
+including tail search beyond the displayed cell prefix. Storage failures instead
+exercise a partial offset write, readable published prefix, localized actionable
+error, unchanged source, mutation guards and retry into filter/sort/search/clear.
+Malformed CSV, source changes, cancellation, queued tabs and small-file editing
+remain covered. Sort is disabled for a failed index, not for every read-only
+large document; the filter/sort projects cover queries while indexing and after
+completion. These replace obsolete LF-06 blanket query-disable expectations.
+This is focused functional coverage, not the complete XLSX/query-spill failure
+matrix or a formal performance/resource/desktop acceptance run.
+
 ## Quoted CSV Workflows
 
 `OPENCSV_TEST_MODE=background ALPHA_RUN=quoted-csv npx playwright test --project=quoted-csv`

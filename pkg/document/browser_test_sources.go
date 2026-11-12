@@ -6,10 +6,17 @@ import (
 	"context"
 	"io"
 	"os"
+
+	"github.com/opencsv/opencsv/pkg/csvcore"
 )
 
 // SetBrowserTestSources installs real-file wrappers before the test server starts.
 // This method is excluded from normal builds; never call it on a running manager.
 func (manager *Manager) SetBrowserTestSources(preview func(*os.File) io.ReaderAt, index func(*os.File) io.ReadCloser, window func(context.Context, *os.File) io.ReaderAt) {
 	manager.previewSource, manager.indexSource, manager.windowSource = preview, index, window
+}
+
+// SetBrowserTestOffsets installs the storage factory before serving requests.
+func (manager *Manager) SetBrowserTestOffsets(factory func(string) (*csvcore.PagedOffsets, error)) {
+	manager.newOffsets = factory
 }
