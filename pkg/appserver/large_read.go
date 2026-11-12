@@ -150,6 +150,30 @@ func (server *Server) handleIndexRetry(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+func (server *Server) handleIndexEncoding(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 4096)
+	var request struct {
+		indexControlRequest
+		EncodingName string `json:"encodingName"`
+	}
+	if err := readJSON(r, &request); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	if request.DocumentID == "" || request.Generation == 0 {
+		writeError(w, http.StatusBadRequest, errors.New("documentId and a positive generation are required"))
+		return
+	}
+	session, err := server.documents.ReopenLargeEncodingContext(r.Context(), request.DocumentID, request.Generation, request.EncodingName)
+	if err != nil {
+		writeError(w, requestContextStatus(err, http.StatusBadRequest), err)
+		return
+	}
+	if err := writeSessionJSON(w, r, session, openResponseFromSession(session)); err != nil {
+		_, _ = server.documents.CancelIndex(session.ID, session.LargeRead.Generation)
+	}
+}
+
 func (server *Server) handleWorksheet(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 4096)
 	var request struct {

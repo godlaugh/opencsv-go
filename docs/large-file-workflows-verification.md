@@ -9,19 +9,19 @@ Baseline: `bbac755`. The user authorized this goal and progressive commits.
 
 The user-approved three-phase sequence now governs remaining execution. Existing
 diagnostic results below are retained evidence, not phase exits. Long CSV records,
-encoding ambiguity/overrides, bounded long-value grid display and synchronous
+bounded long-value grid display and synchronous
 copy-event coordination remain functional gaps, alongside the full ordinary-UI
 composition/oracle and failure matrix. No further performance tuning is an
 independent workstream during phase 1; formal resource and display acceptance
-remain pending. This selected-copy checkpoint advances LQ-06/08/09/10/12 coverage,
-but does not close any of those requirements or freeze a functional candidate.
+remain pending. Current copy/encoding work advances LQ-01/03/06/08/09/10/11/12
+coverage, but does not close those requirements or freeze a functional candidate.
 
 ## Checkpoint Ledger
 
 | Checkpoint | Status | Remaining |
 | --- | --- | --- |
 | 1. Contracts, fixtures, feasibility | In progress | C1/C10/X250/X1/XM/XS frozen with independent workbook readers; DuckDB foundation integrated; broader query and edge/format oracles remain |
-| 2. Unified fast opening | In progress | CSV ranges, streamed encoding/CR normalization and XLSX path/range/worksheet cache connected; format ambiguity/overrides, long records, legacy import routes and the full XLSX matrix remain |
+| 2. Unified fast opening | In progress | CSV ranges, streamed decoding, explicit encoding/re-read UI and XLSX path/range/worksheet cache connected; long records, alternate quote handling, legacy import routes and the full format/XLSX matrix remain |
 | 3. Search/filter | In progress | CSV/XLSX view/source search, contains/SQL/Builder filters and paged checklists connected; full format/workload/resource oracles remain |
 | 4. Global sort/composition | In progress | Native views, five explicit UI modes, bounded scans and combined saved views with inherited ties implemented; full workload correctness/performance acceptance remains |
 | 5. Reliability/regression | Not started | Source/job lifecycle, failure matrix and applicable legacy acceptance |
@@ -2787,6 +2787,79 @@ coordinated before any display-fragment cache is introduced. Long-record parsing
 bounded grid rendering, full long-value queries and the remaining functional
 matrix are still open. **Phase 1 stays active; no phase exit or formal LQ/LQP pass
 is claimed.**
+
+## Encoding Choice and Re-Reading
+
+The ordinary open dialog now exposes Automatic, UTF-8, UTF-16 LE/BE, Shift-JIS,
+GBK, Windows-1252 and ISO-8859-1 for path, small multipart and large range-backed
+CSV/TSV opening. It resets to Automatic on a fresh dialog; URL/preset behavior is
+unchanged when no explicit dialog override is chosen. Unicode BOMs matching an
+explicit choice are consumed correctly; conflicting BOMs fail rather than
+appearing as cell data. XLSX's own decoder remains unchanged.
+
+Large CSV sessions show uncertainty when the detector confidence is below 0.9.
+The encoding toolbar action uses the existing generation-aware restart, not a
+save-encoding mutation: same document and browser source, new generation, old
+queries/maps retired, and bounded preparation from the original bytes. The
+selection is retained by Retry and can be reset to Automatic. Incorrect choices
+and failed previews leave the prior generation/readable view available, though
+in-flight work has been cancelled. The dialog captures its document/generation
+and activation, so late results cannot replace another tab or contaminate a later
+open dialog. Initial failed browser opens retain the selected File handle for a
+new attempt; no whole-file JavaScript buffer or guessed local path is introduced.
+
+Functional evidence:
+
+- Core tests cover Automatic/aliases/invalid names, plain UTF-8/UTF-16 overrides
+  with BOMs, conflicting BOMs and unchanged caller options.
+- A >10 MB raw-byte fixture is read first as ISO-8859-1 and then Windows-1252.
+  All 10,000 decoded rows and source coordinates are checked, including U+0080
+  versus U+20AC. Wrong UTF-8 and unknown choices preserve the previous filtered
+  view; a successful re-read invalidates its identity. Retry retains the override,
+  Automatic restores heuristic confidence, and the original SHA-256 is unchanged.
+- HTTP tests cover path/multipart choices, invalid input, and an explicit range
+  open that publishes its preview after only the first 4 MiB block. Re-reading
+  keeps the source ID; tab close releases it. The existing blocked-copy lifecycle
+  matrix now includes encoding replacement and checks closed descriptors.
+- Headless ordinary path and upload workflows compare every value and source ID
+  of 20,000 sorted rows after re-decoding/filtering, search the known tail ID,
+  reject old identities, retry, return to Automatic and close cleanly. The retained
+  Kanji-only Shift-JIS case is now opened through the actual path dialog, with
+  independently encoded bytes and all 20,000 search matches. Small and large
+  file-chooser choices and retrying the same failed File handle also pass.
+
+Full `go test -p 1 ./... -count=1` passed. Focused race checks covering encoding,
+range ownership, copy cancellation and shared workbook restart behavior passed
+for csvcore/document/appserver (1.656/19.765/23.078 s); vet, JavaScript syntax and
+whitespace checks passed. The existing Darwin `LC_DYSYMTAB` warning remains.
+
+44 headless tests passed in 163.2 s, without skips/flakes/failures, across
+workbench, workflows, encoded-csv and large-read (`encoding-override-final`).
+This includes system/light/dark, English/Chinese, narrow layouts, small-file
+Alpha flows, XLSX sheet switching and five natural 1 GB lifecycle cycles.
+During that run the final dialog-identity guard was added; the strengthened late
+response/new-dialog test was subsequently rerun on the final code and passed in
+2.9 s (`encoding-dialog-final`). Narrow English light and Chinese dark encoding
+screenshots were inspected. Desktop-only cases were explicitly excluded.
+
+Failures are retained, not counted as passes. `encoding-override-1` had 8 passes
+and one timeout: a failed range decoder closed its source, whose transfer abort
+then hid the real open response. Opening no longer shares the transfer abort
+signal; source deletion still interrupts server readers, while the decoder's
+response reaches the dialog. Same-file retry now passes. `encoding-override-2`
+passed both upload cases but its late-response test used a nonexistent tab CSS
+selector; correcting only that selector made the complete regression pass.
+Two early Go harness mistakes were also corrected: an extra encoding field on
+the strict ordinary retry endpoint and using a large-only decoder assertion for
+a small-file response. No production validation or acceptance threshold was
+relaxed. Artifacts are `.cache/alpha/encoding-*-ui-results*`.
+
+This closes the previously missing user-facing encoding choice/re-read path,
+not the whole format matrix. Automatic detection remains heuristic. Valid long
+CSV records, alternate quote rules, bounded long-value grid display/native copy
+coordination, and the remaining large-workload/failure matrix still prevent
+phase-1 exit. No performance tuning, desktop input or system clipboard was used;
+all formal LQ/LQP acceptance remains pending.
 
 ## Environment and Pending Acceptance
 

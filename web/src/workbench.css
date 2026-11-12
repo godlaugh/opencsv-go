@@ -181,6 +181,8 @@ body[data-has-document="false"] .statusbar > :not(#status) { display: none; }
 .open-file-dialog .file-open { display: flex; gap: 7px; min-width: 0; }
 .open-file-dialog .file-open input { min-width: 0; flex: 1; width: 100%; height: 32px; border: 1px solid var(--border); border-radius: 3px; background: var(--input-bg); color: var(--text); padding: 0 9px; }
 .open-file-dialog .file-open button { padding: 0 12px; border-radius: 3px; color: #fff; background: #267ac5; border-color: #267ac5; }
+.open-encoding-field { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 190px); gap: 12px; align-items: center; margin: 14px 0; font-size: 12px; }
+.open-encoding-field select { width: 100%; min-width: 0; height: 32px; border: 1px solid var(--border); border-radius: 3px; background: var(--input-bg); color: var(--text); padding: 0 7px; }
 #browseFileButton { display: flex; align-items: center; gap: 8px; height: 30px; margin-top: 14px; background: transparent; border: 0; padding: 0; color: var(--muted); font-size: 12px; }
 
 @media (max-width: 700px) {

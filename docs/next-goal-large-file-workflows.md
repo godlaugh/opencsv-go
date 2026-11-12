@@ -9,9 +9,12 @@ Acceptance and Delivery. Phase 1 is active; phases 2/3 have not started. The
 phase exit criteria below govern advancement. Original scope, fixtures, LQ/LQP
 thresholds and applicable legacy gates are unchanged; local optimization is not
 an independent workstream.
-Ordinary CSV paths/uploads now include a streamed encoding/CR normalization
-slice with full-result correctness tests. Long records, ambiguous encoding
-overrides and the complete performance/resource matrix remain pending.
+Ordinary CSV paths/uploads now include streamed encoding/CR normalization with
+full-result correctness tests. The ordinary open dialog now offers automatic or
+explicit CSV encoding for paths, multipart and range uploads. Large CSV sessions
+warn on uncertain detection and can re-read the same source with another encoding
+or return to automatic detection, advancing generation and retiring old queries.
+Long records and the complete format/performance/resource matrix remain pending.
 A generation-aware bounded cell-fragment API now serves whole-source search
 previews. It avoids whole-row transport but does not remove the CSV record cap
 or complete the long-value rendering/copy workflow.

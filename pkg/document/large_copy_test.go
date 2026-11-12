@@ -213,7 +213,7 @@ func TestLargeCopyWorkbookRowBeyondWholeWindowBudget(t *testing.T) {
 }
 
 func TestLargeCopyLifecycleJoinsBlockedSource(t *testing.T) {
-	for _, action := range []string{"request", "filter", "cancel", "retry", "close", "stale"} {
+	for _, action := range []string{"request", "filter", "cancel", "retry", "encoding", "close", "stale"} {
 		t.Run(action, func(t *testing.T) {
 			manager := largeTestManager(t)
 			path := largeTestFixture(t)
@@ -262,6 +262,8 @@ func TestLargeCopyLifecycleJoinsBlockedSource(t *testing.T) {
 				_, err = manager.CancelIndex(session.ID, 1)
 			case "retry":
 				_, err = manager.RetryIndexContext(ctx, session.ID, 1)
+			case "encoding":
+				_, err = manager.ReopenLargeEncodingContext(ctx, session.ID, 1, "utf-8")
 			case "close":
 				_, err = manager.Close(session.ID, true)
 			case "stale":

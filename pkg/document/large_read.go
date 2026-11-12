@@ -173,6 +173,10 @@ func (manager *Manager) OpenLargePathContext(ctx context.Context, path, displayN
 // OpenRangeContext transfers source ownership only after successful admission.
 // An unsealed browser source is readable only through its blocking range reader.
 func (manager *Manager) OpenRangeContext(ctx context.Context, source *bytesource.Ranges, displayName string) (*Session, error) {
+	return manager.OpenRangeOptionsContext(ctx, source, displayName, csvcore.OpenOptions{PreviewRows: 160})
+}
+
+func (manager *Manager) OpenRangeOptionsContext(ctx context.Context, source *bytesource.Ranges, displayName string, options csvcore.OpenOptions) (*Session, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -182,7 +186,12 @@ func (manager *Manager) OpenRangeContext(ctx context.Context, source *bytesource
 	if source.Size() <= LargeFileThreshold {
 		return nil, errors.New("range-backed opening requires a large file source")
 	}
-	options := csvcore.OpenOptions{PreviewRows: 160}
+	options.Delimiter = cloneOpenOption(options.Delimiter)
+	options.QuoteChar = cloneOpenOption(options.QuoteChar)
+	options.HasHeader = cloneOpenOption(options.HasHeader)
+	options.HeaderColumns = cloneOpenOption(options.HeaderColumns)
+	options.Encoding = cloneOpenOption(options.Encoding)
+	options.LineEnding = cloneOpenOption(options.LineEnding)
 	if isXLSXPath(displayName) {
 		large := &largeReadSession{ranges: source, options: options, windows: newWindowEpoch()}
 		doc, state, index, base, err := manager.prepareWorkbookPreview(ctx, large, "", displayName, options)
@@ -673,10 +682,14 @@ func (manager *Manager) CancelIndex(id string, generation uint64) (LargeReadStat
 }
 
 func (manager *Manager) RetryIndexContext(ctx context.Context, id string, generation uint64) (*Session, error) {
-	return manager.restartLargeContext(ctx, id, generation, nil)
+	return manager.restartLargeContext(ctx, id, generation, nil, nil)
 }
 
-func (manager *Manager) restartLargeContext(ctx context.Context, id string, generation uint64, sheet *csvcore.OpenOptions) (*Session, error) {
+func (manager *Manager) ReopenLargeEncodingContext(ctx context.Context, id string, generation uint64, encodingName string) (*Session, error) {
+	return manager.restartLargeContext(ctx, id, generation, nil, &encodingName)
+}
+
+func (manager *Manager) restartLargeContext(ctx context.Context, id string, generation uint64, sheet *csvcore.OpenOptions, encodingName *string) (*Session, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -687,6 +700,16 @@ func (manager *Manager) restartLargeContext(ctx context.Context, id string, gene
 	defer large.control.Unlock()
 	if sheet != nil && large.workbook == nil {
 		return nil, errors.New("streaming workbook session required")
+	}
+	var encoding *csvcore.EncodingInfo
+	if encodingName != nil {
+		if large.workbook != nil {
+			return nil, errors.New("CSV session required for encoding override")
+		}
+		encoding, err = csvcore.ParseOpenEncoding(*encodingName)
+		if err != nil {
+			return nil, err
+		}
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -713,6 +736,9 @@ func (manager *Manager) restartLargeContext(ctx context.Context, id string, gene
 	manager.mu.Unlock()
 	if sheet != nil {
 		options.SheetName, options.SheetIndex = sheet.SheetName, sheet.SheetIndex
+	}
+	if encodingName != nil {
+		options.Encoding = encoding
 	}
 	var doc csvcore.Document
 	var index csvcore.ProgressiveIndex

@@ -316,5 +316,5 @@ func (manager *Manager) runWorkbookIndex(id string, large *largeReadSession, job
 }
 
 func (manager *Manager) SwitchWorksheetContext(ctx context.Context, id string, generation uint64, sheetName string, sheetIndex int) (*Session, error) {
-	return manager.restartLargeContext(ctx, id, generation, &csvcore.OpenOptions{SheetName: sheetName, SheetIndex: sheetIndex})
+	return manager.restartLargeContext(ctx, id, generation, &csvcore.OpenOptions{SheetName: sheetName, SheetIndex: sheetIndex}, nil)
 }

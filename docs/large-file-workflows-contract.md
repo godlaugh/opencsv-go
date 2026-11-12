@@ -43,8 +43,27 @@ silently replacing characters or dropping rows.
 Sampling distinguishes an incomplete final record from complete rows when
 scoring delimiters, and quoted newlines do not decide the record-separator
 metadata. Encoding detection is still heuristic: the retained Kanji-only
-Shift-JIS fixture needs an explicit backend encoding option. A user-facing
-ambiguity/override workflow remains pending. Standard doubled double quotes are
+Shift-JIS fixture needs an explicit encoding option. The ordinary open dialog
+now offers that choice for paths, multipart and range-backed browser files.
+Automatic remains the default for each fresh open dialog; an explicit selection
+has confidence 1. Matching Unicode BOMs are honored even when the user chooses
+the plain UTF-8/UTF-16 name; a conflicting BOM is rejected, not rendered as data.
+
+Large CSV sessions display an uncertainty warning below confidence 0.9. Their
+encoding action re-reads the existing source through `POST /api/index-encoding`
+with document ID, positive generation and `encodingName` (or `auto`). It does
+not write the source, allocate a replacement tab or require another file chooser.
+The existing restart ownership joins active readers/jobs; a successful preview
+advances generation, resets the view and starts preparation with the chosen
+encoding. Retry preserves this choice. Invalid choices or failed previews do
+not publish a new generation; the previous readable prefix/view remains, though
+previous in-flight work has been cancelled. XLSX rejects CSV re-encoding.
+Late responses cannot overwrite another tab or a later open dialog. An initial
+failed browser open retains only the selected File handle in the dialog so a
+different encoding can be tried without reading the whole file into JavaScript.
+Closing the dialog releases this retry reference; failed staging is still closed.
+
+Standard doubled double quotes are
 supported here; alternate quote rules, valid records beyond the existing 1 MiB
 cap, extreme preview payloads and the full resource/performance matrix are not
 claimed complete by this slice.

@@ -7,6 +7,8 @@ import { replaySortOrder } from "./sort-replay.js";
 
 const fileTransfers = new Map();
 const pendingFileTransfers = new Map();
+let pendingOpenFile = null;
+let encodingReopenTarget = null;
 const largeFindJobs = new Map();
 const largeFindStarts = new Map();
 const largeValueStarts = new Map();
@@ -21,6 +23,13 @@ const largeViews = createLargeViews({
 });
 
 const workbench = mountWorkbench({
+  openDialog: options => {
+    pendingOpenFile = null;
+    encodingReopenTarget = options.reopen
+      ? { id: documentId, generation: largeRead?.generation, activation: documentActivationVersion } : null;
+  },
+  closeOpen: () => { pendingOpenFile = null; encodingReopenTarget = null; },
+  openPathChanged: () => { pendingOpenFile = null; },
   command: (id) => executeCommand(id),
   find: () => focusFindInput(),
   home: () => setViewMode("grid"),
@@ -103,6 +112,8 @@ const openForm = document.querySelector("#openForm");
 const openButton = document.querySelector("#openButton");
 const pathInput = document.querySelector("#pathInput");
 const fileInput = document.querySelector("#fileInput");
+const largeEncodingButton = document.querySelector("#largeEncodingButton");
+workbench.setIcon(largeEncodingButton, "settings-2", true);
 const commandInput = document.querySelector("#commandInput");
 const replaceInput = document.querySelector("#replaceInput");
 const copyFormatSelect = document.querySelector("#copyFormatSelect");
@@ -1340,6 +1351,8 @@ const localeCatalog = {
     "large.requestFailed": "Index request failed: {{message}}",
     "large.resourceLimit": "Index stopped at a resource limit. The valid indexed prefix remains readable.",
     "large.formatError": "This CSV quoting or encoding is not supported yet.",
+    "large.encodingUncertain": "Encoding uncertain: {{encoding}}.",
+    "large.reopenEncoding": "Reopen with encoding",
     "large.indexError": "Indexing failed. Check the source format, then retry.",
     "file.new": "New",
     "file.export": "Export",
@@ -3070,6 +3083,8 @@ const localeCatalog = {
     "large.requestFailed": "索引请求失败：{{message}}",
     "large.resourceLimit": "索引已达到资源上限，已完成的有效部分仍可读取。",
     "large.formatError": "暂不支持此 CSV 的引号规则或编码。",
+    "large.encodingUncertain": "编码识别不确定：{{encoding}}。",
+    "large.reopenEncoding": "按指定编码重新读取",
     "large.indexError": "索引失败，请检查源文件格式后重试。",
     "file.new": "新建",
     "file.export": "导出",
@@ -15986,7 +16001,13 @@ function syncLargeReadUI() {
   const errorKey = { resource_limit: "large.resourceLimit", format_unsupported: "large.formatError" }[largeRead.errorCode] || "large.indexError";
   const error = largeRead.state === "stale" ? t("large.changed")
     : largeRead.state === "failed" ? t(errorKey) : "";
-  largeReadMessage.textContent = error || largeReadNote;
+  largeEncodingButton.hidden = Boolean(metadata?.workbook);
+  largeEncodingButton.disabled = busy;
+  largeEncodingButton.title = t("large.reopenEncoding");
+  largeEncodingButton.setAttribute("aria-label", largeEncodingButton.title);
+  const uncertain = !metadata?.workbook && metadata?.encoding?.confidence < 0.9
+    ? tf("large.encodingUncertain", { encoding: encodingDisplayLabel() }) : "";
+  largeReadMessage.textContent = error || largeReadNote || uncertain;
   largeReadMessage.hidden = !largeReadMessage.textContent;
 }
 
@@ -16079,7 +16100,7 @@ async function controlLargeRead(action, parameters = {}) {
     const payload = await response.json();
     if (target !== largeReadControl || target.id !== documentId || target.version !== documentActivationVersion) return;
     if (!response.ok) throw new Error(payload.error ?? "index control failed");
-    if (action === "retry" || action === "worksheet") {
+    if (action === "retry" || action === "worksheet" || action === "encoding") {
       const selection = action === "worksheet" ? { row: 0, col: 0 } : { ...selected };
       metadata = payload.document.metadata;
       largeViews.forget(target.id);
@@ -16093,10 +16114,12 @@ async function controlLargeRead(action, parameters = {}) {
     } else {
       applyLargeReadStatus(payload);
     }
+    return true;
   } catch (error) {
     if (target.id === documentId && target.version === documentActivationVersion) {
       largeReadNote = tf("large.requestFailed", { message: error.message });
     }
+    return false;
   } finally {
     if (target.id === documentId && target.version === documentActivationVersion) {
       largeReadControl = null;
@@ -16327,7 +16350,8 @@ function scrollRangeIntoView(range) {
   scrollX = Math.max(0, Math.min(maxX, widthBeforeColumn));
 }
 
-async function uploadAndOpen(file) {
+async function uploadAndOpen(file, encodingName = "auto") {
+  const encodingQuery = encodingName === "auto" ? "" : `?encodingName=${encodeURIComponent(encodingName)}`;
   const activation = beginDocumentActivation();
   captureActiveOpenFileTabState();
   saveCurrentScrollPosition();
@@ -16341,7 +16365,9 @@ async function uploadAndOpen(file) {
       });
       if (activation !== documentActivationVersion) { await transfer.close(); return; }
       pendingFileTransfers.set(activation, transfer);
-      payload = await requestDocumentActivation(transfer.openURL, { method: "POST", signal: transfer.signal }, activation);
+      // Source deletion already interrupts server reads. Keep the open response
+      // alive so a decoder rejection is not replaced by the upload's abort.
+      payload = await requestDocumentActivation(transfer.openURL + encodingQuery, { method: "POST" }, activation);
       if (!payload) { await transfer.close(); return; }
       if (payload.sourceId !== transfer.id) throw new Error("file source identity changed");
       if (transfer.failure) throw transfer.failure;
@@ -16349,7 +16375,7 @@ async function uploadAndOpen(file) {
     } else {
       const formData = new FormData();
       formData.append("file", file);
-      payload = await requestDocumentActivation("/api/upload-open", { method: "POST", body: formData }, activation);
+      payload = await requestDocumentActivation("/api/upload-open" + encodingQuery, { method: "POST", body: formData }, activation);
     }
   } catch (error) {
     if (payload?.documentId) {
@@ -16357,7 +16383,7 @@ async function uploadAndOpen(file) {
         body: JSON.stringify({ documentId: payload.documentId, force: true }) }).catch(() => {});
     }
     await transfer?.close();
-    throw transfer?.failure || error;
+    throw error.name === "AbortError" ? transfer?.failure || error : error;
   } finally {
     pendingFileTransfers.delete(activation);
   }
@@ -26350,13 +26376,28 @@ pathInput.addEventListener("keydown", async (event) => {
 });
 
 async function openPathInputOrPicker() {
+  const encodingName = workbench.openEncodingName();
+  if (encodingReopenTarget) {
+    if (largeReadControl) return;
+    const target = encodingReopenTarget;
+    if (target.id !== documentId || target.generation !== largeRead?.generation || target.activation !== documentActivationVersion) {
+      workbench.closeOpen();
+      return;
+    }
+    const reopened = await controlLargeRead("encoding", { encodingName });
+    if (encodingReopenTarget !== target) return;
+    if (reopened) workbench.closeOpen();
+    else workbench.showOpenError(largeReadNote);
+    return;
+  }
   const path = pathInput.value.trim();
   if (!path) {
     fileInput.click();
     return;
   }
   try {
-    await openPath(path);
+    if (pendingOpenFile && pendingOpenFile.name === path) await uploadAndOpen(pendingOpenFile, encodingName);
+    else await openPath(path, { formatOverride: encodingName === "auto" ? null : { encodingName } });
     workbench.closeOpen();
     canvas.focus();
   } catch (error) {
@@ -26631,8 +26672,10 @@ fileList.addEventListener("scroll", syncOpenFileTabOverflowState, { passive: tru
 fileInput.addEventListener("change", async () => {
   const file = fileInput.files?.[0];
   if (!file) return;
+  pendingOpenFile = file;
+  pathInput.value = file.name;
   try {
-    await uploadAndOpen(file);
+    await uploadAndOpen(file, workbench.openEncodingName());
     workbench.closeOpen();
     canvas.focus();
   } catch (error) {
@@ -26641,6 +26684,12 @@ fileInput.addEventListener("change", async () => {
   } finally {
     fileInput.value = "";
   }
+});
+
+largeEncodingButton.addEventListener("click", () => {
+  if (!largeRead || metadata?.workbook || largeReadControl) return;
+  workbench.openFileDialog({ reopen: true, path: metadata.path || activeFileEntry?.name || "",
+    encodingName: encodingValue() === "utf-8-bom" ? "utf-8" : metadata.encoding.name });
 });
 
 saveButton.addEventListener("click", saveCurrentDocument);

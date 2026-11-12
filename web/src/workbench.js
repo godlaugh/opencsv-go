@@ -176,8 +176,24 @@ export function mountWorkbench(actions) {
   const pathLabel = translated(node('label', ''), 'File path', '文件路径');
   pathLabel.htmlFor = 'pathInput';
   const browse = button('browseFileButton', 'Choose file...', '选择文件...', () => $('fileInput').click(), 'folder-open');
-  dialog.append(dialogHeader, pathLabel, form, browse);
+  const encodingLabel = translated(node('label', ''), 'CSV encoding', 'CSV 编码');
+  encodingLabel.htmlFor = 'openEncodingSelect';
+  const encoding = node('select', '');
+  encoding.id = 'openEncodingSelect';
+  for (const [value, label] of [['auto', 'Automatic'], ['utf-8', 'UTF-8'], ['utf-16le', 'UTF-16 LE'],
+    ['utf-16be', 'UTF-16 BE'], ['shift-jis', 'Shift-JIS'], ['gbk', 'GBK'],
+    ['windows-1252', 'Windows-1252'], ['legacy-single-byte', 'ISO-8859-1']]) {
+    const option = node('option', '');
+    option.value = value;
+    if (value === 'auto') translated(option, label, '自动识别');
+    else option.textContent = label;
+    encoding.append(option);
+  }
+  const encodingField = node('div', 'open-encoding-field');
+  encodingField.append(encodingLabel, encoding);
+  dialog.append(dialogHeader, pathLabel, form, encodingField, browse);
   document.body.append(dialog);
+  dialog.addEventListener('close', () => actions.closeOpen?.());
   dialog.addEventListener('click', event => { if (event.target === dialog) { const r = dialog.getBoundingClientRect(); if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) dialog.close(); } });
   const inspectorHeading = node('div', 'inspector-heading');
   inspectorHeading.append(translated(node('strong', ''), 'Inspector', '检查器'));
@@ -218,11 +234,20 @@ export function mountWorkbench(actions) {
     if (event.target.closest('.menu-content button')) for (const details of menus.values()) details.open = false;
   });
 
-  function openFileDialog() {
+  function openFileDialog(options = {}) {
+    actions.openDialog?.(options);
+    translated(dialogTitle, options.reopen ? 'Reopen CSV' : 'Open File', options.reopen ? '重新读取 CSV' : '打开文件');
+    translated($('openButton'), options.reopen ? 'Reopen' : 'Open', options.reopen ? '重新读取' : '打开');
+    $('pathInput').readOnly = Boolean(options.reopen);
+    if (options.path !== undefined) $('pathInput').value = options.path;
+    encoding.value = options.encodingName || 'auto';
+    if (!encoding.value) encoding.value = 'utf-8';
+    browse.hidden = Boolean(options.reopen);
+    localize(document.documentElement.lang || 'en');
     error.hidden = true;
     if (!dialog.open) dialog.showModal();
-    $('pathInput').focus();
-    $('pathInput').select();
+    if (options.reopen) encoding.focus();
+    else { $('pathInput').focus(); $('pathInput').select(); }
   }
   function showFind(replace = false) {
     findBar.hidden = false;
@@ -276,8 +301,8 @@ export function mountWorkbench(actions) {
   error.setAttribute('role', 'alert');
   error.hidden = true;
   dialog.append(error);
-  $('pathInput').addEventListener('input', () => { error.hidden = true; });
-  return { openFileDialog, closeOpen: () => dialog.close(), showOpenError: message => { error.textContent = message; error.hidden = false; }, showFind, toggleInspector, localize, sync, syncScroll, setIcon };
+  $('pathInput').addEventListener('input', () => { error.hidden = true; actions.openPathChanged?.(); });
+  return { openFileDialog, openEncodingName: () => encoding.value, closeOpen: () => dialog.close(), showOpenError: message => { error.textContent = message; error.hidden = false; }, showFind, toggleInspector, localize, sync, syncScroll, setIcon };
 }
 
 function $in(parent, id) { return parent.querySelector(`#${id}`); }

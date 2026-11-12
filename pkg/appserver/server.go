@@ -87,6 +87,7 @@ func (server *Server) routes() {
 	server.mux.HandleFunc("GET /api/window", server.handleWindow)
 	server.mux.HandleFunc("POST /api/cell/page", server.handleLargeCellPage)
 	server.mux.HandleFunc("POST /api/copy/window", server.handleLargeCopyWindow)
+	server.mux.HandleFunc("POST /api/index-encoding", server.handleIndexEncoding)
 	server.mux.HandleFunc("GET /api/index-status", server.handleIndexStatus)
 	server.mux.HandleFunc("POST /api/index-cancel", server.handleIndexCancel)
 	server.mux.HandleFunc("POST /api/index-retry", server.handleIndexRetry)
@@ -309,12 +310,12 @@ func (server *Server) handleOpen(w http.ResponseWriter, r *http.Request) {
 		options.LineEnding = &lineEnding
 	}
 	if strings.TrimSpace(request.EncodingName) != "" {
-		encoding, err := csvcore.ParseEncodingName(request.EncodingName)
+		encoding, err := csvcore.ParseOpenEncoding(request.EncodingName)
 		if err != nil {
 			writeError(w, http.StatusBadRequest, err)
 			return
 		}
-		options.Encoding = &encoding
+		options.Encoding = encoding
 	}
 	if strings.TrimSpace(request.SheetName) != "" {
 		options.SheetName = strings.TrimSpace(request.SheetName)
@@ -484,6 +485,11 @@ func (server *Server) handleFileSample(w http.ResponseWriter, r *http.Request) {
 }
 
 func (server *Server) handleUploadOpen(w http.ResponseWriter, r *http.Request) {
+	encoding, err := csvcore.ParseOpenEncoding(r.URL.Query().Get("encodingName"))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
 	reader, err := r.MultipartReader()
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err)
@@ -554,7 +560,7 @@ func (server *Server) handleUploadOpen(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	session, err := server.documents.OpenPathContext(r.Context(), targetPath, docstore.SourceUpload, filepath.Base(filename), csvcore.OpenOptions{PreviewRows: 160, IndexRows: -1})
+	session, err := server.documents.OpenPathContext(r.Context(), targetPath, docstore.SourceUpload, filepath.Base(filename), csvcore.OpenOptions{PreviewRows: 160, IndexRows: -1, Encoding: encoding})
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err)
 		return

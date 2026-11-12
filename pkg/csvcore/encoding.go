@@ -37,6 +37,18 @@ type EncodingInfo struct {
 	Confidence float64      `json:"confidence"`
 }
 
+// ParseOpenEncoding leaves automatic detection distinct from an explicit choice.
+func ParseOpenEncoding(raw string) (*EncodingInfo, error) {
+	if strings.TrimSpace(raw) == "" || strings.EqualFold(strings.TrimSpace(raw), "auto") {
+		return nil, nil
+	}
+	info, err := ParseEncodingName(raw)
+	if err != nil {
+		return nil, err
+	}
+	return &info, nil
+}
+
 func ParseEncodingName(raw string) (EncodingInfo, error) {
 	switch strings.ToLower(strings.ReplaceAll(strings.TrimSpace(raw), "_", "-")) {
 	case "", "auto":

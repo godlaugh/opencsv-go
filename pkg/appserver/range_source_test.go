@@ -19,7 +19,7 @@ import (
 )
 
 func TestRangeUploadFirstScreenBeforeFullTransfer(t *testing.T) {
-	for _, encoding := range []csvcore.EncodingInfo{{Name: csvcore.EncodingUTF8}, {Name: csvcore.EncodingUTF16LE, HasBOM: true}, {Name: csvcore.EncodingUTF16BE}} {
+	for _, encoding := range []csvcore.EncodingInfo{{Name: csvcore.EncodingUTF8}, {Name: csvcore.EncodingUTF16LE, HasBOM: true}, {Name: csvcore.EncodingUTF16BE}, {Name: csvcore.EncodingLegacySingleByte}} {
 		t.Run(string(encoding.Name), func(t *testing.T) {
 			path := largeAPIFixture(t)
 			if encoding.Name != csvcore.EncodingUTF8 {
@@ -49,10 +49,14 @@ func TestRangeUploadFirstScreenBeforeFullTransfer(t *testing.T) {
 			created := postJSON(t, handler, "/api/sources", map[string]any{"name": "browser.csv", "size": info.Size()})
 			id := created["id"].(string)
 			base := "/api/sources/" + id
+			openURL := base + "/open"
+			if encoding.Name == csvcore.EncodingLegacySingleByte {
+				openURL += "?encodingName=latin1"
+			}
 			opened := make(chan *httptest.ResponseRecorder, 1)
 			go func() {
 				response := httptest.NewRecorder()
-				handler.ServeHTTP(response, httptest.NewRequest(http.MethodPost, base+"/open", nil))
+				handler.ServeHTTP(response, httptest.NewRequest(http.MethodPost, openURL, nil))
 				opened <- response
 			}()
 			request := getJSON(t, handler, base+"/requests")
@@ -81,6 +85,9 @@ func TestRangeUploadFirstScreenBeforeFullTransfer(t *testing.T) {
 			}
 			if session.SourceID != id || session.SourceKind != docstore.SourceUpload {
 				t.Fatalf("source identity lost: %+v", session)
+			}
+			if session.Document.Metadata.Encoding.Name != encoding.Name {
+				t.Fatal("range encoding lost", session.Document.Metadata.Encoding)
 			}
 			server.sourceMu.Lock()
 			source := server.sources[id]
@@ -127,7 +134,13 @@ func TestRangeUploadFirstScreenBeforeFullTransfer(t *testing.T) {
 			if window["rows"].([]any)[0].([]any)[0] != fmt.Sprint(largeAPIRows) {
 				t.Fatal("tail differs", window)
 			}
-			retry := postJSON(t, handler, "/api/index-retry", map[string]any{"documentId": session.DocumentID, "generation": 1})
+			retryURL := "/api/index-retry"
+			retryBody := map[string]any{"documentId": session.DocumentID, "generation": 1}
+			if encoding.Name == csvcore.EncodingLegacySingleByte {
+				retryURL = "/api/index-encoding"
+				retryBody["encodingName"] = "windows-1252"
+			}
+			retry := postJSON(t, handler, retryURL, retryBody)
 			if retry["sourceId"] != id {
 				t.Fatal("retry changed source identity")
 			}

@@ -5,6 +5,44 @@ import (
 	"testing"
 )
 
+func TestOpenEncodingOverrideAndBOM(t *testing.T) {
+	for _, name := range []string{"", "auto", " AUTO "} {
+		if encoding, err := ParseOpenEncoding(name); encoding != nil || err != nil {
+			t.Fatal(name, encoding, err)
+		}
+	}
+	if _, err := ParseOpenEncoding("unknown"); err == nil {
+		t.Fatal("unknown override accepted")
+	}
+	for _, name := range []EncodingName{EncodingUTF8BOM, EncodingUTF16LE, EncodingUTF16BE} {
+		t.Run(string(name), func(t *testing.T) {
+			data, err := EncodeFromUTF8([]byte("id,name\n1,Ada\n"), EncodingInfo{Name: name, HasBOM: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			overrideName := string(name)
+			if name == EncodingUTF8BOM {
+				overrideName = "utf-8"
+			}
+			override, err := ParseOpenEncoding(overrideName)
+			if err != nil {
+				t.Fatal(err)
+			}
+			metadata, decoded, err := metadataFromSample("bom.csv", int64(len(data)), data, OpenOptions{Encoding: override}, false)
+			if err != nil || metadata.Encoding.Name != name || !metadata.Encoding.HasBOM || metadata.Encoding.Confidence != 1 || string(decoded) != "id,name\n1,Ada\n" {
+				t.Fatal(metadata, string(decoded), err)
+			}
+			if override.HasBOM {
+				t.Fatal("caller option mutated")
+			}
+			wrong, _ := ParseOpenEncoding("windows-1252")
+			if _, _, err := metadataFromSample("bom.csv", int64(len(data)), data, OpenOptions{Encoding: wrong}, false); err == nil {
+				t.Fatal("conflicting BOM silently decoded")
+			}
+		})
+	}
+}
+
 func TestDetectEncoding(t *testing.T) {
 	tests := []struct {
 		name string

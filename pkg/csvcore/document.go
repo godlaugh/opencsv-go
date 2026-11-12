@@ -112,7 +112,17 @@ func OpenDocument(path string, options OpenOptions) (Document, error) {
 func metadataFromSample(path string, size int64, sample []byte, options OpenOptions, quoteRules bool) (FileMetadata, []byte, error) {
 	encoding := DetectEncoding(sample)
 	if options.Encoding != nil {
+		detected := encoding
 		encoding = *options.Encoding
+		if detected.HasBOM {
+			if encoding.Name == EncodingUTF8 && detected.Name == EncodingUTF8BOM {
+				encoding.Name = EncodingUTF8BOM
+			}
+			if encoding.Name != detected.Name {
+				return FileMetadata{}, nil, errors.New("encoding override conflicts with the file BOM")
+			}
+			encoding.HasBOM = true
+		}
 	}
 	utf8Sample, err := DecodeToUTF8(sample, encoding)
 	if err != nil {
