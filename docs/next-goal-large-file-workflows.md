@@ -1,15 +1,36 @@
 # Next Goal: Fast Large-File CSV and Excel Workflows
 
-Status: active, started by the user on 2026-11-11. Checkpoints 1/2/3/4 and checkpoint
-5's functional recovery slices are in progress; no LQ/LQP gate is accepted yet.
-No acceptance item has passed under this goal.
+Status: active, started by the user on 2026-11-11. Phase 1 (Functional Completion)
+exited on 2026-11-13 against frozen product candidate `419bb2c`; Phase 2
+(Performance Stabilization) is active. Phase 3 has not started. No formal LQ/LQP
+acceptance item has passed under this goal.
 Execution update approved by the user on 2026-11-12: remaining work proceeds
 sequentially through Functional Completion, Performance Stabilization, then
-Acceptance and Delivery. Phase 1 is active; phases 2/3 have not started. The
-phase exit criteria below govern advancement. Original scope, fixtures, LQ/LQP
-thresholds and applicable legacy gates are unchanged; local optimization is not
-an independent workstream.
-The current [functional closure checklist](large-file-workflows-functional-checklist.md)
+Acceptance and Delivery. The phase exit criteria below govern advancement.
+Original scope, fixtures, LQ/LQP thresholds and applicable legacy gates are
+unchanged; local optimization is not an independent workstream.
+
+FC-01 through FC-05 have functional checkpoint coverage. One clean candidate
+passes all eight C1/C10/X1/every-XM path/chooser compositions, including 72 complete
+result sets. Reconciled regression covers 156 unique background cases, all 17 Go
+packages, focused race/socket checks and 42 Node tests. A saved-view test now waits
+for persistence completion; the initial failure and corrected runs are retained.
+No product sources changed during FC-05. See the current
+[functional checklist](large-file-workflows-functional-checklist.md) and
+[phase-exit evidence](large-file-workflows-verification.md#frozen-functional-candidate-and-phase-1-exit).
+
+Next: actual first-use server/browser timing and resource gates, beginning with
+the unresolved X250 search/filter target and chooser transfer/preparation costs.
+The five-cycle/restart query-resource matrix, valid continuous RSS/temp sampling,
+three natural repeats, applicable legacy performance gates and fresh authorized
+60 Hz/system-clipboard acceptance remain mandatory. Do not add features or call
+the goal complete at functional closure. Background-only testing remains default.
+
+## Earlier Implementation Checkpoints (Historical)
+
+The following notes retain earlier checkpoint states and diagnostics. Their
+Phase-1/FC-05 pending statements describe those checkpoints, not current status.
+The [functional closure checklist](large-file-workflows-functional-checklist.md)
 maps each LQ requirement to existing coverage and concrete remaining work. The
 complete selected-value query-cell backend is now connected to the UI, bounded
 literal transport, IndexedDB saved conditions and restart/reopen replay for

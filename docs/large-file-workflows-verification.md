@@ -4301,3 +4301,160 @@ regression reconciliation. Phase 1 remains active. No formal LQ/LQP, natural-run
 latency, continuous RSS/temp high-water, real 60 Hz or system-clipboard gate is
 accepted here. All work in this checkpoint is headless with no desktop input or
 system clipboard access.
+
+## Frozen Functional Candidate and Phase 1 Exit
+
+FC-05 checkpoint, 2026-11-13. Product candidate
+`419bb2c938a32c2485fe0a80b226463e493df00e` was clean for the complete large-workload
+composition and initial functional regression. No production Go, web, dependency
+or runtime configuration changes were made in this checkpoint. A subsequent
+one-line test correction waits for saved-filter persistence before reading its
+legacy small-value mirror. The correction does not change query semantics or
+weaken an assertion. `git diff 419bb2c -- cmd internal pkg web go.mod go.sum` is
+empty. Later test builds may record a modified worktree because of test/docs
+edits; they are not claimed to have the original binary hash.
+
+### Frozen Composition
+
+`fc05-frozen-composition` passes **8/8** in 1,022.688 s, with no skips, unexpected
+or flaky cases, harness errors or browser console errors. All eight records have
+the same committed implementation, clean worktree, complete tracked web hash map,
+composition/oracle/helper hash map and binary SHA256:
+`397392964cd8d5919d79b7ccd518bc848632560b972b345cf6d1af726f7fd710`.
+Runtime: Go 1.24.5, CGO enabled, Node 22.21.0, Chromium 158.0.8127.18,
+darwin/arm64. The existing approved native DuckDB configuration is unchanged.
+
+| Fixture | Source Bytes | Source Shape | Routes | Chooser Blocks |
+| --- | ---: | --- | --- | ---: |
+| C1 | 1,090,774,595 | 5,000,000 x 16 | Path and chooser | 261 |
+| C10 | 11,307,744,299 | 50,000,000 x 16 | Path and chooser | 2,696 |
+| X1 | 297,635,309 | 1,000,000 x 32, Data | Path and chooser | 71 |
+| XM | 446,621,255 | 500,000 x 32 each, North/Central/South | Path and chooser, every sheet | 107 |
+
+Frozen manifest sizes and source SHA256 values agree with each composition
+record; XLSX independent-oracle identities also agree. Each selected sheet runs
+ordinary opening, a 1% filter, stable one/two/three-key sorting, semantic view
+save, tail search and previous/next navigation, complete bounded row copy,
+condition replacement, clear/source-order restoration, far windows and saved-view
+replay. **72 complete result sets, 6,900,000 result rows and 115,200,000 cells**
+were compared with the independent oracle, including source coordinates. These
+are full returned result sets, not a claim that the 1% composition sorts every
+source row; separate full-source ordering tests remain in the evidence matrix.
+
+Chooser request-body accounting equals the exact source byte count, without
+duplicate block paths or legacy whole-file upload. Maximum block size is
+4,194,304 bytes, and the browser guard rejects larger Blob.arrayBuffer reads.
+Sources remain hash-identical after every workflow. Every close reports empty
+owned scratch, and the composition scratch root is removed on server shutdown.
+No unrelated caches, sources or snapshots are deleted. Copy uses page-only
+capture, not the system clipboard. Inspected C10/X1/XM chooser tail screenshots
+show populated grids and the expected selected/copied rows.
+
+These are functional runs, **not LQP latency or RSS acceptance**. Full source
+hashing warms filesystem caches, and diagnostic step durations include oracle
+reads. In particular, C10's initial 1% filter step was 43.050 s by path and
+248.432 s by chooser; C1 was 4.375 s versus 23.501 s. Chooser staging was still
+progressing during the initial query. This is a transfer/preparation diagnostic
+to measure at the original first-use boundary in Phase 2, not grounds to subtract
+upload time, weaken a target or claim a speed pass. Existing X250 search/filter
+failures remain open.
+
+Artifacts: `.cache/alpha/fc05-frozen-composition-ui-results.json` and the matching
+result directory's eight `composition.json` records and tail screenshots.
+
+### Regression Reconciliation
+
+The first `fc05-frozen-regression` run is retained as **155 passed, three skipped,
+one failed**, in 1,206.807 s. The failure was the 12-row exact saved-filter test:
+it read localStorage immediately after the command palette closed, before the
+asynchronous IndexedDB transaction completed. The same assertion must still
+check the complete stored predicate and subsequent replay. It now first waits
+for `data-saved-filter-count=1`, which the product sets only after the persistence
+operation completes. No sleep, timeout increase or product change was introduced.
+
+`fc05-saved-wait-repeat` then passes the complete affected workflow ten consecutive
+times in 48.159 s. `fc05-saved-wait-regression` passes all ten saved-view workflows
+in 26.486 s. Both have no skips, unexpected/flaky cases, harness errors or console
+errors. Reusing the unaffected cases is justified by unchanged product sources;
+the earlier failed run is not relabelled all-green, and the large composition is
+not rerun for an unrelated test wait. The reconciled set covers **156 unique
+background functional cases**:
+
+| Project | Passing Unique Cases |
+| --- | ---: |
+| workbench / workflows | 7 / 15 |
+| saved-views / search-scope / search-options | 10 / 10 / 10 |
+| encoded-csv / quoted-csv / sort-modes | 10 / 6 / 4 |
+| large-read / long-display / formula-cache | 16 / 8 / 6 |
+| workbook-semantics / large-filter / large-sort | 19 / 7 / 8 |
+| large-read-lifecycle | 20 |
+
+Three existing actual-desktop Alpha cases (AL-02 and both AL-10 locales) remain
+skipped in background mode and unaccepted. All 156 initial-run console attachments
+(including the failed test) and all 20 correction-run attachments contain no
+unexpected errors. The filter, sort and lifecycle race-enabled worker logs end
+in PASS with no race report and clean process exit. Light desktop and dark narrow
+failure/region-dialog screenshots were inspected; grids are populated and the
+error messages/dialog controls fit their viewports.
+
+All **17 Go packages** pass fresh `GOFLAGS=-count=1 make test`; document tests
+finish in 44.407 s. Focused race tests pass in csvcore, xlsx, queryview, document
+and appserver, including native spill/map recovery, queued and cancelled work,
+regional decoding and real transport-disconnect ownership. The queryview race
+group takes 61.679 s. Darwin's existing LC_DYSYMTAB linker warning has no associated
+race failure. All **42 Node** policy/transport/preset/view/RSS/scratch/oracle tests
+pass. JavaScript syntax and diff whitespace checks also pass.
+
+```sh
+OPENCSV_TEST_MODE=background ALPHA_RUN=fc05-frozen-composition npx playwright test --project=large-composition
+OPENCSV_TEST_MODE=background ALPHA_RUN=fc05-frozen-regression npx playwright test --project=workbench --project=workflows --project=saved-views --project=search-scope --project=search-options --project=encoded-csv --project=quoted-csv --project=sort-modes --project=large-read --project=long-display --project=formula-cache --project=workbook-semantics --project=large-filter --project=large-sort --project=large-read-lifecycle
+OPENCSV_TEST_MODE=background ALPHA_RUN=fc05-saved-wait-repeat npx playwright test --project=saved-views --grep 'saved exact filters roundtrip.*12 CSV rows' --repeat-each=10
+OPENCSV_TEST_MODE=background ALPHA_RUN=fc05-saved-wait-regression npx playwright test --project=saved-views
+GOFLAGS=-count=1 make test
+GOCACHE=$PWD/.cache/go-build go test -race -tags=opencsv_browser_test ./pkg/csvcore ./pkg/xlsx ./pkg/queryview ./pkg/document ./pkg/appserver -run 'TestPaged|TestRowStore|TestStreamSharedStorage|TestNative|TestSortRowMap|TestSQLiteRecoveryOrdinal|TestLargeCacheStorageErrorCode|TestLargeReadPagedIndex|TestBrowser(Read|Offset|Row|Sort)PlanConsumedOnce|TestLargeReadSocket|TestLargeMappedSearch|TestLargeSortQueue|TestLargeSortCancel|TestRangeOpenDisconnect|Region|Regional' -count=1
+node --test tests/ui/desktop-policy.test.mjs tests/ui/query-transport.test.mjs tests/ui/filter-presets.test.mjs tests/ui/large-views.test.mjs tests/ui/rss-sampler.test.mjs tests/large-workflows/scratch-sampler.test.mjs tests/large-workflows/composition-oracle.test.mjs
+```
+
+### Functional Closure Decision
+
+The following is a requirement-by-requirement **functional phase-exit audit**,
+not formal LQ acceptance. The executable file inventory remains in the functional
+checklist; this table reconciles it with the frozen candidate and fresh runs.
+
+| Requirement | Functional Closure Evidence | Still Required for Acceptance |
+| --- | --- | --- |
+| LQ-01 Ordinary opening | Exact threshold-boundary/source-ownership tests; encoding/quote/multipart/range routes; frozen C1/C10/X1/XM path/chooser composition and bounded blocks. | Natural first-screen timing and continuous transfer/resource evidence. |
+| LQ-02 Early preview/windows | Progressive/held-range and selected-sheet preview tests; partial versus EOF and far-window/source-coordinate regression. | Correct pixels plus selection at the original natural timing boundary. |
+| LQ-03 Search | Complete option/position/highlight matrix on small/large CSV/XLSX, view/source navigation beyond 10,000, late/fragment handling and composed tail matches. | All fresh-session timing workloads and resource gates. |
+| LQ-04 Filters | Full row/oracle parity, nested numeric/date/blank predicates, zero/all matches, paged checklist replacement, complete long literals and persistence/replay. | All selectivities at the original first-use performance boundary. |
+| LQ-05 Global sorting | Complete independent typed rank/tie/precision oracles; one/two/three-key composition; actual native spill and full-order recovery; race and UI failures/retry. | Full-scale natural timing, window/reuse and resource matrix. |
+| LQ-06 Composition/replay | Eight frozen path/chooser cases across C1/C10/X1/all XM sheets, 72 full sets; saved-view corrected regression, long-literal restart/replay and page-only complete copy. | Qualifying elapsed/resource evidence and real clipboard acceptance. |
+| LQ-07 XLSX semantics | Selected-sheet/lazy-part checks, bounded shared strings, both epochs/format regions, rich/sparse/merged values, cached/missing formulas, generation isolation and full browser value parity. | Full natural X250/X1/XM/XS performance/resource coverage. |
+| LQ-08 Cancellation/retry | Blocked readers, queued native jobs, query replacement, late replies, sheet/tab/close ownership, retained prior views and real socket disconnect tests pass. | Measured termination latency and real-display interaction gates. |
+| LQ-09 Source protection | Replace/truncate/delete/same-size changes, upload ownership/sealing, generation/replay guards, stale response rejection and all composition source hashes. | Retain source checks in performance/lifecycle acceptance runs. |
+| LQ-10 Recovery/ownership | Bounded data structures/transport and storage-error tests; CSV/XLSX offset/data/shared/native failures preserve usable prior state, retry and release owned resources. | Continuous measured RSS/temp peaks, five complete query cycles plus restart; configuration is not peak proof. |
+| LQ-11 UI states/layout | English/Chinese, system/light/dark, narrow/desktop headless flows; populated-canvas, focus/state/error assertions and inspected screenshots; no console errors. | Fresh authorized real-display/clipboard evidence where required. |
+| LQ-12 Existing behavior | Small-file Alpha/workbench, edit/save/undo/recovery and progressive-read correctness/lifecycle regression; LF-06 retains mutation/source guards with intentional query enablement. | Three desktop-only cases and all applicable legacy performance gates. |
+
+Phase 1 exit criteria are met: a committed functional candidate, complete frozen
+composition, passing reconciled regression/focused races and no known remaining
+in-scope functional implementation gap or primary workflow blocker identified
+by this audit. **Phase 2 is now active; Phase 3 has not started.** Add no features;
+only address existing-scope performance/resource failures or regressions. A new
+functional defect requires repair and affected revalidation before advancing.
+
+All formal LQ-01 through LQ-12 and LQP-01 through LQP-08 remain pending. The
+`test-large-workflows-perf` target, three-natural-run actual-server/browser matrix,
+valid <=100 ms RSS sampling, full scratch high-water and five-cycle/restart query
+resource proof remain work, as do real 60 Hz/system clipboard and final
+verification/trial/milestone delivery. The known X250 failure and chooser initial
+query diagnostics are not waived by phase exit.
+
+The existing preview at `http://127.0.0.1:59667` still serves the frozen product
+candidate and its health endpoint returns OK; no second preview or visible browser
+was launched. Required test processes have terminated. Fresh `df -h` reports
+116 GiB immediately available, already above the 60 GiB reserve. The historical
+Foundation 183.3 GB availability remains consistent with the user's Finder report,
+but is not presented as a fresh sample. The request to clear 21 GiB remains
+withdrawn. No user files, snapshots or unrelated caches were removed, and no
+desktop input or system clipboard was used.

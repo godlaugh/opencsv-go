@@ -1,26 +1,27 @@
 # Large-File Functional Closure Checklist
 
-Updated: 2026-11-13, after `c5bd5e5` and the file-level regional-format checkpoint.
-Phase 1 remains active. This is a source/test audit, not a phase-exit decision,
-final acceptance report, or claim that the current browser implements every API.
+Updated: 2026-11-13, frozen product candidate `419bb2c`.
+Phase 1 exit is recorded; Phase 2 (Performance Stabilization) is active.
+This is a functional closure decision, not final acceptance or a claim that
+latency, continuous resource, real-display or system-clipboard gates have passed.
 The [goal](next-goal-large-file-workflows.md) and its thresholds are unchanged.
 Historical run identities and failures remain in the
 [verification ledger](large-file-workflows-verification.md).
 
-## Concrete Closure Work
+## Functional Checkpoints
 
-Complete these items before freezing the functional candidate. A test inventory
-is not a fresh passing run; reuse only evidence with a compatible implementation
-identity and the required assertions. Do not restart already completed slices
-merely because an older ledger paragraph still says they were pending.
+FC-01 through FC-05 have functional checkpoint coverage. The frozen composition
+and reconciled regression evidence below support phase exit. Reuse evidence only
+with a compatible implementation identity and the required assertions; historical
+pending notes are not instructions to restart already completed slices.
 
-| ID | State | Remaining Behavior or Evidence |
+| ID | State | Behavior and Evidence |
 | --- | --- | --- |
 | FC-01 | Functional checkpoint covered | The selected-value UI now uses the exact-view cell reference, reads the captured literal in bounded byte pages, and persists complete recent/saved/combined conditions in IndexedDB. Large replays use sealed purpose-specific block uploads, not larger filter requests. UTF-8/UTF-16/XLSX browser cases cover complete results, export/import, server restart/reopen, storage failure/retry and unchanged sources. Migration/concurrent writes and capture/transport cancellation have coverage. Retain these tests in FC-05; this is not resource or formal gate acceptance. |
 | FC-02 | Functional checkpoint covered | Both XLSX decoders preserve missing formula results as blanks, separately count unavailable caches and retain real zero/FALSE/empty-string results. The localized source-sheet notice distinguishes partial/final counts and clears on sheet/tab/source invalidation. Small/large path/chooser cases cover preview, complete window/filter results, search, sorting, page-only copy, retry and generation isolation. No formulas are calculated. Retain these cases in FC-05; this is not formal gate acceptance. |
 | FC-03 | Functional checkpoint covered | A shared independent oracle checks 13 option/position cases in original, filtered/sorted and whole-source scopes on small/large CSV/XLSX. Every match coordinate/range is verified. The 20,050-row matrix checks all 10,025 filtered and 20,050 source matches, wraparound and both directions across the 10,000/10,001 boundary. Compact full-column requests no longer depend on cached mapped rows; small replace retains captured column/partial-cell scopes. Existing late-response, long-value, generation and header cases remain in regression. Retain this matrix in FC-05; it is not a performance/resource or formal LQ gate. |
 | FC-04 | Functional checkpoint covered | Complete small/large CSV/XLSX results cover blank/zero/formula caches, nested date/numeric predicates, 0%/100%, paged checklist replacement, error/boolean/rich strings and sparse/merged coordinates. Both epochs, custom-format sections and 23 invariant builtin IDs have full-value query tests. Six region-dependent IDs now have explicit file-level interpretation across both decoders and ordinary opens, with raw/notice defaults, explicit-format precedence, retry/refresh/sheet retention, full query results and late-response isolation. UI language never changes values. Retain this matrix in FC-05; no formal gate is accepted here. |
-| FC-05 | Candidate not frozen | FC-01 through FC-04 now have functional checkpoint coverage. Freeze one committed candidate and validate the ordinary path/chooser C1/C10/X1/every-XM composition against it. Reconcile the existing English/Chinese, system/light/dark, narrow/desktop and small-file regressions, plus blocked/queued/late work and source-version protections. The historical eight-pair composition aggregate spans pre/post-fix implementations and is not this candidate. |
+| FC-05 | Frozen functional candidate covered | Clean committed `419bb2c` passes all eight ordinary path/chooser C1/C10/X1/every-XM composition cases with one binary and web/harness hash set. All 72 complete result sets pass, with unchanged sources and reclaimed owned scratch. Reconciled regression covers 156 unique background cases, locales/themes/layouts, small-file behavior, blocked/queued/late work and source protection. A test-only saved-view commit wait was corrected and repeated ten times; all ten saved-view cases then pass. All 17 Go packages, focused race/socket checks and 42 Node tests pass. Three actual-desktop cases remain reserved, not accepted. |
 
 The five-cycle/restart query-resource matrix, continuous server/renderer RSS,
 temporary high-water accounting, three-natural-run latency and real 60 Hz/system
@@ -28,10 +29,30 @@ clipboard remain the existing phase-2/3 gates. They are not reasons to reopen
 working UI features during this audit. Any functional defect they expose still
 requires repair and revalidation of the affected phase.
 
-## Requirement Traceability
+## Frozen Candidate Closure
 
-The entries below identify real executable coverage, not accepted LQ gates.
-Paths are relative to the repository root. No LQ/LQP gate is marked passed.
+The [FC-05 verification record](large-file-workflows-verification.md#frozen-functional-candidate-and-phase-1-exit)
+contains the current LQ-01 through LQ-12 functional closure table, exact candidate
+identity, run reconciliation and remaining acceptance work. The audit identified
+no remaining in-scope functional implementation gap or primary workflow blocker.
+The first 159-case run is retained as 155 passed, three desktop skips and one
+test-synchronization failure; it is not relabelled an all-green run. Corrected
+saved-view evidence is compatible because no product sources changed.
+
+Next work is restricted to existing-scope performance/resource failures and
+regressions: actual first-use browser/server measurements, X250 search/filter,
+chooser transfer/preparation, complete RSS/temp/lifecycle accounting and original
+three-run requirements. No LQ/LQP gate is accepted by this phase exit. The missing
+`test-large-workflows-perf` target and final report/trial/milestone delivery remain
+phase-2/3 work. A new functional defect invalidates the affected closure until
+repaired and revalidated.
+
+## Pre-Freeze Coverage Audit
+
+The entries below preserve the audit before FC-05. Their FC-05 pending entries
+are superseded by the frozen-candidate decision above and the verification
+record's current closure table. Paths are relative to the repository root.
+They identify executable coverage, not accepted LQ/LQP gates.
 
 | Requirement | Existing Functional Coverage | Remaining Closure |
 | --- | --- | --- |

@@ -216,6 +216,7 @@ test(`saved exact filters roundtrip without SQL coercion on ${count} CSV rows`, 
   await page.locator('#columnApplyValues').click();
   await readyRows(page, count / 6);
   await command(page, 'view.saveFilter');
+  await expect(page.locator('body')).toHaveAttribute('data-saved-filter-count', '1');
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('opencsv-saved-filters')));
   expect(saved).toHaveLength(1);
   expect(saved[0].body).toEqual({ mode: 'values', column: 1, values: ['001'], includeBlank: false, excludeValues: false });
