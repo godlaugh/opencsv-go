@@ -85,11 +85,19 @@ This is a bounded current-view reuse checkpoint, not all of LQP-05. The current
 independent preview is **http://127.0.0.1:50506**; earlier previews are untouched.
 See the [filter reuse checkpoint](large-file-workflows-verification.md#completed-filter-reuse-three-run-checkpoint).
 
-Next: complete search-result reuse, the remaining three XM worksheets and other
-fixture/routes/selectivities, first matching pages, global sorts, windows/reuse
-and resource/lifecycle proof. Long matrices have not started while the host
-continues discharging and sustained-power confirmation is pending; low-load
-implementation/verification can continue. The C1 chooser cleanup audit also shows why session
+Clean `e2e78b8` also passes 18 three-run C100/X250 prefix/absent/many search
+trials: identical-query first pages take 45.0-48.7 ms with the exact completed
+identity, while initial first-use gates still pass independently. All complete
+match coordinates/ranges/EOF and beyond-10,000 navigation are verified, and 22
+affected search UI regressions pass. This is not all-fixture reuse acceptance.
+The newest independent preview is **http://127.0.0.1:55713**; earlier previews
+remain untouched. See the [search reuse checkpoint](large-file-workflows-verification.md#completed-search-reuse-three-run-checkpoint).
+
+Next: the remaining three XM worksheets and other fixture/routes/selectivities,
+first matching pages, global sorts, windows/reuse and resource/lifecycle proof.
+The power hold is resolved by measured sustained AC charging through all 18
+search trials (13% to 16%) and a later 27% charging observation; no settings were
+changed. Long background matrices can resume. The C1 chooser cleanup audit also shows why session
 removal is not proof of worker/descriptor termination: 18 earliest snapshots
 retain an index file before later checks find empty storage. Dedicated close/
 cancellation timing remains required; this is not an established timeout failure

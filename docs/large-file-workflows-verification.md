@@ -5859,3 +5859,58 @@ production PGO profile passes nine document top-level tests / 34 pass events in
 41.758 s and two HTTP tests in 4.947 s. No race is reported. These are correctness
 checks, not first-use or cached-performance acceptance; clean browser repetitions
 follow next.
+
+### Completed Search Reuse Three-Run Checkpoint
+
+Clean repair `e2e78b8dcbcfc17537ecff165c771d1b63883bb9` passes all **18/18**
+`search-reuse-clean` trials in 127.907 s. The production PGO binary SHA-256 is
+`505e6ac3cf98ab643612d8dcd872734d014306d83d9ec1f48be5af2ab3d04d5f`.
+Each workload has three fresh server/browser sessions; identical-query replay
+follows its independent first-use clock and complete-result oracle.
+
+| Workload | First use, ms (three runs) | Identical-search first page, ms | Matches / first-page locators |
+| --- | --- | --- | --- |
+| C100 path, prefix | 656.1 / 685.8 / 686.6 | 47.1 / 47.5 / 47.7 | 1 / 1 |
+| C100 path, absent | 902.6 / 670.2 / 671.4 | 47.2 / 47.8 / 48.0 | 0 / 0 |
+| C100 path, many | 571.2 / 586.8 / 571.0 | 48.3 / 48.1 / 48.3 | 60,000 / 100 |
+| X250 chooser, prefix | 9570.9 / 9371.0 / 9569.7 | 47.1 / 46.4 / 45.0 | 1 / 1 |
+| X250 chooser, absent | 9368.7 / 9571.8 / 9570.1 | 48.0 / 46.4 / 47.2 | 0 / 0 |
+| X250 chooser, many | 9571.1 / 9570.2 / 9571.6 | 47.7 / 48.7 / 47.7 | 49,998 / 100 |
+
+Every replay returns the fully verified original identity. All initial match
+coordinates/ranges and exact EOF are checked; coordinate digests agree across
+all three runs per workload. Many-match navigation reaches the last result and
+wraps before the timed replay, covering results beyond 10,000. Inspected CSV/XLSX
+screenshots show the correct first match, highlights and final count without
+overlapping controls. Maximum first screen is 136.8 ms for C100 and 383.1 ms for
+X250; prefix hits are painted within 102.9/87.7 ms of the interactive screen.
+
+Maximum measured server/page RSS increases are 40.969/83.016 MiB, maximum RSS
+sampling gap 34.787 ms and sample duration 0.059 ms; final row cache is at most
+207. Maximum sampled logical scratch is 180,039,758 bytes, not an exact high-water
+proof. Every earliest post-close sample and later owned-directory check is empty;
+the owned scratch root is removed. All 55 recorded worker/server/renderer/sampler
+PIDs have exited. Source hashes/times are unchanged and the small tab stays
+editable. X250 chooser trials transfer exactly 55,043,323 bytes in 14 blocks of
+at most 4 MiB, with exact sealed counts and no legacy uploads.
+
+The same repair passes **22/22** affected search-scope/search-options UI cases in
+119.240 s, including small/large CSV/XLSX scope capture, sorted subsets, source
+searches, complete option semantics and navigation beyond 10,000. Every performance
+power snapshot reports AC charging, rising from 13% to 16%; a later shell check
+reports 27% charging. The previous sustained-power hold is therefore resolved
+by observation, without changing host settings or using the physical desktop.
+
+An independent localhost preview is ready at **http://127.0.0.1:55713**, PID
+75796, with the exact binary hash above. The initial build using the default
+Go cache is sandbox-denied; the build using the workspace cache succeeds. API
+health and exact current HTML are verified. Existing previews are untouched and
+no visible browser opens. The original 216/324 search/1%-filter and 12/108 sort
+histories are not backfilled with these replay measurements. Remaining fixtures,
+resource/lifecycle gates and authorized desktop acceptance are still required;
+this checkpoint closes no complete LQP gate.
+
+```sh
+OPENCSV_TEST_MODE=background ALPHA_RUN=search-reuse-clean npx playwright test --project=large-workflows-perf --grep 'C100 path search-(prefix|absent|many) first use run [123]$|X250 chooser search-(prefix|absent|many) first use run [123]$' --max-failures=1
+OPENCSV_TEST_MODE=background ALPHA_RUN=search-reuse-regression npx playwright test --project=search-scope --project=search-options --max-failures=1
+```
