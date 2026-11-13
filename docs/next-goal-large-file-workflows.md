@@ -601,6 +601,14 @@ matrix controls. The 5608 native samples validate, with maximum gap 36.289 ms.
 These constrained-volume runs add storage coverage, not ordinary-host timing
 repetitions or a repair for retained failures. See the
 [core full-sort storage checkpoint](large-file-workflows-verification.md#core-full-source-sort-storage).
+Clean `e8fea32` adds the five X1/every-XM/XS direct-path full-source three-key
+sort envelopes: 2.75 million rows / 86 million cells, 1000 prepared windows and
+exact-query reuse. All complete results match their previously audited chooser
+counterparts with unchanged product/harness sources. The 6318 native RSS samples
+validate, all five volumes return to baseline, and all 55 recorded PIDs exit.
+See the [XLSX path storage checkpoint](large-file-workflows-verification.md#xlsx-direct-path-sort-storage).
+The remaining full-source three-key fixture/route envelope is C10 direct path;
+the earlier C10 chooser timing failure remains recorded, not promoted to a pass.
 Remaining storage work includes applicable uncovered injected-failure paths,
 OS-permission spill total/logical bounds and uncovered full-source workflows.
 Ordinary-host timing failures and phase exits are unchanged;

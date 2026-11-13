@@ -10037,3 +10037,64 @@ retained timing/sampling failures, additional filters **144/162**, sorts
 **103/108**, legacy/frozen checks, authorized desktop acceptance and final
 report/experience guide remain open. Phase 2 and the goal remain active. Preserve
 these six passing cases without unnecessary repetitions.
+
+## XLSX Direct-Path Sort Storage
+
+Clean `e8fea32` (2026-11-14) passes the five previously uncovered X1, XM North,
+XM Central, XM South and XS direct-path full-source three-key sort envelopes.
+Each uses the unchanged full browser test and finite ExFAT logical/allocated
+bound. Product code, parsing, PGO, GC, fixture data, queries and gates are unchanged.
+
+| Fixture / Sheet | Complete Rows / Cells | First Screen ms | First Use ms | Logical and Allocated Upper Bound | Frozen Budget |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| X1 Data | 1000000 / 32000000 | 1164.8 | 50152.9 | 2607448064 bytes | 2609594641 bytes |
+| XM North | 500000 / 16000000 | 1704.8 | 25035.0 | 1837858816 bytes | 1839974020 bytes |
+| XM Central | 500000 / 16000000 | 3371.9 | 24819.7 | 1837858816 bytes | 1839974020 bytes |
+| XM South | 500000 / 16000000 | 3342.1 | 24820.0 | 1837858816 bytes | 1839974020 bytes |
+| XS Data | 250000 / 6000000 | 2229.4 | 9434.9 | 1659600896 bytes | 1661341420 bytes |
+
+All five complete tests exit zero without retries. Independent audits regenerate
+all expected values/source coordinates and exact EOF across **2750000 rows /
+86000000 cells**. Each checks 200 nonadjacent 160-row prepared windows, exact
+query reuse, an editable companion tab, unchanged source hash/stat and zero
+uploaded source blocks. Maximum window P95 is **2.949 ms**; reuse is
+**63.6-65.7 ms**. All **6318 native RSS samples** validate, with maximum gap
+**43.678 ms** and maximum server/renderer increases **245.422/45.797 MiB**.
+No console or non-abort transport errors are accepted.
+
+Every volume returns to **262144 bytes** used, detaches and is removed with
+empty owned scratch. All **55 recorded PIDs** and five browser profiles are
+absent after the joined runs. X1 observes **100065280 bytes** of sampled native
+spill; no sampled spill in the other cases is not a zero-transient-spill claim.
+The total bound comes from the finite non-sparse/non-sharing owned volume and
+contained write paths, not directory samples or a product file-size limit.
+Five saved screenshots show completed populated grids and the correct sheets.
+
+Fourteen negative controls per case and six matrix controls pass. Cross-route
+auditing matches every complete result digest and budget to the earlier chooser
+evidence (`f55c800` for X1/every-XM, `e4e49af` for XS). Product directories,
+dependencies/PGO and recorded web/harness hashes are unchanged between those
+candidates and this one; differing commit metadata is retained. The new common
+binary SHA-256 is
+`1e0624e073dfd2c0be4d16a89cda412171b045e5d67b2d76c89075b47ecc8727`,
+Go 1.24.5/default PGO/CGO/GOGC 400. Recorded power is Battery Power, 25% to 23%
+discharging, with one unchanged settings snapshot across all five cases. There
+is no source pre-hash before timing or controlled cold-filesystem claim, and no
+visible browser, desktop input, OS clipboard, power-setting or preview changes.
+
+Prefixes are `.cache/alpha/logical-full-{x1,xm-north,xm-central,xm-south,xs}-path-e8fea32`.
+Reproduction uses unchanged
+`tests/large-workflows/run-storage-envelope.mjs LABEL path sort-three-key 1`
+with `OPENCSV_TEST_MODE=background OPENCSV_STORAGE_FILESYSTEM=exfat GOGC=400` and a
+fresh `ALPHA_RUN`. Ignored tools are `run-observed-remaining-sort-envelope.mjs`,
+`audit-remaining-sort-envelope.mjs` and `audit-xlsx-path-sort-matrix.mjs` under
+`.cache/alpha/`; matrix evidence is `xlsx-path-sort-storage-matrix-e8fea32.json`.
+
+The remaining full-source three-key fixture/route envelope is C10 direct path.
+The earlier C10 chooser constrained-volume timing failure remains a failure.
+Uncovered source/row/shared-string and OS-permission failure storage paths,
+ordinary-host timing/sampling failures, filters **144/162**, sorts **103/108**,
+legacy/frozen checks, authorized desktop acceptance and final delivery remain
+open. These five storage runs add no ordinary-host repetitions or complete
+LQP-08 claim. Phase 2 and the goal remain active; do not rerun these passing cases
+without a relevant change.
