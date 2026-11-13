@@ -328,8 +328,22 @@ browser cases pass. This is a correctness/resource-lifetime repair, not a new
 large-file latency or total-storage certification. See the
 [ordinary importer checkpoint](large-file-workflows-verification.md#ordinary-xlsx-working-file-ownership).
 
+Four more complete lifecycle groups now pass: C1 chooser, C10 path/chooser and
+X1 path, adding 308,160,000 checked result cells and 96 closed native engines.
+Together with the earlier C1 path/X1 chooser evidence, both routes now have five
+same-process cycles plus a fresh restarted cycle for C1, C10 and X1: six of the
+12 existing composition-lifecycle cases. The initial intercepted C10 chooser
+attempt times out and remains failed; removing the bootstrap request route during
+workflows fixes the test overhead without changing product sources or thresholds.
+All successful groups release owned large-file handles/caches and preserve their
+sources. These are full filtered-result lifecycle checks, not full-source sort
+latency, RSS or total-storage high-water acceptance. See the
+[expanded lifecycle checkpoint](large-file-workflows-verification.md#expanded-csv-and-xlsx-query-lifecycles).
+
 Next: cover remaining non-native/allocated owned-storage and large-file lifecycle
-paths; do not repeat the now-passing ordinary importer repair as performance work.
+paths, including XM's three sheets through both routes and the separate XS
+shared-string workload; do not repeat the now-passing ordinary importer repair
+or completed lifecycle groups as performance work.
 Choose a different bounded,
 measured approach to the failed X250 50% margin; the two rejected batching trials
 are not a demonstrated repair. Do not

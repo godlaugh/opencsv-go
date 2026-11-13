@@ -7906,3 +7906,90 @@ This fixes ordinary importer ownership, not whole LQ-10/LQP-08. It does not chan
 large-file streaming/query logic, dependencies, runtime, PGO or thresholds, and
 does not establish total temporary high-water/RSS/latency or real-display gates.
 Phase 2 and all previously recorded remaining large-file matrix gaps stay open.
+
+### Expanded CSV and XLSX Query Lifecycles
+
+Four additional groups complete five same-process workflows plus one fresh
+restarted workflow on product candidate `b8b8812`:
+
+| Fixture / Ordinary Entry | Completed Cycles | Complete Result Cells Checked | Native Engines Closed |
+| --- | ---: | ---: | ---: |
+| C1 chooser | 6 | 14,400,000 | 24 |
+| C10 path | 6 | 144,000,000 | 24 |
+| C10 chooser | 6 | 144,000,000 | 24 |
+| X1 Data path | 6 | 5,760,000 | 24 |
+
+This adds 308,160,000 cell checks and 96 closed engines. Each cycle independently
+checks every value, source coordinate and exact EOF for the complete 1% filtered,
+three-key sorted and replacement-condition results. It also verifies last-result
+search, clear, stale closed identity rejection, companion edit/undo, source hashes
+and joined resource release. Sorting here covers the full filtered view, not the
+separate 50-million-row standalone C10 sort timing gate.
+
+The first `workflow-lifecycle-c10` batch is **one pass / one failure**, not all
+green: path completes in 13.3 minutes; chooser reaches its unchanged 30-minute
+case timeout after five completed cycles and a partially started sixth. Its
+immediate finally-cleanup assertion also fails with owned files still present.
+Those errors remain in the raw report. After server teardown, the private root
+is absent and all four recorded PIDs have exited. Eventual shutdown cleanup is
+not retroactively counted as a successful immediate close or a completed cycle.
+
+The lifecycle harness retained the shared app-module request route during Blob
+uploads. The earlier first-use investigation already established that this route
+enables all-request Chromium interception, including unmatched upload bodies.
+The shared observer is now extracted unchanged into `observeApp`; its template
+literal is byte-identical to `git show b8b8812:tests/ui/helpers.mjs` (SHA-256
+`09f6d152dd6cb91c520d1ddcde3fbea430a5c41b07cba4a454a1bc5a21af371e`).
+Each lifecycle page boot installs it, loads the page, then removes request routes
+before file opening. The report checks the observer and records this for both
+initial/restarted PIDs. The formal performance harness already used this approach.
+No timeout, oracle, source fixture or product threshold changes.
+
+After that test-only correction, `workflow-lifecycle-unrouted-c1` passes its one
+case (1.6-minute runner). `workflow-lifecycle-unrouted-remaining` passes all three
+selected cases in 19.0 minutes: C10 chooser (13.6 minutes), X1 path (5.4 minutes)
+and the shared-helper AL-03 save/reopen/backup/Save As regression. Neither final
+batch has failures, skips or flakes. These durations include full result oracles
+and explicitly enabled native diagnostics; they are not product latency claims.
+
+Every successful large-tab close leaves exactly the identified active companion's
+16-byte / 4096-allocated-byte working file and no large-file source/cache handles.
+Closing all tabs leaves empty owned storage; restart has a new PID and zero native
+counters. All eight successful-case server PIDs have exited and all owned roots
+are absent. Eight inspected fifth/sixth-cycle screenshots show populated grids
+and fully visible last-result selections, including C10 row 500,000 and X1 row
+10,000. No visible browser, OS clipboard, desktop input or user-file deletion is
+used. Existing preview servers are not repurposed or stopped.
+
+Maximum filesystem **sampled lower bounds**, not total high-water certifications:
+
+| Fixture / Entry | Logical Bytes | Allocated Bytes |
+| --- | ---: | ---: |
+| C1 chooser | 1,132,111,550 | 1,132,736,512 |
+| C10 path | 413,014,115 | 416,059,392 |
+| C10 chooser | 11,723,913,333 | 11,727,441,920 |
+| X1 Data path | 667,536,442 | 676,417,536 |
+
+Evidence is under `.cache/alpha/`: the three named `*-ui-results*` runs and
+`workflow-lifecycle-expanded-audit.json`. The independent audit recomputes every
+phase digest from the frozen oracle, reconciles counters/source and harness
+hashes/EOF/owned descriptors, confirms exited PIDs and absent roots, and rejects
+six negative controls (failed run, missing cycle/EOF, changed source, invalid
+restart counters and an owned-handle leak). It preserves the failed chooser
+attempt separately. All 15 relevant Node oracle/descriptor/native-metric/scratch/
+desktop-policy tests, JS syntax and `git diff --check` pass.
+
+Product Go/web/dependency/runtime/PGO sources are unchanged from `b8b8812`; the
+previous full Go/race results remain the application baseline, not newly executed
+Go coverage. The initial clean binary SHA-256 is
+`2e6f81d56ebc14c096061654f7f969cbf54a1d92488f499b0876180335e79315`;
+the test-only-dirty build used after the harness correction is
+`5e07ac5755b603c16612f033b897dd7448067637ace5072f151d741cfd0a689e`.
+Both record Go 1.24.5/default PGO/CGO; the runs use GOGC=400.
+
+Together with earlier C1 path and X1 chooser evidence, six of the 12 existing
+composition-lifecycle cases now have complete groups. XM's three sheets through
+both routes remain; XS needs its separate shared-string oracle/workload coverage.
+This is not whole LQ-10/LQP-08: total/allocated storage high-water, RSS, outstanding
+first-use/filter/sort gates and authorized real-display/clipboard checks remain.
+Phase 2 stays active; no final acceptance or goal completion is claimed.

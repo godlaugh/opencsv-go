@@ -303,6 +303,14 @@ companion working copy is measured separately, stays bounded through edit/undo,
 and must disappear when that tab closes. Restart requires a different server PID,
 empty owned storage, zero native counters and a fresh complete workflow.
 
+On each page boot, including after the server restart, the harness installs the
+shared read-only observer and removes all request routes before opening files.
+The observer must still be present, and the report records both server PIDs with
+interception disabled during the workflows. Keeping even the app-module route
+enabled makes unmatched Blob bodies cross Chromium's interception transport;
+that overhead must not be attributed to the application. No oracle, timeout or
+resource assertion is relaxed by removing the bootstrap route.
+
 This project explicitly enables native storage diagnostics, records per-cycle
 closed native-engine counters and samples every regular file under its private
 TMPDIR. Native logical bounds cover only that component; filesystem sample peaks

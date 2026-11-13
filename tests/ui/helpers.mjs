@@ -9,6 +9,37 @@ import { desktopTestPolicy, requireDesktopTests, windowWithinDisplay } from './d
 export const alphaDir = resolve('.cache/alpha');
 export const binary = join(alphaDir, 'opencsv');
 
+// The route can be reinstalled after a restart, then removed before file uploads.
+export async function observeApp(page) {
+  await page.route('**/src/app.js*', async (route) => {
+    const response = await route.fetch();
+    const body = await response.text();
+    await route.fulfill({ response, body: body + `\n
+globalThis.__alphaRead = (indices = [], includeSearchPage = false) => ({
+  documentId, dirty, readOnly, viewMode, sourceRowCount, totalRows,
+  largeRead: largeRead ? {...largeRead} : null,
+  largeView: largeView ? {...largeView} : null, viewMapped,
+  largeFind: largeFindJobs.get(documentId) ? {
+    identity: {...largeFindJobs.get(documentId).identity}, status: {...largeFindJobs.get(documentId).status},
+    page: includeSearchPage ? {
+      offset: largeFindJobs.get(documentId).findState.offset,
+      index: largeFindJobs.get(documentId).findState.index,
+      matches: largeFindJobs.get(documentId).findState.matches.map(match => ({...match,
+        ranges: match.ranges?.map(range => ({...range})),
+      })),
+    } : undefined,
+  } : null,
+  largeReadPolling: Boolean(largeReadTimer || largeReadController),
+  largeReadBusy: Boolean(largeReadControl), largeReadCopying: Boolean(largeCopyController),
+  selected: {...selected}, selection: selectionSummary(), scrollY, scrollX,
+  rowHeight, rowNumberWidth, headerHeight, loadingWindow, windowStart, windowEnd,
+  cacheRows: rows.size, mappingRows: rowSource.size,
+  columns: columns.map(c => ({name:c.name,width:c.width,sourceIndex:c.sourceIndex})),
+  records: indices.map(i => ({row:i, values:rows.get(i), source:rowSource.get(i)})),
+});\n` });
+  });
+}
+
 export const test = base.extend({
   serverLaunch: [{ executable: binary, args: ['serve'], addrFlag: '-addr', webFlag: '-web', env: {} }, { scope: 'worker' }],
   server: [async ({ serverLaunch }, use, workerInfo) => {
@@ -71,33 +102,7 @@ export const test = base.extend({
       if (message.type() === 'error' && !message.text().includes('400 (Bad Request)')) errors.push(message.text());
     });
     // Read-only observability in the test-served module, not a production API.
-    await page.route('**/src/app.js*', async (route) => {
-      const response = await route.fetch();
-      const body = await response.text();
-      await route.fulfill({ response, body: body + `\n
-globalThis.__alphaRead = (indices = [], includeSearchPage = false) => ({
-  documentId, dirty, readOnly, viewMode, sourceRowCount, totalRows,
-  largeRead: largeRead ? {...largeRead} : null,
-  largeView: largeView ? {...largeView} : null, viewMapped,
-  largeFind: largeFindJobs.get(documentId) ? {
-    identity: {...largeFindJobs.get(documentId).identity}, status: {...largeFindJobs.get(documentId).status},
-    page: includeSearchPage ? {
-      offset: largeFindJobs.get(documentId).findState.offset,
-      index: largeFindJobs.get(documentId).findState.index,
-      matches: largeFindJobs.get(documentId).findState.matches.map(match => ({...match,
-        ranges: match.ranges?.map(range => ({...range})),
-      })),
-    } : undefined,
-  } : null,
-  largeReadPolling: Boolean(largeReadTimer || largeReadController),
-  largeReadBusy: Boolean(largeReadControl), largeReadCopying: Boolean(largeCopyController),
-  selected: {...selected}, selection: selectionSummary(), scrollY, scrollX,
-  rowHeight, rowNumberWidth, headerHeight, loadingWindow, windowStart, windowEnd,
-  cacheRows: rows.size, mappingRows: rowSource.size,
-  columns: columns.map(c => ({name:c.name,width:c.width,sourceIndex:c.sourceIndex})),
-  records: indices.map(i => ({row:i, values:rows.get(i), source:rowSource.get(i)})),
-});\n` });
-    });
+    await observeApp(page);
     await use(page);
     await checkWindow('after');
     await info.attach('console-errors', { body: JSON.stringify(errors, null, 2), contentType: 'application/json' });

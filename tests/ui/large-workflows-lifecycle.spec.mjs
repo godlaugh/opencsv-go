@@ -4,7 +4,7 @@ import { createReadStream } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, readdir, rmdir, stat, writeFile } from 'node:fs/promises';
 import { resolve, basename, dirname } from 'node:path';
-import { test as base, expect, binary, fixture, openFile, command, snapshot, populatedPixels, editCell, clickControl } from './helpers.mjs';
+import { test as base, expect, binary, fixture, openFile, command, snapshot, populatedPixels, editCell, clickControl, observeApp } from './helpers.mjs';
 import { closeTestDocuments } from './large-read-perf-helpers.mjs';
 import { compositionFixtures, compositionRow, compositionKeys, compositionFilter, compositionSources } from '../large-workflows/composition-oracle.mjs';
 import { readDescriptors, descriptorsWithin } from '../large-workflows/owned-descriptors.mjs';
@@ -68,7 +68,7 @@ for (const spec of compositionFixtures) for (const [sheet, sheetName] of spec.sh
       implementation: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
       worktree: execFileSync('git', ['status', '--short'], { encoding: 'utf8' }).trim(),
       binarySHA256: await sha256(binary), buildInfo: execFileSync('go', ['version', '-m', binary], { encoding: 'utf8' }),
-      fixture: spec, sheet, method, root, serverPids: [server.pid], cycles: [], networkErrors: [], cleanupErrors: [] };
+      fixture: spec, sheet, method, root, serverPids: [server.pid], observationBoots: [], cycles: [], networkErrors: [], cleanupErrors: [] };
     report.harnessSHA256 = {};
     for (const path of ['tests/ui/large-workflows-lifecycle.spec.mjs', 'tests/ui/helpers.mjs', 'tests/ui/large-read-perf-helpers.mjs',
       'tests/large-workflows/composition-oracle.mjs', 'tests/large-workflows/owned-descriptors.mjs',
@@ -103,7 +103,12 @@ for (const spec of compositionFixtures) for (const [sheet, sheetName] of spec.sh
       return assertReleased();
     };
     const setupPage = async () => {
+      await page.unrouteAll({ behavior: 'wait' });
+      await observeApp(page);
       await page.goto('/');
+      await page.unrouteAll({ behavior: 'wait' });
+      expect(await page.evaluate(() => typeof globalThis.__alphaRead)).toBe('function');
+      report.observationBoots.push({ serverPid: server.pid, requestInterceptionDuringWorkflows: false });
       const small = await openFile(page, await fixture(info, 'lifecycle-companion.csv', 'id,note\n1,small\n'));
       companionRow = (await snapshot(page, [0])).records[0].values;
       expect([['id', 'note'], ['1', 'small']]).toContainEqual(companionRow);
