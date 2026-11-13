@@ -8087,3 +8087,104 @@ or LQP-08: these are filtered-view workflows with opt-in native diagnostics.
 Total/allocated high-water, RSS/cache/transport, remaining first-use/filter/sort
 gates and freshly authorized real-display/clipboard tests remain open. Phase 2
 continues; no goal completion or final handoff is claimed.
+
+### Allocated Storage Envelope Checkpoint
+
+Directory samples cannot bound temporary files already unlinked while open. The
+new macOS-only test runner instead places application scratch on an owned APFS
+sparse image with fixed virtual capacity no greater than the frozen `3 x D +
+1 GiB` budget. It verifies the actual filesystem capacity, mount, disk-image bus,
+attached backing devices and stable volume UUID. The hidden mount uses
+`-nobrowse -noautoopen`; only the exact owned image may be detached, without force.
+No product limit, Go/web/runtime/dependency/PGO change or native profiling is added.
+
+A 256 MiB isolated probe establishes the distinction empirically. An unlinked,
+still-open 64 MiB file continues consuming allocated blocks; continued writes
+fail with `ENOSPC` at 260,046,848 bytes. The observed volume capacity is
+268,394,496 bytes. Conversely, a 536,870,912-byte sparse file has zero allocated
+blocks, proving that the capacity bound does **not** certify logical lengths.
+APFS used-space reporting does not immediately return to baseline after closing
+the unlinked file. The owned image is detached and removed, not left mounted or
+mistaken for a host-disk test. Raw evidence: `storage-envelope-probe.json`.
+
+The write-path audit covers browser range staging, CSV offsets/normalized rows,
+XLSX dictionaries/worksheet rows, search/view logs, sort/value caches and small-tab
+materialization/history. These use the private `TMPDIR` or its child directories;
+DuckDB explicitly configures its owned spill path. The harness additionally sets
+`SQLITE_TMPDIR` to that same directory. The installed modernc SQLite 1.36.3 Darwin
+source checks `sqlite3_temp_directory`, then `SQLITE_TMPDIR`, then `TMPDIR` before
+fallbacks, requiring an existing writable/searchable directory. Its generated
+literal offsets are decoded with Go AST/`strconv.Unquote`, not guessed from names;
+`storage-envelope-sqlite-source.json` retains the module-source hash and values.
+This is not a new runtime exercise of every SQLite recovery/failure branch.
+
+Both full chooser trials use Go 1.24.5/default PGO/CGO/GOGC=400, the production
+server with ordinary diagnostics and the existing complete performance harness:
+
+```sh
+OPENCSV_TEST_MODE=background ALPHA_RUN=storage-envelope-xs-sort GOGC=400 node tests/large-workflows/run-storage-envelope.mjs XS chooser sort-three-key 1
+OPENCSV_TEST_MODE=background ALPHA_RUN=storage-envelope-c10-sort GOGC=400 node tests/large-workflows/run-storage-envelope.mjs C10 chooser sort-three-key 1
+```
+
+| Fixture | Complete Result | Budget Bytes | Enforced Allocated Upper Bound | Workflow Outcome |
+| --- | ---: | ---: | ---: | --- |
+| XS, 2 million shared strings | 250,000 rows / 6,000,000 cells | 1,661,341,420 | 1,661,300,736 | 1 passed |
+| C10 | 50,000,000 rows / 800,000,000 cells | 34,996,974,721 | 34,787,221,504 | 1 failed: RSS sampling interval |
+
+XS first screen is 2323.200 ms and first-use three-key order 10231.100 ms;
+prepared-window P95 is 1.590 ms and identical-query reuse 64.800 ms. Maximum RSS
+interval is 31.147 ms. C10 first screen is 136.900 ms and first-use order
+177927.300 ms; window P95 is 10.505 ms and reuse 48.900 ms. Both verify every
+result cell, source ordinal and exact EOF, the unchanged source hashes, complete
+bounded chooser transfers and an editable companion tab. Screenshots show
+populated grids and completed full-source sort counts.
+
+C10 is **not a passed performance trial**: one of 30,860 RSS samples has a
+108.799 ms interval against the unchanged <=100 ms gate. It occurs during the
+full-result oracle, after query timing; 108.775 ms is in the native wait phase,
+0.013 ms in prior output and 0.011 ms in process reads. No OS cause is proven.
+The reported server/renderer increases (809,664,512 / 42,860,544 bytes) remain
+sampled observations, not accepted peak-memory bounds. The failure is retained
+and no retry is used to select a passing observation. The runner exits nonzero
+while still completing its owned-volume cleanup. Ordinary-host sort coverage
+remains 103/108 complete-group observations; these constrained-volume runs do not
+advance the missing three-run groups or demonstrate a sampler repair.
+
+The separate allocation bound includes volume overhead and unlinked open files
+on that volume and holds independently of the RSS sampling gap. C10's directory
+samples show at least 8,427,012,096 native spill bytes, with sampled logical/
+allocated peaks 20,134,759,171 / 20,168,912,896 bytes. XS samples reach
+338,827,278 / 353,918,976 bytes. These samples remain lower bounds, not exact
+high-water values. Source originals outside the volume are not disposable cache;
+browser staging is inside it. The image's host-side storage overhead is a test
+fixture cost, not claimed as application scratch.
+
+C10's early post-close sample still sees one 400,000,008-byte file (consistent
+with an eight-byte offset per source row), while the later final directory check
+is empty. The audit initially rejects the assumption that this early sample must
+already be zero. Source review confirms that `closeLarge` removes the session
+before retiring work and storage; pagehide can own that still-running close.
+The corrected audit retains the early sample and requires the actual final
+empty directory, server exit and volume cleanup, without claiming immediate
+reclamation or a close-latency bound. Both volumes return to their recorded
+baseline used bytes before detachment. All ten recorded worker/server/renderer/
+sampler/runner PIDs exit, and both owned roots/images are absent.
+
+Artifacts under `.cache/alpha/` include both named `*-storage-envelope.json`,
+`*-ui-results*`, complete workflow and before-oracle reports,
+`storage-envelope-audit.json`, `storage-envelope-sqlite-source.json` and
+`storage-envelope-node.tap`. The independent audit reconciles frozen budgets,
+volume identities, exact result digests, transport, source/harness/web/binary
+hashes and final cleanup, rejecting eight injected defects per report. XS values
+are independently re-digested; C10 digests also match the retained complete prior
+oracle. All 35 focused Node tests, JS syntax and `git diff --check` pass.
+
+The tested base is `cb30f323a1cb4107e480b51cd4e9a84f58f612d8`, with only test
+changes; binary SHA-256 is
+`32da4c8e4c03eb38082f2fffae5af52ea7217331eac4bd17c834cac82fb6b39c`.
+No new full Go/race run is claimed. Immediately free host space returns to about
+99 GiB after cleanup; no user files/snapshots or preview servers are touched.
+No visible browser, desktop input or system clipboard is used. These are two
+scoped allocated-storage proofs, not exact logical high-water, the entire
+workload/resource matrix, ordinary-host timing groups or whole LQP-08 acceptance.
+Phase 2 and the goal remain active.

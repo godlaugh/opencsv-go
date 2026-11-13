@@ -349,8 +349,18 @@ evidence across the recorded checkpoints, not single-candidate or full resource
 acceptance. Product sources and performance thresholds are unchanged. See the
 [workbook lifecycle checkpoint](large-file-workflows-verification.md#multi-sheet-and-shared-string-lifecycles).
 
-Next: prove total/non-native/allocated temporary high-water and the remaining
-RSS/cache/transport gates. Do not repeat the now-passing ordinary importer repair
+An opt-in bounded APFS test volume now establishes allocated-block upper bounds
+for full XS and C10 chooser three-key workflows, including real C10 native spill.
+All 806,000,000 result cells and exact EOF verify; both owned volumes and recorded
+test processes are reclaimed. XS passes its single workflow. C10 retains a
+108.799 ms RSS interval violation and is **not** a passed performance trial;
+neither run adds a complete ordinary-host three-run group. Sparse logical lengths,
+other workloads and whole LQP-08 remain unproven. Product sources are unchanged.
+See the [allocated-storage checkpoint](large-file-workflows-verification.md#allocated-storage-envelope-checkpoint).
+
+Next: prove remaining total/logical temporary high-water and the remaining
+RSS/cache/transport gates, extending allocated-volume coverage only where needed.
+Do not repeat the now-passing ordinary importer repair
 or completed filtered-view lifecycle groups as performance work; their storage
 samples are lower bounds and do not certify standalone full-source sort peaks.
 Choose a different bounded,

@@ -326,3 +326,44 @@ are lower bounds. Neither is a total/allocated high-water proof, and the run is
 not latency, RSS, 60 Hz or system-clipboard acceptance. Reports and tail screenshots
 are retained under `.cache/alpha/<ALPHA_RUN>-ui-results*`. The default remains
 headless with no clipboard permissions; existing previews are not reused.
+
+## Allocated Storage Envelope
+
+On macOS, the following opt-in runner executes one existing full performance
+workflow with application scratch on a private, bounded APFS disk image:
+
+```sh
+OPENCSV_TEST_MODE=background ALPHA_RUN=storage-xs GOGC=400 node tests/large-workflows/run-storage-envelope.mjs XS chooser sort-three-key 1
+```
+
+Arguments are the frozen fixture label, `path` or `chooser`, an existing search/
+filter/sort action, and repetition `1`, `2` or `3`. Use a new `ALPHA_RUN` and keep
+the frozen fixtures present. The runner uses the unchanged `3 x D + 1 GiB`
+budget, rounds image sectors down, verifies the actual APFS capacity/backing
+device, and mounts only its own image with `-nobrowse -noautoopen`. This is a
+background test, not a Finder window or user-disk operation. There is no new
+product file-size restriction.
+
+The performance harness sets both `TMPDIR` and `SQLITE_TMPDIR` inside this volume
+only when `OPENCSV_WORKFLOW_SCRATCH_PARENT` is supplied; its normal path remains
+unchanged. The existing complete value/order/EOF, timing, RSS, transport and
+cleanup assertions still run. Native storage profiling is not enabled. Inspect
+both `*-storage-envelope.json` and the ordinary workflow/Playwright reports:
+the wrapper exits nonzero on a failed workflow, even when independent allocated-
+storage evidence is available. Do not relabel a sampling failure as a pass.
+
+Capacity provides an upper bound on **allocated blocks on that volume**, including
+unlinked open files and filesystem overhead, rather than merely a sampled peak.
+It does not bound logical file lengths: a sparse file can be longer than the
+volume. Application write paths must also be audited to ensure staging, caches,
+sidecars and native spill use the volume. This is a different storage environment
+from ordinary-host timing runs, not an automatic replacement for three natural
+repeats or whole LQP-08 acceptance.
+
+Wait for the runner's terminal result and cleanup report, including after an
+observation timeout. It detaches only the exact owned image, never forces an
+unmount, and removes the backing image only after owned workload storage is empty.
+Surviving scratch or cleanup failure preserves the image for diagnosis. Never
+delete a still-mounted image or restart a benchmark just because an observation
+expired. Early post-session-removal samples are not proof of completed resource
+reclamation; retain them alongside final directory and server-exit evidence.

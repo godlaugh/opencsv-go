@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { appendFile, mkdtemp, readFile, readdir, rmdir, stat } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { appendFile, mkdtemp, readFile, readdir, realpath, rmdir, stat } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
 import { test as base, expect, binary, fixture, openFile, cell, snapshot, populatedPixels, editCell, command, clickControl } from './helpers.mjs';
 import { pageRenderer, startMemorySampling, recordPerformance, closeTestDocuments, captureBenchmarkEnvironment } from './large-read-perf-helpers.mjs';
 import { performanceFixtures, performanceRow, searchActions, searchWorkload, filterActions, filterWorkload,
@@ -21,9 +21,11 @@ const sha256 = async path => {
 };
 const test = base.extend({
   serverLaunch: [async ({}, use) => {
-    const scratch = await mkdtemp(resolve('.cache/large-workflows/performance-scratch-'));
+    const parent = process.env.OPENCSV_WORKFLOW_SCRATCH_PARENT
+      ? await realpath(process.env.OPENCSV_WORKFLOW_SCRATCH_PARENT) : resolve('.cache/large-workflows');
+    const scratch = await mkdtemp(join(parent, 'performance-scratch-'));
     await use({ executable, args: ['serve', '-diagnostics'], addrFlag: '-addr', webFlag: '-web',
-      env: { TMPDIR: scratch }, verifyCleanExit: true });
+      env: { TMPDIR: scratch, ...(process.env.OPENCSV_WORKFLOW_SCRATCH_PARENT ? { SQLITE_TMPDIR: scratch } : {}) }, verifyCleanExit: true });
     expect(await readdir(scratch), 'owned scratch after server shutdown').toEqual([]);
     await rmdir(scratch);
   }, { scope: 'worker' }],
@@ -361,7 +363,7 @@ for (const spec of performanceFixtures) for (const method of ['path', 'chooser']
           firstPageLimitMs: filterPlan.firstPageLimitMs, firstPageScope: filterPlan.firstPageScope } : null,
         sort: sortPlan ? { keys: sortPlan.keys, expectedRows: sortPlan.count, limitMs: sortPlan.limitMs,
           submission: 'one normal saved-sort Apply after first screen; semantic keys imported before opening the timed source' } : null,
-        queryStarts: [], testTimeoutMs: info.timeout,
+        queryStarts: [], testTimeoutMs: info.timeout, scratchEnvironment: { ...serverLaunch.env },
         hostEnvironment: {}, cleanupErrors: [], phaseEvents: [], networkEvents: [] };
       let stage = 'setup';
       const markPhase = next => {
