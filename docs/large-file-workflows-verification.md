@@ -122,6 +122,11 @@ The later [C10 chooser half-filter group](#c10-chooser-half-filter-group) passes
 all three previously unrun natural repeats and brings additional-selectivity
 coverage to **138/162**. Both C10 100% routes, X250 and X1 chooser-empty remain;
 the retained sort/sampler failures and broader resource/final gates are unchanged.
+The subsequent [C10 path full-filter group](#c10-path-full-filter-group) adds
+three passing natural repetitions, bringing additional-selectivity coverage to
+**141/162**. C10 chooser 100%, X250 and X1 chooser-empty remain. A separate
+[X250 I/O diagnostic](#x250-reader-timing-attribution) finds unreconciled CPU-profile
+attribution; it adds no latency acceptance or product change.
 
 The user-approved three-phase sequence governs execution. Later dated sections
 record completed functional slices and measured performance; earlier pending
@@ -135,7 +140,7 @@ real system clipboard and resource acceptance remain distinct requirements.
 | --- | --- | --- |
 | 1. Contracts, fixtures, feasibility | Functional closure | Carry frozen source/result oracles and runtime identities into formal acceptance |
 | 2. Unified fast opening | Functional closure | Complete remaining workflow/resource measurements and applicable legacy gates |
-| 3. Search/filter | Performance stabilization | Original-view search/1%-filter repetition complete; additional selectivities have 138/162 complete-group observations, including both C10 50% routes. Both C10 100% routes, X250 and X1 chooser-empty remain |
+| 3. Search/filter | Performance stabilization | Original-view search/1%-filter repetition complete; additional selectivities have 141/162 complete-group observations, including C10 path 100%. C10 chooser 100%, X250 and X1 chooser-empty remain |
 | 4. Global sort/composition | Performance stabilization | Functional composition closed; C100/C1/all XLSX matrices, both C10 path groups and one chooser three-key observation cover 103/108 cases with windows/reuse; five observations and both complete C10 chooser groups remain, with a new sampler-gap failure retained |
 | 5. Reliability/regression | Performance stabilization | All 72 natural cancellation repetitions, 14 scoped lifecycle groups, selection/scroll/late-start repairs and 8/8 required headless resource cases have evidence; two APFS allocated-volume bounds and scoped XS/C10 logical/allocated evidence are verified. The C10 envelope run retains a first-use latency failure; broader storage coverage and applicable legacy/frozen acceptance remain |
 | 6. Formal acceptance/handoff | Not started | Every LQ/LQP gate, approved desktop interval, final trial guide and cleanup |
@@ -9072,3 +9077,107 @@ continue bounded diagnosis of the retained performance/sampler and broader
 storage gaps. Preserve the passing half-filter groups without gratuitous reruns.
 Applicable legacy/frozen gates and fresh 60 Hz/system-clipboard authorization
 remain required. Phase 2 and the goal stay active.
+
+## C10 Path Full-Filter Group
+
+Clean **`7597bef`** passes all three previously unrun natural C10 direct-path
+100%-filter repetitions in `c10-path-all-7597bef` (1428.545 s, no retries,
+skips or failures). Fresh servers/contexts retain the original first-screen and
+first-use boundaries, Go 1.24.5/default PGO/CGO/GOGC 400, full source/result oracles
+and zero-console/non-abort-error gate. There is no source pre-hash, forced GC,
+request interception, desktop input or system clipboard use. The first run is
+recorded separately; later runs do not claim cold filesystem caching.
+
+| Observation ms | Run 1 | Run 2 | Run 3 | Limit |
+| --- | ---: | ---: | ---: | ---: |
+| First screen | 102.2 | 92.1 | 87.7 | < 3000 |
+| First matching 160-row page | 137.0 | 137.1 | 138.6 | < 500 |
+| First-use full filter | 40351.1 | 40136.2 | 40153.1 | < 60000 |
+| Prepared-window P95 | 1.076 | 1.248 | 0.968 | < 100 |
+| Identical-filter reuse | 47.8 | 64.1 | 49.5 | < 200 |
+
+Each run scans all **50000001 source rows including the header**, then verifies
+every **50000000 result rows / 800000000 cells**, source ordinal, original order
+and exact EOF against the independent fixture formula. All three digests agree;
+the separate audit regenerates the full source-order digest. Across the group,
+2.4 billion result cells are checked, not 2.4 billion distinct source cells.
+All 600 prepared windows, immutable-view reuse and editable companion tabs pass.
+Original hashes/stats are unchanged. The direct-path runs transfer no upload
+blocks. The inspected second-run screenshot shows the complete counts, filter
+condition, populated grid and selection without overlapping controls.
+
+All **45875** native RSS samples reconcile, with maximum gap/read times
+**41.108 / 2.064 ms**. Maximum server/renderer increments are **54.031 / 73.328
+MiB**, and final observed caches contain 160 rows. Runs 2 and 3 each retain one
+aborted search-page request during first use; every strict transport-error array
+is empty. Coarser heap/scratch gaps reach 763.910 / 1006.734 ms. Sampled scratch
+maxima, 800000031 logical / 806445056 allocated bytes, are lower bounds, not exact
+high-water certification. No native spill is observed for this filter.
+
+All recorded post-close scratch samples and final directory checks are empty.
+The audit verifies exit of **14** recorded test PIDs; the additional closure
+crosscheck verifies the separate runner PID, absence of the unique browser
+profile and any process naming it. Owned `performance-scratch-iBSDvh` is removed.
+Eight audit negative controls pass. Battery changes from 75% to 69%, discharging
+with unchanged recorded settings; this is not an AC-controlled run.
+
+Command:
+`OPENCSV_TEST_MODE=background GOGC=400 ALPHA_RUN=c10-path-all-7597bef npx playwright test --project=large-workflows-perf --grep 'C10 path filter-all first use run [123]$' --max-failures=1`.
+Evidence is `.cache/alpha/c10-path-all-7597bef-*`, including reports, runner JSON,
+screenshots, live process trees, independent `*-audit.json` and
+`*-closure-crosscheck.json`. This adds one complete natural group, bringing
+additional-selectivity coverage to **141/162**. C10 chooser 100% (three), X250
+(fifteen) and X1 chooser-empty (three) remain. Sort coverage stays **103/108**;
+broader storage, legacy/frozen and freshly authorized desktop gates remain open.
+
+## X250 Reader Timing Attribution
+
+A diagnostic-only Go build overlay adds a test wrapper around the existing
+frozen-X250 source, shared-data and shared-offset `ReaderAt` calls. Production
+files, parser, page sizes, dependencies and PGO input remain unchanged. Each call
+retains its offset, bytes and error while accumulating monotonic wall duration;
+the wrapper keeps only counters, not a per-call log or document values. The
+explicit build uses Go 1.24.5 and the existing PGO file; runtime reads confirm
+GOGC 400 and GOMAXPROCS 12. Both tests run serially after the C10 runner exits.
+
+| Isolated worksheet observation | No CPU profile | With CPU profile |
+| --- | ---: | ---: |
+| Complete worksheet decode | 8634.290 ms | 8675.963 ms |
+| Source backing reads, 201 calls | 6.709 ms | 5.277 ms |
+| Shared-data backing reads, 2219 calls | 8.062 ms | 10.502 ms |
+| Shared-offset backing reads, 1229 calls | 5.039 ms | 6.445 ms |
+| All worksheet backing reads | 19.810 ms / 0.229% | 22.223 ms / 0.256% |
+
+Both runs verify 250001 consecutive row coordinates and widths / 6000024 cells,
+including the header, and unchanged source SHA-256/stat. They **do not** check
+every cell value against an independent oracle, measure a browser query, include
+row-store writes/concurrent filtering, or constitute before/after optimization
+evidence. No source pre-hash is performed; these are not cold-cache claims.
+Opening/shared-dictionary preparation is separately recorded at 262.902 /
+261.540 ms. Thus these read fractions must not be transposed to whole-product
+first-use time or used to declare the failed X250 50% group repaired.
+
+The CPU-profiled case still attributes **3.82 s cumulative CPU** to the timed
+`attributionReader.ReadAt`, whereas that same case explicitly records only
+**22.223 ms** inside worksheet backing reads (plus 0.450 ms opening reads).
+This attribution is **unreconciled**. The discrepancy is preserved, not explained
+away as a proven OS/Go fault or used to choose a product rewrite. A separate
+recorder control passes: a deliberately delayed partial read includes its full
+20 ms delay, preserves offset/content/EOF, and a later backing error preserves
+its error and aggregate counters. Eight audit negative controls reject invalid
+durations, hidden read errors, wrong source/runtime and overstated acceptance.
+Both diagnostic PIDs exit and both owned temporary cache roots are absent.
+
+Evidence and reproducible commands/hashes are
+`.cache/alpha/x250-io-attribution-7597bef-audit.json`, the two raw diagnostic JSONs,
+`x250-io-attribution-profile-7597bef.cpu` and its `*-cpu-top.txt`,
+`x250-io-attribution_test.go`, `x250-io-attribution-controls_test.go`, the two
+overlay JSONs and `audit-x250-io-attribution.mjs`. A primary-source web lookup
+fails with a network error; no external causal explanation is adopted.
+
+Do not resume the rejected buffer/page-size tuning or infer a new parser/engine
+direction from this unreconciled attribution. Validate attribution in the
+relevant production first-use context before the next X250 optimization.
+Continue the unrun C10 chooser full-filter group independently. Only documentation
+is committed here; no product change, new passing X250 group or full resource
+acceptance is claimed. Phase 2 and the goal remain active.

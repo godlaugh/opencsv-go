@@ -487,6 +487,22 @@ Additional-selectivity coverage is now **138/162**, leaving both C10 100% routes
 Continue the previously unrun C10 full-filter groups; preserve this completed
 slice without rerunning it absent a relevant change. Other failed/pending gates
 are not replaced by this group.
+Clean `7597bef` then passes all three natural C10 direct-path 100%-filter cases:
+each checks 50 million result rows / 800 million cells, 200 windows, reuse and
+cleanup. First-use maximum is 40.3511 s, first page 138.6 ms and window P95
+1.248 ms; all 45875 native RSS samples validate. Additional-selectivity coverage
+is now **141/162**, leaving C10 chooser 100% (3), X250 (15) and X1 chooser-empty
+(3). See the [path full-filter group](large-file-workflows-verification.md#c10-path-full-filter-group).
+A separate bounded X250 ReaderAt diagnostic observes only 19.810 / 22.223 ms
+of worksheet backing reads in 8.634 / 8.676 s isolated decodes, while the CPU
+profile of the second case attributes 3.82 s to that wrapper. The discrepancy
+is unreconciled; recorder controls and cleanup pass, but this supplies no product
+repair or whole-query I/O fraction. See the
+[attribution diagnostic](large-file-workflows-verification.md#x250-reader-timing-attribution).
+Validate attribution in the relevant production first-use context before another
+X250 optimization; do not resume rejected buffer/page tuning or choose a parser/
+engine rewrite from these unresolved numbers. Continue the unrun C10 chooser
+full-filter group independently, preserving all existing failures and thresholds.
 Do not repeat the now-passing ordinary importer repair
 or completed filtered-view lifecycle groups as performance work; their storage
 samples are lower bounds and do not certify standalone full-source sort peaks.
