@@ -7993,3 +7993,97 @@ both routes remain; XS needs its separate shared-string oracle/workload coverage
 This is not whole LQ-10/LQP-08: total/allocated storage high-water, RSS, outstanding
 first-use/filter/sort gates and authorized real-display/clipboard checks remain.
 Phase 2 stays active; no final acceptance or goal completion is claimed.
+
+### Multi-Sheet and Shared-String Lifecycles
+
+All six XM sheet/route combinations and both XS routes now complete five
+same-process workflows plus one fresh restarted workflow. XM uses the existing
+500,000 x 32 rows per sheet; XS retains the frozen 250,000 x 24 sheet and two
+million shared strings, not a reduced dictionary. The added lifecycle oracle
+delegates existing workloads unchanged and reuses the independent XS value
+oracle. XS filters the first 1%, sorts by date/text/number, searches a unique full
+shared-string value at the last sorted row, then replaces the predicate with the
+last 1% while retaining sorting. All result values/source coordinates/EOF are
+checked. Node tests compare the ordinal plans with independently filtered and
+value-sorted rows and verify the original fixture contracts are unchanged.
+
+| Selected Sheet | Routes | Complete Groups / Cycles | Result Cells Checked | Native Engines Closed |
+| --- | --- | ---: | ---: | ---: |
+| XM North | path + chooser | 2 / 12 | 5,760,000 | 48 |
+| XM Central | path + chooser | 2 / 12 | 5,760,000 | 48 |
+| XM South | path + chooser | 2 / 12 | 5,760,000 | 48 |
+| XS SharedStrings | path + chooser | 2 / 12 | 2,160,000 | 24 |
+
+This adds **19,440,000 cells / 48 cycles / 168 closed engines**. Every successful
+large-tab close retains only the identified editable companion's 16-byte working
+file, without large-file source/cache descriptors. Companion edit/undo stays
+bounded. Final tab closure leaves empty owned storage; restart has a new PID and
+zero native counters. Sources keep their hashes and mtimes. All 16 recorded
+successful-case PIDs and four failed-case PIDs exit, and their owned roots are
+absent. Sixteen inspected fifth/sixth-cycle screenshots show populated grids and
+fully visible last-result selections with the correct sheet-specific values.
+
+Failures and repairs are retained rather than relabelled as successful runs:
+
+- The initial anchored selector matches no tests; it contributes no evidence.
+  `workflow-lifecycle-xm-full` then finishes **four pass / two fail**, 12.8 minutes.
+  Central/South chooser fail before opening any file because the observer is
+  still undefined after page load. The app has asynchronous module initialization
+  (`const presetStore = await openPresetStore()`), so load is not observer readiness.
+- `workflow-observer-bootstrap-baseline` deterministically reproduces this with
+  a suspended module and the original one-shot assertion. `waitForObservedApp`
+  now polls the actual observer using the existing 10-second assertion timeout;
+  the test releases the module only after the first readiness probe sees it
+  suspended. The regression passes and then opens/closes a real small CSV.
+  No product startup code, query timing boundary or performance threshold changes.
+- `workflow-lifecycle-workbook-repaired` finishes **four pass / two fail**, 7.0
+  minutes. Both remaining XM groups, the controlled startup regression and AL-03
+  save/reopen/backup/Save As pass. XS path/chooser each verify their first complete
+  filter/sort/replacement results and tail match, then fail the inherited
+  `engines >= 3` assertion. No complete lifecycle is credited to either attempt.
+- The existing `large_sort.go` branch prepares a native position map only for
+  at least `queryview.MaxWindowRows` (4096) rows. XS's 2500-row result correctly
+  opens only the two sort engines; the other frozen results open two additional
+  map engines. The diagnostic assertion is now exact: two for XS, four for the
+  existing cases, with a boundary unit test. Matched open/close counters, capture
+  errors, full-result checks and filesystem/descriptor reclamation remain required.
+  `workflow-lifecycle-xs-final` then passes **2/2**, 2.9 minutes, no skips/flakes.
+
+Maximum filesystem **sampled lower bounds**, not total high-water acceptance:
+
+| Sheet / Entry | Logical Bytes | Allocated Bytes |
+| --- | ---: | ---: |
+| XM North path | 377,371,754 | 392,380,416 |
+| XM North chooser | 823,872,947 | 558,350,336 |
+| XM Central path | 377,437,290 | 392,753,152 |
+| XM Central chooser | 824,894,736 | 562,376,704 |
+| XM South path | 378,224,703 | 391,909,376 |
+| XM South chooser | 823,673,363 | 558,112,768 |
+| XS path | 269,074,413 | 282,624,000 |
+| XS chooser | 339,084,598 | 353,947,648 |
+
+Evidence under `.cache/alpha/`: all named `*-ui-results*`,
+`workflow-lifecycle-xm-full-audit.json`, `workflow-lifecycle-xs-final-audit.json`,
+`workbook-lifecycle-repaired-harness.json` and `workbook-lifecycle-node-final.tap`.
+The audits independently reconcile complete phase digests, exact engine counts,
+source/harness/web hashes, owned descriptors and exited processes; each rejects
+seven injected report defects. The intermediate tested harness is preserved with
+verified content hashes before the XS count correction. Failed XS full-result
+digests and final cleanup are separately checked, not counted as completed cycles.
+All **25 Node checks**, JS syntax and `git diff --check` pass.
+
+Product Go/web/dependencies/runtime/PGO are unchanged from `31a53a4` (and its
+`b8b8812` product baseline); no new full Go/race run is claimed. The initial clean
+binary SHA-256 is
+`84b0a3cc313b480f3bfa210d49b8b9dd937a79098c31c1a809c5f0775fa14828`;
+the test-only-dirty build used by the repaired/XS runs is
+`4d29188cb1a863f28f95c5087781f2497d8c2371d54f6ae4119c373e2470b1b2`.
+Runs use Go 1.24.5, default PGO, CGO and GOGC=400. No visible browser, desktop
+input, system clipboard, user-file deletion or preview-server takeover occurs.
+
+The 14 enumerated lifecycle groups now have scoped evidence across the recorded
+checkpoints. This is not a single-candidate full acceptance matrix, whole LQ-10
+or LQP-08: these are filtered-view workflows with opt-in native diagnostics.
+Total/allocated high-water, RSS/cache/transport, remaining first-use/filter/sort
+gates and freshly authorized real-display/clipboard tests remain open. Phase 2
+continues; no goal completion or final handoff is claimed.

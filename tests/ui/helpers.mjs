@@ -9,6 +9,10 @@ import { desktopTestPolicy, requireDesktopTests, windowWithinDisplay } from './d
 export const alphaDir = resolve('.cache/alpha');
 export const binary = join(alphaDir, 'opencsv');
 
+export async function waitForObservedApp(page) {
+  await expect.poll(() => page.evaluate(() => typeof globalThis.__alphaRead)).toBe('function');
+}
+
 // The route can be reinstalled after a restart, then removed before file uploads.
 export async function observeApp(page) {
   await page.route('**/src/app.js*', async (route) => {

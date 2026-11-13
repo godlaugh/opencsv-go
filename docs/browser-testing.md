@@ -290,9 +290,12 @@ legacy system-clipboard and real-display gates remain pending until authorized.
 `OPENCSV_TEST_MODE=background ALPHA_RUN=workflow-cycles make test-large-workflows-cycles`
 runs five complete query lifecycles in the same server, then restarts it and
 executes the same workflow once more. Select a bounded slice with
-`WORKFLOW_CYCLE_ARGS="--grep 'X1 Data chooser:'"`. Cases cover C1, C10, X1 and
-each XM sheet through ordinary paths and browser selection, using the existing
-frozen fixtures and independent composition oracle; missing fixtures fail.
+`WORKFLOW_CYCLE_ARGS="--grep 'X1 Data chooser:'"`. Cases cover C1, C10, X1,
+each XM sheet and XS through ordinary paths and browser selection, using the
+existing frozen fixtures and independent value/source oracles; missing fixtures
+fail. XS retains its 250,000 x 24 sheet and two-million-entry shared-string table,
+with prefix/tail 1% predicates, typed date/text/number sorting and a unique full
+shared-string match. The original composition workloads are unchanged.
 
 Every cycle verifies all values/source coordinates/EOF for the 1% filter,
 three-key sort and replacement condition, navigates to the last sorted match,
@@ -305,7 +308,9 @@ empty owned storage, zero native counters and a fresh complete workflow.
 
 On each page boot, including after the server restart, the harness installs the
 shared read-only observer and removes all request routes before opening files.
-The observer must still be present, and the report records both server PIDs with
+Readiness waits for the observer under the existing assertion timeout: a loaded
+page can still be awaiting asynchronous module initialization. A held-module
+regression verifies this explicitly. The report records both server PIDs with
 interception disabled during the workflows. Keeping even the app-module route
 enabled makes unmatched Blob bodies cross Chromium's interception transport;
 that overhead must not be attributed to the application. No oracle, timeout or
@@ -313,7 +318,10 @@ resource assertion is relaxed by removing the bootstrap route.
 
 This project explicitly enables native storage diagnostics, records per-cycle
 closed native-engine counters and samples every regular file under its private
-TMPDIR. Native logical bounds cover only that component; filesystem sample peaks
+TMPDIR. The frozen workflow uses two native sorts; results of at least 4096 rows
+also prepare two native position maps. Exact per-cycle counts are therefore four
+for C1/C10/X1/XM and two for XS, alongside matched open/close counters and zero
+capture errors. Native logical bounds cover only that component; filesystem sample peaks
 are lower bounds. Neither is a total/allocated high-water proof, and the run is
 not latency, RSS, 60 Hz or system-clipboard acceptance. Reports and tail screenshots
 are retained under `.cache/alpha/<ALPHA_RUN>-ui-results*`. The default remains

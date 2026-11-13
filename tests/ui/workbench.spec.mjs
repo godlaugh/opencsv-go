@@ -1,4 +1,4 @@
-import { test, expect, fixture, openFile, cell, snapshot, populatedPixels, command, clickControl } from './helpers.mjs';
+import { test, expect, fixture, openFile, cell, snapshot, populatedPixels, command, clickControl, waitForObservedApp } from './helpers.mjs';
 import { execFileSync } from 'node:child_process';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -11,6 +11,28 @@ const people = [
   ['ON-005', 'Row Jackson', 'Corporate', 'Townsville', 'Queensland', 'Australia', 'Oceania', '28'],
 ];
 const csv = 'Customer ID,Customer Name,Segment,City,State,Country,Region,Age\n' + Array.from({ length: 120 }, (_, index) => people[index % people.length].join(',')).join('\n') + '\n';
+
+test('observer startup waits for asynchronous modules', async ({ page }, info) => {
+  await page.route('**/src/preset-store.js*', async route => {
+    const response = await route.fetch();
+    await route.fulfill({ response, body: await response.text() +
+      '\nawait new Promise(resolve => { globalThis.__releaseObserverBootstrap = resolve; });\n' });
+  });
+  await page.goto('/');
+  expect(await page.evaluate(() => typeof globalThis.__alphaRead)).toBe('undefined');
+  let probes = 0;
+  await waitForObservedApp({ evaluate: async callback => {
+    const value = await page.evaluate(callback);
+    // Release only after the readiness check has observed the suspended module.
+    if (++probes === 1) await page.evaluate(() => globalThis.__releaseObserverBootstrap());
+    return value;
+  } });
+  expect(probes).toBeGreaterThan(1);
+  await page.unrouteAll({ behavior: 'wait' });
+  const opened = await openFile(page, await fixture(info, 'observer-ready.csv', 'id,note\n1,ready\n'));
+  expect((await snapshot(page)).documentId).toBe(opened.documentId);
+  await page.locator(`.file-tab-row[data-document-id="${opened.documentId}"] .file-tab-close`).click();
+});
 
 for (const theme of ['light', 'dark']) {
   test(`reference layout, ${theme} system theme and usable controls`, async ({ page }, info) => {

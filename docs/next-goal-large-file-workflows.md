@@ -340,10 +340,19 @@ sources. These are full filtered-result lifecycle checks, not full-source sort
 latency, RSS or total-storage high-water acceptance. See the
 [expanded lifecycle checkpoint](large-file-workflows-verification.md#expanded-csv-and-xlsx-query-lifecycles).
 
-Next: cover remaining non-native/allocated owned-storage and large-file lifecycle
-paths, including XM's three sheets through both routes and the separate XS
-shared-string workload; do not repeat the now-passing ordinary importer repair
-or completed lifecycle groups as performance work.
+XM's three sheets now have complete groups on both routes, as does the separate
+XS two-million-shared-string fixture. These eight groups add 19,440,000 checked
+cells and 168 closed native engines. A reproducible observer-startup race and an
+incorrect XS diagnostic count are repaired in the harness; all failures remain
+recorded. The 14 enumerated fixture/route lifecycle groups now have scoped
+evidence across the recorded checkpoints, not single-candidate or full resource
+acceptance. Product sources and performance thresholds are unchanged. See the
+[workbook lifecycle checkpoint](large-file-workflows-verification.md#multi-sheet-and-shared-string-lifecycles).
+
+Next: prove total/non-native/allocated temporary high-water and the remaining
+RSS/cache/transport gates. Do not repeat the now-passing ordinary importer repair
+or completed filtered-view lifecycle groups as performance work; their storage
+samples are lower bounds and do not certify standalone full-source sort peaks.
 Choose a different bounded,
 measured approach to the failed X250 50% margin; the two rejected batching trials
 are not a demonstrated repair. Do not

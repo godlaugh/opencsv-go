@@ -4,9 +4,9 @@ import { createReadStream } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, readdir, rmdir, stat, writeFile } from 'node:fs/promises';
 import { resolve, basename, dirname } from 'node:path';
-import { test as base, expect, binary, fixture, openFile, command, snapshot, populatedPixels, editCell, clickControl, observeApp } from './helpers.mjs';
+import { test as base, expect, binary, fixture, openFile, command, snapshot, populatedPixels, editCell, clickControl, observeApp, waitForObservedApp } from './helpers.mjs';
 import { closeTestDocuments } from './large-read-perf-helpers.mjs';
-import { compositionFixtures, compositionRow, compositionKeys, compositionFilter, compositionSources } from '../large-workflows/composition-oracle.mjs';
+import { lifecycleFixtures, lifecycleRow, lifecycleKeys, lifecycleFilter, lifecycleSources, lifecycleTailColumn, lifecycleNativeEngines } from '../large-workflows/lifecycle-oracle.mjs';
 import { readDescriptors, descriptorsWithin } from '../large-workflows/owned-descriptors.mjs';
 import { completedNativeStorage, nativeStorageDelta } from '../large-workflows/native-storage-metrics.mjs';
 import { readScratchUsage, startScratchSampler } from '../large-workflows/scratch-sampler.mjs';
@@ -41,14 +41,14 @@ async function json(server, route, body) {
 const metrics = async server => completedNativeStorage(await json(server, '/api/debug/native-storage'));
 
 async function verifyView(page, server, spec, sheet, replacement, sorted) {
-  const sources = compositionSources(spec, replacement, sorted ? 3 : 0);
+  const sources = lifecycleSources(spec, replacement, sorted ? 3 : 0);
   const view = (await snapshot(page)).largeView;
   const digest = createHash('sha256');
   for (let start = 0; start <= sources.length; start += 1024) {
     const window = await json(server, '/api/view/window', { ...identity(view), start: Math.min(start, sources.length), count: 1024 });
     const expected = sources.slice(start, start + 1024);
     assert.deepEqual(window.sourceRows ?? [], expected, `source coordinates at ${start}`);
-    assert.deepEqual(window.rows, expected.map(row => compositionRow(spec, row, sheet)), `all values at ${start}`);
+    assert.deepEqual(window.rows, expected.map(row => lifecycleRow(spec, row, sheet)), `all values at ${start}`);
     assert.equal(window.totalRowsFinal, true);
     digest.update(JSON.stringify([window.sourceRows ?? [], window.rows]));
   }
@@ -60,7 +60,7 @@ async function verifyView(page, server, spec, sheet, replacement, sorted) {
     exactEOF: true, sha256: digest.digest('hex'), identity: identity(view) };
 }
 
-for (const spec of compositionFixtures) for (const [sheet, sheetName] of spec.sheets.entries()) for (const method of ['path', 'chooser']) {
+for (const spec of lifecycleFixtures) for (const [sheet, sheetName] of spec.sheets.entries()) for (const method of ['path', 'chooser']) {
   test(`${spec.name} ${sheetName} ${method}: five query lifecycles and fresh restart`, async ({ page, request, server, serverLaunch }, info) => {
     const source = resolve(spec.path), root = serverLaunch.env.TMPDIR;
     const initialStat = await stat(source);
@@ -71,7 +71,8 @@ for (const spec of compositionFixtures) for (const [sheet, sheetName] of spec.sh
       fixture: spec, sheet, method, root, serverPids: [server.pid], observationBoots: [], cycles: [], networkErrors: [], cleanupErrors: [] };
     report.harnessSHA256 = {};
     for (const path of ['tests/ui/large-workflows-lifecycle.spec.mjs', 'tests/ui/helpers.mjs', 'tests/ui/large-read-perf-helpers.mjs',
-      'tests/large-workflows/composition-oracle.mjs', 'tests/large-workflows/owned-descriptors.mjs',
+      'tests/large-workflows/composition-oracle.mjs', 'tests/large-workflows/lifecycle-oracle.mjs',
+      'tests/large-workflows/performance-oracle.mjs', 'tests/large-workflows/workbook-manifests.json', 'tests/large-workflows/owned-descriptors.mjs',
       'tests/large-workflows/native-storage-metrics.mjs', 'tests/large-workflows/scratch-sampler.mjs']) report.harnessSHA256[path] = await sha256(path);
     report.webSHA256 = {};
     for (const path of execFileSync('git', ['ls-files', '-z', 'web'], { encoding: 'utf8' }).split('\0').filter(Boolean)) report.webSHA256[path] = await sha256(path);
@@ -107,7 +108,7 @@ for (const spec of compositionFixtures) for (const [sheet, sheetName] of spec.sh
       await observeApp(page);
       await page.goto('/');
       await page.unrouteAll({ behavior: 'wait' });
-      expect(await page.evaluate(() => typeof globalThis.__alphaRead)).toBe('function');
+      await waitForObservedApp(page);
       report.observationBoots.push({ serverPid: server.pid, requestInterceptionDuringWorkflows: false });
       const small = await openFile(page, await fixture(info, 'lifecycle-companion.csv', 'id,note\n1,small\n'));
       companionRow = (await snapshot(page, [0])).records[0].values;
@@ -115,7 +116,7 @@ for (const spec of compositionFixtures) for (const [sheet, sheetName] of spec.sh
       await exerciseCompanion(small.documentId, 0);
       await command(page, 'view.importSavedSets');
       await page.locator('#savedViewImportText').fill(JSON.stringify({ kind: 'opencsv-saved-views', version: 2,
-        sorts: [{ name: 'lifecycle-three-key', keys: compositionKeys, stable: true }] }));
+        sorts: [{ name: 'lifecycle-three-key', keys: lifecycleKeys(spec), stable: true }] }));
       await page.locator('#applySavedViewImportButton').click();
       await expect(page.locator('body')).toHaveAttribute('data-saved-view-import', '0:1');
       await clickControl(page, '#gridTabButton');
@@ -142,12 +143,12 @@ for (const spec of compositionFixtures) for (const [sheet, sheetName] of spec.sh
       expect(opened.largeRead).toBeTruthy();
       result.documentId = opened.documentId;
       if (sheet) await page.locator('#workbookSheetSelect').selectOption({ label: sheetName });
-      await expect.poll(async () => (await snapshot(page, [0])).records[0]?.values, wait).toEqual(compositionRow(spec, 1, sheet));
+      await expect.poll(async () => (await snapshot(page, [0])).records[0]?.values, wait).toEqual(lifecycleRow(spec, 1, sheet));
       expect(await populatedPixels(page)).toBeGreaterThan(10);
       const applyFilter = async replacement => {
         const version = (await snapshot(page)).largeView.viewVersion;
         await page.keyboard.press('ControlOrMeta+f');
-        await page.locator('#commandInput').fill(compositionFilter(spec, replacement));
+        await page.locator('#commandInput').fill(lifecycleFilter(spec, replacement));
         await page.locator('#filterButton').click();
         await expect.poll(async () => {
           const view = (await snapshot(page)).largeView;
@@ -167,8 +168,8 @@ for (const spec of compositionFixtures) for (const [sheet, sheetName] of spec.sh
       }, wait).toBe(true);
       result.sorted = await verifyView(page, server, spec, sheet, false, true);
       console.log(`${spec.name}/${sheetName}/${method}/${number}: complete sort oracle`);
-      const sources = compositionSources(spec, false, 3), last = sources.length - 1;
-      const expected = compositionRow(spec, sources[last], sheet), column = spec.format === 'csv' ? 3 : 14;
+      const sources = lifecycleSources(spec, false, 3), last = sources.length - 1;
+      const expected = lifecycleRow(spec, sources[last], sheet), column = lifecycleTailColumn(spec);
       await page.keyboard.press('ControlOrMeta+f');
       await page.locator('#findScopeSelect').selectOption('view');
       if (await page.locator('#findWholeButton').getAttribute('aria-pressed') !== 'true') await page.locator('#findWholeButton').click();
@@ -188,10 +189,10 @@ for (const spec of compositionFixtures) for (const [sheet, sheetName] of spec.sh
       expect(result.activeOwned.scratchEntries.length).toBeGreaterThan(0);
       result.afterQueries = await metrics(server);
       result.native = nativeStorageDelta(result.before, result.afterQueries);
-      expect(result.native.engines).toBeGreaterThanOrEqual(3);
+      expect(result.native.engines).toBe(lifecycleNativeEngines(spec));
       await command(page, 'view.clear');
       await expect.poll(async () => (await snapshot(page)).largeView.active, wait).toBe(false);
-      await expect.poll(async () => (await snapshot(page, [0])).records[0]?.values, wait).toEqual(compositionRow(spec, 1, sheet));
+      await expect.poll(async () => (await snapshot(page, [0])).records[0]?.values, wait).toEqual(lifecycleRow(spec, 1, sheet));
       const closeResponse = page.waitForResponse(response => new URL(response.url()).pathname === '/api/close');
       await page.locator(`.file-tab-row[data-document-id="${opened.documentId}"] .file-tab-close`).click();
       expect((await closeResponse).ok()).toBe(true);
