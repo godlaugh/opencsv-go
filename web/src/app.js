@@ -19312,8 +19312,9 @@ function stopLargeFindJob(id, cancel = true) {
   clearTimeout(job.timer);
   job.controller.abort();
   if (cancel && job.identity) {
+    // Consume the bounded acknowledgement so the keepalive request reaches EOF.
     void fetch("/api/search/cancel", { method: "POST", keepalive: true, headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(job.identity) }).catch(() => {});
+      body: JSON.stringify(job.identity) }).then(response => response.text()).catch(() => {});
   }
   if (id === documentId) { cancelFindButton.hidden = true; cancelFindButton.disabled = true; }
 }
@@ -19341,7 +19342,7 @@ async function startLargeFind(job, options) {
     if (largeFindJobs.get(job.id) !== job) {
       // Keep the start response long enough to retire a job abandoned in flight.
       await fetch("/api/search/cancel", { method: "POST", keepalive: true, headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(job.identity) });
+        body: JSON.stringify(job.identity) }).then(response => response.text());
       throw new DOMException("Search superseded", "AbortError");
     }
     return started;

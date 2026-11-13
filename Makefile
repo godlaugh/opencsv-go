@@ -46,6 +46,11 @@ test-large-workflows:
 	node --test tests/large-workflows/storage-envelope.test.mjs
 	node --test tests/large-workflows/composition-oracle.test.mjs
 	node --test tests/large-workflows/native-storage-metrics.test.mjs
+	node --test tests/ui/query-resource-observer.test.mjs
+
+.PHONY: test-large-workflows-resources
+test-large-workflows-resources:
+	OPENCSV_TEST_MODE=background GOGC=400 npx playwright test --project=large-workflows-resources $(WORKFLOW_RESOURCE_ARGS)
 
 test-native-storage-diagnostics:
 	GOCACHE=$(GO_BUILD_CACHE) go test -p 1 -pgo=$(CURDIR)/cmd/opencsv/default.pgo ./pkg/queryview ./pkg/document ./pkg/appserver -run 'NativeStorage|MemoryDiagnostics' -count=1

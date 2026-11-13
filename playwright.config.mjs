@@ -40,6 +40,7 @@ export default defineConfig({
     { name: 'large-workflows-perf', testMatch: /large-workflows-perf\.spec\.mjs/, timeout: 900_000, use: { headless: true, permissions: [], trace: 'off' } },
     { name: 'large-workflows-cancel', testMatch: /large-workflows-cancel\.spec\.mjs/, timeout: 300_000, use: { headless: true, permissions: [], trace: 'off' } },
     { name: 'large-workflows-lifecycle', testMatch: /large-workflows-lifecycle\.spec\.mjs/, timeout: 1_800_000, use: { headless: true, permissions: [], trace: 'off' } },
+    { name: 'large-workflows-resources', testMatch: /large-workflows-resources\.spec\.mjs/, timeout: 900_000, use: { headless: true, permissions: [], trace: 'off' } },
     { name: 'native-storage-diagnostics', testMatch: /native-storage-diagnostics\.spec\.mjs/, timeout: 240_000, use: { headless: true, permissions: [], trace: 'off' } },
     { name: 'large-filter', testMatch: /large-filter\.spec\.mjs/, timeout: 120_000 },
     { name: 'large-sort', testMatch: /large-sort\.spec\.mjs/, timeout: 120_000 },

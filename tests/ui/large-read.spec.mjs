@@ -303,6 +303,35 @@ test('large copy rejects format-expanded payloads and pending native writes afte
   expect((await snapshot(page)).largeReadCopying).toBe(false);
 });
 
+test('background search cancellation consumes its acknowledgement', async ({ page, request }, info) => {
+  await page.goto('/');
+  const opened = await openFile(page, await fixture(info, 'cancel-ack.csv', largeData()));
+  try {
+    await page.unrouteAll({ behavior: 'wait' });
+    await page.keyboard.press('ControlOrMeta+f');
+    await page.locator('#commandInput').fill('large-read-value');
+    await page.locator('#commandInput').press('Enter');
+    await expect(page.locator('body')).toHaveAttribute('data-large-find-state', 'ready');
+    const job = (await snapshot(page)).largeFind.identity;
+    const response = page.waitForResponse(reply => reply.url().endsWith('/api/search/cancel') &&
+      reply.request().postDataJSON().jobId === job.jobId);
+    await page.locator('#commandInput').fill('no matching value');
+    await page.locator('#commandInput').press('Enter');
+    const cancelled = await response;
+    expect(cancelled.ok()).toBe(true);
+    let finished = false;
+    cancelled.finished().then(() => { finished = true; }).catch(() => {});
+    await expect.poll(() => finished).toBe(true);
+    expect((await cancelled.body()).length).toBeLessThanOrEqual(16 * 1024);
+    await expect(page.locator('body')).toHaveAttribute('data-large-find-state', 'ready');
+    await expect(page.locator('body')).toHaveAttribute('data-large-find-matches', '0');
+  } finally {
+    await tab(page, opened.documentId).locator('.file-tab-close').click();
+    await expect(tab(page, opened.documentId)).toHaveCount(0);
+    expect((await request.get(`/api/session?id=${opened.documentId}`)).status()).toBe(400);
+  }
+});
+
 test('large CSV search pages beyond 10000 and keeps its job on another editable tab', async ({ page, request }, info) => {
   const path = await fixture(info, 'search-large.csv', largeData());
   const smallPath = await fixture(info, 'search-small.csv', 'id,note\n1,small\n');

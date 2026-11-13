@@ -8425,3 +8425,44 @@ Its diagnostic records HTTP 200 with no browser response-end timestamp; isolated
 transport diagnosis continues without assuming a backend or browser cause.
 Earlier interrupted/failed harness trials remain in `.cache/alpha/`.
 Phase 2 remains active; this is a scoped navigation repair, not goal completion.
+
+## Cancel Acknowledgement and Resource Observer
+
+Follow-up isolates the pending metadata reply to the app's ignored search-cancel
+response body. An owned real server and headless browser reproduce HTTP 200 with
+`responseEnd: -1` after three seconds when its acknowledgement is ignored; the
+same operation reaches completion in 1.993 ms when the response is consumed.
+The isolated Node HTTP example does not reproduce it, so this is not generalized
+to every keepalive response or attributed to a specific browser implementation.
+An initial diagnostic sent status fields instead of exact query-identity fields
+and was rejected by the strict parser; its owned server and scratch were cleaned.
+
+Both background search retirement paths in `web/src/app.js` now consume their
+bounded acknowledgement without publishing obsolete results. The permanent
+real-transport UI regression removes request interception before the search:
+`search-cancel-ack-before` reproduces the unfinished response, while
+`search-cancel-ack-fixed` passes all **22/22** large-read cases. The original
+source and cancellation semantics are unchanged. App SHA-256:
+`ebed9819a53b128a27a58d4434a628c85ffc3feb0abf79825fefcc2ad783fee2`.
+
+The new opt-in `large-workflows-resources` project observes clean row/mapping
+cache sizes after every draw and trim, aggregates all completed browser metadata
+response sizes, rejects row-address arrays, and retains the continuous native
+server/renderer RSS sampler. It navigates 100 deterministic nonadjacent windows
+in each original/filter/sort view with independently checked row values, searches
+to the last match, edits another small tab, then verifies session/source/scratch
+cleanup. C1 reading-only cases retain the 512 MiB server budget; C10/X1/XS query
+cases retain 1 GiB server and 256 MiB renderer budgets. It does not use a visible
+browser, OS clipboard, routing during measurement, forced GC or a race binary.
+These are resource checks, not first-use timing or complete-result oracle runs.
+
+All **16/16** focused observer/sampling/desktop-policy Node checks pass. The
+observer retains unread/failed replies as failures, including aborted responses;
+its drain deadline prevents hanging rather than silently dropping evidence.
+`resource-observer-smoke-final` passes both C100 routes, each with 300 verified
+window jumps, clean cache at most 4096 rows/mappings, bounded metadata, unchanged
+source and empty owned scratch. The earlier harness discovery error, two manual
+diagnostic interruptions, navigation failures and cancel-drain failures remain
+recorded under their `resource-observer-*`/`resource-metadata-*` prefixes.
+No earlier failed observation is relabelled as passed. C1/C10/X1/XS resource
+coverage and complete LQP-07 acceptance remain pending at this checkpoint.

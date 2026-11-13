@@ -383,9 +383,14 @@ Continuous resource instrumentation subsequently reproduced an old native-scroll
 event overwriting a new large-row jump. The scrollbar now ignores its own
 programmatic echo; the deterministic before/after regression and all 35 related
 workbench/large-read cases pass after explicit cleanup of the new test's session.
-The C100 resource workflow completes 300 window jumps, but its metadata observer
-still awaits a cancel-response completion, so no LQP-07 credit is added yet.
+The C100 resource workflow initially completed 300 window jumps but its metadata
+observer awaited a cancel-response completion. A real-transport reproducer then
+identified ignored acknowledgement bodies in both background search retirement
+paths. Consuming them passes all 22 large-read regressions and both C100 resource
+smokes. The continuous cache/metadata/RSS observer has 16 passing focused Node
+checks; the required C1/C10/X1/XS matrix and full LQP-07 remain pending.
 See the [scroll echo repair](large-file-workflows-verification.md#delayed-native-scroll-echo-repair).
+and [resource observer checkpoint](large-file-workflows-verification.md#cancel-acknowledgement-and-resource-observer).
 
 Next: continue remaining total/logical temporary high-water and RSS/cache/transport
 gates, extending allocated-volume coverage only where needed.

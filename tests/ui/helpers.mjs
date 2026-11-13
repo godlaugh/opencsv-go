@@ -5,6 +5,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { resolve, join } from 'node:path';
 import { desktopTestPolicy, requireDesktopTests, windowWithinDisplay } from './desktop-policy.mjs';
+import { cacheObserverSource } from './query-resource-observer.mjs';
 
 export const alphaDir = resolve('.cache/alpha');
 export const binary = join(alphaDir, 'opencsv');
@@ -14,7 +15,7 @@ export async function waitForObservedApp(page) {
 }
 
 // The route can be reinstalled after a restart, then removed before file uploads.
-export async function observeApp(page) {
+export async function observeApp(page, { resources = false } = {}) {
   await page.route('**/src/app.js*', async (route) => {
     const response = await route.fetch();
     const body = await response.text();
@@ -40,11 +41,12 @@ globalThis.__alphaRead = (indices = [], includeSearchPage = false) => ({
   cacheRows: rows.size, mappingRows: rowSource.size,
   columns: columns.map(c => ({name:c.name,width:c.width,sourceIndex:c.sourceIndex})),
   records: indices.map(i => ({row:i, values:rows.get(i), source:rowSource.get(i)})),
-});\n` });
+});\n` + (resources ? cacheObserverSource : '') });
   });
 }
 
 export const test = base.extend({
+  observeResources: [false, { option: true }],
   serverLaunch: [{ executable: binary, args: ['serve'], addrFlag: '-addr', webFlag: '-web', env: {} }, { scope: 'worker' }],
   server: [async ({ serverLaunch }, use, workerInfo) => {
     if (workerInfo.project.name === 'performance' || workerInfo.project.name === 'large-read-perf') {
@@ -88,7 +90,7 @@ export const test = base.extend({
     finally { await stop(); }
   }, { scope: 'worker' }],
   baseURL: async ({ server }, use) => { await use(server.url); },
-  page: async ({ page }, use, info) => {
+  page: async ({ page, observeResources }, use, info) => {
     const policy = desktopTestPolicy();
     const checkWindow = async phase => {
       if (!policy.desktop || info.project.use.headless === true) return;
@@ -106,7 +108,7 @@ export const test = base.extend({
       if (message.type() === 'error' && !message.text().includes('400 (Bad Request)')) errors.push(message.text());
     });
     // Read-only observability in the test-served module, not a production API.
-    await observeApp(page);
+    await observeApp(page, { resources: observeResources });
     await use(page);
     await checkWindow('after');
     await info.attach('console-errors', { body: JSON.stringify(errors, null, 2), contentType: 'application/json' });
