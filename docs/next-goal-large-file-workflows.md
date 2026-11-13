@@ -104,6 +104,16 @@ accounting now verifies exact partial blocks rather than incorrectly requiring
 unselected sheets to upload. The original 324-case matrix has repeated checkpoint
 coverage, not complete LQP acceptance. See the [multi-sheet checkpoint](large-file-workflows-verification.md#multi-sheet-three-run-search-checkpoint).
 
+Clean `1868916` completes the two-route, one/three-key, three-run sort matrices
+for C100, C1 and X250: **36/108** first-use sort cases now have checkpoint
+coverage, with prepared windows and exact-identity reuse in all 36. C1 validates
+all 5,000,000 rows / 80,000,000 cells per trial, reaches its sorted first page
+within 15.304 s and repeats within 64.9 ms. Every C1 trial observes real spill;
+valid RSS sampling remains within the original interval/budgets. A separate
+145.163 ms sampling-gap failure during post-timing result verification is retained
+and repeated unchanged; it is not accepted as peak-memory evidence. No production
+or measurement configuration changes. See the [CSV/X250 sort checkpoint](large-file-workflows-verification.md#csv-and-x250-complete-sort-matrices).
+
 Next: other filter selectivities, remaining first matching pages, global sorts,
 all-fixture windows/reuse and resource/lifecycle proof.
 The power hold is resolved by measured sustained AC charging through all 18

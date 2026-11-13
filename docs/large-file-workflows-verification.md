@@ -28,7 +28,7 @@ real system clipboard and resource acceptance remain distinct requirements.
 | 1. Contracts, fixtures, feasibility | Functional closure | Carry frozen source/result oracles and runtime identities into formal acceptance |
 | 2. Unified fast opening | Functional closure | Complete remaining workflow/resource measurements and applicable legacy gates |
 | 3. Search/filter | Performance stabilization | Original-view search/1%-filter repetition complete; other selectivities and all-fixture first-page/window/reuse coverage remain |
-| 4. Global sort/composition | Performance stabilization | Functional composition closed; remaining 96/108 first-use sort cases and broader prepared-window/reuse coverage remain |
+| 4. Global sort/composition | Performance stabilization | Functional composition closed; C100/C1/X250 sort matrices cover 36/108 cases with windows/reuse; remaining 72 cases cover C10/X1/every-XM/XS |
 | 5. Reliability/regression | Performance stabilization | Natural cancellation/descriptor timing, precise storage high-water, five cycles/restart and applicable legacy acceptance remain |
 | 6. Formal acceptance/handoff | Not started | Every LQ/LQP gate, approved desktop interval, final trial guide and cleanup |
 
@@ -6084,4 +6084,120 @@ OPENCSV_TEST_MODE=background ALPHA_RUN=xm-search-filter-probe-v2 npx playwright 
 OPENCSV_TEST_MODE=background ALPHA_RUN=xm-three-run npx playwright test --project=large-workflows-perf --grep 'XM-(North|Central|South) (path|chooser) (search-(prefix|middle|tail|absent|many)|filter-one-percent) first use run [123]$' --max-failures=1
 OPENCSV_TEST_MODE=background ALPHA_RUN=xm-three-run-resume npx playwright test --project=large-workflows-perf --grep 'XM-(Central|South) (path|chooser) (search-(prefix|middle|tail|absent|many)|filter-one-percent) first use run [123]$' --grep-invert 'XM-Central path search-(prefix|middle) first use run [123]$' --max-failures=1
 node .cache/alpha/audit-xm-three-run.mjs
+```
+
+### CSV and X250 Complete Sort Matrices
+
+Clean `18689169323d64d77dcd7531d12294ed72b3e0bf` completes **36/36 valid**
+first-use sort trials across C100, C1 and X250: both ordinary opening routes,
+one-key and three-key sorts, three fresh sessions each. Unlike the earlier
+12-case sort slice, all 36 now include 200 prepared windows and actual identical
+sort replay. The product and harness are unchanged throughout these batches.
+The production PGO binary SHA-256 is
+`d10409cee402e727a442e714a4799660114e52cf1920b4086789f57c508d2e33`.
+
+- `c1-sort-probe`: 2/2 pass in 122.411 s, C1 path one-key and chooser three-key
+  run 1; both contribute to the final three-run groups.
+- `csv-x250-sort-repeats`: 18 pass, one invalid-sampling failure and 15 unrun
+  in 535.803 s. Already passed observations remain valid.
+- `csv-x250-sort-resume`: 16/16 pass in 414.049 s, repeating only the invalid
+  observation and completing the 15 unrun cases. No retry, skip, flaky case or
+  runner error occurs in either fully passing batch.
+
+The interrupted C1 chooser one-key run 2 completes sorting in 7572.2 ms, verifies
+all rows/cells and repeats in 65.0 ms, but its RSS gaps reach 120.503 and
+145.163 ms. These occur around 46.7-47.2 s into sampling, during the subsequent
+46.295 s complete-result oracle, not the first-use clock. One native sample
+itself spans 51.557 ms; the longest gap ends in a 0.011 ms sample. The cause is
+not established, and this observation cannot certify peak RSS. All three native
+sampler self-tests pass in 0.915 s. No sampler interval, priority, power setting,
+source, product code or threshold changes. The replacement run's maximum gap is
+38.304 ms; the following run's is 35.391 ms. The original runner error, timings,
+samples and completed oracle are retained under the original batch name.
+
+| Fixture / Open | Sort | First Use ms (three runs) | Reuse ms | 200-Window P95 ms |
+| --- | --- | --- | --- | --- |
+| C100 / path | sort-one-key | 919.6 / 903.6 / 904.2 | 48.6 / 49.3 / 64.1 | 0.965 / 1.057 / 0.825 |
+| C100 / path | sort-three-key | 1923.0 / 1923.1 / 1924.0 | 48.6 / 46.2 / 46.2 | 1.026 / 4.833 / 4.655 |
+| C100 / chooser | sort-one-key | 905.0 / 905.8 / 904.6 | 49.9 / 47.4 / 48.0 | 1.760 / 0.697 / 0.718 |
+| C100 / chooser | sort-three-key | 1921.6 / 1921.5 / 1921.9 | 48.1 / 49.8 / 48.7 | 0.837 / 1.077 / 0.896 |
+| C1 / path | sort-one-key | 7602.0 / 7388.4 / 7588.6 | 50.2 / 49.8 / 46.8 | 1.059 / 0.829 / 0.967 |
+| C1 / path | sort-three-key | 14887.0 / 14905.7 / 14887.1 | 48.3 / 49.1 / 49.3 | 1.191 / 1.036 / 1.143 |
+| C1 / chooser | sort-one-key | 7586.6 / 7584.6 / 7587.5 | 64.9 / 48.7 / 48.2 | 0.860 / 0.979 / 0.850 |
+| C1 / chooser | sort-three-key | 15303.3 / 15086.9 / 14888.5 | 48.6 / 47.7 / 48.6 | 1.085 / 1.152 / 0.949 |
+| X250 / path | sort-one-key | 9620.7 / 9622.4 / 9620.0 | 65.5 / 65.1 / 65.8 | 1.488 / 1.507 / 1.566 |
+| X250 / path | sort-three-key | 9623.2 / 9621.1 / 9620.4 | 65.5 / 65.4 / 65.7 | 1.539 / 1.496 / 1.685 |
+| X250 / chooser | sort-one-key | 9621.6 / 9604.5 / 9604.1 | 64.0 / 64.7 / 66.9 | 1.613 / 1.534 / 1.581 |
+| X250 / chooser | sort-three-key | 9621.5 / 9625.4 / 9623.0 | 66.3 / 65.2 / 63.4 | 1.638 / 1.679 / 1.680 |
+
+First-use timings retain the original 5/20/15 s limits and include UI submission,
+any source preparation, all projected keys, ordering and the first painted sorted
+page. Only semantic sort keys are imported before opening; no source/index or
+result is prebuilt. Each trial starts exactly one sort and later submits one
+actual replay, which must return the original verified mapping in `cached` phase.
+The replay remains under the original <200 ms gate. Every trial also verifies
+200 distinct 160-row prepared windows before its full-result scan, with the
+same source/value checks and <100 ms P95 gate. These are 7,200 verified windows,
+not a replacement for complete-order verification.
+
+Each C100 trial checks all 720,000 rows / 8,640,000 cells, each C1 trial all
+5,000,000 rows / 80,000,000 cells, and each X250 trial all 250,000 rows / 6,000,000
+cells, including exact EOF. Complete-value and coordinate digests agree across
+both routes and all three runs of each fixture/key combination. X250 order
+digests still match the frozen independent ZIP/XML oracle. C1 one-key/three-key
+coordinate digests are respectively
+`db2fc6d185de8a3de7c6dd71bd2ebef4b0ad0e384e2c902f2fa709575b2a9d7e` and
+`d8f0f2eb0d4fba520965283f8d3531e3fd704d68a8909f558abf88e7f9085dd1`;
+complete-value digests are
+`897ea117a36d4cf6454cb5fa8e2a91c5d0f35b4fe41b65f84d0979381447025d` and
+`e47b0520a7f1c2dfed58b185db7cbac22bb79307d4b0d56bbd565b5901c1b275`.
+CSV oracle state remains bounded to at most 84 groups, not an N-row array.
+Inspected C1/X250 screenshots show the expected three-key order, worksheet values,
+final counts and usable controls without overlap.
+
+The following maxima refer to the 36 valid observations; the invalid sampling
+run remains separately reported above:
+
+| Fixture | First Screen ms | First Use ms | Reuse ms | Window P95 ms | Server RSS Increase MiB | Page RSS Increase MiB | RSS Gap ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| C100 | 117.0 | 1924.0 | 64.1 | 4.833 | 220.406 | 27.781 | 37.764 |
+| C1 | 103.8 | 15303.3 | 64.9 | 1.191 | 333.547 | 43.250 | 38.304 |
+| X250 | 386.7 | 9625.4 | 66.9 | 1.685 | 121.391 | 48.156 | 36.235 |
+
+Maximum valid sample duration is 0.690 ms and final row cache is 160. Every C1
+trial observes real spill, with sampled spill peaks from 387,481,600 to
+520,519,680 bytes. Maximum sampled total logical scratch is 1,651,294,615 bytes,
+including chooser staging, indexes and sidecars; this is a lower bound, not
+exact LQP-08 high-water proof. Five valid C1 chooser trials and the invalid trial
+retain one 40,000,008-byte index at the earliest post-session-removal sample;
+every later owned-directory check and all three final scratch roots are empty
+or removed. All 114 recorded worker/server/renderer/sampler PIDs, including the
+invalid trial, are gone. This does not certify joined cleanup in under one second.
+
+Source hashes/times remain unchanged in all trials, and the companion small tab
+remains editable. Chooser transfers retain exact complete block lengths and
+sealed server totals: C100 112,857,510 bytes / 27 blocks; C1 1,090,774,595 bytes /
+261 blocks; X250 55,043,323 bytes / 14 blocks, each block <=4 MiB with no duplicate
+or legacy upload. Power snapshots remain on AC, charging/finishing charge from
+97% to 100%; settings are unchanged. Immediate free storage remains about 111 GiB.
+No product code, user previews, physical desktop input or clipboard changes.
+
+The merged audit verifies all 36 unique cases, their exact implementation/build/
+harness identity, the three-run groups, original thresholds and full-result
+digests. The three runners, raw records, screenshots and
+`csv-x250-sort-audit.{json,md}` remain under `.cache/alpha/`. Sort repetition now
+covers **36/108**, not 48/108: twelve of these cases also have older first-use
+history and are not double-counted. The 72 remaining cases cover C10, X1, all
+three XM sheets and XS. Original search/1%-filter history remains 324/324.
+Other filter selectivities, broader first-page/reuse coverage, precise resource/
+cancellation/five-cycle/restart proof, legacy performance and authorized desktop
+gates remain mandatory. Phase 2 stays active; no complete LQ/LQP gate is accepted.
+The existing search-reuse preview at port 55713 remains the current product;
+this evidence-only checkpoint does not launch another server.
+
+```sh
+OPENCSV_TEST_MODE=background ALPHA_RUN=c1-sort-probe npx playwright test --project=large-workflows-perf --grep 'C1 (path sort-one-key|chooser sort-three-key) first use run 1$' --max-failures=1
+OPENCSV_TEST_MODE=background ALPHA_RUN=csv-x250-sort-repeats npx playwright test --project=large-workflows-perf --grep '(C100|C1|X250) (path|chooser) sort-(one-key|three-key) first use run [123]$' --grep-invert 'C1 (path sort-one-key|chooser sort-three-key) first use run 1$' --max-failures=1
+OPENCSV_TEST_MODE=background ALPHA_RUN=csv-x250-sort-resume npx playwright test --project=large-workflows-perf --grep 'C1 chooser sort-(one-key|three-key) first use run [23]$|X250 (path|chooser) sort-(one-key|three-key) first use run [123]$' --max-failures=1
+node .cache/alpha/audit-csv-x250-sorts.mjs
 ```
