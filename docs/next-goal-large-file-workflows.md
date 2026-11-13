@@ -319,8 +319,17 @@ related legacy UI cases and 15 Node checks pass. Other routes/fixtures, total
 high-water bounds and importer-created legacy cache ownership are not certified.
 See the [five-cycle checkpoint](large-file-workflows-verification.md#working-copy-reclamation-and-five-cycle-workflows).
 
-Next: cover remaining non-native/allocated owned-storage and lifecycle paths,
-including the unmeasured ordinary XLSX importer working-directory ownership.
+The ordinary XLSX importer ownership audit is now complete for the reproduced
+paths: a private single-file cache has explicit admission/refresh/save ownership,
+and cancellation/failure/close release it without deleting user or borrowed files.
+Five new tests cover 14 subcases, full Go regression passes 649 top-level/1216
+subtests, focused race passes 24 top-level/19 subtests, and 12 related headless
+browser cases pass. This is a correctness/resource-lifetime repair, not a new
+large-file latency or total-storage certification. See the
+[ordinary importer checkpoint](large-file-workflows-verification.md#ordinary-xlsx-working-file-ownership).
+
+Next: cover remaining non-native/allocated owned-storage and large-file lifecycle
+paths; do not repeat the now-passing ordinary importer repair as performance work.
 Choose a different bounded,
 measured approach to the failed X250 50% margin; the two rejected batching trials
 are not a demonstrated repair. Do not

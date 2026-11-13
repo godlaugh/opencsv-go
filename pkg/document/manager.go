@@ -167,13 +167,13 @@ func (manager *Manager) OpenPath(path string, kind SourceKind, displayName strin
 	return manager.OpenPathContext(context.Background(), path, kind, displayName, options)
 }
 
-func openDocumentForPath(path string, options csvcore.OpenOptions) (csvcore.Document, string, error) {
+func openDocumentForPath(path string, options csvcore.OpenOptions) (document csvcore.Document, workingPath string, owned bool, err error) {
 	if isXLSXPath(path) {
 		document, workingPath, err := openXLSXDocument(path, options)
-		return document, workingPath, err
+		return document, workingPath, err == nil, err
 	}
-	document, err := csvcore.OpenDocument(path, options)
-	return document, path, err
+	document, err = csvcore.OpenDocument(path, options)
+	return document, path, false, err
 }
 
 func openXLSXDocument(path string, options csvcore.OpenOptions) (csvcore.Document, string, error) {
@@ -185,12 +185,13 @@ func openXLSXDocument(path string, options csvcore.OpenOptions) (csvcore.Documen
 	if err != nil {
 		return csvcore.Document{}, "", err
 	}
-	workingPath, err := writeImportedXLSXWorkingCopy(path, records)
+	workingPath, err := writeImportedXLSXWorkingCopy(records)
 	if err != nil {
 		return csvcore.Document{}, "", err
 	}
 	document, err := csvcore.OpenDocument(workingPath, options)
 	if err != nil {
+		_ = os.Remove(workingPath)
 		return csvcore.Document{}, "", err
 	}
 	info, err := os.Stat(path)
@@ -225,21 +226,20 @@ func workbookInfo(sheets []xlsx.WorksheetInfo, selected xlsx.WorksheetInfo) *csv
 	return info
 }
 
-func writeImportedXLSXWorkingCopy(sourcePath string, records [][]string) (_ string, err error) {
-	dir, err := os.MkdirTemp("", "opencsv-xlsx-*")
+func writeImportedXLSXWorkingCopy(records [][]string) (_ string, err error) {
+	temp, err := os.CreateTemp("", "opencsv-xlsx-*.csv")
 	if err != nil {
 		return "", err
 	}
+	workingPath := temp.Name()
 	defer func() {
 		if err != nil {
-			_ = os.RemoveAll(dir)
+			_ = os.Remove(workingPath)
 		}
 	}()
-	stem := strings.TrimSuffix(filepath.Base(sourcePath), filepath.Ext(sourcePath))
-	if stem == "" {
-		stem = "workbook"
+	if err := temp.Close(); err != nil {
+		return "", err
 	}
-	workingPath := filepath.Join(dir, stem+".csv")
 	metadata := csvcore.FileMetadata{
 		Path:       workingPath,
 		Encoding:   csvcore.EncodingInfo{Name: csvcore.EncodingUTF8, Confidence: 1},
@@ -270,6 +270,10 @@ func writeImportedXLSXWorkingCopy(sourcePath string, records [][]string) (_ stri
 
 // Add admits legacy documents only; nil means closed or requiring bounded open.
 func (manager *Manager) Add(doc csvcore.Document, kind SourceKind, displayName string, originalPath string, workingPath string) *Session {
+	return manager.add(doc, kind, displayName, originalPath, workingPath, false)
+}
+
+func (manager *Manager) add(doc csvcore.Document, kind SourceKind, displayName string, originalPath string, workingPath string, ownsWorkingPath bool) *Session {
 	manager.mu.Lock()
 	defer manager.mu.Unlock()
 	if manager.closed {
@@ -291,6 +295,9 @@ func (manager *Manager) Add(doc csvcore.Document, kind SourceKind, displayName s
 		WorkingPath:  workingPath,
 		Document:     doc,
 		Edits:        make(map[Cell]string),
+	}
+	if ownsWorkingPath {
+		session.ownedWorkingPath = workingPath
 	}
 	session.recordKnownFileState()
 	manager.sessions[id] = session
@@ -1894,7 +1901,7 @@ func (manager *Manager) SaveWithOptions(id string, path string, createBackup boo
 	delimiterName := session.Document.Metadata.Dialect.DelimiterName
 	hasHeader := session.Document.Metadata.Dialect.HasHeader
 	headerColumns := session.Document.Metadata.Dialect.HeaderColumns
-	refreshed, refreshedWorkingPath, openErr := openDocumentForPath(outputPath, csvcore.OpenOptions{
+	refreshed, refreshedWorkingPath, ownsWorkingPath, openErr := openDocumentForPath(outputPath, csvcore.OpenOptions{
 		PreviewRows:        max(1, len(session.Document.Preview)),
 		IndexRows:          max(1, len(session.Document.Preview)),
 		Delimiter:          &delimiter,
@@ -1909,6 +1916,12 @@ func (manager *Manager) SaveWithOptions(id string, path string, createBackup boo
 		SheetIndex:         selectedWorkbookSheetIndex(session.Document.Metadata),
 		NumberFormatRegion: selectedWorkbookNumberFormatRegion(session.Document.Metadata),
 	})
+	admitted := false
+	defer func() {
+		if ownsWorkingPath && !admitted {
+			_ = os.Remove(refreshedWorkingPath)
+		}
+	}()
 	manager.mu.Lock()
 	defer manager.mu.Unlock()
 	current, ok := manager.sessions[id]
@@ -1931,6 +1944,10 @@ func (manager *Manager) SaveWithOptions(id string, path string, createBackup boo
 			refreshed.RowIndex.Rows = len(records)
 			current.Document = refreshed
 			current.WorkingPath = refreshedWorkingPath
+			if ownsWorkingPath {
+				current.ownedWorkingPath = refreshedWorkingPath
+			}
+			admitted = true
 			current.OriginalPath = outputPath
 			current.SourceKind = SourceFile
 			current.DisplayName = filepath.Base(outputPath)
@@ -3425,14 +3442,14 @@ func (manager *Manager) refreshContext(ctx context.Context, id string, discardDi
 	if region != nil {
 		options.NumberFormatRegion = *region
 	}
-	refreshed, refreshedWorkingPath, err := openDocumentForPath(path, options)
+	refreshed, refreshedWorkingPath, ownsWorkingPath, err := openDocumentForPath(path, options)
 	if err != nil {
 		return nil, err
 	}
 	admitted := false
 	defer func() {
-		if !admitted && isXLSXPath(path) {
-			_ = os.RemoveAll(filepath.Dir(refreshedWorkingPath))
+		if ownsWorkingPath && !admitted {
+			_ = os.Remove(refreshedWorkingPath)
 		}
 	}()
 
@@ -3454,6 +3471,9 @@ func (manager *Manager) refreshContext(ctx context.Context, id string, discardDi
 	}
 	admitted = true
 	current.WorkingPath = refreshedWorkingPath
+	if ownsWorkingPath {
+		current.ownedWorkingPath = refreshedWorkingPath
+	}
 	current.Document = refreshed
 	current.Edits = make(map[Cell]string)
 	current.EditBaseRecords = nil
@@ -3736,8 +3756,8 @@ func (manager *Manager) Close(id string, force bool) (*Session, error) {
 	return cloneSession(session), nil
 }
 
-// Only paths handed over by materialization/history are owned. A filename or a
-// difference from OriginalPath is not sufficient evidence of ownership.
+// Only paths handed over by import/materialization/history are owned. A filename
+// or a difference from OriginalPath is not sufficient evidence of ownership.
 func (session *Session) releaseWorkingCopy(keepPath string) error {
 	path := session.ownedWorkingPath
 	if path != "" && !sameFilePath(path, keepPath) && !sameFilePath(path, session.OriginalPath) {

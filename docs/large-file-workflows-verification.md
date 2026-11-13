@@ -7847,3 +7847,62 @@ non-native/allocated high-water bounds, X250 first-use latency, C10 chooser samp
 and other recorded non-display gaps remain open. Real 60 Hz/clipboard and final
 trial/report delivery are still phase-3 work. This checkpoint is not full LQ-10,
 LQP-08 or goal completion.
+
+### Ordinary XLSX Working-File Ownership
+
+The follow-up importer audit reproduces eight failing subcases on `39a472f`:
+ordinary XLSX close, refresh, edit/undo, Save As, worksheet close/reopen, cancelled
+admission, manager shutdown before admission and invalid CSV-open options. Each
+can leave an `opencsv-xlsx-*` directory containing its imported CSV. The failing
+baseline is retained in `.cache/alpha/imported-storage-baseline.jsonl`; no prior
+large-file query measurement is relabelled by this discovery.
+
+The ordinary importer now creates one private `0600` regular working file instead
+of an otherwise unnecessary directory. The open helper explicitly returns whether
+it created that file. Admission records ownership under the same manager lock
+that admits the session; public `Manager.Add` continues to borrow caller paths.
+Open failure, cancellation and refused admission remove only the newly created
+file. Refresh and Save As hand ownership over with the document and release the
+previous owned copy. A failed handover removes the unadmitted new copy, and close
+uses the existing non-recursive owned-file release. Explicitly saving to a working
+path promotes it to a user file, preserving it on later close. There is no
+filename-based historical cleanup or recursive deletion of an importer directory.
+
+Five new Go tests (14 subcases) check five repetitions of refresh, regional-format
+reopen, edit/undo, Save As and alternating worksheets; ordinary close; private
+permissions; cancellation and manager-close admission failures; invalid parse
+options; and failed refresh cleanup with the previous owner retained. Saved CSV,
+both saved workbook sheets, original workbook bytes, caller-borrowed paths with
+temporary-looking names and unrelated files survive. Explicit save targets in
+the same temporary root remain present after close. Normal lifecycle endings
+leave no imported cache, and replacement/cancelled operations do not accumulate
+copies. Existing materialized-working-file tests remain green.
+
+Verification on Go 1.24.5 / darwin-arm64, base `39a472f` plus this checkpoint:
+
+- Full unchanged-PGO Go regression: **17 packages, 649 top-level tests, 1216
+  subtests**, no failures or skips; `imported-storage-full.jsonl` and `.stderr`.
+- Focused ownership/XLSX/save/history/small-tab concurrency race run: **24
+  top-level tests, 19 subtests**, no failures or skips; `imported-storage-race.*`.
+- **12/12 headless browser cases**, no skips/flakes, using `workbook-semantics`
+  and `formula-cache` with `--grep small`. This includes ten XLSX cases and two
+  CSV regressions: path/chooser, both date epochs, regional-format reopening,
+  full small-result predicates/order, missing formulas and worksheet switching.
+  Evidence: `imported-storage-ui-ui-results*`; browser permissions are empty.
+  Copy formatting uses the existing in-page clipboard stub, not the OS clipboard.
+- `go vet ./pkg/document ./pkg/appserver` and `git diff --check` pass. Inspected
+  1440-pixel light and 390-pixel dark formula-result screenshots show populated
+  cells and the expected workbook notice. No frontend source was changed.
+
+All paths above are under `.cache/alpha/`. `imported-storage-audit.json` records
+source/harness/PGO hashes, build information, the production diff and test counts.
+The tested binary SHA-256 is
+`259e65eb50a64b889ce6063776cc53aa8ee8aeb285911be21ddd2b2f90dc6939`.
+The observed test server PID 69646 exits; the pre-existing preview PID 85513 is
+not treated as a test leak or stopped. The browser fixture awaits its own server
+shutdown. No visible browser, desktop input or system clipboard is used.
+
+This fixes ordinary importer ownership, not whole LQ-10/LQP-08. It does not change
+large-file streaming/query logic, dependencies, runtime, PGO or thresholds, and
+does not establish total temporary high-water/RSS/latency or real-display gates.
+Phase 2 and all previously recorded remaining large-file matrix gaps stay open.

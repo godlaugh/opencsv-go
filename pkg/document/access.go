@@ -49,17 +49,23 @@ func (manager *Manager) OpenPathContext(ctx context.Context, path string, kind S
 	if !isXLSXPath(path) && info.Size() > LargeFileThreshold {
 		return manager.openLargePathContext(ctx, path, kind, displayName, options)
 	}
-	doc, workingPath, err := openDocumentForPath(path, options)
+	doc, workingPath, ownsWorkingPath, err := openDocumentForPath(path, options)
 	if err != nil {
 		return nil, err
 	}
+	admitted := false
+	defer func() {
+		if ownsWorkingPath && !admitted {
+			_ = os.Remove(workingPath)
+		}
+	}()
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	if displayName == "" {
 		displayName = path
 	}
-	session := manager.Add(doc, kind, displayName, path, workingPath)
+	session := manager.add(doc, kind, displayName, path, workingPath, ownsWorkingPath)
 	if session == nil {
 		manager.mu.Lock()
 		closed := manager.closed
@@ -69,6 +75,7 @@ func (manager *Manager) OpenPathContext(ctx context.Context, path string, kind S
 		}
 		return nil, ErrLargeReadOnly
 	}
+	admitted = true
 	return session, nil
 }
 
