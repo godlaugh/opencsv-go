@@ -9408,3 +9408,93 @@ stays **144/162** and sort coverage **103/108**. Existing X250/X1 sampling/laten
 and C10 chooser-sort failures, frozen/legacy checks and freshly authorized
 desktop gates remain open. Phase 2 and the goal remain active; do not repeat these
 completed slices unchanged or mark the final report/experience guide delivered.
+
+## Chooser Lifecycle Storage Matrix
+
+Clean **`2e97441`** passes five further bounded-volume cases: C1 chooser, X1
+chooser and all three XM sheet choosers. Each runs five complete query lifecycles
+in one server plus a sixth in a fresh restarted server, without retries/skips.
+No product, dependency, query, threshold or tracked harness changes are made.
+The runs use Go 1.24.5/default PGO/CGO/GOGC 400, headless Chromium and no desktop
+input/system clipboard, one workload at a time; independent audits run afterward.
+
+| Chooser fixture | Logical/allocated upper bound, bytes | Frozen budget, bytes | Runner seconds, not latency acceptance |
+| --- | ---: | ---: | ---: |
+| C1 | 4342185984 | 4346065609 | 94.638 |
+| X1 | 2607448064 | 2609594641 | 336.388 |
+| XM North | 1837858816 | 1839974020 | 188.460 |
+| XM Central | 1837858816 | 1839974020 | 196.401 |
+| XM South | 1837858816 | 1839974020 | 196.598 |
+
+X1 uses the manifest's 511950939 decoded-plus-relevant-shared-string bytes;
+each XM sheet uses 255410732 bytes. The budget is not widened to the entire
+multi-sheet workbook. Central/South exercise actual worksheet selection and
+verify all selected-sheet values, including sheet-specific shared strings and
+text. Every cycle verifies the entire 1% filtered result, three-key sort and
+replacement filter, source coordinates, exact EOF, tail search, clear-to-source,
+stale closed identity rejection and small-companion editing/undo. New checks total
+**28800000 result cells** and **120 closed native engines**. Original source
+hashes/mtime remain unchanged. Cycle-6 screenshots for all five cases are inspected:
+the selected last result, full value in the inspector, final count and XM sheet
+selector agree with the corresponding oracle.
+
+Every case restores volume use to **262144 bytes**, identical to its initial
+reading. The companion plus its explicitly counted metadata remains between
+large-file cycles; after final close/restart, owned directories and source/scratch
+handles are empty. All five owned volumes detach and their images/roots are
+removed. These statements use joined cleanup and volume observations, not a
+sample taken while cleanup is still running.
+
+| Chooser fixture | Sampled logical maximum, bytes | Sampled allocated maximum, bytes | Samples / maximum gap ms |
+| --- | ---: | ---: | ---: |
+| C1 | 1132721878 | 1132658688 | 336 / 614.570 |
+| X1 | 965728008 | 922681344 | 1265 / 762.403 |
+| XM North | 825076404 | 825753600 | 706 / 522.501 |
+| XM Central | 825133783 | 821854208 | 736 / 689.488 |
+| XM South | 825133783 | 823296000 | 736 / 927.867 |
+
+These coarse sampled maxima remain lower bounds. They do not certify precise
+peaks or continuous RSS. The enforced upper bounds instead use verified finite
+ExFAT capacity, known absent sparse/compression/sharing capabilities, unchanged
+device/UUID and actual application scratch containment on that volume. No product
+file-size cap or new quota is introduced.
+
+Each independent per-case audit validates complete output digests, build/harness
+identity, selected-sheet budget, resource counters, volume restoration and
+cleanup, and rejects thirteen corrupted-evidence controls. All **40** newly
+recorded PIDs exit; all five unique browser profiles are absent with no matching
+process. X1/North/Central have live start/restarted process-tree snapshots.
+C1/South end-tree attempts occur after the workers exit and fail; their audits
+use the successful start snapshots, both reported service PIDs and unique profile
+checks, without claiming successful live end-tree observations.
+
+The cross-case audit combines these five cases with the previous XS/C10 cases.
+It confirms that `bb1ff4f` to `2e97441` changed only the two documentation files,
+then rechecks raw report hashes, exact case labels, selected worksheets, unique
+volume UUIDs/roots, budgets, all recorded exited PIDs and absent owned paths.
+The three XM sheets have distinct complete digests in all three query phases.
+Four matrix controls reject a missing case, duplicated volume, wrong sheet and
+relabelled sheet output. The **seven enumerated chooser cases** now cover
+**42 cycles / 173880000 cells / 156 native engines**, with all **56** recorded
+PIDs exited. This is the chooser half of the existing fourteen-route lifecycle
+storage matrix, not a new seven-case definition of the goal.
+
+Run form:
+`OPENCSV_TEST_MODE=background OPENCSV_STORAGE_FILESYSTEM=exfat ALPHA_RUN=PREFIX GOGC=400 node tests/large-workflows/run-storage-envelope.mjs LABEL chooser lifecycle`.
+Labels are `C1`, `X1`, `XM-North`, `XM-Central`, `XM-South`; respective prefixes
+are `logical-lifecycle-{c1,x1,xm-north,xm-central,xm-south}-chooser-2e97441`.
+Raw reports, envelope records, screenshots, process/profile observations and
+`*-audit.json` are in `.cache/alpha/` under those prefixes. Reproduce each audit
+with `node .cache/alpha/audit-storage-lifecycle.mjs PREFIX 2e97441d043a78fe345e34af448eac30e29cd111`.
+The cross-check is `node .cache/alpha/audit-chooser-storage-matrix.mjs`, producing
+`.cache/alpha/chooser-storage-matrix-2e97441.json` with report/audit hashes and
+the case-specific source-result digests.
+
+Remaining storage work includes the seven direct-path lifecycle envelopes and
+applicable cancellation/recovery/full-source paths. Existing functional lifecycle
+evidence on those routes remains valid within its earlier scope, but its sampled
+disk maxima are not silently upgraded to total bounds. Ordinary-host timing/RSS
+failures, additional-filter **144/162**, sort **103/108**, applicable legacy/frozen
+checks and newly authorized desktop gates are unchanged. Do not rerun the seven
+completed chooser slices without a relevant change. Phase 2 and the full goal
+remain active; complete LQP-08 and final handoff are not claimed.

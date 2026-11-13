@@ -534,6 +534,16 @@ Both independent audits and thirteen negative controls per case pass. See the
 This is not ordinary-host timing/RSS, full-source sorting or complete LQP-08;
 remaining relevant fixture/recovery storage work and failed natural timing groups
 stay open. Do not repeat these completed storage slices without a relevant change.
+Clean `2e97441` adds the C1/X1 and all three XM chooser lifecycle envelopes,
+checking another 28.8 million cells and reclaiming all five owned volumes.
+Independent per-case audits and a four-control cross-case audit pass. The seven
+enumerated chooser routes now have 42 cycles / 173.88 million checked cells /
+156 closed native engines, with product and harness unchanged between candidates.
+See the [chooser storage matrix](large-file-workflows-verification.md#chooser-lifecycle-storage-matrix).
+The seven direct-path lifecycle envelopes and applicable cancellation/recovery/
+full-source storage paths remain; existing ordinary-host timing failures and
+phase exits are unchanged. Continue those missing scopes without repeating the
+completed chooser matrix or promoting it to full LQP-08 acceptance.
 Do not repeat the now-passing ordinary importer repair
 or completed filtered-view lifecycle groups as performance work; their storage
 samples are lower bounds and do not certify standalone full-source sort peaks.
