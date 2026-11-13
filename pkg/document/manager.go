@@ -90,6 +90,7 @@ type Session struct {
 	LargeRead                *LargeReadStatus  `json:"largeRead,omitempty"`
 	LargeView                *LargeViewStatus  `json:"largeView,omitempty"`
 	large                    *largeReadSession
+	ownedWorkingPath         string
 	LastKnownPath            string `json:"-"`
 	LastKnownSizeBytes       int64  `json:"-"`
 	LastKnownModTimeUnixNano int64  `json:"-"`
@@ -1912,6 +1913,15 @@ func (manager *Manager) SaveWithOptions(id string, path string, createBackup boo
 	defer manager.mu.Unlock()
 	current, ok := manager.sessions[id]
 	if ok {
+		// Saving to a former working copy promotes it to a user-owned file.
+		if current.ownedWorkingPath != "" && sameFilePath(current.ownedWorkingPath, outputPath) {
+			current.ownedWorkingPath = ""
+		}
+		if openErr == nil {
+			if err := current.releaseWorkingCopy(refreshedWorkingPath); err != nil {
+				return result, err
+			}
+		}
 		current.Edits = make(map[Cell]string)
 		current.EditBaseRecords = nil
 		current.Dirty = false
@@ -3439,6 +3449,9 @@ func (manager *Manager) refreshContext(ctx context.Context, id string, discardDi
 		!reflect.DeepEqual(current.Document.Metadata, session.Document.Metadata)) {
 		return nil, errors.New("document changed while reopening workbook")
 	}
+	if err := current.releaseWorkingCopy(refreshedWorkingPath); err != nil {
+		return nil, err
+	}
 	admitted = true
 	current.WorkingPath = refreshedWorkingPath
 	current.Document = refreshed
@@ -3610,6 +3623,12 @@ func (manager *Manager) materializeRecords(id string, records [][]string, metada
 		return nil, err
 	}
 	tempPath := temp.Name()
+	committed := false
+	defer func() {
+		if !committed {
+			_ = os.Remove(tempPath)
+		}
+	}()
 	if err := temp.Close(); err != nil {
 		_ = os.Remove(tempPath)
 		return nil, err
@@ -3624,7 +3643,9 @@ func (manager *Manager) materializeRecords(id string, records [][]string, metada
 	if err != nil {
 		return nil, err
 	}
-	return manager.setMaterializedDocument(id, tempPath, refreshed, dirty)
+	updated, err := manager.setMaterializedDocument(id, tempPath, refreshed, dirty)
+	committed = err == nil
+	return updated, err
 }
 
 func openMaterializedDocument(path string, metadata csvcore.FileMetadata, previewRows int) (csvcore.Document, error) {
@@ -3662,7 +3683,11 @@ func (manager *Manager) setMaterializedDocument(id string, workingPath string, d
 	if !ok {
 		return nil, errors.New("document not found")
 	}
+	if err := session.releaseWorkingCopy(workingPath); err != nil {
+		return nil, err
+	}
 	session.WorkingPath = workingPath
+	session.ownedWorkingPath = workingPath
 	session.Document = document
 	session.Edits = make(map[Cell]string)
 	session.EditBaseRecords = nil
@@ -3702,10 +3727,26 @@ func (manager *Manager) Close(id string, force bool) (*Session, error) {
 	if session.Dirty && !force {
 		return nil, errors.New("document has unsaved changes")
 	}
+	if err := session.releaseWorkingCopy(""); err != nil {
+		return nil, err
+	}
 	delete(manager.sessions, id)
 	removeHistorySnapshots(session.UndoStack)
 	removeHistorySnapshots(session.RedoStack)
 	return cloneSession(session), nil
+}
+
+// Only paths handed over by materialization/history are owned. A filename or a
+// difference from OriginalPath is not sufficient evidence of ownership.
+func (session *Session) releaseWorkingCopy(keepPath string) error {
+	path := session.ownedWorkingPath
+	if path != "" && !sameFilePath(path, keepPath) && !sameFilePath(path, session.OriginalPath) {
+		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
+	session.ownedWorkingPath = ""
+	return nil
 }
 
 func (manager *Manager) ensureWritable(id string) error {

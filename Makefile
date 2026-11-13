@@ -2,7 +2,7 @@
 
 GO_BUILD_CACHE ?= $(CURDIR)/.cache/go-build
 
-.PHONY: test-pgo test-native-storage-diagnostics
+.PHONY: test-pgo test-native-storage-diagnostics test-large-workflows-cycles
 
 fmt:
 	gofmt -w cmd pkg
@@ -50,6 +50,9 @@ test-native-storage-diagnostics:
 	GOCACHE=$(GO_BUILD_CACHE) go test -p 1 -pgo=$(CURDIR)/cmd/opencsv/default.pgo ./pkg/queryview ./pkg/document ./pkg/appserver -run 'NativeStorage|MemoryDiagnostics' -count=1
 	node --test tests/large-workflows/native-storage-metrics.test.mjs
 	npx playwright test --project=native-storage-diagnostics
+
+test-large-workflows-cycles:
+	npx playwright test --project=large-workflows-lifecycle $(WORKFLOW_CYCLE_ARGS)
 
 test-large-workflows-ui:
 	npx playwright test --project=large-filter --project=large-sort --project=large-read --project=long-display --project=workflows --project=saved-views --project=sort-modes --project=search-scope --project=encoded-csv --project=quoted-csv

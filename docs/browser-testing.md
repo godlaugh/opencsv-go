@@ -284,3 +284,29 @@ result verification. Timings are not LQP acceptance, and
 there is no RSS sampler or 60 Hz measurement. Clipboard data stays inside the
 test page; no OS clipboard permission or visible browser is used. Existing
 legacy system-clipboard and real-display gates remain pending until authorized.
+
+## Repeated Query Lifecycles
+
+`OPENCSV_TEST_MODE=background ALPHA_RUN=workflow-cycles make test-large-workflows-cycles`
+runs five complete query lifecycles in the same server, then restarts it and
+executes the same workflow once more. Select a bounded slice with
+`WORKFLOW_CYCLE_ARGS="--grep 'X1 Data chooser:'"`. Cases cover C1, C10, X1 and
+each XM sheet through ordinary paths and browser selection, using the existing
+frozen fixtures and independent composition oracle; missing fixtures fail.
+
+Every cycle verifies all values/source coordinates/EOF for the 1% filter,
+three-key sort and replacement condition, navigates to the last sorted match,
+clears the view and closes the large tab. Source hashes remain unchanged. Actual
+`lsof` observations and directory inventories must show no owned large-file
+handles or caches after close. The one explicitly identified, still-open editable
+companion working copy is measured separately, stays bounded through edit/undo,
+and must disappear when that tab closes. Restart requires a different server PID,
+empty owned storage, zero native counters and a fresh complete workflow.
+
+This project explicitly enables native storage diagnostics, records per-cycle
+closed native-engine counters and samples every regular file under its private
+TMPDIR. Native logical bounds cover only that component; filesystem sample peaks
+are lower bounds. Neither is a total/allocated high-water proof, and the run is
+not latency, RSS, 60 Hz or system-clipboard acceptance. Reports and tail screenshots
+are retained under `.cache/alpha/<ALPHA_RUN>-ui-results*`. The default remains
+headless with no clipboard permissions; existing previews are not reused.

@@ -7763,3 +7763,87 @@ are unchanged from the previous 326-test/29-race checkpoint. No source values,
 query semantics, performance thresholds or default profiling settings change.
 This repairs the demonstrated reveal regression only; phase 2 and the remaining
 latency, total-storage, full lifecycle and authorized desktop gates stay open.
+
+### Working-Copy Reclamation and Five-Cycle Workflows
+
+The new `large-workflows-lifecycle` project keeps one editable companion tab and
+executes five ordinary open/filter/three-key-sort/tail-search/condition-replacement/
+clear/close cycles in the **same server process**. A server restart must have a
+different PID, zero native counters and empty owned storage, then complete the
+same workflow a sixth time. Each result is independently checked in bounded
+pages for every value, source coordinate and explicit EOF. Actual `lsof` entries
+include open/unlinked owned files; directory emptiness alone is not accepted.
+
+The first pilot has an incorrect saved-sort button selector: the name belongs
+to the adjacent label, not the button. After read-only status inspection confirms
+the filter is complete, that pilot is deliberately interrupted and its owned
+processes/root are confirmed gone. The selector is corrected and a 30-second
+action timeout added. This is a harness failure, not a product performance result.
+
+The next pilot exposes a real legacy resource defect: editing and undoing the
+small companion creates `opencsv-work-*.csv` copies which accumulate and survive
+tab/server close. Its finally-cleanup assertion masks the earlier test exception;
+the harness now preserves the original error as well as cleanup failures and
+waits for the undo response's visible values. A direct Go regression independently
+fails on the second edit/undo cycle with two surviving copies. Raw failures remain
+in `workflow-lifecycle-pilot*-ui-results*` and `working-storage-baseline.jsonl`.
+
+Sessions now explicitly own materialization/history working files. Replacing a
+working copy, refresh, successful save to another path and close release that
+owned file. Failed admission removes its unadmitted copy. Saving directly to a
+working-copy path promotes it to user-owned storage and preserves it thereafter.
+Original files and caller-supplied paths are never inferred to be disposable from
+their names or their difference from `OriginalPath`. Cleanup uses non-recursive
+file removal, surfaces errors and retains the owner on a failed explicit close.
+Tests cover all five lifecycle endings, repeated undo, failed admission, dirty
+close refusal, a nonempty replacement directory and source/saved-file survival.
+This ownership marker does not claim to cover importer-created XLSX directories
+or all other legacy staging paths; their ownership remains a separate audit item.
+
+Both final production-binary headless cases pass on `88324d2` plus this checkpoint:
+
+| Route | Same-Process Cycles | After Restart | Complete Result Cells Checked | Native Engines Closed |
+| --- | ---: | ---: | ---: | ---: |
+| C1 ordinary path | 5 | 1 | 14,400,000 | 24 |
+| X1 browser chooser | 5 | 1 | 5,760,000 | 24 |
+
+Each cycle retains only the explicitly identified active companion's 16-byte
+working copy (4096 allocated bytes) after the large tab closes. Editing/undoing
+the companion replaces rather than accumulates copies. Closing all tabs leaves
+zero owned files and descriptors. Query identities from closed tabs are rejected,
+all source hashes and mtimes remain unchanged, and the six per-phase output
+digests agree for each case. All native captures are complete/error-free.
+The four server PIDs (33968/35562/35967/43058) exit and both scratch roots are absent.
+Four inspected fifth/sixth-cycle screenshots show populated grids and visible
+last-result selections. No desktop input or system clipboard is used.
+
+Maximum **sampled lower bounds**, not accepted total high-water measurements:
+C1 logical 41,873,223 / allocated 42,389,504 bytes; X1 chooser logical 965,357,782 /
+allocated 973,590,528 bytes. Native profiling is explicitly enabled, so these runs
+are not first-use latency/RSS/display acceptance. The sorted result here is the
+complete filtered view; standalone full-source sorts retain their separate gates.
+Binary SHA-256: `8fcdfb5ddaabd7542bb8e505c16c005b9e2a626662bcda814cc7b30194aa8f11`.
+
+Go 1.24.5 with the unchanged PGO passes all **17 packages / 644 top-level tests /
+1202 subtests**, with no failures or skips. Focused ownership/edit/history/save/
+small-tab concurrency race coverage passes **25 top-level / five subtests**.
+Seven background legacy UI cases pass (save/reopen/backup/Save As, SQL editing,
+fix/undo, dirty close and draft/restart recovery); the system-clipboard case is
+not selected or counted. All 15 relevant Node descriptor/native-metric/scratch/
+oracle/desktop-policy tests, `go vet` and `git diff --check` pass.
+
+Evidence: `.cache/alpha/workflow-lifecycle-fixed-{c1,x1}-ui-results*`,
+`workflow-lifecycle-audit.json`, `working-storage-{full,race}.jsonl`,
+`working-storage-legacy-ui-ui-results*` and `workflow-lifecycle-node.tap`.
+The audit reconciles all cycle counters/digests, executable/harness/web hashes,
+owned handles, source hashes and exited PIDs. The one 16-byte test-owned leaked
+file from the failed pilot was recorded in `working-storage-leak-evidence.json`
+and then removed with its empty directory; no user file or unrelated cache was
+deleted. The preliminary dictionary-read check reconfirms 2219/1229 backing reads;
+no cache/page/parser/PGO/runtime/threshold tuning is retained.
+
+Phase 2 remains active. C1 chooser, X1 path, C10, XM/XS lifecycle/resource coverage,
+non-native/allocated high-water bounds, X250 first-use latency, C10 chooser sampling
+and other recorded non-display gaps remain open. Real 60 Hz/clipboard and final
+trial/report delivery are still phase-3 work. This checkpoint is not full LQ-10,
+LQP-08 or goal completion.

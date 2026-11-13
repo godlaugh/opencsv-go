@@ -310,7 +310,17 @@ A newly added test's missing tab cleanup is fixed without changing the product
 session limit. This closes that demonstrated reveal regression, not full UI or
 performance acceptance. See the [tail-reveal repair](large-file-workflows-verification.md#long-match-tail-reveal-repair).
 
-Next: cover remaining non-native/allocated owned-storage and lifecycle paths.
+Five same-server query cycles plus a fresh restarted cycle now pass for C1 path
+and X1 chooser, checking 20,160,000 complete result cells and releasing all owned
+large-file handles/caches each time. This exposes and fixes accumulating small-tab
+edit/undo working copies; explicit ownership preserves originals and saved files.
+Full Go regression (644 top-level/1202 subtests), 25 focused race tests, seven
+related legacy UI cases and 15 Node checks pass. Other routes/fixtures, total
+high-water bounds and importer-created legacy cache ownership are not certified.
+See the [five-cycle checkpoint](large-file-workflows-verification.md#working-copy-reclamation-and-five-cycle-workflows).
+
+Next: cover remaining non-native/allocated owned-storage and lifecycle paths,
+including the unmeasured ordinary XLSX importer working-directory ownership.
 Choose a different bounded,
 measured approach to the failed X250 50% margin; the two rejected batching trials
 are not a demonstrated repair. Do not
