@@ -175,6 +175,21 @@ counter survives file release, while profiling-file output remains correctly
 blocked by the existing security setting. Product integration and all other
 owned-storage coverage remain pending; this is not resource acceptance.
 
+Clean `e665e10` adds the first complete C10 direct-path one-key three-run group.
+First screen is 84.8-93.8 ms, first use 83.418-85.033 s, identical-sort reuse
+64.4-66.1 ms and prepared-window P95 at most 1.138 ms. Each trial validates all
+50,000,000 rows / 800,000,000 cells and exact EOF. All 51,061 native samples
+validate, with maximum gap 55.597 ms; server/page RSS increases are at most
+701.797 / 37.188 MiB. Sort observations now cover **100/108**; eight observations
+remain uncovered, and the other three C10 route/order groups still need complete
+three-run evidence. See the [C10 repeated checkpoint](large-file-workflows-verification.md#c10-path-one-key-three-run-checkpoint).
+An isolated native-driver probe now collects spill peaks through one explicitly
+allowed owned file, with other tested file reads/writes still rejected. Disabling
+profiling during work loses the peak and is rejected; keeping internal profiling
+enabled with `no_output` preserves it for a final diagnostic write. These are
+measurement probes, not product changes or LQP-08 acceptance. See the
+[owned-profile investigation](large-file-workflows-verification.md#owned-native-profile-output).
+
 Next: complete remaining C10 sort repeat groups with phase evidence retained
 for every sample; investigate any recurrence before changing sampling behavior. Continue
 the other in-scope filter/page/window/resource/lifecycle checks where feasible;
@@ -200,6 +215,8 @@ hold for continued long batches, while retaining the first path trial's mixed
 power observations. No power setting is changed.
 All 72 later XM benchmark snapshots also report AC/charging, from 84% to 96%,
 with the same settings.
+The six C10 one-key snapshots continue on AC, from 97% charging to 100%
+finishing charge, again with unchanged settings.
 The C1 chooser cleanup audit also shows why session
 removal is not proof of worker/descriptor termination: 18 earliest snapshots
 retain an index file before later checks find empty storage. Dedicated close/

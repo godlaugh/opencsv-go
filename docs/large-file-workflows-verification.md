@@ -41,6 +41,13 @@ resource/lifecycle and authorized desktop gates still remain open. Independent
 ZIP-payload auditing confirms complete selected-sheet/shared-string transfer
 without complete unselected-sheet transfer in all 18 XM chooser trials.
 
+The [C10 path one-key group](#c10-path-one-key-three-run-checkpoint) adds three
+valid natural repetitions, bringing sort observations to **100/108**. All full
+results/EOF, windows/reuse and native RSS samples pass. Eight C10 observations
+remain uncovered; the other three route/order groups still need complete
+three-run evidence, including repetition of the earlier valid chooser three-key
+single. Other performance/resource/lifecycle and desktop obligations are unchanged.
+
 The user-approved three-phase sequence governs execution. Later dated sections
 record completed functional slices and measured performance; earlier pending
 statements describe their historical checkpoints. No new features are added in
@@ -54,7 +61,7 @@ real system clipboard and resource acceptance remain distinct requirements.
 | 1. Contracts, fixtures, feasibility | Functional closure | Carry frozen source/result oracles and runtime identities into formal acceptance |
 | 2. Unified fast opening | Functional closure | Complete remaining workflow/resource measurements and applicable legacy gates |
 | 3. Search/filter | Performance stabilization | Original-view search/1%-filter repetition complete; XS 0%/50%/100% repetition added; other selectivities and all-fixture first-page/window/reuse coverage remain |
-| 4. Global sort/composition | Performance stabilization | Functional composition closed; C100/C1/all XLSX sort matrices plus one C10 observation cover 97/108 cases with windows/reuse; remaining 11 cases cover C10 |
+| 4. Global sort/composition | Performance stabilization | Functional composition closed; C100/C1/all XLSX matrices, C10 path one-key repeats and one chooser three-key observation cover 100/108 cases with windows/reuse; eight C10 observations and three complete C10 repeat groups remain |
 | 5. Reliability/regression | Performance stabilization | Natural cancellation/descriptor timing, precise storage high-water, five cycles/restart and applicable legacy acceptance remain |
 | 6. Formal acceptance/handoff | Not started | Every LQ/LQP gate, approved desktop interval, final trial guide and cleanup |
 
@@ -6848,3 +6855,107 @@ directories are removed. Evidence is `.cache/alpha/probe-duckdb-peak.go` and
 Production-path metric collection, coverage of all non-native staging/sidecars
 and whole-workflow peak-bound proof remain to be implemented/verified. This
 probe adds a measurement lead, not LQP-08 acceptance.
+
+### C10 Path One-Key Three-Run Checkpoint
+
+Clean `e665e1069e31a0295921f03ad9e0effec41d6ea1` passes all three direct-path
+one-key C10 trials without retries, skips or flakes (runner duration 1552.636 s).
+The binary SHA-256 is
+`0e0de6e4f54c98ed44cff2e9e7d8f089aa0a6cd8bc870859ea07e2496493614e`.
+Each starts with a restarted production server, fresh headless context, cold
+application query state and small editable companion tab. The 11,307,744,299-byte
+source is not pre-hashed or pre-scanned before timing. The original 180-second
+first-use gate and 30-minute whole-test oracle allowance are unchanged.
+
+| Run | First Screen ms | First Use ms | Reuse ms | Window P95 ms | Native RSS Max Gap ms |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 93.8 | 85033.2 | 65.5 | 1.137 | 37.366 |
+| 2 | 91.3 | 83617.6 | 64.4 | 1.063 | 42.198 |
+| 3 | 84.8 | 83418.3 | 66.1 | 1.055 | 55.597 |
+
+All three trials verify 50,000,000 source ordinals, 800,000,000 complete values
+and exact EOF. The full order/value SHA-256 digests agree respectively with
+`a400df0a4013af8bd14233558c060f900d42738405e0abdadfaa4286095a6a6e` and
+`8c41a794e15e6e9b26527deabefc67f56da14733d6b58bceba091692d8d3c8a5`.
+The older RSS-invalid one-key probe remains invalid as performance evidence;
+its previously complete correctness digests are references only. Each of the
+three 52-entry oracle journals is independently bound to its result record and
+runner output, with monotonic progress through the final EOF. All 200 nonadjacent
+160-row windows per trial and actual same-identity UI reuse pass. Screenshot
+inspection shows the populated 50-million-row descending view, correct first
+ID `50000000`, enabled query controls and companion tab.
+
+All 51,061 native RSS samples pass sequence, phase, read-duration and gap checks.
+Maximum read duration is 1.052 ms; maximum server/page increases are
+701.797 / 37.188 MiB. The independent heap-loop maximum gap is 186.144 ms, not
+a native RSS gap. Final row caches contain 160 rows; this is not continuous
+cache-peak proof. Sampled scratch logical/allocated/spill maxima are
+7,263,781,896 / 7,292,551,168 / 6,863,781,888 bytes. Real spill is observed in
+every trial, but these remain sampled lower bounds, not exact high-water proof.
+
+All six power snapshots report AC, from 97% charging to 100% finishing charge,
+with unchanged settings. All ten recorded worker/server/renderer/sampler PIDs
+have exited and the owned scratch root is absent; sources and existing previews
+are unchanged. Immediate free space is about 110 GiB. This post-run check is
+not subsecond cancellation/descriptor proof. No visible browser, desktop input,
+system clipboard or display setting was used.
+
+Evidence is `.cache/alpha/c10-path-one-three-run-*`, including the raw and
+before-oracle records, per-case progress journals/screenshots, `*-audit.json`
+and `*-cleanup-audit.json`. The generalized local sort auditor also rechecks
+the earlier XM-South matrix unchanged. Coverage advances from 97/108 to
+**100/108**, not completion of LQP-04 or phase 2. The remaining path three-key,
+chooser one-key and chooser three-key groups need full three-run evidence;
+the last includes an already-valid single observation. Earlier failed trials
+are retained and the intermittent sampling problem is not declared fixed.
+
+```sh
+OPENCSV_TEST_MODE=background ALPHA_RUN=c10-path-one-three-run npx playwright test --project=large-workflows-perf --grep 'C10 path sort-one-key first use run [123]$' --max-failures=1
+node .cache/alpha/audit-large-sorts.mjs C10 c10-path-one-three-run path e665e1069e31a0295921f03ad9e0effec41d6ea1 sort-one-key
+node .cache/alpha/audit-c10-path-one-cleanup.mjs
+```
+
+### Owned Native Profile Output
+
+After the timed batch ends, an isolated probe uses the same raw `*duckdb.Conn`
+API as production, not `database/sql` or private-pointer access. It allows exactly
+one owned `profile.json` path before disabling external file access, following
+the existing position-map allowlist pattern. With DuckDB v1.4.5, 64 MiB and one
+thread, two independent million-row synthetic engines start at zero and retain
+spill peaks of 212,828,160 / 212,533,248 bytes after dropping all spill files.
+Reading a separate sentinel, overwriting it via COPY and redirecting profiling
+to a non-allowed path all fail with native permission errors; sentinel hashes
+remain unchanged. This is a narrow measurement-path experiment, not permission
+to read user files or a change to production configuration.
+
+An attempted optimization disables profiling during creation/sort/drop and
+reenables it for a final query. It fails twice: the diagnostic repeat sees
+148,897,792 current spill bytes after sorting, but reports zero peak after
+release and reenabling. The failed JSON is retained; its security/sentinel
+checks were not reached, so its default `sentinelUnchanged: false` is not a
+claim that the sentinel was modified. This approach is rejected for measurement.
+
+The documented [`no_output` profiling mode](https://duckdb.org/docs/1.4/dev/profiling)
+then keeps internal statistics enabled without rewriting the diagnostic file
+during creation/sort/drop. Switching to JSON for a final query retains
+212,664,320 / 210,141,184 bytes in two fresh engines, after current spill has
+returned to zero. The stale initial file is explicitly checked while output is
+disabled; it is not mistaken for a live metric. Both engines start at zero and
+pass all three permission rejections plus unchanged-sentinel checks. The
+synthetic row count and sum also pass; this is not the product's full sort oracle
+or an overhead benchmark.
+
+Evidence: `.cache/alpha/probe-duckdb-owned-profile.go`,
+`duckdb-owned-profile-probe.json`, `duckdb-owned-profile-late-probe.json` and
+`duckdb-owned-profile-silent-probe.json`. The cleanup audit records their hashes
+and confirms no probe-owned directories remain. No tracked product/harness,
+runtime, dependency or preview configuration changes. Integrating measurement
+across normal, cancelled and failed engine lifetimes, accounting for every other
+owned staging/sidecar and verifying five-cycle/restart reclamation remain open.
+These probes do not close LQP-08.
+
+```sh
+GOPROXY=off go run .cache/alpha/probe-duckdb-owned-profile.go
+GOPROXY=off go run .cache/alpha/probe-duckdb-owned-profile.go --late # retained failing approach
+GOPROXY=off go run .cache/alpha/probe-duckdb-owned-profile.go --silent
+```
