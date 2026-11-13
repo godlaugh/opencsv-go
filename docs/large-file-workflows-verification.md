@@ -1,42 +1,35 @@
 # Large-File Workflow Verification
 
-Status: active, phase 1 (Functional Completion), 2026-11-12. Phase-1 exit is not
-met; phases 2 (Performance Stabilization) and 3 (Acceptance and Delivery) have not
-started. The original checkpoints remain a traceability index. No LQ/LQP case
-accepted yet.
+Status: active, phase 2 (Performance Stabilization), 2026-11-13. Phase 1 exited
+against frozen functional candidate `419bb2c`; phase 3 (Acceptance and Delivery)
+has not started. No complete LQ/LQP acceptance item has passed under this goal.
 Scope: [next-goal-large-file-workflows.md](next-goal-large-file-workflows.md).
 Baseline: `bbac755`. The user authorized this goal and progressive commits.
 
 The current [functional closure checklist](large-file-workflows-functional-checklist.md)
 maps LQ-01 through LQ-12 to executable coverage and concrete remaining work.
-It supersedes older generic pending lists as the phase-1 work index, not their
-historical evidence or the goal's acceptance requirements.
+It and the [phase-1 exit](#frozen-functional-candidate-and-phase-1-exit) supersede
+older functional pending lists, not their historical evidence or acceptance
+requirements. The original-view five-search/1%-filter matrix now has 324/324
+three-run checkpoint coverage, including all three XM sheets. Other filter
+selectivities, remaining sorts, broader first-page/window/reuse coverage,
+resource/lifecycle proof and authorized desktop acceptance remain open.
 
-The user-approved three-phase sequence now governs remaining execution. Existing
-diagnostic results below are retained evidence, not phase exits. Initial
-long-record previews and bounded long-value grid display are now implemented;
-the ordinary-UI C1/C10/X1/every-XM composition matrix now has checkpoint evidence.
-Remaining work includes the full query-option/format/failure matrix and giant-value
-interactions. No further performance tuning is an
-independent workstream during phase 1; formal resource and display acceptance
-remain pending. Current copy/encoding work advances LQ-01/03/06/08/09/10/11/12
-coverage, but does not close those requirements or freeze a functional candidate.
-Native copy-event coordination now shares the complete-value transport and has
-headless promise/cancellation coverage; actual system clipboard acceptance remains
-pending. Display fragments are now explicitly separate from complete query/copy values.
-Backend long-record indexing/decoding and complete-value query reads now cross
-the old 1 MiB record / 4 MiB query-window boundaries. Their memory still depends
-on one record, so this is not complete resource or long-record UI acceptance.
+The user-approved three-phase sequence governs execution. Later dated sections
+record completed functional slices and measured performance; earlier pending
+statements describe their historical checkpoints. No new features are added in
+phase 2. Complete-value copy/long-record behavior has functional coverage, but
+real system clipboard and resource acceptance remain distinct requirements.
 
 ## Checkpoint Ledger
 
 | Checkpoint | Status | Remaining |
 | --- | --- | --- |
-| 1. Contracts, fixtures, feasibility | In progress | C1/C10/X250/X1/XM/XS frozen with independent workbook readers; DuckDB foundation integrated; broader query and edge/format oracles remain |
-| 2. Unified fast opening | In progress | CSV ranges, streamed encoding/quote decoding, explicit encoding/re-read UI, bounded long-record display, legacy upload/stdin routing and XLSX path/range/worksheet cache connected; full format/XLSX matrix and formal acceptance remain |
-| 3. Search/filter | In progress | CSV/XLSX view/source search, contains/SQL/Builder filters and paged checklists connected; full format/workload/resource oracles remain |
-| 4. Global sort/composition | In progress | Native views, five explicit UI modes and combined saved views implemented; C1/C10/X1/every-XM headless composition checkpoint recorded; full option/frozen-candidate correctness and performance acceptance remain |
-| 5. Reliability/regression | In progress | Partial cache/native-spill recovery and retained-view coverage; complete lifecycle/resource/failure matrix and applicable legacy acceptance remain |
+| 1. Contracts, fixtures, feasibility | Functional closure | Carry frozen source/result oracles and runtime identities into formal acceptance |
+| 2. Unified fast opening | Functional closure | Complete remaining workflow/resource measurements and applicable legacy gates |
+| 3. Search/filter | Performance stabilization | Original-view search/1%-filter repetition complete; other selectivities and all-fixture first-page/window/reuse coverage remain |
+| 4. Global sort/composition | Performance stabilization | Functional composition closed; remaining 96/108 first-use sort cases and broader prepared-window/reuse coverage remain |
+| 5. Reliability/regression | Performance stabilization | Natural cancellation/descriptor timing, precise storage high-water, five cycles/restart and applicable legacy acceptance remain |
 | 6. Formal acceptance/handoff | Not started | Every LQ/LQP gate, approved desktop interval, final trial guide and cleanup |
 
 The [contract](large-file-workflows-contract.md) freezes source/view ownership,
@@ -5940,3 +5933,155 @@ existing complete selected-sheet query/EOF oracle; eager whole-workbook upload
 also fails. No product code, source fixture, query, clock or latency threshold
 changes. Eleven focused transfer/performance/window-oracle tests pass, including
 15 malformed-accounting mutations. Clean background repetition follows.
+
+### Multi-Sheet Probe Verification
+
+Clean `43557a39e12bc1568fefb886672641bc0ec830c7` passes **8/8** corrected
+`xm-search-filter-probe-v2` cases in 200.395 s: tail search by path and 1% filtering
+by chooser on every XM sheet, plus C100/X250 chooser absent-search regressions.
+The production PGO binary SHA-256 is
+`5810a2382e287c258d8f37453e38b302faff6431612cd16994aa6671bdee3564`.
+XM's maximum interactive screen is 3.456 s, first use 25.454 s, first filter
+page 955.6 ms, repeated query 65.7 ms and prepared-window P95 2.594 ms.
+The CSV/single-sheet regressions still upload all bytes and seal their sources;
+XM uploads 40/41/40 complete blocks for North/Central/South and remains unsealed.
+All exact selected-sheet results/EOF, unchanged sources and small-tab editing
+checks pass. Maximum server/page RSS increases are 56.141/85.234 MiB and the
+maximum RSS gap is 38.808 ms. All earliest and later cleanup observations are
+empty, the owned root is removed, and all 25 recorded PIDs have exited. These
+single-run probes are not substituted for the three-run matrix below.
+
+### Multi-Sheet Three-Run Search Checkpoint
+
+The same clean `43557a3` and exact binary above now have **108/108 valid** XM
+original-view search/1%-filter trials, combining two explicitly audited batches:
+
+- `xm-three-run`: 42 pass, one invalid-sampling failure, 65 unrun, 1207.406 s.
+- `xm-three-run-resume`: all 66 pass, no skips/retries/flaky cases or runner
+  errors, 1961.470 s. This repeats the affected three-run group and runs the
+  remaining 63 cases; the already passed 42 are not rerun.
+
+The first Central path tail-search trial has RSS gaps of 106.122 and 126.452 ms
+during opening, exceeding the unchanged <=100 ms sampling requirement. Its
+4.549 s first screen, 25.437 s full first use and exact search result pass their
+own gates, but its peak-RSS observation cannot qualify. The native read calls at
+the two gaps take only 0.013/0.012 ms; the scheduling-delay cause is not established.
+All three native sampler self-tests pass. No frequency, priority, power setting,
+application code or threshold changes. The new three tail-search runs have
+maximum gaps of 35.752/51.985/30.856 ms. The original failure, its two gaps and
+its timings remain preserved rather than being overwritten by the new batch.
+
+The frozen source is 446,621,255 bytes, SHA-256
+`571e784ddcefe8e811eac6652b1bb18be8f06f4873527c05a4b86de94653df64`, with three
+500,000 x 32 sheets and 1,500,000 shared strings. Every trial opens a fresh
+server/browser context, selects the intended sheet, and begins the query after
+correct pixels and a successful selection. Selecting Central/South includes
+the initial workbook open and sheet switch in first-screen timing. No source
+pre-hash, pre-scan, all-request interception or OS-cache flush is used. All
+records share the same clean build, web/harness hashes, default PGO, Go 1.24.5,
+M2 Max/64 GiB, macOS 26.6.2 and Chromium 158.0.8127.18 at 1440 x 900.
+
+The following maxima are over the 108 qualifying trials, not the invalid
+observation above:
+
+| Sheet | Cases | First Screen ms | Prefix Hit ms | Full First Use ms | First Filter Page ms | Search Reuse ms | Filter Reuse ms | Window P95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| North | 36 | 1752.2 | 302.7 | 24639.3 | 755.2 | 49.6 | 66.1 | 1.544 |
+| Central | 36 | 3415.1 | 89.1 | 25401.5 | 956.7 | 49.2 | 66.5 | 2.078 |
+| South | 36 | 3331.3 | 88.0 | 25022.8 | 955.4 | 50.1 | 67.2 | 1.948 |
+
+| Sheet / Open | Action | Run 1 ms | Run 2 ms | Run 3 ms | Max ms |
+| --- | --- | ---: | ---: | ---: | ---: |
+| XM-North / path | search-prefix | 24386.3 | 24185.1 | 24386.5 | 24386.5 |
+| XM-North / path | search-middle | 24202.3 | 24201.3 | 24386.2 | 24386.2 |
+| XM-North / path | search-tail | 24420.0 | 24205.8 | 24204.1 | 24420.0 |
+| XM-North / path | search-absent | 24403.3 | 24386.6 | 24168.8 | 24403.3 |
+| XM-North / path | search-many | 24388.8 | 24188.1 | 24387.3 | 24388.8 |
+| XM-North / path | filter-one-percent | 24236.6 | 24237.0 | 24234.9 | 24237.0 |
+| XM-North / chooser | search-prefix | 24571.5 | 24369.5 | 24571.5 | 24571.5 |
+| XM-North / chooser | search-middle | 24588.3 | 24388.5 | 24588.4 | 24588.4 |
+| XM-North / chooser | search-tail | 24620.7 | 24605.2 | 24404.8 | 24620.7 |
+| XM-North / chooser | search-absent | 24387.1 | 24171.1 | 24571.4 | 24571.4 |
+| XM-North / chooser | search-many | 24370.4 | 24360.6 | 24389.2 | 24389.2 |
+| XM-North / chooser | filter-one-percent | 24421.0 | 24637.8 | 24639.3 | 24639.3 |
+| XM-Central / path | search-prefix | 24187.2 | 24405.7 | 24372.0 | 24405.7 |
+| XM-Central / path | search-middle | 24386.1 | 24388.2 | 24387.7 | 24388.2 |
+| XM-Central / path | search-tail | 24991.7 | 25201.4 | 25235.2 | 25235.2 |
+| XM-Central / path | search-absent | 24768.7 | 25199.3 | 25184.7 | 25199.3 |
+| XM-Central / path | search-many | 25401.5 | 24385.6 | 24386.9 | 25401.5 |
+| XM-Central / path | filter-one-percent | 24219.4 | 24220.7 | 24220.5 | 24220.7 |
+| XM-Central / chooser | search-prefix | 24372.5 | 24554.5 | 24587.5 | 24587.5 |
+| XM-Central / chooser | search-middle | 24386.9 | 24604.9 | 24604.1 | 24604.9 |
+| XM-Central / chooser | search-tail | 24403.2 | 24606.9 | 24622.2 | 24622.2 |
+| XM-Central / chooser | search-absent | 24568.4 | 24370.2 | 24788.9 | 24788.9 |
+| XM-Central / chooser | search-many | 24787.5 | 24803.4 | 24788.9 | 24803.4 |
+| XM-Central / chooser | filter-one-percent | 24622.5 | 24635.5 | 24636.2 | 24636.2 |
+| XM-South / path | search-prefix | 24568.1 | 24369.9 | 24587.0 | 24587.0 |
+| XM-South / path | search-middle | 24588.7 | 24587.3 | 24570.7 | 24588.7 |
+| XM-South / path | search-tail | 24625.0 | 24622.6 | 24621.0 | 24625.0 |
+| XM-South / path | search-absent | 24569.6 | 24587.3 | 24570.5 | 24587.3 |
+| XM-South / path | search-many | 24570.7 | 24383.3 | 24569.6 | 24570.7 |
+| XM-South / path | filter-one-percent | 24637.3 | 24653.7 | 24640.2 | 24653.7 |
+| XM-South / chooser | search-prefix | 24570.6 | 24770.7 | 24787.1 | 24787.1 |
+| XM-South / chooser | search-middle | 24784.9 | 24786.7 | 24786.3 | 24786.7 |
+| XM-South / chooser | search-tail | 25022.8 | 24823.0 | 24620.2 | 25022.8 |
+| XM-South / chooser | search-absent | 24787.5 | 24771.6 | 24786.8 | 24787.5 |
+| XM-South / chooser | search-many | 24386.5 | 24187.7 | 24586.7 | 24586.7 |
+| XM-South / chooser | filter-one-percent | 24837.2 | 24636.7 | 24826.8 | 24837.2 |
+
+All 99,998 many-match coordinates/ranges and exact EOF are verified per run,
+followed by last-result navigation and wrap. Each filter checks all 5,000 rows /
+160,000 cell values and exact EOF; complete-value and coordinate digests agree
+across every three-run workload. All 18 filter trials separately verify 200
+prepared 160-row windows before the complete-result scan. Every search/filter
+repeat returns its fully verified original identity and correct first page.
+Inspected Central/South screenshots show the intended worksheet, correct match
+highlights, full counts and filtered records without overlapping controls.
+
+| Sheet / Open | First Filter Page ms (three runs) | Filter Reuse ms | 200-Window P95 ms |
+| --- | --- | --- | --- |
+| North / path | 752.6 / 754.4 / 753.9 | 66.1 / 65.4 / 65.2 | 1.507 / 1.527 / 1.544 |
+| North / chooser | 753.8 / 755.2 / 754.1 | 65.9 / 65.4 / 64.6 | 1.421 / 1.437 / 1.484 |
+| Central / path | 753.6 / 956.2 / 754.0 | 64.3 / 66.5 / 64.3 | 1.824 / 1.741 / 1.792 |
+| Central / chooser | 956.7 / 754.9 / 955.5 | 65.1 / 64.6 / 64.2 | 2.078 / 1.791 / 1.805 |
+| South / path | 753.3 / 955.4 / 755.8 | 66.9 / 64.5 / 64.6 | 1.862 / 1.948 / 1.871 |
+| South / chooser | 954.8 / 954.6 / 753.4 | 67.2 / 64.2 / 67.0 | 1.801 / 1.817 / 1.886 |
+
+Maximum valid server/page RSS increases are 56.781/88.734 MiB, RSS gap 56.025 ms,
+sample duration 8.124 ms and final row cache 482. Maximum sampled logical scratch
+is 826,360,141 bytes, a lower bound rather than exact high-water proof. North
+chooser tail run 2 has five files / 757,532,304 logical bytes at its earliest
+post-session-removal sample; its later directory check is empty. This reinforces
+the existing requirement to measure actual joined cleanup, not infer it from a
+missing session. All later owned-directory checks and both final scratch roots
+are empty/removed, and all 329 recorded worker/server/renderer/sampler PIDs,
+including the invalid trial, have exited. No subsecond cleanup gate is claimed.
+
+Every source hash/modification time is unchanged, and every small companion tab
+remains editable. North/Central/South chooser trials consistently transfer
+165,602,887 / 169,797,191 / 165,602,887 bytes in 40/41/40 distinct complete blocks,
+with exact server agreement, an unsealed whole-workbook source and no legacy
+uploads. Every power snapshot reports AC charging (59% through 96%); host power
+settings are unchanged. Immediate free space after the matrix is about 111 GiB.
+No unrelated files, user previews, windows, desktop input or clipboard are used.
+
+The merged audit verifies exactly 108 unique accepted cases, three repeats per
+workload, one shared implementation identity, every original threshold and all
+source/result/cleanup checks. Raw records, screenshots, both original runner
+results and `xm-three-run-audit.{json,md}` remain under `.cache/alpha/`. All 20
+composition/performance/sort/window/transfer/scratch oracle tests also pass in
+5.415 s. Cumulative original-view search/1%-filter repetition is **324/324**;
+new window/reuse observations are not retroactively assigned to older fixtures.
+Other selectivities, remaining 96 sort cases, all-fixture page/window/reuse gates,
+precise cancellation/storage/five-cycle resources, applicable legacy performance
+and fresh authorized 60 Hz/system-clipboard checks remain required. No complete
+LQ/LQP gate is accepted and phase 2 remains active. The existing independent
+search-reuse preview at port 55713 is unchanged; no new preview is needed for
+this test-only checkpoint.
+
+```sh
+OPENCSV_TEST_MODE=background ALPHA_RUN=xm-search-filter-probe-v2 npx playwright test --project=large-workflows-perf --grep 'XM-(North|Central|South) (path search-tail|chooser filter-one-percent) first use run 1$|C100 chooser search-absent first use run 1$|X250 chooser search-absent first use run 1$' --max-failures=1
+OPENCSV_TEST_MODE=background ALPHA_RUN=xm-three-run npx playwright test --project=large-workflows-perf --grep 'XM-(North|Central|South) (path|chooser) (search-(prefix|middle|tail|absent|many)|filter-one-percent) first use run [123]$' --max-failures=1
+OPENCSV_TEST_MODE=background ALPHA_RUN=xm-three-run-resume npx playwright test --project=large-workflows-perf --grep 'XM-(Central|South) (path|chooser) (search-(prefix|middle|tail|absent|many)|filter-one-percent) first use run [123]$' --grep-invert 'XM-Central path search-(prefix|middle) first use run [123]$' --max-failures=1
+node .cache/alpha/audit-xm-three-run.mjs
+```

@@ -93,8 +93,19 @@ affected search UI regressions pass. This is not all-fixture reuse acceptance.
 The newest independent preview is **http://127.0.0.1:55713**; earlier previews
 remain untouched. See the [search reuse checkpoint](large-file-workflows-verification.md#completed-search-reuse-three-run-checkpoint).
 
-Next: the remaining three XM worksheets and other fixture/routes/selectivities,
-first matching pages, global sorts, windows/reuse and resource/lifecycle proof.
+Clean `43557a3` completes all **108** XM original-view search/1%-filter cases:
+three 500,000 x 32 sheets, both opening routes and three fresh sessions per
+workload. Valid trials reach the selected interactive sheet within 3.415 s,
+complete first use within 25.402 s, publish the first filter page within 956.7 ms
+and repeat search/filter within 50.1/67.2 ms. One earlier 126.452 ms RSS gap is
+retained as invalid sampling; its affected group is repeated without changing
+the sampler or thresholds. All full-result/EOF oracles pass. Multi-sheet chooser
+accounting now verifies exact partial blocks rather than incorrectly requiring
+unselected sheets to upload. The original 324-case matrix has repeated checkpoint
+coverage, not complete LQP acceptance. See the [multi-sheet checkpoint](large-file-workflows-verification.md#multi-sheet-three-run-search-checkpoint).
+
+Next: other filter selectivities, remaining first matching pages, global sorts,
+all-fixture windows/reuse and resource/lifecycle proof.
 The power hold is resolved by measured sustained AC charging through all 18
 search trials (13% to 16%) and a later 27% charging observation; no settings were
 changed. Long background matrices can resume. The C1 chooser cleanup audit also shows why session
