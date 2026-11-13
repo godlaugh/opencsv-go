@@ -113,6 +113,11 @@ under that envelope remains a separate requirement.
 The first [complete XS logical-envelope workflow](#xs-logical-storage-workflow)
 now passes with all 6 million result cells and cleanup verified. It qualifies one
 bounded-storage workflow, not C10/native-spill coverage or ordinary-host timing.
+The subsequent [C10 logical spill workflow](#c10-logical-spill-storage-workflow)
+verifies all 800 million cells and cleanup within the bounded volume, with real
+native spill. Its 203.2303 s first use exceeds 180 s: the full test remains failed,
+while correctness and logical/allocated storage evidence are separately scoped.
+Neither constrained-volume case adds an ordinary-host timing repetition.
 
 The user-approved three-phase sequence governs execution. Later dated sections
 record completed functional slices and measured performance; earlier pending
@@ -128,7 +133,7 @@ real system clipboard and resource acceptance remain distinct requirements.
 | 2. Unified fast opening | Functional closure | Complete remaining workflow/resource measurements and applicable legacy gates |
 | 3. Search/filter | Performance stabilization | Original-view search/1%-filter repetition complete; additional selectivities have 135/162 complete-group observations, including C10 path 50%. C10 chooser 50% and both 100% routes, X250 and X1 chooser-empty remain |
 | 4. Global sort/composition | Performance stabilization | Functional composition closed; C100/C1/all XLSX matrices, both C10 path groups and one chooser three-key observation cover 103/108 cases with windows/reuse; five observations and both complete C10 chooser groups remain, with a new sampler-gap failure retained |
-| 5. Reliability/regression | Performance stabilization | All 72 natural cancellation repetitions, 14 scoped lifecycle groups, selection/scroll/late-start repairs and 8/8 required headless resource cases have evidence; two APFS allocated-volume bounds and one XS logical/allocated envelope are verified. Broader logical storage coverage and applicable legacy/frozen acceptance remain |
+| 5. Reliability/regression | Performance stabilization | All 72 natural cancellation repetitions, 14 scoped lifecycle groups, selection/scroll/late-start repairs and 8/8 required headless resource cases have evidence; two APFS allocated-volume bounds and scoped XS/C10 logical/allocated evidence are verified. The C10 envelope run retains a first-use latency failure; broader storage coverage and applicable legacy/frozen acceptance remain |
 | 6. Formal acceptance/handoff | Not started | Every LQ/LQP gate, approved desktop interval, final trial guide and cleanup |
 
 The [contract](large-file-workflows-contract.md) freezes source/view ownership,
@@ -8916,3 +8921,85 @@ separate allocation-diagnostic records/script. Additional-filter coverage stays
 **135/162**, sort coverage **103/108**. Next extend the logical envelope to the
 required C10 spill workflow and any uncovered lifecycle/recovery paths; preserve
 the passed XS slice without gratuitous reruns. Phase 2 and the goal remain active.
+
+## C10 Logical Spill Storage Workflow
+
+Clean **`6fc5a3d`** runs one complete C10 chooser/three-key sort in
+`logical-envelope-c10-6fc5a3d` with the unchanged production implementation and
+full original harness. Command:
+`OPENCSV_TEST_MODE=background OPENCSV_STORAGE_FILESYSTEM=exfat ALPHA_RUN=logical-envelope-c10-6fc5a3d GOGC=400 node tests/large-workflows/run-storage-envelope.mjs C10 chooser sort-three-key 1`.
+The runner takes 677.068 s and reports **one failure**, no skipped/flaky tests or
+retries. Its sole assertion failure is first use **203230.3 ms**, exceeding the
+unchanged **180000 ms** gate. The wrapper also exits nonzero and retains
+`workflowPassed: false`. This is not a passing performance test, a new
+ordinary-host timing repetition, or evidence of the exact cause of the slowdown.
+
+The scoped correctness/storage checks complete despite that final timing failure.
+Every **50000000 result rows / 800000000 cells**, source coordinate, complete
+three-key order and exact EOF matches the independent fixture oracle. A separate
+audit reconstructs the full source-order digest by residue groups; the value
+digest agrees with the retained `c10-rss-phases` full oracle, while the current
+harness independently checks each returned value. All 200 prepared windows and
+same-identity reuse verify. The complete **11307744299-byte** source is staged
+in 2696 blocks of at most 4 MiB; source SHA-256 is independently rehashed and
+unchanged, as is its recorded modification time. The companion tab remains
+editable. The inspected screenshot shows the complete sorted grid, three sort
+keys, source count and visible selection without overlapping controls.
+
+The owned ExFAT volume enforces **34992160768-byte logical and allocated upper
+bounds**, below the frozen **34996974721-byte** budget. Its verified absent
+sparse/compression/sharing capabilities, fixed capacity and contained `TMPDIR`
+and `SQLITE_TMPDIR` cover staging, indices, result maps, native engine files,
+sidecars and unlinked-open files on this volume. The scratch sampler observes
+**8809500672 bytes of native spill**. Sampled logical/allocated peaks are
+20517280515 / 20455620608 bytes; they are lower-bound observations, not exact
+high-water claims. As with XS, concurrent directory allocation counters do not
+provide the envelope proof. This test-only volume does not change normal product
+scratch settings or impose a product file-size limit.
+
+| Constrained-volume observation | Result | Unchanged gate |
+| --- | ---: | ---: |
+| First screen | 114.8 ms | < 3000 ms |
+| First-use complete sort | 203230.3 ms, **failed** | < 180000 ms |
+| 200-window P95 | 10.055 ms | < 100 ms |
+| Identical-sort reuse | 64.0 ms | < 200 ms |
+| Native RSS maximum gap/read | 48.978 / 12.088 ms | <= 100 ms each |
+| Server/renderer RSS increase | 759.641 / 43.156 MiB | <= 1024 / 256 MiB |
+
+All **21454** native RSS samples reconcile; the final observed cache is 160 rows,
+transport errors are empty, and no forced GC or request interception occurs.
+Go 1.24.5/default PGO/CGO/GOGC 400 and clean commit/build/source hashes are recorded.
+Battery changes from 83% to 80%, discharging, with unchanged power settings;
+this is not an AC-controlled run. These scoped observations do not certify all
+LQP-07 or replace earlier ordinary-host sampler-gap failures.
+
+The early post-close sample still sees 400023256 logical bytes in eight files.
+It is not immediate-close reclamation proof. The later explicit scratch-directory
+check is empty, volume use returns to its **1048576-byte** baseline, and both
+documents' sessions are gone. The separate audit verifies exit of all **nine**
+recorded runner/worker/server/browser/renderer/sampler PIDs from two live process
+trees, absence of the exact browser profile and any process naming it, and
+absence of `storage-envelope-tLDNLE`, its image and owned scratch root. The image
+is detached. No unrelated process, user file or snapshot is removed.
+
+Evidence is `.cache/alpha/logical-envelope-c10-6fc5a3d-*`, including raw report,
+runner JSON/errors, screenshots, live process trees and independent `*-audit.json`.
+The reproducible audit is `.cache/alpha/audit-c10-logical-envelope.mjs`; fourteen
+injected defects are rejected, including altered thresholds, missing spill,
+incorrect values/order/EOF, outside-volume scratch, hidden transport errors and
+incomplete cleanup. It reconciles the retained failure instead of converting
+the full runner result to a pass.
+The focused command
+`node --test tests/large-workflows/storage-envelope.test.mjs tests/large-workflows/owned-descriptors.test.mjs tests/ui/rss-sampler.test.mjs tests/ui/desktop-policy.test.mjs`
+passes all **18** checks, including deliberate blocked-output/suspended-sampler
+violations remaining visible rather than being hidden. Audit syntax and
+`git diff --check` also pass. Only documentation is changed in this checkpoint;
+no new product change or broad regression rerun is claimed.
+
+This adds C10/native-spill **correctness and bounded-storage evidence only**.
+Additional-filter coverage stays **135/162**, ordinary-host sort coverage
+**103/108**. Broader relevant lifecycle/recovery storage paths, failed/pending
+ordinary-host timing and sampler groups, applicable legacy/frozen gates and
+freshly authorized 60 Hz/system-clipboard checks remain. Preserve these completed
+XS/C10 storage slices; do not unchanged-rerun the constrained-volume latency
+failure to select a pass. Phase 2 and the goal remain active.

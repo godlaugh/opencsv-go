@@ -463,6 +463,19 @@ peak. This is one scoped storage proof, not ordinary-host timing credit or whole
 LQP-08. Extend it next to C10/native spill and remaining relevant paths; do not
 rerun the passed XS slice without a relevant change. See the
 [XS storage workflow](large-file-workflows-verification.md#xs-logical-storage-workflow).
+Clean `6fc5a3d` then completes the C10 chooser/three-key result and storage checks
+under the same envelope: 50 million rows / 800 million values, 200 windows,
+source transfer and owned cleanup, with 8809500672 bytes of observed native spill.
+The 34992160768-byte logical/allocated upper bound is below the frozen
+34996974721-byte budget. Its full runner **fails** the unchanged first-use gate
+(203.2303 s versus <180 s); the failure remains recorded and receives no
+ordinary-host timing credit. Native RSS sampling and nine-process/profile/image
+cleanup validate. See the
+[C10 logical spill workflow](large-file-workflows-verification.md#c10-logical-spill-storage-workflow).
+XS and C10 now have scoped logical/allocated storage evidence; remaining relevant
+lifecycle/recovery storage coverage and the ordinary-host performance failures
+stay open. Do not repeat these completed storage slices without a relevant change,
+or unchanged-rerun the constrained-volume latency failure to select a pass.
 Do not repeat the now-passing ordinary importer repair
 or completed filtered-view lifecycle groups as performance work; their storage
 samples are lower bounds and do not certify standalone full-source sort peaks.
