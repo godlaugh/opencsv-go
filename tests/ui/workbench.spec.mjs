@@ -34,6 +34,51 @@ test('observer startup waits for asynchronous modules', async ({ page }, info) =
   await page.locator(`.file-tab-row[data-document-id="${opened.documentId}"] .file-tab-close`).click();
 });
 
+test('queued close event cannot discard a newer chooser retry', async ({ page }, info) => {
+  await page.addInitScript(() => {
+    const original = EventTarget.prototype.addEventListener;
+    window.__heldOpenCloses = [];
+    window.__holdOpenClose = true;
+    EventTarget.prototype.addEventListener = function (type, listener, options) {
+      if (this.id === 'openFileDialog' && type === 'close') {
+        return original.call(this, type, event => {
+          const deliver = () => listener.call(this, event);
+          if (window.__holdOpenClose) window.__heldOpenCloses.push(deliver);
+          else deliver();
+        }, options);
+      }
+      return original.call(this, type, listener, options);
+    };
+  });
+  let uploads = 0;
+  await page.route('**/api/upload-open', async route => {
+    if (++uploads === 1) await route.fulfill({ status: 400, contentType: 'application/json',
+      body: JSON.stringify({ error: 'test storage failure', code: 'cache-storage' }) });
+    else await route.continue();
+  });
+  const retained = await fixture(info, 'retained-dialog.csv', 'id,value\n1,retained\n');
+  const selected = await fixture(info, 'selected-dialog.csv', 'id,value\n2,selected\n');
+  await page.goto('/');
+  const previous = await openFile(page, retained);
+  await expect.poll(() => page.evaluate(() => __heldOpenCloses.length)).toBe(1);
+  await page.keyboard.press('ControlOrMeta+o');
+  await page.locator('#fileInput').setInputFiles(selected);
+  await expect(page.locator('#openFileError')).toBeVisible();
+  expect((await snapshot(page)).documentId).toBe(previous.documentId);
+  await page.evaluate(() => {
+    __holdOpenClose = false;
+    for (const deliver of __heldOpenCloses.splice(0)) deliver();
+  });
+  await expect(page.locator('#openFileDialog')).toBeVisible();
+  const retry = page.waitForResponse(response => /\/api\/(upload-open|open)$/.test(new URL(response.url()).pathname));
+  await page.locator('#pathInput').press('Enter');
+  const response = await retry;
+  expect(new URL(response.url()).pathname).toBe('/api/upload-open');
+  expect(response.ok()).toBe(true); expect(uploads).toBe(2);
+  await expect(page.locator('#openFileDialog')).toBeHidden();
+  await expect.poll(async () => (await snapshot(page, [0])).records[0]?.values).toEqual(['2', 'selected']);
+});
+
 for (const theme of ['light', 'dark']) {
   test(`reference layout, ${theme} system theme and usable controls`, async ({ page }, info) => {
     await page.emulateMedia({ colorScheme: theme });

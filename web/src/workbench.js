@@ -206,7 +206,10 @@ export function mountWorkbench(actions) {
   regionField.append(regionLabel, region);
   dialog.append(dialogHeader, pathLabel, form, encodingField, regionField, browse);
   document.body.append(dialog);
-  dialog.addEventListener('close', () => actions.closeOpen?.());
+  dialog.addEventListener('close', () => {
+    // A queued close event can arrive after the dialog has been reopened.
+    if (!dialog.open) actions.closeOpen?.();
+  });
   dialog.addEventListener('click', event => { if (event.target === dialog) { const r = dialog.getBoundingClientRect(); if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) dialog.close(); } });
   const inspectorHeading = node('div', 'inspector-heading');
   inspectorHeading.append(translated(node('strong', ''), 'Inspector', '检查器'));
