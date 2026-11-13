@@ -3,13 +3,14 @@ import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, readdir, realpath, rmdir, stat, writeFile } from 'node:fs/promises';
-import { resolve, basename, dirname, join } from 'node:path';
+import { resolve, dirname, join } from 'node:path';
 import { test as base, expect, binary, fixture, openFile, command, snapshot, populatedPixels, editCell, clickControl, observeApp, waitForObservedApp } from './helpers.mjs';
 import { closeTestDocuments } from './large-read-perf-helpers.mjs';
 import { lifecycleFixtures, lifecycleRow, lifecycleKeys, lifecycleFilter, lifecycleSources, lifecycleTailColumn, lifecycleNativeEngines } from '../large-workflows/lifecycle-oracle.mjs';
 import { readDescriptors, descriptorsWithin } from '../large-workflows/owned-descriptors.mjs';
 import { completedNativeStorage, nativeStorageDelta } from '../large-workflows/native-storage-metrics.mjs';
 import { readScratchUsage, startScratchSampler } from '../large-workflows/scratch-sampler.mjs';
+import { readCompanionFiles } from '../large-workflows/companion-scratch.mjs';
 
 const test = base.extend({
   serverLaunch: [async ({}, use) => {
@@ -78,7 +79,8 @@ for (const spec of lifecycleFixtures) for (const [sheet, sheetName] of spec.shee
     for (const path of ['tests/ui/large-workflows-lifecycle.spec.mjs', 'tests/ui/helpers.mjs', 'tests/ui/large-read-perf-helpers.mjs',
       'tests/large-workflows/composition-oracle.mjs', 'tests/large-workflows/lifecycle-oracle.mjs',
       'tests/large-workflows/performance-oracle.mjs', 'tests/large-workflows/workbook-manifests.json', 'tests/large-workflows/owned-descriptors.mjs',
-      'tests/large-workflows/native-storage-metrics.mjs', 'tests/large-workflows/scratch-sampler.mjs']) report.harnessSHA256[path] = await sha256(path);
+      'tests/large-workflows/native-storage-metrics.mjs', 'tests/large-workflows/scratch-sampler.mjs',
+      'tests/large-workflows/companion-scratch.mjs']) report.harnessSHA256[path] = await sha256(path);
     report.webSHA256 = {};
     for (const path of execFileSync('git', ['ls-files', '-z', 'web'], { encoding: 'utf8' }).split('\0').filter(Boolean)) report.webSHA256[path] = await sha256(path);
     page.on('requestfailed', request => {
@@ -92,7 +94,8 @@ for (const spec of lifecycleFixtures) for (const [sheet, sheetName] of spec.shee
     };
     const assertReleased = async () => {
       const result = await owned();
-      expect(result.directories).toEqual(companionPath ? [basename(companionPath)] : []);
+      result.companionFiles = companionPath ? await readCompanionFiles(companionPath) : [];
+      expect(result.directories).toEqual(result.companionFiles.map(file => file.name).sort());
       expect(result.scratchEntries.filter(entry => entry.path !== companionPath)).toEqual([]);
       expect(result.sourceEntries).toEqual([]);
       return result;
