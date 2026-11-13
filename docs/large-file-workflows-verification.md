@@ -10098,3 +10098,79 @@ legacy/frozen checks, authorized desktop acceptance and final delivery remain
 open. These five storage runs add no ordinary-host repetitions or complete
 LQP-08 claim. Phase 2 and the goal remain active; do not rerun these passing cases
 without a relevant change.
+
+## Complete Full-Source Sort Storage Routes
+
+Clean `f55a165` (2026-11-14) completes the previously uncovered C10 direct-path
+three-key storage run. The unchanged full browser test exits **failed** after
+11.9 minutes, with one assertion failure and no retries: first use is
+**204810.5 ms**, above the original **180000 ms** gate. The envelope wrapper and
+ownership observer also exit nonzero; neither is relabelled a passing workflow.
+The source, product, harness, runtime, PGO and gates are unchanged.
+
+All **50000000 rows / 800000000 cells**, stable three-key order, source coordinates
+and exact EOF pass the existing independent full-value oracle. Post-run auditing
+independently reconstructs every source ordinal by residue groups; the complete
+value digest agrees with the retained independently verified C10 result. The
+current test still checks each value, not only that old digest. The source hash
+is independently rechecked after the run, with unchanged size/modification time;
+direct opening uploads zero source blocks. All 200 prepared windows, exact-query
+reuse and the editable companion tab pass. The saved screenshot shows the full
+sorted count, keys, populated grid and selection.
+
+| Constrained-Volume Observation | Result | Unchanged Gate |
+| --- | ---: | ---: |
+| Interactive first screen | 117.3 ms | < 3000 ms |
+| Full first-use sort | **204810.5 ms, failed** | < 180000 ms |
+| Prepared-window P95 | 21.903 ms | < 100 ms |
+| Identical-sort first-page reuse | 63.9 ms | < 200 ms |
+| Native RSS maximum gap / read | 43.407 / 8.381 ms | <= 100 ms each |
+| Server / renderer RSS increase | 744.156 / 32.250 MiB | <= 1024 / 256 MiB |
+
+All **22918 native RSS samples** reconcile, and the observed row cache is 160.
+The logical and allocated upper bound is **34992160768 bytes**, below the frozen
+**34996974721-byte** budget. The verified finite non-sparse/non-sharing ExFAT
+volume contains all app scratch paths; sampled native spill reaches
+**8045842432 bytes**. Sampled logical/allocated maxima are **8445858824 /
+8437235712 bytes**, lower-bound observations rather than exact high-water claims.
+The final post-close sample is empty, volume use returns to **1048576 bytes**,
+the image detaches, and the owned root/profile are absent. All **eleven recorded
+PIDs** exit; cleanup and strict transport-error arrays are empty.
+
+Fourteen corrupted-report controls pass, including weakened timing thresholds,
+unexpected upload blocks, missing native spill and altered values/order/EOF.
+The audit reconciles the sole failure with the actual runner error and checks
+ownership, build/harness/web hashes, original source and cleanup. The binary is
+Go 1.24.5/default PGO/CGO/GOGC 400, SHA-256
+`211e3d102f2eb31e3fa9ac1d8f521e6ad534b87757194a57baf48b3cce43b39b`.
+Battery is 23% to 19%, discharging with unchanged settings; this is not an
+AC-controlled run or proof of the slowdown's cause. There is no pre-timing source
+hash, controlled cold-cache claim, visible browser, desktop input, system
+clipboard, power-setting or preview change. These test volumes impose no product
+file-size limit.
+
+The new cross-route audit reconciles all **18** full-source three-key envelopes
+for C100/C1/C10/X250/X1/every-XM/XS, both opening routes: **117440000 rows /
+1961280000 cells**, 3600 prepared windows and eighteen distinct reclaimed volumes.
+Each route pair has identical complete-result digests. Product/dependency/PGO
+trees and recorded web/harness hashes agree across their retained candidates;
+commit/build identities remain separate. Six negative controls reject missing
+routes, mismatched values, duplicate volumes, unreclaimed storage, changed
+harnesses and promotion of the C10 chooser failure. The two C10 constrained-volume
+runs remain latency failures; the other sixteen full tests passed. This completes
+this scoped sort-storage route matrix, not all LQP-08 or ordinary-host repetitions.
+
+Evidence is `.cache/alpha/logical-full-c10-path-f55a165-*` and
+`.cache/alpha/full-sort-storage-routes-f55a165.json`. Reproduce the workload with
+`OPENCSV_TEST_MODE=background OPENCSV_STORAGE_FILESYSTEM=exfat GOGC=400 ALPHA_RUN=NEW node tests/large-workflows/run-storage-envelope.mjs C10 path sort-three-key 1`.
+Ignored audit tools are `audit-c10-path-sort-envelope.mjs PREFIX COMMIT` and
+`audit-full-sort-storage-routes.mjs`, with the existing event-triggered
+`run-observed-remaining-sort-envelope.mjs` ownership runner. Syntax checks,
+the individual audit and cross-route audit pass; the original workflow failure
+is retained. No product code changed and no unrelated regression rerun is claimed.
+
+Remaining storage work is the uncovered source/row/shared-string injected-failure
+paths and OS-permission spill total/logical bounds. Ordinary-host timing/sampling
+failures, filters **144/162**, sorts **103/108**, legacy/frozen checks, authorized
+desktop acceptance and final report/trial delivery remain open. Preserve these
+eighteen storage records without unchanged reruns. Phase 2 and the goal stay active.

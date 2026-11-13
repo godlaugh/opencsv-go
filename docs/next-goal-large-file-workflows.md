@@ -607,10 +607,19 @@ exact-query reuse. All complete results match their previously audited chooser
 counterparts with unchanged product/harness sources. The 6318 native RSS samples
 validate, all five volumes return to baseline, and all 55 recorded PIDs exit.
 See the [XLSX path storage checkpoint](large-file-workflows-verification.md#xlsx-direct-path-sort-storage).
-The remaining full-source three-key fixture/route envelope is C10 direct path;
+At that checkpoint, the remaining full-source three-key envelope was C10 direct path;
 the earlier C10 chooser timing failure remains recorded, not promoted to a pass.
-Remaining storage work includes applicable uncovered injected-failure paths,
-OS-permission spill total/logical bounds and uncovered full-source workflows.
+Clean `f55a165` then completes that C10 path run: all 50 million rows / 800 million
+cells and EOF agree, and the logical/allocated bound and joined cleanup pass.
+Its 204810.5 ms first use exceeds the unchanged 180000 ms gate, so the full test
+remains failed. All 22918 native samples validate and all eleven recorded PIDs
+exit. The cross-route audit now reconciles all eighteen full-source three-key
+storage routes: 117.44 million rows / 1.96128 billion cells and 3600 windows,
+with both C10 constrained-volume latency failures explicitly retained. This is
+not ordinary-host performance credit or complete LQP-08. See the
+[complete sort-storage route audit](large-file-workflows-verification.md#complete-full-source-sort-storage-routes).
+Remaining storage work is the uncovered source/row/shared-string injected-failure
+paths and OS-permission spill total/logical bounds.
 Ordinary-host timing failures and phase exits are unchanged;
 do not repeat the completed lifecycle/cancellation/native-recovery slices or promote
 their scoped storage evidence to full LQP-08 or repeated ordinary-host performance
