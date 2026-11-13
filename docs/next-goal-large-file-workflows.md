@@ -190,8 +190,20 @@ enabled with `no_output` preserves it for a final diagnostic write. These are
 measurement probes, not product changes or LQP-08 acceptance. See the
 [owned-profile investigation](large-file-workflows-verification.md#owned-native-profile-output).
 
-Next: complete remaining C10 sort repeat groups with phase evidence retained
-for every sample; investigate any recurrence before changing sampling behavior. Continue
+Clean `9ec75ed` completes C10 direct-path three-key repeats: first use is
+166.382-167.396 s, all 50,000,000 rows / 800,000,000 cells and EOF match, and
+all 95,592 native samples validate (maximum gap 80.095 ms). Sort coverage advances
+to **103/108**, with both C10 chooser groups still requiring complete three-run
+evidence. The same runner then stops on a genuine 162.750 ms RSS interval in
+chooser one-key run 1; five later cases do not run. That case's complete result
+and 88.734 s first-use observation are retained, but it is not accepted as
+peak-memory/performance evidence. The delay is attributed to the native wait
+phase, not proven to any particular OS cause; no sampler, priority or power
+change is made. See the [three-key group and retained failure](large-file-workflows-verification.md#c10-path-three-key-group-and-chooser-sampling-failure).
+
+Next: complete the two C10 chooser repeat groups with phase evidence retained
+for every sample. Preserve the diagnosed wait-phase overrun and investigate any
+recurrence before changing sampling behavior; no sampler fix is established. Continue
 the other in-scope filter/page/window/resource/lifecycle checks where feasible;
 the remaining large sorts, repeated timings and full acceptance obligations are
 unchanged. Do not discard failed runs or pool them as valid repeats.
@@ -217,6 +229,8 @@ All 72 later XM benchmark snapshots also report AC/charging, from 84% to 96%,
 with the same settings.
 The six C10 one-key snapshots continue on AC, from 97% charging to 100%
 finishing charge, again with unchanged settings.
+The later three-key group and failed chooser trial also retain AC/100% throughout,
+with unchanged settings; the failed sampler interval is not excused by this.
 The C1 chooser cleanup audit also shows why session
 removal is not proof of worker/descriptor termination: 18 earliest snapshots
 retain an index file before later checks find empty storage. Dedicated close/

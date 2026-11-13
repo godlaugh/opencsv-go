@@ -48,6 +48,13 @@ remain uncovered; the other three route/order groups still need complete
 three-run evidence, including repetition of the earlier valid chooser three-key
 single. Other performance/resource/lifecycle and desktop obligations are unchanged.
 
+The [C10 path three-key group](#c10-path-three-key-group-and-chooser-sampling-failure)
+adds three valid repetitions, bringing coverage to **103/108**. The next chooser
+one-key trial has correct complete output but a 162.750 ms native RSS gap; its
+runner stops with five cases unrun. Both chooser groups still need complete
+three-run evidence. The delay is in the native wait phase, with no established
+underlying OS cause or sampler fix. Full resource and final acceptance remain open.
+
 The user-approved three-phase sequence governs execution. Later dated sections
 record completed functional slices and measured performance; earlier pending
 statements describe their historical checkpoints. No new features are added in
@@ -61,7 +68,7 @@ real system clipboard and resource acceptance remain distinct requirements.
 | 1. Contracts, fixtures, feasibility | Functional closure | Carry frozen source/result oracles and runtime identities into formal acceptance |
 | 2. Unified fast opening | Functional closure | Complete remaining workflow/resource measurements and applicable legacy gates |
 | 3. Search/filter | Performance stabilization | Original-view search/1%-filter repetition complete; XS 0%/50%/100% repetition added; other selectivities and all-fixture first-page/window/reuse coverage remain |
-| 4. Global sort/composition | Performance stabilization | Functional composition closed; C100/C1/all XLSX matrices, C10 path one-key repeats and one chooser three-key observation cover 100/108 cases with windows/reuse; eight C10 observations and three complete C10 repeat groups remain |
+| 4. Global sort/composition | Performance stabilization | Functional composition closed; C100/C1/all XLSX matrices, both C10 path groups and one chooser three-key observation cover 103/108 cases with windows/reuse; five observations and both complete C10 chooser groups remain, with a new sampler-gap failure retained |
 | 5. Reliability/regression | Performance stabilization | Natural cancellation/descriptor timing, precise storage high-water, five cycles/restart and applicable legacy acceptance remain |
 | 6. Formal acceptance/handoff | Not started | Every LQ/LQP gate, approved desktop interval, final trial guide and cleanup |
 
@@ -6958,4 +6965,101 @@ These probes do not close LQP-08.
 GOPROXY=off go run .cache/alpha/probe-duckdb-owned-profile.go
 GOPROXY=off go run .cache/alpha/probe-duckdb-owned-profile.go --late # retained failing approach
 GOPROXY=off go run .cache/alpha/probe-duckdb-owned-profile.go --silent
+```
+
+### C10 Path Three-Key Group and Chooser Sampling Failure
+
+Runner `c10-remaining-sort-three-run` measures clean
+`9ec75ed7eaca7894a93447b45364a5ccafea4bcd`, with binary SHA-256
+`b62e7af722ee1d1861befb9ed8c6f493e5caf729329185697e6cafbd9e3cbf1b`.
+It selects nine cases and stops as configured after one failure: **3 passed,
+1 failed, 5 not run**, duration 3559.675 s. No retry or flake is reported.
+Only documentation differs from the preceding path one-key commit; no product,
+performance harness, runtime, dependency or display configuration changes.
+
+The three direct-path three-key trials form a complete valid group:
+
+| Run | First Screen ms | First Use ms | Reuse ms | Window P95 ms | Native RSS Max Gap ms | Full Oracle ms |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | 92.2 | 167396.4 | 65.4 | 20.807 | 43.190 | 561340.7 |
+| 2 | 85.8 | 166564.7 | 66.0 | 21.326 | 46.604 | 485346.3 |
+| 3 | 86.7 | 166382.2 | 66.2 | 18.916 | 80.095 | 1411307.6 |
+
+Each validates all 50,000,000 source ordinals, 800,000,000 complete values and
+exact EOF, with matching order/value SHA-256 digests
+`3608e5dc826918a47989c955281ae8170c7b9e85c1a81500e9830dc41d329bc7` and
+`dca1f2c5c1a0f7fbc41923fb461fc57c1d1a09770e528aebd282185eadbe5b2c`.
+The independent auditor binds each 52-entry progress journal to its raw record
+and runner output. All 200 nonadjacent 160-row windows per trial and actual
+same-identity UI reuse pass. The screenshot shows all three typed sort keys,
+the completed 50-million-row count and expected first ID `49999993`.
+
+All 95,592 native samples validate; maximum read duration is 4.337 ms, and
+maximum server/page RSS increases are 742.672 / 32.484 MiB. The separate heap
+loop's maximum gap is 160.385 ms, not a native sample gap. Final caches contain
+160 rows. Sampled logical/allocated/spill maxima are
+8,335,328,264 / 8,366,706,688 / 7,935,328,256 bytes, still lower bounds rather
+than exact storage high-water evidence. The third full oracle slows materially
+and its whole test takes 1588.573 s, but completes within the unchanged
+30-minute allowance. Its query still takes 166.382 s against the unchanged
+180-second first-use gate. No cause is inferred for the oracle slowdown, and
+the long verification time is not hidden inside a faster query-only claim.
+
+The following C10 chooser one-key trial reaches an interactive screen in
+101.9 ms and its sorted first page in 88734.1 ms. All rows/cells/EOF agree with
+the existing one-key digest, prepared-window P95 is 1.262 ms, and actual cached
+reuse is 62.6 ms. It transfers exactly 11,307,744,299 bytes in 2696 bounded
+blocks and seals the source. Nevertheless, **it is not a valid performance or
+peak-memory observation**: one of 19,016 native samples has a 162.750 ms gap.
+No sample is discarded or replaced, and the five later selected cases are not
+counted as executed or passed.
+
+The offending sample is sequence 6456 at `2026-11-13T06:12:48.945Z`, about
+106.458 s after the before-oracle checkpoint. Its interval decomposes into
+0.016 ms previous output, 162.721 ms previous wait, 0.001 ms before-read and
+0.012 ms combined native reads. Thus the delay lies in the waiting/scheduling
+phase during full-result verification, not the reads or preceding output.
+The later Node receipt is retained separately and cannot explain away this
+real native interval. Maximum read duration elsewhere in the trial is
+51.339 ms; the independent heap-loop maximum gap is 659.368 ms. Observed RSS
+increases of 742.813 / 45.125 MiB do not certify peaks across the missed interval.
+
+A post-failure, standalone C probe reads its own inherited QoS/relative priority
+and nice value, then performs 200 natural 25 ms waits. It reports requested and
+initial QoS 33 (`USER_INTERACTIVE`), relative priority 0, nice 0, mean wait
+28.057 ms and maximum 33.908 ms. No priority is changed. This is not the failed
+thread's historical QoS or a reproduction. [Apple documents that QoS affects
+timer latency](https://developer.apple.com/library/archive/documentation/Performance/Conceptual/EnergyGuide-iOS/PrioritizeWorkWithQoS.html),
+but this probe does not support asserting a low-priority cause or applying a
+priority workaround. A read-only power-log window also records display-on at
+06:12:45 UTC and login-window activity at 06:12:48 UTC. Those events are only
+contemporaneous observations, not proof of system sleep or causation. No screen,
+input, display, power or scheduling setting is changed.
+
+The selected-group audit explicitly retains the failed runner's global error,
+failed case and five unrun cases. Three negative controls confirm that full-run
+auditing rejects this runner, selected-group auditing rejects the failed case,
+and selected-group auditing rejects unrun cases without overwriting the valid
+group audit. The earlier complete path one-key group still passes strict auditing.
+All four executed trials retain source hashes and cleanup checks. All eight
+power snapshots report AC/100%, with unchanged settings. A recorded descendant
+tree includes the headless browser parent and helpers as well as the usual
+worker/server/renderer/sampler identities; all 17 recorded PIDs have exited,
+and the owned scratch root is absent. This is post-run cleanup evidence, not
+subsecond cancellation proof. Existing previews and unrelated files are untouched.
+
+Evidence: `.cache/alpha/c10-remaining-sort-three-run-*`, its
+`*-selected-audit.json` (explicitly `entireRunnerPassed: false`),
+`c10-remaining-sort-failure-audit.json`, `c10-sort-auditor-controls.json`,
+`c10-sampler-scheduling-probe.json` and redacted
+`c10-sort-gap-power-context.json`. Coverage advances from 100/108 to **103/108**;
+both C10 chooser one/three-key groups still need full three-run evidence. The
+earlier valid chooser three-key single remains historical, and all failed
+observations remain invalid. No sampler fix, full LQP gate or phase exit is claimed.
+
+```sh
+OPENCSV_TEST_MODE=background ALPHA_RUN=c10-remaining-sort-three-run npx playwright test --project=large-workflows-perf --grep 'C10 (path sort-three-key|chooser sort-(one|three)-key) first use run [123]$' --max-failures=1
+node .cache/alpha/audit-large-sorts.mjs C10 c10-remaining-sort-three-run path 9ec75ed7eaca7894a93447b45364a5ccafea4bcd sort-three-key '[["path","sort-three-key"]]' completed-group
+node .cache/alpha/check-c10-sort-audit-controls.mjs
+node .cache/alpha/audit-c10-remaining-sort-failure.mjs
 ```
