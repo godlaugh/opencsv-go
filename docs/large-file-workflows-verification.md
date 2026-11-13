@@ -6327,3 +6327,95 @@ OPENCSV_TEST_MODE=background ALPHA_RUN=sort-oracle-progress-regression npx playw
 OPENCSV_TEST_MODE=background ALPHA_RUN=c10-sort-three-progress npx playwright test --project=large-workflows-perf --grep 'C10 chooser sort-three-key first use run 1$' --max-failures=1
 node .cache/alpha/audit-c10-sort-probe.mjs
 ```
+
+### Native RSS Interval Diagnostics
+
+Instrumentation commit `46a676205af8a9297e363b68deda890900412e7e` adds attribution
+for future missed RSS samples, not a claim that the C10 sampling problem is fixed.
+Product code, the 25 ms requested interval, monotonic clock, native RSS API,
+process priority and the <=100 ms interval requirement remain unchanged. No
+old failed trial is accepted and sort coverage stays 36/108.
+
+Every native sample now carries a sequence and five monotonic components:
+preceding output/flush, preceding wait/bookkeeping, time between waking and the
+next read, server read, and renderer read. Together these must reconstruct the
+actual inter-sample interval within 0.01 ms rounding tolerance; the two reads must
+also reconstruct the measured read duration. Missing/nonfinite/negative fields,
+sequence discontinuities and inconsistent sums fail validation. Node additionally
+records receipt wall time without replacing the native interval clock. These
+components locate a delay's phase, not its ultimate scheduler or I/O cause.
+The performance harness now hashes both native sampler sources in its evidence.
+
+The six native sampler tests plus four environment/cleanup helper tests pass in
+2.840 s. Fourteen malformed sample variants are rejected. Controlled diagnostic
+tests use only their own processes: a stalled output consumer produces a
+959.701 ms interval with 958.398 ms in output; suspending the owned sampler
+produces a 181.795 ms interval with 181.729 ms in waiting. Both violations remain
+visible instead of being smoothed or removed. These deliberate faults test the
+instrumentation, not application performance. Missing-PID/invalid-interval and
+blocked-Node-loop tests still pass, and each owned child is joined on shutdown.
+
+`rss-idle-phase-probe.json` records 600 seconds without an application workload.
+Both RSS reads target the idle diagnostic driver; the rest of the user's host
+is not asserted idle or controlled. All 20,594 samples validate, no >100 ms gap
+appears, maximum gap is 43.013 ms, maximum read duration 1.912 ms, and maximum
+receipt delay 12.828 ms. Maximum phase-sum residual is below 0.000001 ms. This
+does not exclude a load-dependent or intermittent problem in a real C10 workflow.
+
+Five dirty-worktree application regressions also pass in 51.514 s: C100 path
+three-key sort, X250 chooser 1% filter, small/1 GB read-only memory telemetry and
+the full-index window oracle. The four sampled cases record:
+
+| Workload | Samples | Maximum Native Gap ms | Maximum Read ms | Maximum Receipt Delay ms |
+| --- | ---: | ---: | ---: | ---: |
+| C100 three-key sort | 457 | 30.076 | 0.048 | 52.576 |
+| X250 1% filter | 385 | 30.342 | 0.032 | 2.218 |
+| Small read telemetry | 55 | 30.086 | 0.031 | 0.448 |
+| 1 GB read telemetry | 513 | 30.088 | 0.046 | 1.886 |
+
+All 22,004 native samples across this probe and the four UI cases reconstruct
+their measured intervals. C100 verifies 720,000 rows / 8,640,000 cells and X250
+2,500 rows / 60,000 cells, including EOF; their complete coordinate/value digests
+match earlier frozen results. Both retain 200 prepared-window and actual reuse
+checks, source hashes/times, editable small tabs and cleanup checks. The 1 GB
+read calibration retains its original 512 MiB server budget (observed increase
+26.609 MiB), 256 MiB page budget (143.406 MiB), 100 requested windows and 4,096-row
+cache bound. These short calibration/regression cases are not new three-run
+performance evidence or full legacy acceptance.
+
+Historical C10 gaps still cannot be attributed retrospectively: their native
+reads are short, but the new phase fields did not exist. A read-only `pmset`
+inspection finds audio/display power-assertion changes near those timestamps;
+the retained 42 related log lines are temporal correlations, not proof that any
+application, audio event or power setting caused the missed samples. No user
+process, assertion or device state is modified to investigate them.
+
+The C sampler builds with Apple clang 21.0.0, the existing warnings-as-errors
+and `-O2` flags. Its source SHA-256 is
+`276ba61e3ffb54bfa083f623c066e2e57bc4df7379a108067ec37c3daa9df518`;
+the Node wrapper's is
+`6bbb3e568c8f0c0772e0f9887e461c1a85130006d3e73ed312220d97d3e7158e`.
+The idle and query-workflow raw records carry those identities. The idle probe records
+Battery Power, 86% to 81%, and short query cases record 81% to 80%; a later shell
+snapshot reports AC Power, 80%, discharging. Settings are unchanged. Recheck
+sustained supply before a further long matrix rather than pooling these as
+unchanged AC observations.
+
+All 18 recorded drivers/workers/server/renderers/samplers have exited, no native
+sampler remains and no performance scratch root remains. Immediate free storage
+is about 111 GiB. Existing previews and the physical desktop remain untouched.
+Raw records and the full structural/source/correlation audit are retained as
+`rss-idle-phase-probe.json`, `rss-phase-ui-regression-*` and
+`rss-phase-diagnostic-audit.json` under `.cache/alpha/`.
+
+The next sampling action is to collect these phase fields on a real failing
+workload before choosing a bounded repair. Other in-scope resource/lifecycle and
+short workflow checks can proceed independently. No complete LQ/LQP gate is
+accepted and the remaining CSV/XLSX matrix and delivery obligations are unchanged.
+
+```sh
+node --test tests/ui/rss-sampler.test.mjs tests/ui/large-read-perf-helpers.test.mjs
+node .cache/alpha/rss-phase-probe.mjs
+OPENCSV_TEST_MODE=background ALPHA_RUN=rss-phase-ui-regression npx playwright test --project=large-read-telemetry --project=large-workflows-perf --grep 'background|C100 path sort-three-key first use run 1$|X250 chooser filter-one-percent first use run 1$' --max-failures=1
+node .cache/alpha/audit-rss-phases.mjs
+```

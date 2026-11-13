@@ -125,15 +125,27 @@ Two smaller regression cases preserve their full-result digests. All failures
 remain recorded, and valid sort coverage stays **36/108**. See the
 [C10 probe evidence](large-file-workflows-verification.md#c10-sort-probes-and-oracle-progress).
 
-Next: diagnose long-run native sampling gaps before another expensive sort
-matrix, then continue other filter selectivities, remaining first matching
-pages/global sorts, all-fixture windows/reuse and resource/lifecycle proof.
+Sampler diagnostic commit `46a6762` now attributes every interval to the preceding
+output/wait, the next read's scheduling gap and its two native reads. Sequence
+and phase-sum checks retain rather than hide missed intervals. Ten self/helper
+tests and five short application regressions pass. A 600-second low-load probe
+records 20,594 samples with maximum gap 43.013 ms, without reproducing the natural
+C10 failures. This adds diagnosis, not a sampler fix or acceptance coverage.
+See the [interval diagnostic record](large-file-workflows-verification.md#native-rss-interval-diagnostics).
+
+Next: capture the new phase evidence during a real failing workload before
+changing sampling behavior or repeating a broad sort matrix. Continue the other
+in-scope filter/page/window/resource/lifecycle checks where feasible; the remaining
+large sorts, repeated timings and full acceptance obligations are unchanged.
 The power hold is resolved by measured sustained AC charging through all 18
 search trials (13% to 16%) and a later 27% charging observation; no settings were
 changed. That resolved the earlier low-battery hold. The latest C10 replay records
 Battery Power from 98% to 91%, followed by a separate AC Power/90% discharging
 observation. Do not treat those as unchanged AC conditions; recheck sustained
 supply before another long matrix. Low-load sampling/evidence work can continue.
+The later idle diagnostic records Battery Power from 86% to 81%; short UI cases
+record 81% to 80%, followed by a separate AC Power/80% discharging observation.
+No new sustained-AC claim or power-setting change is made.
 The C1 chooser cleanup audit also shows why session
 removal is not proof of worker/descriptor termination: 18 earliest snapshots
 retain an index file before later checks find empty storage. Dedicated close/
