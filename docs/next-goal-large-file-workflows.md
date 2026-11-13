@@ -201,6 +201,14 @@ peak-memory/performance evidence. The delay is attributed to the native wait
 phase, not proven to any particular OS cause; no sampler, priority or power
 change is made. See the [three-key group and retained failure](large-file-workflows-verification.md#c10-path-three-key-group-and-chooser-sampling-failure).
 
+A production, headless natural-cancellation harness now covers C10 scanning/
+ordering, X1/XS preparation and X1 scanning/ordering. Its three-case development
+pilot passes; clean three-run evidence is pending. Cancellation timing includes
+the actual UI click, joined response and observed descriptor/owned-directory
+release, with the original subsecond limit unchanged. Retained readable prefix
+storage is distinguished from cancelled worker resources. See the
+[harness checkpoint](large-file-workflows-verification.md#natural-cancellation-harness).
+
 Next: complete the two C10 chooser repeat groups with phase evidence retained
 for every sample. Preserve the diagnosed wait-phase overrun and investigate any
 recurrence before changing sampling behavior; no sampler fix is established. Continue

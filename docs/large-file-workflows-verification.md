@@ -7063,3 +7063,46 @@ node .cache/alpha/audit-large-sorts.mjs C10 c10-remaining-sort-three-run path 9e
 node .cache/alpha/check-c10-sort-audit-controls.mjs
 node .cache/alpha/audit-c10-remaining-sort-failure.mjs
 ```
+
+### Natural Cancellation Harness
+
+The `large-workflows-cancel` headless project exercises production path-open
+workflows without gated reads, fault injection, forced collection or race
+instrumentation. It defines three natural repetitions each for C10 sort scanning
+and ordering, X1/XS worksheet preparation, and X1 sort scanning and ordering.
+Cancellation starts before the actual UI click and ends only after the joined
+cancel response, UI state and system descriptor/directory observations agree.
+The unchanged limit is **less than 1000 ms**, including observation overhead.
+
+The descriptor observer uses NUL-delimited `lsof` fields for the owned server
+PID, preserves multiple descriptors, mapped files and filename newlines, and
+rejects missing processes, warnings and malformed/truncated observations. Three
+unit tests pass, including a real held/closed file and missing-PID negative check.
+The cancellation cases distinguish retained worksheet/offset storage from owned
+query scratch; preparation cancellation must close the source and shared strings,
+while sort cancellation must close its native storage and leave at most the
+ongoing index reader on the source. Actual tab close then requires no owned
+descriptors/directories and no session. Frozen source hashes are checked only
+after timing, and the retained prefix plus a companion editable tab are verified.
+
+The first restricted pilot cannot bind localhost (`EPERM`), before application
+execution. An authorized headless pilot then finds that 2,013,184 processed C10
+rows do not yet imply native disk spill. Its precondition fails before any
+cancellation timing; source and owned storage cleanup pass. The harness now waits
+for observed native spill handles, without delaying or modifying the worker.
+Both failures remain in `cancellation-natural-pilot*` artifacts.
+
+The subsequent three-case pilot passes C10 scanning, X1 preparation and X1
+ordering on the development worktree. Its C10/X1-preparation cancellation-to-release
+observations are 605.624 / 104.598 ms; these are harness validation, not clean
+three-run acceptance. The final harness additionally checks remaining source
+readers against the index state. The 18-case clean repetition run remains pending
+at this checkpoint. No full LQP-06/LQ-10/LQP-08 gate is closed; chooser, search/
+filter cancellation, five-cycle/restart storage proof and desktop responsiveness
+remain separate obligations. No application code or runtime/sampling policy changes.
+
+```sh
+node --test tests/large-workflows/owned-descriptors.test.mjs
+OPENCSV_TEST_MODE=background npx playwright test --project=large-workflows-cancel --list
+OPENCSV_TEST_MODE=background ALPHA_RUN=cancellation-natural-pilot-spill npx playwright test --project=large-workflows-cancel --grep '(C10 path sort-scanning|X1 path prepare|X1 path sort-ordering) cancellation run 1$' --max-failures=1
+```
