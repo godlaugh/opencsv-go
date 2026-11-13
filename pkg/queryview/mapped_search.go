@@ -20,9 +20,10 @@ const mappedResultRows = 1 << 20
 type positionConnection struct {
 	connector *duckdb.Connector
 	conn      *duckdb.Conn
+	profile   *nativeStorageProfile
 }
 
-func openPositionConnection(ctx context.Context, path, scratch string, readOnly bool) (_ *positionConnection, resultErr error) {
+func openPositionConnection(ctx context.Context, path, scratch string, readOnly bool, metrics *nativeStorageCollector) (_ *positionConnection, resultErr error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -51,11 +52,18 @@ func openPositionConnection(ctx context.Context, path, scratch string, readOnly 
 	}
 	connection.conn = raw.(*duckdb.Conn)
 	literal := func(value string) string { return "'" + strings.ReplaceAll(value, "'", "''") + "'" }
+	connection.profile = metrics.open(filepath.Dir(scratch))
 	mode := ""
+	var allowed []string
 	if readOnly {
 		mode = " (READ_ONLY)"
 	} else {
-		allowed := []string{literal(path), literal(path + ".wal"), literal(path + ".wal.checkpoint"), literal(path + ".wal.recovery")}
+		allowed = []string{literal(path), literal(path + ".wal"), literal(path + ".wal.checkpoint"), literal(path + ".wal.recovery")}
+	}
+	if connection.profile != nil {
+		allowed = append(allowed, literal(connection.profile.path))
+	}
+	if len(allowed) > 0 {
 		if _, err := connection.conn.ExecContext(ctx, "SET allowed_paths = ["+strings.Join(allowed, ",")+"]", nil); err != nil {
 			return nil, err
 		}
@@ -69,12 +77,16 @@ func openPositionConnection(ctx context.Context, path, scratch string, readOnly 
 			return nil, err
 		}
 	}
+	if err := connection.profile.configure(ctx, connection.conn); err != nil {
+		return nil, err
+	}
 	return connection, nil
 }
 
 func (connection *positionConnection) close() error {
 	var err error
 	if connection.conn != nil {
+		connection.profile.close(connection.conn)
 		err = connection.conn.Close()
 		connection.conn = nil
 	}
@@ -107,7 +119,7 @@ func (s *Store) PrepareSearchMap(ctx context.Context) (resultErr error) {
 		}
 	}()
 	path := filepath.Join(dir, "positions.duckdb")
-	connection, err := openPositionConnection(ctx, path, filepath.Join(dir, "spill"), false)
+	connection, err := openPositionConnection(ctx, path, filepath.Join(dir, "spill"), false, s.metrics)
 	if err != nil {
 		return err
 	}
@@ -199,7 +211,7 @@ func (s *Store) NewMappedSearch(ctx context.Context, root string) (_ *MappedSear
 			resultErr = errors.Join(resultErr, search.Close())
 		}
 	}()
-	search.connection, err = openPositionConnection(ctx, s.searchMap, filepath.Join(dir, "spill"), true)
+	search.connection, err = openPositionConnection(ctx, s.searchMap, filepath.Join(dir, "spill"), true, s.metrics)
 	if err != nil {
 		return nil, err
 	}

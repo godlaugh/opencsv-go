@@ -7573,3 +7573,82 @@ No desktop input, system clipboard access, display change or preview-server
 restart occurs. Phase 2 remains active. Remaining X250/C10/X1/XM selectivities,
 C10 chooser sorts, broader resource/window/lifecycle evidence and authorized
 desktop gates still prevent phase exit and final delivery.
+
+### XLSX Batching Direction Closed
+
+A second bounded diagnostic on `7b116691bac5f4596c35d4763e45b7ed6e8692b1`
+combines a 256 KiB row-store buffer with a 1 MiB XML-byte publication interval;
+the existing 4096-row publication cap is unchanged. The same profiled X250 1%
+API filter takes **9622.375 ms**, versus 9640.332 ms baseline: only **0.186%**
+improvement. Every result value/source ordinal and source hash agrees. Observed
+process RSS is 66.203 MiB and maximum native sample gap is 30.082 ms, but this
+profiled API workload is not the failed natural browser 50% case.
+
+Both modified lines are reverted and original source hashes checked. Two
+successive buffer/publication hypotheses have not produced material total-time
+improvement, so this tuning direction is closed under the convergence rule.
+No buffer, publication, parser, dependency, PGO or threshold change is retained.
+The X250 50% latency failure and separate RSS-gap failure remain unresolved.
+Probe PIDs 42816/42844 exit and owned `probe-scratch-bZtWhS` is absent.
+Evidence: `.cache/large-workflows/x250-filter-batch1m-*`, including the rejected
+patch, CPU/allocation profiles and `*-audit.json`. These do not add a qualifying
+performance repetition.
+
+### Opt-In Native Storage Accounting
+
+The next LQP-08 groundwork adds `NewWithNativeStorageMetrics` to `queryview`.
+Ordinary `New` remains unprofiled, with no new allowed output path. The opt-in
+collector follows sort, position-map and mapped-search native connections,
+including cancellation, failure and native-to-SQLite recovery. It retains fixed-
+size aggregates after close instead of keeping per-query events or native handles.
+Only its exact owned profile file is added to `allowed_paths`; external reads,
+writes, extensions and the existing map protections remain restricted.
+
+Internal profiling stays in `no_output` mode during work; a final constant query
+extracts `SYSTEM_PEAK_TEMP_DIR_SIZE` before connection close. This follows the
+pinned-engine probes and DuckDB's documented [profiling settings](https://duckdb.org/docs/1.4/dev/profiling)
+and [configuration](https://duckdb.org/docs/1.4/configuration/overview).
+The final file is bounded to 64 KiB, checked for the expected query and peak,
+measured at both completed write boundaries, then removed. Capture errors are
+explicit, never accepted as measured zero and never allowed to stop query cleanup.
+A 250 ms context bounds native capture requests, not arbitrary filesystem calls
+or a claimed end-to-end cancellation gate.
+
+The sum of connection spill peaks is a conservative **component logical bound**,
+not a simultaneous total-storage peak or allocated-block count. Completed evidence
+requires enabled metrics, equal opened/closed counts and zero capture errors.
+SQLite recovery files, persistent maps, row logs, source staging and other caches
+are outside this metric. It is not yet wired into Manager/HTTP diagnostics or the
+workflow harness, and does not certify LQP-08, five-cycle/restart or total resources.
+
+Nine new top-level tests cover default-off behavior, concurrent snapshots,
+partial and completed mapped-search lifetimes with every coordinate/EOF checked,
+real spill followed by seal/cancel/ENOSPC, active query interruption, aborted
+transactions, protected paths, invalid/missing metrics and memory recovery.
+Synthetic 64 MiB spill tests retain peaks after files disappear: the package run
+observes 97,583,104 bytes for seal, 15,269,888 for cancel, 115,245,056 for output
+failure and 49,479,680 before SQLite recovery. These are functional observations,
+not production performance measurements. Owned roots are checked empty on close.
+
+Initial negative controls and failures are retained. Setting another profile
+filename in `no_output` mode does not itself write or reject it; entering JSON
+output rejects the protected path, but even a rejected switch can change the
+mode. The collector now rejects a disabled/changed mode instead of enabling it
+late and accepting a false zero. The aborted transaction case rolls back only
+the closing connection's measurement query and preserves the appender error;
+no product query is retried or its error hidden.
+
+Go 1.24.5 with the unchanged production PGO passes the full queryview package
+(38 top-level tests, 27 subtests; 17.933 s), focused `Native|Mapped` race tests
+(21 top-level, 15 subtests; 95.828 s), and 24 document/HTTP regressions. The final
+test-only extension for complete mapped output has its own passing race run
+(one top-level/two subtests; 2.230 s). Three HTTP tests also pass with the
+`opencsv_browser_test` build tag; no browser or desktop is launched. `go vet
+./pkg/queryview` and `git diff --check` pass. Raw JSON, failed baselines, stderr,
+artifact/source hashes and exact scope are in `.cache/alpha/native-storage-metrics-*`
+and `native-storage-metrics-audit.json`, based on `7b11669` plus this checkpoint.
+
+No frontend, default runtime, sampler, fixture, acceptance threshold or preview
+server changes. Phase 2 remains active. Next resource work is opt-in end-to-end
+collection, non-native/allocated storage and the required lifecycle matrix;
+X250 first-use and C10 chooser sampling failures remain independent open gates.

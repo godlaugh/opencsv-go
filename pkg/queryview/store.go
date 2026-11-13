@@ -49,9 +49,21 @@ type Store struct {
 	wrapView     func(*os.File) io.Writer
 	observeClose func(bool)
 	recovered    bool
+	metrics      *nativeStorageCollector
+	profile      *nativeStorageProfile
 }
 
 func New(ctx context.Context, root string, keys int) (_ *Store, err error) {
+	return newStore(ctx, root, keys, nil)
+}
+
+// NewWithNativeStorageMetrics enables bounded, opt-in spill lifetime accounting.
+// Ordinary stores do not enable profiling or allow a measurement output path.
+func NewWithNativeStorageMetrics(ctx context.Context, root string, keys int) (*Store, error) {
+	return newStore(ctx, root, keys, &nativeStorageCollector{})
+}
+
+func newStore(ctx context.Context, root string, keys int, metrics *nativeStorageCollector) (_ *Store, err error) {
 	if keys < 1 || keys > 64 {
 		return nil, errors.New("sort requires 1 to 64 keys")
 	}
@@ -69,7 +81,7 @@ func New(ctx context.Context, root string, keys int) (_ *Store, err error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Store{dir: dir, keys: keys, values: make([]driver.Value, keys+2)}
+	s := &Store{dir: dir, keys: keys, values: make([]driver.Value, keys+2), metrics: metrics}
 	defer func() {
 		if err != nil {
 			err = errors.Join(err, s.Close())
@@ -92,6 +104,12 @@ func New(ctx context.Context, root string, keys int) (_ *Store, err error) {
 	}
 	s.conn = raw.(*duckdb.Conn)
 	literal := func(value string) string { return "'" + strings.ReplaceAll(value, "'", "''") + "'" }
+	s.profile = metrics.open(dir)
+	if s.profile != nil {
+		if _, err = s.conn.ExecContext(ctx, "SET allowed_paths = ["+literal(s.profile.path)+"]", nil); err != nil {
+			return nil, err
+		}
+	}
 	for _, statement := range []string{
 		"SET temp_directory = " + literal(filepath.Join(dir, "spill")),
 		"SET enable_external_access = false",
@@ -99,6 +117,9 @@ func New(ctx context.Context, root string, keys int) (_ *Store, err error) {
 		if _, err = s.conn.ExecContext(ctx, statement, nil); err != nil {
 			return nil, err
 		}
+	}
+	if err = s.profile.configure(ctx, s.conn); err != nil {
+		return nil, err
 	}
 	metadata, err := s.conn.QueryContext(ctx, "SELECT version(), current_setting('temp_directory')", nil)
 	if err != nil {
@@ -372,6 +393,7 @@ func (s *Store) closeNative() error {
 		s.inTx = false
 	}
 	if s.conn != nil {
+		s.profile.close(s.conn)
 		err = errors.Join(err, s.conn.Close())
 		s.conn = nil
 	}

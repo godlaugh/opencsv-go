@@ -277,8 +277,24 @@ row-write-buffer diagnostic trial improves total profiled time by only 0.7% and
 is reverted; no product change or sampler fix is retained. See the
 [CSV checkpoint and XLSX failure](large-file-workflows-verification.md#core-csv-filter-checkpoint-and-xlsx-margin-failure).
 
-Next: diagnose the failed X250 50% first-use margin with bounded, hypothesis-led
-work; the first write-buffer trial is rejected, not a demonstrated repair. Do not
+A second X250 profiled API trial combines the larger write buffer with a 1 MiB
+publication interval and improves total time by only 0.186%. Both edits are
+reverted. Two successive trials lack material benefit, so buffer/publication
+tuning stops; neither repairs the failed natural 50% case. See the
+[closed batching direction](large-file-workflows-verification.md#xlsx-batching-direction-closed).
+
+Default-off native spill accounting now follows real queryview sort, position-
+map and mapped-search connections, retains peaks through cleanup/recovery and
+rejects incomplete measurements instead of reporting zero. Full queryview,
+focused race, complete mapped-result and upper document/HTTP regressions pass.
+This is component groundwork only: Manager/HTTP/harness integration, non-native
+files, allocated storage, five cycles/restart and whole LQP-08 remain pending.
+See the [native accounting checkpoint](large-file-workflows-verification.md#opt-in-native-storage-accounting).
+
+Next: integrate the opt-in accounting into end-to-end resource diagnostics and
+cover remaining owned-storage/lifecycle paths. Choose a different bounded,
+measured approach to the failed X250 50% margin; the two rejected batching trials
+are not a demonstrated repair. Do not
 repeat that unchanged group just to select a passing run. Complete the remaining
 five core XLSX selectivity groups and the two C10 chooser sort groups when their
 failure conditions are addressed, retaining phase evidence for every sample.
