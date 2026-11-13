@@ -71,7 +71,23 @@ for (const [label, action] of cases) for (const method of ['path', 'chooser']) f
       executable: binary, binarySHA256: await sha256(binary),
       buildInfo: execFileSync('go', ['version', '-m', binary], { encoding: 'utf8' }),
       workerPid: process.pid, serverPid: server.pid, scratchRoot: root,
-      harnessSHA256: {}, webSHA256: {}, hostEnvironment: {}, queryStarts: [], cleanupErrors: [] };
+      harnessSHA256: {}, webSHA256: {}, hostEnvironment: {}, queryStarts: [], cleanupErrors: [],
+      phaseEvents: [], networkEvents: [] };
+    let stage = 'setup';
+    const markPhase = next => {
+      stage = next;
+      report.phaseEvents.push({ phase: stage, observedAt: new Date().toISOString(), timeMs: performance.now() });
+    };
+    const networkEvent = event => {
+      const observation = { phase: stage, observedAt: new Date().toISOString(), timeMs: performance.now(), ...event };
+      report.networkEvents.push(observation);
+      if (event.error !== 'net::ERR_ABORTED') console.log(`browser-network-event ${JSON.stringify(observation)}`);
+    };
+    page.on('requestfailed', request => networkEvent({ kind: 'requestfailed', url: request.url(),
+      method: request.method(), resourceType: request.resourceType(), error: request.failure()?.errorText }));
+    page.on('console', message => {
+      if (message.type() === 'error') networkEvent({ kind: 'console', error: message.text(), location: message.location() });
+    });
     for (const path of ['tests/ui/large-workflows-cancel.spec.mjs', 'tests/ui/helpers.mjs',
       'tests/ui/large-read-perf-helpers.mjs', 'tests/large-workflows/owned-descriptors.mjs',
       'tests/large-workflows/performance-oracle.mjs', 'tests/large-workflows/composition-oracle.mjs',
@@ -80,6 +96,7 @@ for (const [label, action] of cases) for (const method of ['path', 'chooser']) f
       report.webSHA256[path] = await sha256(path);
     }
     try {
+      markPhase('startup');
       report.hostEnvironment.before = captureBenchmarkEnvironment();
       report.runtimeBefore = await status(server, '/api/debug/memory');
       expect(report.runtimeBefore.runtime.gcPercent).toBe(400);
@@ -100,6 +117,7 @@ for (const [label, action] of cases) for (const method of ['path', 'chooser']) f
         await clickControl(page, '#gridTabButton');
       }
       console.log(`${label}/${method}/${action}/${run}: opening`);
+      markPhase('opening');
       let opened;
       if (method === 'path') opened = await openFile(page, source);
       else {
@@ -125,6 +143,7 @@ for (const [label, action] of cases) for (const method of ['path', 'chooser']) f
       expect(await populatedPixels(page)).toBeGreaterThan(10);
       const readStatus = () => status(server, `/api/index-status?id=${opened.documentId}`);
       let query;
+      markPhase(preparing ? 'preparing' : 'starting-query');
       if (preparing) {
         await expect.poll(async () => {
           report.observedStatus = await readStatus();
@@ -166,6 +185,7 @@ for (const [label, action] of cases) for (const method of ['path', 'chooser']) f
         query = identity(await response.json());
         expect(query.documentId).toBe(opened.documentId);
         report.queryIdentity = query;
+        markPhase('running-query');
         await expect.poll(async () => {
           report.observedStatus = await status(server, statusRoute, query);
           expect(report.observedStatus.state, 'must cancel a running job, not completed work').toBe('running');
@@ -205,6 +225,7 @@ for (const [label, action] of cases) for (const method of ['path', 'chooser']) f
       if (sorting) expect(report.immediatelyBeforeCancel.phase).toBe(phase);
       console.log(`${label}/${method}/${action}/${run}: cancelling at ${report.immediatelyBeforeCancel.processedRows ?? report.immediatelyBeforeCancel.availableRows} rows`);
       const cancelled = page.waitForResponse(response => new URL(response.url()).pathname === (preparing ? '/api/index-cancel' : `/api/${kind}/cancel`));
+      markPhase('cancelling');
       const began = performance.now();
       await page.locator(preparing ? '#cancelIndexButton' : searching ? '#cancelFindButton' : '#cancelLargeViewButton').click();
       const response = await cancelled;
@@ -244,6 +265,7 @@ for (const [label, action] of cases) for (const method of ['path', 'chooser']) f
       report.cancelToReleaseMs = performance.now() - began;
       expect(report.cancelToReleaseMs).toBeLessThan(report.limitMs);
       report.cancellationPassed = true;
+      markPhase('retained-results');
       // Released producer resources must not invalidate retained results.
       const retained = await snapshot(page, Array.from({ length: 20 }, (_, index) => index));
       expect(retained.documentId).toBe(opened.documentId);
@@ -311,6 +333,7 @@ for (const [label, action] of cases) for (const method of ['path', 'chooser']) f
       await expect.poll(async () => (await snapshot(page)).documentId).toBe(small.documentId);
       await editCell(page, 0, 1, 'editable after cancellation');
       report.smallTabEditable = true;
+      markPhase('closing');
       const closing = page.waitForResponse(response => new URL(response.url()).pathname === '/api/close' &&
         response.request().postDataJSON().documentId === opened.documentId);
       const closeBegan = performance.now();
@@ -336,6 +359,7 @@ for (const [label, action] of cases) for (const method of ['path', 'chooser']) f
       report.failure = { message: error.message, stack: error.stack };
       throw error;
     } finally {
+      markPhase('cleanup');
       try { report.closed = await closeTestDocuments(page, request); }
       catch (error) { report.cleanupErrors.push(error.message); }
       try {
@@ -345,12 +369,14 @@ for (const [label, action] of cases) for (const method of ['path', 'chooser']) f
         expect(report.afterCleanup.sourceEntries).toEqual([]);
       } catch (error) { report.cleanupErrors.push(error.message); }
       try {
+        markPhase('source-verification');
         report.sourceSHA256 = await sha256(source);
         const after = await stat(source);
         report.sourceUnchanged = report.sourceSHA256 === spec.sha256 && after.size === before.size && after.mtimeMs === before.mtimeMs;
         expect(report.sourceUnchanged).toBe(true);
         report.hostEnvironment.after = captureBenchmarkEnvironment();
       } catch (error) { report.cleanupErrors.push(error.message); }
+      markPhase('reporting');
       await recordPerformance(info, `${label}-${method}-${action}-cancel-${run}`, browser, report);
       expect(report.cleanupErrors).toEqual([]);
     }

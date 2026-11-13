@@ -221,6 +221,15 @@ fresh windows beyond the browser cache. Four descriptor tests and the 12-case
 query development pilot pass; clean repetitions are pending. See the
 [expanded harness](large-file-workflows-verification.md#expanded-cancellation-harness).
 
+The first expanded clean batch passes three complete C10 groups (**9/72** cases),
+then stops on `ERR_NETWORK_CHANGED` in chooser ordering despite passing body
+cancellation/window/cleanup assertions. The failed case and 62 unrun cases remain
+explicit; no network cause is proven. Added request/console URL and lifecycle-phase
+telemetry passes a short chooser preparation pilot without changing error policy
+or application behavior. The remaining 21 groups / 63 cases require repetitions,
+including the entire failed chooser ordering group. See the
+[interruption and diagnostics](large-file-workflows-verification.md#cancellation-network-interruption-and-diagnostics).
+
 Next: complete the two C10 chooser repeat groups with phase evidence retained
 for every sample. Preserve the diagnosed wait-phase overrun and investigate any
 recurrence before changing sampling behavior; no sampler fix is established. Continue

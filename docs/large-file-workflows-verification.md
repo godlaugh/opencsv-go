@@ -7221,3 +7221,48 @@ node --test tests/large-workflows/owned-descriptors.test.mjs
 OPENCSV_TEST_MODE=background npx playwright test --project=large-workflows-cancel --list
 OPENCSV_TEST_MODE=background ALPHA_RUN=cancellation-query-pilot npx playwright test --project=large-workflows-cancel --grep '(C10|X1|XS) (path|chooser) (search|filter) cancellation run 1$' --max-failures=1
 ```
+
+### Cancellation Network Interruption and Diagnostics
+
+The first expanded clean run, `b9cfccbc0817339d6d1265e233085265e3d789a1`,
+finishes **9 passed / 1 failed / 62 unrun**. The complete C10 path/chooser scanning
+and path ordering groups have three valid repetitions each, with maximum
+cancel-to-release 689.754 ms (rounded up), 2880 independently checked uncached
+window cells and source/cleanup checks. This is **9/72** expanded-matrix coverage,
+not 72 passes or an additional 18 cases from the overlapping historical matrix.
+
+C10 chooser ordering run 1 reaches the real 50,000,001-row ordering phase, then
+records 694.130 ms cancellation, a valid uncached middle window, unchanged source
+and empty owned storage/handles after close. Its separate close-to-release
+observation is 1675.132 ms. Nevertheless the entire case remains **failed**:
+the browser fixture catches `Failed to load resource: net::ERR_NETWORK_CHANGED`.
+The report's successful body assertions do not override the runner's failed
+fixture. The existing log does not identify the failed request or precise phase;
+neither a browser/backend fault nor an external-network cause is established.
+The case's power snapshots change from Battery Power/83% to AC/82% charging,
+with identical settings. This contemporaneous change is not causal proof.
+
+The selected-group audit retains the failed case, error attachment and every
+unrun title, marks the full runner/matrix incomplete and confirms all 15 recorded
+test PIDs have exited and the owned root is absent. Negative controls reject
+full-run acceptance, selecting the failed group and selecting an unrun group,
+without overwriting the selected audit. The failure is not pooled as a valid
+repeat or removed from the ledger.
+
+The harness now records request-failure URL/method/type, console-error location,
+wall/monotonic timestamps and lifecycle phase, including immediate runner output
+for non-abort errors. It changes no request handling, retry, timeout, browser
+launch, application code or console-error exclusion. The short
+`cancellation-network-observer-check` chooser X1-preparation pilot passes and
+records an existing allowed 400 response for the source-request long poll during
+tab close, demonstrating URL/phase capture. A preceding anchored selector matched
+no tests and is not counted as execution. The remaining 21 groups / 63 cases need
+clean repetitions, including all three C10 chooser ordering trials. Valid earlier
+groups remain tied to their original build/harness identity.
+
+Evidence: `.cache/alpha/cancellation-complete-three-run-*`, its explicit
+`*-selected-audit.json`, and `cancellation-network-observer-check-*`.
+
+```sh
+node .cache/alpha/audit-cancellation-routes.mjs cancellation-complete-three-run b9cfccbc0817339d6d1265e233085265e3d789a1 '[["C10","path","sort-scanning"],["C10","chooser","sort-scanning"],["C10","path","sort-ordering"]]' completed-groups
+```
