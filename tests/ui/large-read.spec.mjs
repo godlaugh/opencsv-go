@@ -39,6 +39,53 @@ async function nativeCopy(page) {
   });
 }
 
+test('delayed programmatic scrollbar events cannot overwrite a new large-row jump', async ({ page, request }, info) => {
+  await page.goto('/');
+  const opened = await openFile(page, await fixture(info, 'scroll-echo.csv', largeData()));
+  try {
+    await expect.poll(async () => (await snapshot(page)).largeRead.state).toBe('ready');
+    const previous = await page.evaluate(() => {
+      const state = __alphaRead(), canvas = document.querySelector('#grid');
+      const bar = document.querySelector('#gridVerticalScroll');
+      const horizontal = !document.querySelector('#gridHorizontalScroll').hidden;
+      const visibleRows = Math.floor((canvas.clientHeight - state.headerHeight - (horizontal ? 12 : 0)) / state.rowHeight);
+      const maximum = (state.totalRows - visibleRows) * state.rowHeight;
+      const nativeMaximum = bar.scrollHeight - bar.clientHeight;
+      for (let row = 1000; row < 10000; row++) {
+        const y = (row - 2) * state.rowHeight, offset = y / maximum * nativeMaximum;
+        if (Math.abs(Math.round(offset) / nativeMaximum * maximum - y) > 1.05) return row;
+      }
+      throw new Error('fixture does not exercise scrollbar quantization');
+    });
+    await page.locator('#largeReadRowInput').fill(String(previous + 1));
+    await page.evaluate(() => {
+      document.querySelector('#grid').addEventListener('focus', () => {
+        const input = document.querySelector('#largeReadRowInput');
+        input.value = '90001';
+        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+        const before = __alphaRead();
+        // Replay the queued old native event before the second window returns.
+        document.querySelector('#gridVerticalScroll').dispatchEvent(new Event('scroll'));
+        const after = __alphaRead();
+        globalThis.__scrollEcho = { before: before.scrollY, after: after.scrollY,
+          loading: before.loadingWindow, row: after.selected.row };
+      }, { once: true });
+    });
+    await page.locator('#largeReadRowInput').press('Enter');
+    await expect.poll(() => page.evaluate(() => globalThis.__scrollEcho)).toBeTruthy();
+    const echo = await page.evaluate(() => __scrollEcho);
+    expect(echo.loading).toBe(true);
+    expect(echo.row).toBe(90000);
+    expect(echo.after).toBe(echo.before);
+    await expect.poll(async () => (await snapshot(page, [90000])).records[0].values).toEqual(['90001', note]);
+    await expect(page.locator('#grid')).toBeFocused();
+  } finally {
+    await tab(page, opened.documentId).locator('.file-tab-close').click();
+    await expect(tab(page, opened.documentId)).toHaveCount(0);
+    expect((await request.get(`/api/session?id=${opened.documentId}`)).status()).toBe(400);
+  }
+});
+
 for (const locale of ['en', 'zh-cn']) {
   test(`large-read populated grid, controls, bounded copy and layout (${locale})`, async ({ page }, info) => {
     const path = await fixture(info, 'large.csv', largeData());

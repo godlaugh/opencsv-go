@@ -8387,3 +8387,41 @@ Phase 2 remains active. Historical other-selectivity coverage stays **126/162**
 and sort observations **103/108**, with the same incomplete groups and native
 sampling failures. Total/logical resource bounds, applicable legacy gates and
 freshly authorized real-display/clipboard acceptance remain open.
+
+## Delayed Native Scroll Echo Repair
+
+The continuous-resource harness exposed a real large-row navigation race. A
+programmatic native scrollbar update queues a later `scroll` event. Before that
+event runs, a new row jump can update the logical offset and await its window.
+The old scrollbar position, rounded to native pixels, previously differed from
+the last logical offset by more than the one-pixel guard. Its delayed callback
+then overwrote the new jump. The read-only event trace in
+`resource-observer-jump-diagnostic-resources-C100-path.json` records a jump from
+row 163064 to 470963: logical Y changes to 11303064 while the old native offset
+226333 remains; the old event restores logical Y to about 3913494.
+
+`web/src/workbench.js` now remembers the actual native offset after each
+programmatic assignment and ignores its deferred echo. Real native changes
+still reach the app. The deterministic regression replays that queued event
+while the next real window request is pending. `scroll-echo-before` fails with
+expected Y 2159952 versus actual 25657; the repaired case passes.
+The product file SHA-256 is
+`2a5f9e3138b2b1615c328d80535acc133e44005a38112d6c84376c00c97b7749`.
+No backend, dependency, query semantics or performance threshold changes.
+
+The initial related run `scroll-echo-fixed` passes 30 cases, then fails opening
+a chooser fixture because the shared worker reaches the large-session limit;
+four subsequent cases do not run. The new regression now closes its own tab in
+`finally` and verifies the session is gone. With that cleanup,
+`scroll-echo-cleanup` passes all **35/35** workbench and large-read cases, including
+native horizontal/vertical scrolling, both themes/locales, narrow layouts,
+four pending chooser-close cases and five natural 1 GB cancel/close cycles.
+Clipboard tests use their existing in-memory substitutes, not the OS clipboard.
+
+The C100 resource smoke now completes all 300 original/filter/sort window jumps,
+search navigation and small-tab editing. It still fails a metadata-observer drain
+for `/api/search/cancel`, so **no LQP-07 pass or timing credit is claimed**.
+Its diagnostic records HTTP 200 with no browser response-end timestamp; isolated
+transport diagnosis continues without assuming a backend or browser cause.
+Earlier interrupted/failed harness trials remain in `.cache/alpha/`.
+Phase 2 remains active; this is a scoped navigation repair, not goal completion.

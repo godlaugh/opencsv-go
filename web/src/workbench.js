@@ -229,15 +229,18 @@ export function mountWorkbench(actions) {
     const spacer = node('div', 'scrollbar-spacer');
     bar.append(spacer);
     document.querySelector('.grid-frame').append(bar);
+    const scrollbar = { bar, spacer, syncedOffset: 0 };
     bar.addEventListener('keydown', event => event.stopPropagation());
     bar.addEventListener('scroll', () => {
       const maximum = axis === 'x' ? scrollState.maxX : scrollState.maxY;
       const nativeMaximum = axis === 'x' ? bar.scrollWidth - bar.clientWidth : bar.scrollHeight - bar.clientHeight;
       const offset = axis === 'x' ? bar.scrollLeft : bar.scrollTop;
+      // Native events are deferred; an old programmatic echo must not undo a new jump.
+      if (offset === scrollbar.syncedOffset) return;
       const value = nativeMaximum > 0 ? offset / nativeMaximum * maximum : 0;
       if (Math.abs(value - scrollState[axis]) > 1) actions.scroll(axis, value);
     }, { passive: true });
-    scrollbars[axis] = { bar, spacer };
+    scrollbars[axis] = scrollbar;
   }
 
   document.addEventListener('pointerdown', event => {
@@ -312,6 +315,7 @@ export function mountWorkbench(actions) {
       const offset = maximum > 0 ? scrollState[axis] / maximum * nativeMaximum : 0;
       if (axis === 'x') bar.scrollLeft = offset;
       else bar.scrollTop = offset;
+      scrollbars[axis].syncedOffset = axis === 'x' ? bar.scrollLeft : bar.scrollTop;
     }
   }
   const error = node('p', 'open-file-error');

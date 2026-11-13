@@ -379,6 +379,14 @@ and the initially stale narrow-width reading remain documented. No new performan
 trial is credited, backend/query semantics are unchanged, and phase 2 remains
 active. See the [selection repair](large-file-workflows-verification.md#filter-selection-visibility-repair).
 
+Continuous resource instrumentation subsequently reproduced an old native-scroll
+event overwriting a new large-row jump. The scrollbar now ignores its own
+programmatic echo; the deterministic before/after regression and all 35 related
+workbench/large-read cases pass after explicit cleanup of the new test's session.
+The C100 resource workflow completes 300 window jumps, but its metadata observer
+still awaits a cancel-response completion, so no LQP-07 credit is added yet.
+See the [scroll echo repair](large-file-workflows-verification.md#delayed-native-scroll-echo-repair).
+
 Next: continue remaining total/logical temporary high-water and RSS/cache/transport
 gates, extending allocated-volume coverage only where needed.
 Do not repeat the now-passing ordinary importer repair
