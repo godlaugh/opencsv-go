@@ -5914,3 +5914,29 @@ this checkpoint closes no complete LQP gate.
 OPENCSV_TEST_MODE=background ALPHA_RUN=search-reuse-clean npx playwright test --project=large-workflows-perf --grep 'C100 path search-(prefix|absent|many) first use run [123]$|X250 chooser search-(prefix|absent|many) first use run [123]$' --max-failures=1
 OPENCSV_TEST_MODE=background ALPHA_RUN=search-reuse-regression npx playwright test --project=search-scope --project=search-options --max-failures=1
 ```
+
+### Multi-Sheet Transfer Accounting Correction
+
+The first six-case XM probe on clean `d2de639` stops after one pass and one
+failure; four cases do not run. North path tail search passes with a 1.722 s
+interactive screen, 24.823 s full first use and 47.7 ms identical-search reuse.
+North chooser 1% filtering verifies all 5,000 rows / 160,000 cells and exact EOF,
+but the harness incorrectly requires all 446,621,255 workbook bytes to upload.
+Only 165,602,887 bytes in 40 complete blocks are needed. This is the intended
+demand-driven selected-sheet path, not a truncated query or a performance failure.
+Its observed first page is 752.9 ms, full first use 24.619 s and repeat 65.7 ms;
+the later soft timing assertions are not reached, so this trial is not a pass.
+Both runs preserve source hashes/times, empty their owned storage, and all seven
+recorded worker/server/renderer/sampler PIDs exit. The initial failure is retained
+under `xm-search-filter-probe`.
+
+The corrected harness records every uploaded source/block coordinate and actual
+Content-Length. A test-only oracle rejects wrong-source, duplicate, out-of-range
+and truncated blocks, inconsistent totals, legacy uploads, and disagreement with
+the exact server received-byte/sealed status. CSV and single-sheet workbooks still
+require every byte and a sealed source. A selected sheet in a multi-sheet workbook
+instead requires nonzero partial staging and an unsealed source, alongside the
+existing complete selected-sheet query/EOF oracle; eager whole-workbook upload
+also fails. No product code, source fixture, query, clock or latency threshold
+changes. Eleven focused transfer/performance/window-oracle tests pass, including
+15 malformed-accounting mutations. Clean background repetition follows.

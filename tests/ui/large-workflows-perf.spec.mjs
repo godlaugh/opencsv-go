@@ -10,6 +10,7 @@ import { performanceFixtures, performanceRow, searchActions, searchWorkload, fil
   sortActions, sortWorkload, workbookManifests } from '../large-workflows/performance-oracle.mjs';
 import { startScratchSampler } from '../large-workflows/scratch-sampler.mjs';
 import { preparedWindowStarts, preparedWindowRows, preparedWindowSeed, preparedWindowP95 } from '../large-workflows/prepared-window-oracle.mjs';
+import { verifySourceTransfer } from '../large-workflows/source-transfer-oracle.mjs';
 
 const executable = process.env.OPENCSV_PERF_BINARY ? resolve(process.env.OPENCSV_PERF_BINARY) : binary;
 const identity = value => Object.fromEntries(['documentId', 'generation', 'worksheet', 'viewVersion', 'jobId'].map(key => [key, value[key]]));
@@ -350,11 +351,13 @@ for (const spec of performanceFixtures) for (const method of ['path', 'chooser']
         hostEnvironment: {}, cleanupErrors: [] };
       for (const path of ['tests/ui/large-workflows-perf.spec.mjs', 'tests/ui/large-read-perf-helpers.mjs',
         'tests/ui/helpers.mjs', 'tests/large-workflows/composition-oracle.mjs', 'tests/large-workflows/performance-oracle.mjs',
-        'tests/large-workflows/workbook-manifests.json', 'tests/large-workflows/prepared-window-oracle.mjs']) report.harnessSHA256[path] = await sha256(path);
+        'tests/large-workflows/workbook-manifests.json', 'tests/large-workflows/prepared-window-oracle.mjs',
+        'tests/large-workflows/source-transfer-oracle.mjs']) report.harnessSHA256[path] = await sha256(path);
       for (const path of execFileSync('git', ['ls-files', '-z', 'web'], { encoding: 'utf8' }).split('\0').filter(Boolean)) {
         report.webSHA256[path] = await sha256(path);
       }
       const transfers = [], blockPaths = new Set();
+      report.transport.uploadedBlocks = [];
       page.on('request', request => {
         const path = new URL(request.url()).pathname;
         if (path === '/api/upload-open') report.transport.legacyUploads++;
@@ -362,7 +365,8 @@ for (const spec of performanceFixtures) for (const method of ['path', 'chooser']
       });
       page.on('requestfinished', request => {
         const path = new URL(request.url()).pathname;
-        if (/\/api\/sources\/[^/]+\/blocks\/\d+$/.test(path)) transfers.push(request.allHeaders().then(async headers => {
+        const block = path.match(/^\/api\/sources\/([^/]+)\/blocks\/(\d+)$/);
+        if (block) transfers.push(request.allHeaders().then(async headers => {
           const bytes = Number(headers['content-length']);
           assert.ok(Number.isSafeInteger(bytes) && bytes > 0 && bytes <= 4 * 1024 * 1024, 'actual bounded request Content-Length');
           assert.equal((await request.response()).ok(), true, 'block upload succeeded');
@@ -370,6 +374,7 @@ for (const spec of performanceFixtures) for (const method of ['path', 'chooser']
           blockPaths.add(path);
           report.transport.blocks++; report.transport.bytes += bytes;
           report.transport.maxBlock = Math.max(report.transport.maxBlock, bytes);
+          report.transport.uploadedBlocks.push({ sourceId: decodeURIComponent(block[1]), block: Number(block[2]), bytes });
         }));
       });
       await page.addInitScript(({ marker, sheet }) => {
@@ -596,12 +601,12 @@ for (const spec of performanceFixtures) for (const method of ['path', 'chooser']
         await Promise.all(transfers);
         expect(report.transport.legacyUploads).toBe(0);
         if (method === 'chooser') {
-          expect(report.transport.bytes).toBe(spec.bytes);
           const status = await request.get(`/api/sources/${opened.sourceId}`);
           try {
             expect(status.ok()).toBe(true);
             report.transport.serverSource = await status.json();
-            expect(report.transport.serverSource).toEqual({ id: opened.sourceId, size: spec.bytes, received: spec.bytes, sealed: true });
+            report.transport.verification = verifySourceTransfer({ sourceId: opened.sourceId, sourceBytes: spec.bytes,
+              partialWorkbook: spec.format === 'xlsx' && workbookManifests[spec.name].manifest.sheets.length > 1 }, report.transport);
           } finally { await status.dispose(); }
         }
         expect(report.transport.maxBlock).toBeLessThanOrEqual(4 * 1024 * 1024);
