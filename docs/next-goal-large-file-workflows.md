@@ -503,6 +503,26 @@ Validate attribution in the relevant production first-use context before another
 X250 optimization; do not resume rejected buffer/page tuning or choose a parser/
 engine rewrite from these unresolved numbers. Continue the unrun C10 chooser
 full-filter group independently, preserving all existing failures and thresholds.
+Clean `998847d` subsequently passes all three C10 chooser 100%-filter cases:
+each verifies 50 million rows / 800 million cells, the complete 11.3 GB browser
+source transfer, 200 windows, reuse and joined cleanup. First-use maximum is
+44.1173 s, first page 136.5 ms and window P95 1.265 ms; all 46134 native RSS
+samples validate. Additional-selectivity coverage is **144/162**, leaving only
+X250 (15) and X1 chooser-empty (3). See the
+[chooser full-filter group](large-file-workflows-verification.md#c10-chooser-full-filter-group).
+The subsequent production-manager X250 50% diagnostic verifies all 3 million
+output cells but is not browser acceptance. Timed source/dictionary reads total
+22.985 ms while the same CPU profile attributes 3.01 s to their wrapper; that
+discrepancy remains unresolved. Cumulative allocation is about 4.48 GiB / 117
+million objects, with 85.04% of sampled allocated bytes under XML Token handling.
+See the [backend allocation evidence](large-file-workflows-verification.md#x250-manager-read-and-allocation-diagnostic).
+A full independent libxml2 XLSX decoder prototype is proposed for approval;
+the historical token-only `experiments/xmlstream` comparison is retained, not
+rerun. The requested complete prototype has not run and no parser/dependency
+change or formal integration is approved.
+Continue other in-scope resource/sampling work while awaiting the decision. Do not
+rerun the now-complete C10 filter groups without a relevant change, or promote
+these diagnostic timings into the failed X250 browser gate.
 Do not repeat the now-passing ordinary importer repair
 or completed filtered-view lifecycle groups as performance work; their storage
 samples are lower bounds and do not certify standalone full-source sort peaks.

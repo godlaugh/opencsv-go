@@ -127,6 +127,14 @@ three passing natural repetitions, bringing additional-selectivity coverage to
 **141/162**. C10 chooser 100%, X250 and X1 chooser-empty remain. A separate
 [X250 I/O diagnostic](#x250-reader-timing-attribution) finds unreconciled CPU-profile
 attribution; it adds no latency acceptance or product change.
+The [C10 chooser full-filter group](#c10-chooser-full-filter-group) then completes
+the last unrun C10 filter group, bringing additional-selectivity coverage to
+**144/162**. Only X250 (15) and X1 chooser-empty (3) remain in that matrix.
+The [production-manager X250 diagnostic](#x250-manager-read-and-allocation-diagnostic)
+reproduces the read-attribution discrepancy, verifies all 3 million filtered
+values and identifies XML token allocation volume. It is not browser acceptance
+or a product optimization; the earlier parser-only native comparison is not rerun,
+and a full independent XLSX decoder prototype remains proposed, not adopted.
 
 The user-approved three-phase sequence governs execution. Later dated sections
 record completed functional slices and measured performance; earlier pending
@@ -140,7 +148,7 @@ real system clipboard and resource acceptance remain distinct requirements.
 | --- | --- | --- |
 | 1. Contracts, fixtures, feasibility | Functional closure | Carry frozen source/result oracles and runtime identities into formal acceptance |
 | 2. Unified fast opening | Functional closure | Complete remaining workflow/resource measurements and applicable legacy gates |
-| 3. Search/filter | Performance stabilization | Original-view search/1%-filter repetition complete; additional selectivities have 141/162 complete-group observations, including C10 path 100%. C10 chooser 100%, X250 and X1 chooser-empty remain |
+| 3. Search/filter | Performance stabilization | Original-view search/1%-filter repetition complete; additional selectivities have 144/162 complete-group observations, including both C10 100% routes. X250 (15) and X1 chooser-empty (3) remain |
 | 4. Global sort/composition | Performance stabilization | Functional composition closed; C100/C1/all XLSX matrices, both C10 path groups and one chooser three-key observation cover 103/108 cases with windows/reuse; five observations and both complete C10 chooser groups remain, with a new sampler-gap failure retained |
 | 5. Reliability/regression | Performance stabilization | All 72 natural cancellation repetitions, 14 scoped lifecycle groups, selection/scroll/late-start repairs and 8/8 required headless resource cases have evidence; two APFS allocated-volume bounds and scoped XS/C10 logical/allocated evidence are verified. The C10 envelope run retains a first-use latency failure; broader storage coverage and applicable legacy/frozen acceptance remain |
 | 6. Formal acceptance/handoff | Not started | Every LQ/LQP gate, approved desktop interval, final trial guide and cleanup |
@@ -9181,3 +9189,125 @@ relevant production first-use context before the next X250 optimization.
 Continue the unrun C10 chooser full-filter group independently. Only documentation
 is committed here; no product change, new passing X250 group or full resource
 acceptance is claimed. Phase 2 and the goal remain active.
+
+## C10 Chooser Full-Filter Group
+
+Clean **`998847d`** passes all three previously unrun natural C10 chooser
+100%-filter repetitions in `c10-chooser-all-998847d` (1439.148 s total, no retries,
+skips or failures). The original production binary, PGO/CGO/GOGC 400, source,
+first-use boundaries and strict transport checks are unchanged. Tests use fresh
+servers/contexts and headless Chromium, with no desktop input or clipboard use.
+
+| Observation ms | Run 1 | Run 2 | Run 3 | Limit |
+| --- | ---: | ---: | ---: | ---: |
+| First screen | 104.0 | 95.0 | 104.6 | < 3000 |
+| First matching 160-row page | 135.9 | 135.7 | 136.5 | < 500 |
+| First-use full filter | 44117.3 | 42470.0 | 43717.8 | < 60000 |
+| Prepared-window P95 | 1.265 | 1.109 | 1.072 | < 100 |
+| Identical-filter reuse | 65.4 | 63.9 | 65.7 | < 200 |
+
+Each scans **50000001 source records including the header** and verifies all
+**50000000 result rows / 800000000 cells**, source coordinates, original order
+and exact EOF. The independent audit regenerates all source ordinals; all three
+result digests also match the earlier direct-path full-filter group. Every run
+stages exactly **11307744299 bytes in 2696 blocks**, maximum block 4194304 bytes,
+with a sealed source, no legacy upload and unchanged source SHA-256/stat. No
+pre-hash or pre-scan precedes timing; no cold filesystem-cache claim is made.
+All 600 prepared windows, exact-identity query reuse and editable companion tabs
+pass. The first saved screenshot is inspected: final counts, filter, grid and
+selection render correctly without overlapping controls.
+
+All **46134** native RSS samples reconcile. Maximum gap/read durations are
+**42.343 / 4.004 ms**; maximum server/page RSS increases are **54.188 / 94.141
+MiB**, with 160 rows in the final observed browser cache. Runs 1/2 each retain
+one first-use `net::ERR_ABORTED` search-page request; all three strict transport
+error arrays are empty. Heap/scratch sampling gaps reach 748.897 / 827.832 ms,
+so sampled scratch maxima **12107747098 logical / 12114092032 allocated bytes**
+are lower bounds, not exact high-water acceptance. No native spill is observed.
+
+Each early post-close sample still sees one 400000008-byte offset file; joined
+final directory checks are empty. All **14** recorded descendant PIDs and both
+runner PIDs exit, the unique browser profile is absent with no matching process,
+and owned `performance-scratch-5upq0T` is removed. Five audit negative controls
+pass. Battery falls from 68% to 61%, discharging with unchanged settings; this
+is not an AC-controlled run.
+
+Command:
+`OPENCSV_TEST_MODE=background GOGC=400 ALPHA_RUN=c10-chooser-all-998847d npx playwright test --project=large-workflows-perf --grep 'C10 chooser filter-all first use run [123]$' --max-failures=1`.
+Evidence is `.cache/alpha/c10-chooser-all-998847d-*`, including raw reports,
+runner JSON, screenshots, three live process-tree snapshots, `*-audit.json` and
+`*-closure-crosscheck.json`. Additional-selectivity coverage is **144/162**;
+X250 (15) and X1 chooser-empty (3) remain. Sort coverage remains **103/108**.
+Existing failed groups, broader storage, frozen/legacy and authorized desktop
+requirements are neither replaced nor waived.
+
+## X250 Manager Read and Allocation Diagnostic
+
+After the C10 runner exits, a diagnostic-only Go build overlay uses the existing
+`Manager.openWorkbook` test hook to wrap source/shared-data/shared-offset reads.
+It calls the actual `OpenPathContext` and immediate `StartLargeFilter` with
+`c7 = 'FALSE'`, including background worksheet decoding, row-store publication
+and concurrent filtering. Tracked product sources, parser, buffers, PGO input
+and dependencies are unchanged. The wrapper records monotonic call duration and
+counters under a mutex; it does not alter bytes/offsets/errors or log cell data.
+
+| Backend diagnostic observation | No CPU profile | With CPU profile |
+| --- | ---: | ---: |
+| Preview/open ms | 268.574 | 265.639 |
+| Post-preview full 50% filter ms | 9040.597 | 8976.712 |
+| Timed source reads ms | 9.426 | 5.674 |
+| Timed shared-data reads ms | 9.165 | 10.892 |
+| Timed shared-offset reads ms | 5.179 | 6.418 |
+| Sum of these backing reads ms | 23.770 | 22.985 |
+| Cumulative allocated bytes | 4813811744 | 4816901088 |
+| Allocation count | 117157250 | 117160695 |
+| GC cycles during observed interval | 203 | 170 |
+
+Both runs use Go 1.24.5/default PGO/CGO/GOGC 400 and GOMAXPROCS 12, with no forced
+GC, source pre-hash or concurrent benchmark. Each checks all 125000 result rows /
+3000000 cells, exact odd source coordinates and EOF. A separate JS fixture formula
+regenerates every expected value and both complete digests; these also match the
+earlier independently verified X250 half-filter output. Original source hash and
+stat are unchanged. Nine audit negative controls pass. Both diagnostic PIDs exit,
+and both owned cache roots are absent. A focused race-enabled recorder control
+passes delayed partial reads, preserved EOF/errors/offsets and 400 concurrent
+reads/snapshots; that race binary is not used for the observations above.
+
+The same profiled case attributes **3.01 s cumulative CPU** to the timed reader,
+versus **22.985 ms** explicitly accumulated there. This reproduces the unresolved
+discrepancy in the real backend workflow, not just the isolated decoder. These
+timers cover XLSX source/dictionary reads, **not** row-store reads/writes or all
+process I/O; their approximately 0.25% share cannot establish an all-I/O fraction.
+No OS/runtime fault or latency repair is claimed. CPU profiling starts before
+open and stops at ready, before full-result verification. Allocation counters
+bracket that interval including profiler stop overhead; they are cumulative
+allocation, **not live heap or peak RSS**. The sampled allocation profile attributes
+3906.20 of 4593.50 MiB (85.04%) cumulatively to `encoding/xml.Decoder.Token`.
+This is evidence for investigating token-allocation cost, not proof of the speed
+of an alternative parser or of any repaired browser gate.
+
+Evidence, hashes and reproduction commands are in
+`.cache/alpha/x250-manager-io-998847d-audit.json`, both raw diagnostic reports,
+the CPU/allocation profiles and text summaries, `x250-manager-io.go`,
+`x250-manager-io_test.go`, `x250-manager-io-controls_test.go`,
+`x250-manager-io-overlay.json` and `audit-x250-manager-io.mjs`.
+All three complete tracked package areas plus query storage/dependencies/PGO are
+crosschecked against clean `998847d`. Browser/HTTP overhead, natural repetitions,
+formal RSS/storage and the failed 50% group's acceptance remain outside this
+diagnostic; its approximately 9 s result is not substituted for them.
+
+The permission question for a full independent libxml2 XLSX decoder prototype is
+refreshed with this production-workflow allocation evidence. Historical review
+confirms that the [parser-only comparison](#isolated-native-parser-comparison)
+already exists in `experiments/xmlstream` and `x250-xmlstream-sax-o2.json`; it is
+not rerun. The clarified request concerns the missing ZIP/shared-string/cell
+semantics and bounded Go/native bridge, not a duplicate token benchmark or
+default implementation change. Local SDK `xmlreader.h` documents the streaming
+API; a fresh official-page lookup fails with a network error, so no new remote
+version/performance claim is adopted. The full prototype has not run and formal
+integration is not approved. It would still require full XLSX semantics, bounded
+memory, cancellation, malformed-input/external-resource protections and actual
+product measurements before adoption. Do not resume rejected buffer/page tuning
+or repeat the failed browser group unchanged to select a pass. Other in-scope
+resource and sampling work can continue while the prototype decision is pending.
+Phase 2 and the full goal remain active.
