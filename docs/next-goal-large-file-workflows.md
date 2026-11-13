@@ -582,6 +582,15 @@ exit. A direct probe establishes that this ExFAT volume does not enforce
 `mkdir(0500)`, so the original OS-permission spill tests remain on the host and
 are not silently skipped or credited with an ExFAT logical bound. See the
 [fault storage checkpoint](large-file-workflows-verification.md#native-fault-storage-checkpoint).
+Clean `f55c800` adds four previously uncovered full-source three-key chooser sort
+envelopes: X1 and every XM worksheet. All 2.5 million rows / 80 million cells,
+source coordinates and EOF pass, along with 800 prepared windows and exact-query
+reuse. Independent ZIP payload checks verify complete selected worksheets/shared
+strings but no complete unselected worksheet. All four logical/allocated bounds
+remain below the frozen budgets and return to baseline; 44 recorded PIDs exit.
+The 5871 native samples remain within the unchanged gap/budgets, but these
+constrained-volume cases do not replace ordinary-host three-run timing evidence.
+See the [full-sheet storage checkpoint](large-file-workflows-verification.md#full-sheet-xlsx-sort-storage).
 Remaining storage work includes applicable uncovered injected-failure paths,
 OS-permission spill total/logical bounds and uncovered full-source workflows.
 Ordinary-host timing failures and phase exits are unchanged;

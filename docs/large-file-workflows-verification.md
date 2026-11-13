@@ -9897,3 +9897,76 @@ sampling/timing failures, additional filters **144/162**, sorts **103/108**,
 applicable legacy/frozen checks, fresh authorized desktop acceptance and the final
 report/experience guide. Do not rerun these passing slices without a relevant
 change. Phase 2 and the goal remain active; no whole LQ/LQP gate is closed here.
+
+## Full-Sheet XLSX Sort Storage
+
+Clean `f55c800` (2026-11-14) passes four previously uncovered full-source three-key
+sorts inside the verified ExFAT logical/allocated envelope: million-row X1 and
+all three XM worksheets, through the actual chooser. This extends the earlier
+filtered-view lifecycle evidence to complete worksheet sorting. Product code,
+tracked test harness, fixtures, queries, limits, PGO and dependencies are unchanged.
+
+| Selected Sheet | Complete Rows / Cells | First Screen ms | First Use ms | Logical and Allocated Upper Bound | Frozen Budget |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| X1 Data | 1000000 / 32000000 | 1210.1 | 50952.4 | 2607448064 bytes | 2609594641 bytes |
+| XM North | 500000 / 16000000 | 1724.2 | 25220.3 | 1837858816 bytes | 1839974020 bytes |
+| XM Central | 500000 / 16000000 | 3389.2 | 25235.2 | 1837858816 bytes | 1839974020 bytes |
+| XM South | 500000 / 16000000 | 3380.8 | 25435.7 | 1837858816 bytes | 1839974020 bytes |
+
+All four existing complete tests exit zero without retries. Each verifies every
+sorted value and source coordinate, stable complete order and exact EOF; each
+also checks 200 nonadjacent 160-row windows, same-result reuse, a small editable
+companion tab, unchanged source hash/stat, source transfer and owned cleanup.
+Maximum prepared-window P95 is **2.716 ms**, and reuse is **62.9-66.4 ms**. All
+**5871 native RSS samples** validate with maximum interval **46.474 ms**; maximum
+server/renderer increases are **240.906/45.313 MiB**. No console or non-abort
+transport errors occur. These observations do not repair the historical native
+wait overruns or replace missing ordinary-host three-run groups.
+
+Independent post-run auditing regenerates every expected value/order digest from
+the frozen fixture oracle and binds it to source hashes, worksheet identity,
+build/harness/web hashes, RSS samples, volume ownership and complete reports.
+Python stdlib ZIP/local-header inspection reconciles actual uploaded blocks with
+compressed payload extents. X1 stages all **297635309 bytes**; XM North/Central/
+South stage **165602887/169797191/165602887 bytes** of the 446621255-byte workbook.
+Every selected sheet and the shared-string payload are complete, while each
+unselected sheet remains partial. Boundary blocks and the initial default-sheet
+preview can touch unselected bytes; this is not a claim of zero unselected reads.
+The three XM value digests are distinct, with the expected common source order.
+
+All four volumes return to **262144 bytes** used and are detached/removed with
+empty owned scratch. `TMPDIR` and `SQLITE_TMPDIR` remain within the verified
+volume. All **44 recorded PIDs** and four owned browser profiles are absent after
+the joined runs. X1 observes **95244288 bytes** of sampled native spill; the XM
+sampler observes none, which is not a proof of zero transient spill. Directory
+logical/allocated samples remain lower bounds, not the total high-water proof;
+the finite non-sparse/non-sharing volume supplies that upper bound. Four saved
+screenshots show populated, completed sorted grids and correct selected sheets.
+
+Fourteen corrupted-report controls pass per case, and five matrix controls reject
+missing worksheets, different binaries, relabelled worksheet values, duplicate
+volumes and unreclaimed storage. Matrix totals are **2.5 million rows / 80 million
+cells**, not a replacement for the other actions/routes. The common binary is
+Go 1.24.5/default PGO/CGO/GOGC 400, SHA-256
+`aeef2989e9c56e6cd4047512b239ddca4f144e8a649a3489c7f167111baac3bf`.
+Recorded power is Battery Power, 29% to 27% discharging, with unchanged settings.
+No power setting, desktop input, visible browser, OS clipboard or preview changes.
+No source pre-scan occurs before timing; OS caching is not controlled or claimed
+cold. These are scoped constrained-volume storage runs, not ordinary-host timing
+repetitions, exact peak-byte measurements or product file-size limits.
+
+Prefixes under `.cache/alpha/` are `logical-full-x1-chooser-f55c800` and
+`logical-full-xm-{north,central,south}-chooser-f55c800`. Reproduction uses the
+unchanged `tests/large-workflows/run-storage-envelope.mjs LABEL chooser sort-three-key 1`
+with `OPENCSV_TEST_MODE=background OPENCSV_STORAGE_FILESYSTEM=exfat GOGC=400` and a
+fresh `ALPHA_RUN`. Ignored ownership/audit tools are
+`run-observed-full-sort-envelope.mjs`, `audit-full-sort-envelope.mjs`,
+`full-sort-zip-coverage.py` and `audit-full-sort-envelope-matrix.mjs` in
+`.cache/alpha/`; the matrix is `full-xlsx-sort-storage-matrix-f55c800.json`.
+
+Remaining storage work includes uncovered source/row/shared-string and
+OS-permission failure paths plus the other applicable full-source fixture/routes.
+The retained ordinary-host timing/sampling failures, additional filters
+**144/162**, sorts **103/108**, legacy/frozen checks, authorized desktop acceptance
+and final report/experience guide remain open. Phase 2 and the full goal stay
+active. Preserve these four passing slices without unnecessary repetitions.
