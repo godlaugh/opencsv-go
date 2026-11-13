@@ -572,8 +572,19 @@ in the envelopes), identical result digests, twelve closed native engines and
 and volumes return to their baseline. Four envelope screenshots preserve the tail
 selection at desktop/narrow widths. See the
 [production recovery storage evidence](large-file-workflows-verification.md#production-recovery-storage-envelopes).
-Remaining storage work is applicable injected-failure coverage and uncovered
-full-source workflows. Ordinary-host timing failures and phase exits are unchanged;
+Harness-only `be97b5e` preserves the two original CSV-path/XLSX-chooser native
+fault cases and adds two explicitly scoped bounded-write cases. All four clean
+cases pass: fourteen fault injections, 22 complete result sets / 1.32 million
+cells, including 600000 cells inside two reclaimed ExFAT envelopes below the
+unchanged budgets. Every failed attempt preserves the complete prior sorted view;
+retry, reuse, mapped tail search, close and restart pass. All 38 recorded PIDs
+exit. A direct probe establishes that this ExFAT volume does not enforce
+`mkdir(0500)`, so the original OS-permission spill tests remain on the host and
+are not silently skipped or credited with an ExFAT logical bound. See the
+[fault storage checkpoint](large-file-workflows-verification.md#native-fault-storage-checkpoint).
+Remaining storage work includes applicable uncovered injected-failure paths,
+OS-permission spill total/logical bounds and uncovered full-source workflows.
+Ordinary-host timing failures and phase exits are unchanged;
 do not repeat the completed lifecycle/cancellation/native-recovery slices or promote
 their scoped storage evidence to full LQP-08 or repeated ordinary-host performance
 acceptance. Recovery cases prepare the source before sorting and supply no

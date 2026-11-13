@@ -9797,3 +9797,103 @@ the completed lifecycle/cancellation matrices. Ordinary-host sampling/timing
 failures, additional-filter **144/162**, sort **103/108**, applicable legacy/frozen
 checks, fresh authorized desktop acceptance and final report/experience-guide
 handoff remain open. Phase 2 and the goal remain active; full LQP-08 is not claimed.
+
+## Native Fault Storage Checkpoint
+
+Harness-only candidate `be97b5e` (2026-11-14) adds scoped total-storage evidence
+for the existing native quota and partial row-map failures without replacing the
+original OS-permission test. Product sources, dependencies, thresholds and native
+fault-injection implementation are unchanged.
+
+An owned 256 MiB ExFAT probe requests directory mode `0500`, observes `0700`, and
+successfully writes its owned file. Thus this volume cannot exercise the native
+spill permission denial implemented by `mkdir(0500)`. The probe returns to its
+40960-byte used baseline and its image/root are detached/removed. Evidence is
+`.cache/alpha/exfat-fault-permissions.json`. No APFS allocation sample is promoted
+to a total logical-length bound, and no existing permission gate is removed.
+
+The shared scenario inventory preserves the original four failures: native spill
+permission denial, real native 4 MiB quota exhaustion, and partial row-map writes
+returning ENOSPC/EACCES after exactly 515 bytes. Two explicitly named additional
+cases run the last three failures within finite ExFAT scratch; the first remains
+on the permission-enforcing host. CSV uses path opening and XLSX uses the chooser,
+as in the original cases. `TMPDIR` and `SQLITE_TMPDIR` point into the same owned
+scratch. Wrong envelope scenarios/routes/repetitions fail closed.
+
+All four clean cases pass:
+
+| Run Prefix | Faults | Complete Result Sets / Cells | Total Logical and Allocated Bound | Frozen Budget |
+| --- | ---: | ---: | ---: | ---: |
+| `logical-fault-csv-be97b5e` | 3 | 5 / 300000 | 1565294592 bytes | 1566728557 bytes |
+| `logical-fault-xlsx-be97b5e` | 3 | 5 / 300000 | 1564246016 bytes | 1566548548 bytes |
+| `host-fault-csv-be97b5e` | 4 | 6 / 360000 | Not claimed | Not claimed |
+| `host-fault-xlsx-be97b5e` | 4 | 6 / 360000 | Not claimed | Not claimed |
+
+The envelope cases use the frozen, independently measured NR CSV/XLSX sources
+from the preceding recovery checkpoint. The host cases retain ordinary fixture
+generation; XLSX ZIP metadata changes its source hash, not its verified values
+or decoded-byte budget. Python independently reparses each actual CSV/ZIP/XML
+source, checks every value/coordinate/EOF and derives ascending/descending result
+hashes. The shared descending SHA-256 is
+`715ddd5a4f2c5778b9e147515629c3bed31986a1a95583131357f28b57289429`;
+the ascending hash remains the frozen NR value hash.
+
+Before faults and after **every** failed attempt, each test checks all 20000 rows,
+60000 cells, original source coordinates and exact EOF in the retained descending
+view. It then checks complete ascending recovery, exact-identity cached reuse,
+tail search mapping, in-page copy, clear, source hash/mtime safety, empty owned
+handles/directories on close, and a fresh empty server after restart. All fourteen
+fault probes report closed/removed stores and closed native handles; quota cases
+observe real spill and partial-write cases record exactly 515 bytes.
+
+Both isolated volumes return to **262144 bytes** used, with no surviving scratch
+entries, mounted images or roots. Four startup process trees bind worker/server/
+headless-browser ownership. All **38 recorded PIDs** exit, including the distinct
+restarted servers, and all four browser profiles disappear. Per-case independent
+audits reject fourteen corrupted-report controls for each host run and twenty
+for each envelope; a four-control matrix audit rejects missing routes, different
+retained results, duplicate volumes and unreclaimed storage. Overall this checks
+**22 complete result sets / 1.32 million cells**, including **600000 envelope
+cells**. Eight representative desktop/narrow screenshots across all four runs
+are visually inspected; all 28 screenshots also have passing error-message fit
+and populated-canvas checks. No visible browser, desktop input or OS clipboard.
+
+The unchanged race-enabled browser-test server is Go 1.24.5/CGO with
+`opencsv_browser_test`; its common binary SHA-256 is
+`15ef58430671d6d9558e4a49e8c8139b7fe68a8bf2f75f140c35f672d3d45d23`.
+These runs are **not production first-use latency or RSS acceptance**. The finite
+volume proves an upper bound, not an exact observed peak or a product size cap.
+This checkpoint does not prove OS-permission spill total/logical high-water or
+all other injected source/row/shared-string storage-failure paths.
+
+Thirteen focused Node helper tests and five Python oracle negative controls pass.
+The six remaining `large-sort` interaction cases also pass without retries in
+`sort-interaction-regression-be97b5e`: both locales, stable multi-key ties/saved
+keys, late results, XLSX sheet switching and source invalidation. Their console
+error attachments are empty; all seven additionally recorded runner/worker/server/
+browser PIDs exit. Thus all ten enumerated sort cases have checkpoint coverage.
+An earlier development CSV pilot also
+passes all four faults and six complete result sets. Its initial anchored grep
+matched no tests; the corrected pilot remains a development result, not a clean
+matrix member. A late pilot ownership capture finds its worker already exited;
+its recorded worker/two servers and scratch are separately checked absent. The
+four clean runs instead capture ownership at the start event. Existing native
+linker warnings are retained; no race report or browser error is accepted.
+
+Reproduction: `OPENCSV_TEST_MODE=background OPENCSV_STORAGE_FILESYSTEM=exfat GOGC=400 node tests/large-workflows/run-storage-envelope.mjs NRCSV path native-faults`
+or `NRXLSX chooser native-faults`, with a fresh `ALPHA_RUN` name. The original
+host tests remain selected by `--project=large-sort --grep 'native spill and partial row-map failures keep the previous sorted view$'`.
+The ignored ownership runner is `node .cache/alpha/run-observed-storage-faults.mjs FORMAT PREFIX [host]`;
+per-case auditing uses
+`.cache/alpha/audit-native-fault-storage.mjs PREFIX`. Matrix evidence is
+`.cache/alpha/native-fault-storage-matrix-be97b5e.json`, generated by
+`.cache/alpha/audit-native-fault-storage-matrix.mjs`. Source fixtures, reports,
+ownership journals, screenshots and negative-control results remain under the
+four run prefixes above.
+
+Remaining work includes uncovered source/row/shared-string and OS-permission
+storage bounds, uncovered full-source workflows, the retained ordinary-host
+sampling/timing failures, additional filters **144/162**, sorts **103/108**,
+applicable legacy/frozen checks, fresh authorized desktop acceptance and the final
+report/experience guide. Do not rerun these passing slices without a relevant
+change. Phase 2 and the goal remain active; no whole LQ/LQP gate is closed here.
