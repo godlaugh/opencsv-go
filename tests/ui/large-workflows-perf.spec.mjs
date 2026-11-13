@@ -364,6 +364,7 @@ for (const spec of performanceFixtures) for (const method of ['path', 'chooser']
         queryStarts: [], testTimeoutMs: info.timeout,
         hostEnvironment: {}, cleanupErrors: [] };
       for (const path of ['tests/ui/large-workflows-perf.spec.mjs', 'tests/ui/large-read-perf-helpers.mjs',
+        'tests/ui/rss-sampler.c', 'tests/ui/rss-sampler.mjs',
         'tests/ui/helpers.mjs', 'tests/large-workflows/composition-oracle.mjs', 'tests/large-workflows/performance-oracle.mjs',
         'tests/large-workflows/workbook-manifests.json', 'tests/large-workflows/prepared-window-oracle.mjs',
         'tests/large-workflows/source-transfer-oracle.mjs']) report.harnessSHA256[path] = await sha256(path);

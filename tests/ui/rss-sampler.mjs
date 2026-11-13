@@ -4,6 +4,19 @@ import { resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 
 let executable;
+export function validateRSSSample(sample, previous, serverPid, rendererPid) {
+  const phases = ['previousOutputMs', 'previousWaitMs', 'beforeReadMs', 'serverReadMs', 'rendererReadMs'];
+  if (sample.serverPid !== serverPid || sample.rendererPid !== rendererPid ||
+      ![sample.serverRSSKiB, sample.rendererRSSKiB, sample.wallTimeMs].every(value => Number.isFinite(value) && value > 0) ||
+      ![sample.timeMs, sample.durationMs, ...phases.map(key => sample[key])].every(value => Number.isFinite(value) && value >= 0) ||
+      sample.sequence !== (previous ? previous.sequence + 1 : 0) ||
+      (previous && sample.timeMs <= previous.timeMs) ||
+      Math.abs(sample.serverReadMs + sample.rendererReadMs - sample.durationMs) > 0.01 ||
+      Math.abs(phases.reduce((sum, key) => sum + sample[key], 0) - (sample.timeMs - (previous?.timeMs ?? 0))) > 0.01) {
+    throw new Error('Invalid native RSS sample');
+  }
+}
+
 export function buildRSSSampler() {
   if (process.platform !== 'darwin') throw new Error('This reference RSS sampler requires macOS.');
   if (!executable) {
@@ -29,12 +42,8 @@ export async function startRSSSampler(serverPid, rendererPid, intervalMs) {
   createInterface({ input: child.stdout }).on('line', line => {
     try {
       const sample = JSON.parse(line);
-      if (sample.serverPid !== serverPid || sample.rendererPid !== rendererPid ||
-          ![sample.serverRSSKiB, sample.rendererRSSKiB, sample.wallTimeMs].every(value => Number.isFinite(value) && value > 0) ||
-          ![sample.timeMs, sample.durationMs].every(value => Number.isFinite(value) && value >= 0) ||
-          (samples.length && sample.timeMs <= samples.at(-1).timeMs)) {
-        throw new Error('Invalid native RSS sample');
-      }
+      validateRSSSample(sample, samples.at(-1), serverPid, rendererPid);
+      sample.receivedWallTimeMs = Date.now();
       samples.push(sample);
       resolveFirst();
     } catch (error) { failure = error; rejectFirst(error); child.kill('SIGTERM'); }

@@ -61,20 +61,31 @@ int main(int argc, char **argv) {
     signal(SIGINT, stop);
     pid_t parent = getppid();
     double began = milliseconds(CLOCK_MONOTONIC);
+    double previous_output = 0, previous_wait = 0, woke = began;
+    uint64_t sequence = 0;
     for (;;) {
         if (getppid() != parent) return 0;
         double started = milliseconds(CLOCK_MONOTONIC);
         uint64_t server_rss = resident_bytes(server);
+        double server_completed = milliseconds(CLOCK_MONOTONIC);
         uint64_t renderer_rss = resident_bytes(renderer);
         double completed = milliseconds(CLOCK_MONOTONIC);
         printf("{\"serverPid\":%d,\"rendererPid\":%d,\"timeMs\":%.6f,"
                "\"wallTimeMs\":%.3f,\"durationMs\":%.6f,"
+               "\"sequence\":%" PRIu64 ",\"previousOutputMs\":%.6f,\"previousWaitMs\":%.6f,"
+               "\"beforeReadMs\":%.6f,\"serverReadMs\":%.6f,\"rendererReadMs\":%.6f,"
                "\"serverRSSKiB\":%.3f,\"rendererRSSKiB\":%.3f}\n",
                server, renderer, completed - began, milliseconds(CLOCK_REALTIME),
-               completed - started, server_rss / 1024.0, renderer_rss / 1024.0);
+               completed - started, sequence++, previous_output, previous_wait,
+               started - woke, server_completed - started, completed - server_completed,
+               server_rss / 1024.0, renderer_rss / 1024.0);
         if (fflush(stdout) != 0) return 1;
+        double emitted = milliseconds(CLOCK_MONOTONIC);
+        previous_output = emitted - completed;
         if (stopping) return 0;
         struct timespec wait = { .tv_sec = 0, .tv_nsec = interval * 1000000L };
         while (nanosleep(&wait, &wait) != 0 && errno == EINTR && !stopping) {}
+        woke = milliseconds(CLOCK_MONOTONIC);
+        previous_wait = woke - emitted;
     }
 }
