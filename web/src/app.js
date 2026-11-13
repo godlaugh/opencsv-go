@@ -18540,15 +18540,23 @@ async function closeOpenFileTab(targetDocumentId, options = {}) {
   const activation = documentActivationVersion;
   const target = openFileTabs.find((item) => item.documentId === targetDocumentId)
     || (activeFileEntry?.documentId === targetDocumentId ? activeFileEntry : null);
-  const response = await fetch("/api/close", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      documentId: targetDocumentId,
-      force: Boolean(options.force),
-    }),
-  });
-  const payload = await response.json();
+  const transfer = fileTransfers.get(targetDocumentId);
+  const resumeTransfer = await transfer?.pause();
+  let response, payload;
+  try {
+    response = await fetch("/api/close", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        documentId: targetDocumentId,
+        force: Boolean(options.force),
+      }),
+    });
+    payload = await response.json();
+    if (response.ok) await transfer?.close();
+  } finally {
+    resumeTransfer?.();
+  }
   if (!response.ok) {
     if (invalidatedActivation && activation === documentActivationVersion) startFileStatusChecks();
     const message = payload.error ?? "close failed";
@@ -18562,11 +18570,9 @@ async function closeOpenFileTab(targetDocumentId, options = {}) {
     return false;
   }
 
-  const transfer = fileTransfers.get(targetDocumentId);
   fileTransfers.delete(targetDocumentId);
   stopLargeFindJob(targetDocumentId, false);
   largeViews.forget(targetDocumentId);
-  await transfer?.close();
   const closedName = target?.name || payload.displayName || "tab";
   const closedGroup = tabGroup(target);
   const targetDraftID = target?.detail && target.detail !== "temporary upload"

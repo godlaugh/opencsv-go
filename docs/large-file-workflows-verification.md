@@ -62,6 +62,13 @@ descriptor/directory release takes at most 678.511 ms against the unchanged
 strict subsecond limit. This is scoped cancellation evidence, not completion of
 LQP-06, the lifecycle/storage matrix or desktop acceptance.
 
+The expanded cancellation runs retain two separate failures: an unlocalized
+`ERR_NETWORK_CHANGED`, then a source-poll 404 during chooser close. The latter
+has a concrete frontend ordering defect: transport stops only after the server
+has deleted the source. A reversible pause/join repair passes affected regression;
+neither failure is discarded or promoted to a successful repetition. See the
+[close-order checkpoint](#chooser-close-ordering-repair).
+
 The user-approved three-phase sequence governs execution. Later dated sections
 record completed functional slices and measured performance; earlier pending
 statements describe their historical checkpoints. No new features are added in
@@ -76,7 +83,7 @@ real system clipboard and resource acceptance remain distinct requirements.
 | 2. Unified fast opening | Functional closure | Complete remaining workflow/resource measurements and applicable legacy gates |
 | 3. Search/filter | Performance stabilization | Original-view search/1%-filter repetition complete; XS 0%/50%/100% repetition added; other selectivities and all-fixture first-page/window/reuse coverage remain |
 | 4. Global sort/composition | Performance stabilization | Functional composition closed; C100/C1/all XLSX matrices, both C10 path groups and one chooser three-key observation cover 103/108 cases with windows/reuse; five observations and both complete C10 chooser groups remain, with a new sampler-gap failure retained |
-| 5. Reliability/regression | Performance stabilization | 18 path-open natural cancellation repeats pass; chooser/search/filter cancellation, precise storage high-water, five cycles/restart and applicable legacy acceptance remain |
+| 5. Reliability/regression | Performance stabilization | Historical path/expanded cancellation evidence retained; chooser close-order repair passes 67 UI regressions; complete clean cancellation matrix, precise storage high-water, five cycles/restart and applicable legacy acceptance remain |
 | 6. Formal acceptance/handoff | Not started | Every LQ/LQP gate, approved desktop interval, final trial guide and cleanup |
 
 The [contract](large-file-workflows-contract.md) freezes source/view ownership,
@@ -7266,3 +7273,62 @@ Evidence: `.cache/alpha/cancellation-complete-three-run-*`, its explicit
 ```sh
 node .cache/alpha/audit-cancellation-routes.mjs cancellation-complete-three-run b9cfccbc0817339d6d1265e233085265e3d789a1 '[["C10","path","sort-scanning"],["C10","chooser","sort-scanning"],["C10","path","sort-ordering"]]' completed-groups
 ```
+
+### Chooser Close Ordering Repair
+
+The subsequent clean `667d2e80364cd4381174596510a334b9bb067d31` run ends
+**37 passed / 1 failed / 25 unrun**, not 63 passes. Twelve complete groups /
+36 cases pass the selected-group audit; maximum cancellation is 687.463 ms
+(rounded up), with 18,240 independently checked uncached cells. The extra C10
+chooser-filter run 1 is a valid single observation, not a three-run group.
+The earlier nine cases remain separate, with their own implementation identity.
+
+C10 chooser-filter run 2 passes body cancellation (103.621 ms), retained-result,
+source-integrity and owned-resource checks, but the runner correctly fails on a
+404 from `/api/sources/<owned-id>/requests`, explicitly in the `closing` phase.
+Its source registration is already removed while the browser pump still polls.
+All 43 recorded worker/server/browser PIDs exit and the owned scratch root is
+absent. The audit preserves the failed case and 25 unrun titles. These observations
+do not establish the cause of the earlier `ERR_NETWORK_CHANGED` failure.
+
+Inspection confirms that `closeOpenFileTab` used to await `/api/close` before
+stopping its range upload. The repair first pauses and joins the browser poll
+and all in-flight block uploads without deleting the source. A rejected close
+releases the pause and resumes demand using a fresh abort signal; successful
+close permanently joins/releases the transfer. Overlapping pauses are counted,
+release is idempotent and genuine transport errors still surface. Sibling block
+uploads are aborted and joined on a transfer failure, rather than being left
+behind by the first rejected `Promise.all` member.
+
+Five transport unit tests and four deterministic actual-server/browser tests
+pass in development, covering poll/block aborts, late delivery, overlapping
+pause ownership, failed uploads, sealed sources, successful close and recovery
+after a rejected close. The lifecycle gates are explicitly not timing evidence.
+The natural matrix now additionally rejects **all** console/transport errors
+other than intentional request aborts, including the close-time 400s previously
+permitted by the shared fixture. No error exclusion or performance threshold is
+relaxed. Wider regression and clean natural repetitions remain pending here.
+
+The first wider regression stops at 35 passed / 1 failed / 31 unrun. Its failure
+is an existing worksheet-switch test synchronization issue, not the transport:
+the retained trace shows `sheet2.xml`, generation 9, `ready` after selecting
+sheet 1; later snapshots show `sheet1.xml`, generation 10, `indexing`, with
+159 then 320 published rows but no final-row flag yet. The old `waitReady`
+accepted the previous sheet's ready state. The test now waits for sheet identity,
+the incremented generation and the first expected value before waiting for ready.
+Full final-row/value assertions and original timeouts remain unchanged. The
+failed run is retained as `chooser-close-regression-*`; the corrected run is
+separate, with no application change for this synchronization correction.
+
+The corrected wider run passes **67/67** in 718.262 s, with no retries, skips,
+failures or runner errors. It covers all five affected projects: encoded CSV,
+large-read, workbook semantics, large-filter and large-sort, including the
+four new close-order tests and existing native spill/row-map failure cases.
+The related Node suites pass **37/37** (five new transport tests, 22 view-state,
+three query-transport, three transfer-oracle and four descriptor tests). The
+transport suite is added to `make test-large-workflows`. These are functional
+development regressions, not clean performance repetitions or desktop gates.
+
+Evidence: `.cache/alpha/cancellation-remaining-three-run-*`, its
+`*-selected-audit.json`, and `chooser-close-order-pilot-*`. The first run's
+interruption and all older successful/failed observations remain intact.

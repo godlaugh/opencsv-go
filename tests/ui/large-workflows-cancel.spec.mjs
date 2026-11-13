@@ -377,8 +377,11 @@ for (const [label, action] of cases) for (const method of ['path', 'chooser']) f
         report.hostEnvironment.after = captureBenchmarkEnvironment();
       } catch (error) { report.cleanupErrors.push(error.message); }
       markPhase('reporting');
+      report.transportErrors = report.networkEvents.filter(event =>
+        event.kind === 'console' || event.error !== 'net::ERR_ABORTED');
       await recordPerformance(info, `${label}-${method}-${action}-cancel-${run}`, browser, report);
       expect(report.cleanupErrors).toEqual([]);
+      expect(report.transportErrors, 'no failed source polls/uploads during cancellation or close').toEqual([]);
     }
   });
 }

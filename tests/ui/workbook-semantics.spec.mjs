@@ -265,7 +265,16 @@ test(`${variant} applies a file-level format region across reopen and worksheet 
 
   await page.locator('#workbookSheetSelect').selectOption('2');
   await expect.poll(async () => (await snapshot(page, [0])).records[0].values?.[0]).toBe('900');
+  const otherSheet = await snapshot(page);
   await page.locator('#workbookSheetSelect').selectOption('1');
+  await expect.poll(async () => {
+    const state = await snapshot(page, [0]);
+    return { first: state.records[0].values?.[0], ...(large ? {
+      worksheet: state.largeView?.worksheet, generation: state.largeRead?.generation,
+    } : {}) };
+  }).toEqual({ first: '1', ...(large ? {
+    worksheet: 'xl/worksheets/sheet1.xml', generation: otherSheet.largeRead.generation + 1,
+  } : {}) });
   await waitReady();
   await assertRows(page, request, sources, undefined, '03:00:00');
   await clickControl(page, '#workbookRegionButton');

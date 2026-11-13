@@ -230,6 +230,18 @@ or application behavior. The remaining 21 groups / 63 cases require repetitions,
 including the entire failed chooser ordering group. See the
 [interruption and diagnostics](large-file-workflows-verification.md#cancellation-network-interruption-and-diagnostics).
 
+The subsequent 63-case batch stops at 37 passed / 1 failed / 25 unrun: a chooser
+source poll returns 404 during tab close. Twelve complete groups (36 cases) pass
+their scoped audit, with maximum cancellation 687.463 ms; the failed case remains
+invalid despite successful body assertions. A frontend pause/join repair now
+passes 37 related Node tests and all 67 affected UI regressions, including four
+deterministic close-order cases, preserving the source when a close is rejected.
+A worksheet-switch test's stale-ready synchronization is corrected after trace
+inspection; its initial failure remains recorded. A clean natural matrix is pending;
+close-time 400/404 transport errors are now explicitly rejected. The previous
+network-change failure is not attributed to this defect. See the
+[close-order checkpoint](large-file-workflows-verification.md#chooser-close-ordering-repair).
+
 Next: complete the two C10 chooser repeat groups with phase evidence retained
 for every sample. Preserve the diagnosed wait-phase overrun and investigate any
 recurrence before changing sampling behavior; no sampler fix is established. Continue

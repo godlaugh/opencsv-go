@@ -41,6 +41,7 @@ test-large-workflows:
 	GOCACHE=$(GO_BUILD_CACHE) go test -p 1 ./pkg/document ./pkg/appserver -run 'Large(Search|Filter|Values|View|Sort|Cell|Workbook|Mapped|Copy|Display)|NormalizedCSV|LongCSV|RangeUpload|LegacyLarge|LargeReadAPIInterpretationGuards' -count=1
 	GOCACHE=$(GO_BUILD_CACHE) go test -tags=opencsv_browser_test ./pkg/appserver -run '^TestBrowser(Read|Offset|Row|Sort)PlanConsumedOnce$$' -count=1
 	node --test tests/ui/large-views.test.mjs tests/ui/filter-presets.test.mjs
+	node --test tests/ui/range-upload.test.mjs
 	node --test tests/large-workflows/scratch-sampler.test.mjs
 	node --test tests/large-workflows/composition-oracle.test.mjs
 

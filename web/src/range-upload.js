@@ -8,26 +8,32 @@ export async function createRangeUpload(file, onError) {
   const source = await created.json();
   if (!created.ok) throw new Error(source.error || "file source creation failed");
   const url = `/api/sources/${encodeURIComponent(source.id)}`;
-  const controller = new AbortController();
+  let controller = new AbortController();
   let closed = false;
+  let sealed = false;
+  let pauses = 0;
   let failure = null;
-  const close = async () => {
-    if (closed) return;
+  let done;
+  let deleting;
+  let closing;
+  const releaseSource = () => deleting ??= fetch(url, { method: "DELETE", keepalive: true }).catch(() => {});
+  const close = () => {
     closed = true;
     controller.abort();
-    await fetch(url, { method: "DELETE", keepalive: true }).catch(() => {});
+    return closing ??= Promise.all([done, releaseSource()]).then(() => {});
   };
-  const done = (async () => {
+  const pump = async signal => {
     try {
-      while (!closed) {
-        const response = await fetch(`${url}/requests`, { signal: controller.signal });
+      while (!closed && !signal.aborted) {
+        const response = await fetch(`${url}/requests`, { signal });
         const pending = await response.json();
+        signal.throwIfAborted();
         if (!response.ok) throw new Error(pending.error || "file range request failed");
         if (pending.source.id !== source.id || pending.source.size !== file.size) throw new Error("file source identity changed");
-        if (pending.source.sealed) return;
+        if (pending.source.sealed) { sealed = true; return; }
         const requests = pending.requests || [];
         if (requests.length > 4) throw new Error("too many concurrent file ranges");
-        await Promise.all(requests.map(async range => {
+        const uploads = requests.map(async range => {
           if (!Number.isSafeInteger(range.offset) || !Number.isSafeInteger(range.length) || !Number.isSafeInteger(range.block)
               || range.block < 0 || range.offset !== range.block * 4 * 1024 * 1024
               || range.length !== Math.min(4 * 1024 * 1024, file.size - range.offset)
@@ -35,22 +41,52 @@ export async function createRangeUpload(file, onError) {
             throw new Error("invalid file range");
           }
           const result = await fetch(`${url}/blocks/${range.block}`, {
-            method: "PUT", signal: controller.signal,
+            method: "PUT", signal,
             body: file.slice(range.offset, range.offset + range.length),
           });
+          signal.throwIfAborted();
           if (!result.ok) {
             const error = await result.json();
             throw new Error(error.error || "file range upload failed");
           }
-        }));
+        });
+        try {
+          await Promise.all(uploads);
+        } catch (error) {
+          const aborted = signal.aborted;
+          controller.abort();
+          await Promise.allSettled(uploads);
+          if (!aborted) throw error;
+          return;
+        }
       }
     } catch (error) {
-      if (!closed) {
+      if (!closed && pauses === 0) {
         failure = error;
-        await close();
+        closed = true;
+        controller.abort();
+        await releaseSource();
         onError?.(error);
       }
     }
-  })();
-  return { id: source.id, openURL: `${url}/open`, signal: controller.signal, close, done, get failure() { return failure; } };
+  };
+  // A rejected document close must leave its immutable source usable. Each
+  // caller holds a pause until it either closes the transfer or releases it.
+  const pause = async () => {
+    pauses++;
+    controller.abort();
+    await done;
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      if (--pauses === 0 && !closed && !sealed) {
+        controller = new AbortController();
+        done = pump(controller.signal);
+      }
+    };
+  };
+  done = pump(controller.signal);
+  return { id: source.id, openURL: `${url}/open`, close, pause,
+    get signal() { return controller.signal; }, get done() { return done; }, get failure() { return failure; } };
 }

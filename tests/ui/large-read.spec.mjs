@@ -612,6 +612,71 @@ test('closing a pending tab switch resumes monitoring the active large tab', asy
   await expect.poll(async () => (await snapshot(page)).largeRead.state).toBe('stale');
 });
 
+for (const phase of ['poll', 'block']) for (const rejectClose of [false, true]) {
+  test(`chooser close joins ${phase} transport and ${rejectClose ? 'resumes after rejection' : 'reclaims its source'}`, async ({ page, request }, info) => {
+    const path = await fixture(info, 'closing-upload.csv', largeData(note.repeat(5)));
+    // Deterministic lifecycle gate, not a performance observation. Other source
+    // requests reach the real server; only one pending poll/block waits for abort.
+    await page.addInitScript(({ phase, rejectClose }) => {
+      const original = window.fetch;
+      const state = window.rangeCloseProbe = { held: false, active: 0, events: [], errors: [], closed: 0 };
+      let polled = false;
+      window.fetch = async (input, init = {}) => {
+        const url = new URL(typeof input === 'string' ? input : input.url, location.href);
+        const source = url.pathname.startsWith('/api/sources/');
+        const poll = source && url.pathname.endsWith('/requests');
+        const hold = phase === 'poll' ? poll && polled : /\/blocks\/[1-9]\d*$/.test(url.pathname);
+        if (poll) polled = true;
+        if (hold && !state.held) {
+          state.held = true;
+          state.active++;
+          state.events.push('held');
+          try {
+            await new Promise((_, reject) => {
+              init.signal.throwIfAborted();
+              init.signal.addEventListener('abort', () => reject(init.signal.reason), { once: true });
+            });
+          } finally {
+            state.active--;
+            state.events.push('joined');
+          }
+        }
+        if (url.pathname === '/api/close') {
+          state.events.push(`close:${state.active}`);
+          if (rejectClose && state.closed++ === 0) {
+            return Response.json({ error: 'test close rejected' }, { status: 400 });
+          }
+        }
+        const response = await original(input, init);
+        if (source && !response.ok) state.errors.push({ path: url.pathname, status: response.status });
+        return response;
+      };
+    }, { phase, rejectClose });
+    await page.goto('/');
+    await page.keyboard.press('ControlOrMeta+o');
+    const opening = page.waitForResponse(response => /\/api\/sources\/[^/]+\/open$/.test(new URL(response.url()).pathname));
+    await page.locator('#fileInput').setInputFiles(path);
+    const opened = await (await opening).json();
+    await expect.poll(async () => (await snapshot(page)).documentId).toBe(opened.documentId);
+    await expect.poll(() => page.evaluate(() => rangeCloseProbe.active)).toBe(1);
+    await tab(page, opened.documentId).locator('.file-tab-close').click();
+    if (rejectClose) {
+      await expect(page.locator('body')).toHaveAttribute('data-close-tab-blocked', `${opened.documentId}:test close rejected`);
+      expect((await request.get(`/api/sources/${opened.sourceId}`)).status()).toBe(200);
+      await expect.poll(async () => (await snapshot(page)).largeRead.state).toBe('ready');
+      expect((await snapshot(page, [0])).records[0].values).toEqual(['1', note.repeat(5)]);
+      await tab(page, opened.documentId).locator('.file-tab-close').click();
+    }
+    await expect(tab(page, opened.documentId)).toHaveCount(0);
+    await expect.poll(async () => (await request.get(`/api/sources/${opened.sourceId}`)).status()).toBe(404);
+    const probe = await page.evaluate(() => rangeCloseProbe);
+    expect(probe.events).toEqual(['held', 'joined', 'close:0', ...(rejectClose ? ['close:0'] : [])]);
+    expect(probe.active).toBe(0);
+    expect(probe.errors).toEqual([]);
+    expect((await request.get(`/api/session?id=${opened.documentId}`)).status()).toBe(400);
+  });
+}
+
 test('natural 1 GB open, cancel and close leave no tab pollers or source descriptors across five cycles', async ({ page, request, server }, info) => {
   const path = join(alphaDir, '1gb.csv');
   if (!existsSync(path)) {

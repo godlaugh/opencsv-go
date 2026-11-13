@@ -1,0 +1,137 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createRangeUpload } from '../../web/src/range-upload.js';
+
+const deferred = () => { let resolve; const promise = new Promise(done => { resolve = done; }); return { promise, resolve }; };
+const file = { name: 'large.csv', size: 12 << 20, slice: (start, end) => ({ start, end }) };
+const pending = (requests = []) => Response.json({ source: { id: 'owned', size: file.size }, requests });
+const block = index => ({ block: index, offset: index * (4 << 20), length: 4 << 20 });
+
+function server(t, request) {
+  const calls = [], errors = [];
+  t.mock.method(globalThis, 'fetch', async (url, init = {}) => {
+    calls.push({ url, ...init });
+    if (url === '/api/sources') return Response.json({ id: 'owned' });
+    if (init.method === 'DELETE') return new Response(null, { status: 204 });
+    return request(url, init);
+  });
+  return { calls, errors, start: () => createRangeUpload(file, error => errors.push(error)) };
+}
+
+const untilAborted = signal => new Promise((_, reject) => {
+  signal.throwIfAborted();
+  signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+});
+
+test('pausing joins a long poll without deleting the source and resumes only once', async t => {
+  const entered = deferred();
+  const fake = server(t, (_url, { signal }) => {
+    entered.resolve();
+    return untilAborted(signal);
+  });
+  const transfer = await fake.start();
+  await entered.promise;
+  const oldSignal = transfer.signal;
+  const resume = await transfer.pause();
+  assert.equal(oldSignal.aborted, true);
+  assert.equal(fake.calls.length, 2);
+  const resumeAgain = await transfer.pause();
+  resume(); resume();
+  assert.equal(fake.calls.length, 2);
+  resumeAgain(); resumeAgain();
+  assert.equal(fake.calls.length, 3);
+  assert.notEqual(transfer.signal, oldSignal);
+  assert.equal(transfer.signal.aborted, false);
+  await Promise.all([transfer.close(), transfer.close()]);
+  assert.equal(fake.calls.filter(call => call.method === 'DELETE').length, 1);
+  assert.equal(transfer.failure, null);
+  assert.deepEqual(fake.errors, []);
+});
+
+test('pause joins every in-flight block and leaves outstanding demand retryable', async t => {
+  const entered = deferred(), joined = deferred(), finish = deferred();
+  let uploads = 0;
+  const fake = server(t, async (url, { signal }) => {
+    if (url.endsWith('/requests')) return pending([block(0), block(1)]);
+    if (++uploads === 2) entered.resolve();
+    try { await untilAborted(signal); } finally {
+      joined.resolve();
+      await finish.promise;
+    }
+  });
+  const transfer = await fake.start();
+  await entered.promise;
+  let paused = false;
+  const pausing = transfer.pause().then(resume => { paused = true; return resume; });
+  await joined.promise;
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(paused, false);
+  assert.equal(fake.calls.some(call => call.method === 'DELETE'), false);
+  finish.resolve();
+  const resume = await pausing;
+  assert.equal(paused, true);
+  await transfer.close();
+  resume();
+  assert.equal(uploads, 2);
+  assert.equal(transfer.failure, null);
+  assert.deepEqual(fake.errors, []);
+});
+
+test('late poll delivery after pause cannot start a block or report a false failure', async t => {
+  for (const response of [pending([block(0)]), Response.json({ error: 'gone' }, { status: 404 })]) {
+    const held = deferred();
+    const fake = server(t, () => held.promise);
+    const transfer = await fake.start();
+    const pausing = transfer.pause();
+    held.resolve(response);
+    const resume = await pausing;
+    await transfer.close();
+    resume();
+    assert.equal(fake.calls.some(call => call.method === 'PUT'), false);
+    assert.deepEqual(fake.errors, []);
+    assert.equal(transfer.failure, null);
+    t.mock.restoreAll();
+  }
+});
+
+test('failed uploads abort and join siblings before reporting their original error', async t => {
+  const entered = deferred(), fail = deferred();
+  let siblingJoined = false;
+  const fake = server(t, async (url, { signal }) => {
+    if (url.endsWith('/requests')) return pending([block(0), block(1)]);
+    if (url.endsWith('/blocks/0')) {
+      await fail.promise;
+      return Response.json({ error: 'disk full' }, { status: 400 });
+    }
+    entered.resolve();
+    try { await untilAborted(signal); } finally { siblingJoined = true; }
+  });
+  const transfer = await fake.start();
+  await entered.promise;
+  fail.resolve();
+  await transfer.done;
+  assert.equal(siblingJoined, true);
+  assert.match(transfer.failure.message, /disk full/);
+  assert.deepEqual(fake.errors, [transfer.failure]);
+  await transfer.close();
+  assert.equal(fake.calls.filter(call => call.method === 'DELETE').length, 1);
+});
+
+test('source identity failures still surface, while sealed sources do not restart', async t => {
+  for (const mismatch of [true, false]) {
+    const fake = server(t, () => Response.json({ source: {
+      id: mismatch ? 'other' : 'owned', size: file.size, sealed: true,
+    } }));
+    const transfer = await fake.start();
+    await transfer.done;
+    const resume = await transfer.pause();
+    resume();
+    assert.equal(fake.calls.filter(call => call.url.endsWith('/requests')).length, 1);
+    if (mismatch) assert.match(transfer.failure.message, /identity changed/);
+    else assert.equal(transfer.failure, null);
+    await transfer.close();
+    assert.equal(fake.calls.filter(call => call.method === 'DELETE').length, 1);
+    assert.equal(fake.errors.length, Number(mismatch));
+    t.mock.restoreAll();
+  }
+});
