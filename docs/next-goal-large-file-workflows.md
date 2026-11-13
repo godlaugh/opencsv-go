@@ -154,6 +154,14 @@ the message and removes empty selection/grid lines. All 23 affected UI tests and
 six clean XS empty-filter repeats pass; earlier timings retain their measured
 commit identities. See the [XS matrix and repair record](large-file-workflows-verification.md#shared-string-sort-and-selectivity-matrices).
 
+Clean `342b639` adds all 12 X1 path/chooser one/three-key sort trials: first
+screen at most 1.221 s, first use 51.967 s, identical-sort reuse 67.0 ms and
+prepared-window P95 3.758 ms. Each verifies all 1,000,000 rows / 32,000,000 cells
+and EOF; all 29,296 native RSS samples validate with a maximum gap of 56.404 ms.
+Sort observations now cover **61/108**, leaving 11 C10 and 36 every-XM cases.
+Both runners use the same clean implementation and full-result digests agree.
+See the [X1 sort matrix](large-file-workflows-verification.md#million-row-xlsx-sort-matrix).
+
 Next: continue bounded repeat groups with phase evidence retained for every
 sample; investigate any recurrence before changing sampling behavior. Continue
 the other in-scope filter/page/window/resource/lifecycle checks where feasible;
@@ -169,10 +177,14 @@ identical battery details. Those cross-context labels do not establish a physica
 source transition. Retain the raw observations and each trial's own environment;
 do not infer stable AC or a charger fault. The new C10 trial records Battery Power,
 77% to 74%, in the benchmark context, with unchanged settings. Stable external
-supply remains to be confirmed before another long matrix; short/background
-work can continue. The bounded XS groups record Battery Power from 74% to 71%,
+supply was still unconfirmed at that checkpoint. The bounded XS groups record
+Battery Power from 74% to 71%,
 and the clean empty-filter replay from 70% to 69%, with unchanged settings.
-No power setting is changed.
+The X1 path runner then observes Battery Power at 66% transitioning to AC
+attached at 64%, then sustained charging through 71%; every subsequent chooser
+snapshot reports AC/charging from 73% to 81%. This resolves the external-supply
+hold for continued long batches, while retaining the first path trial's mixed
+power observations. No power setting is changed.
 The C1 chooser cleanup audit also shows why session
 removal is not proof of worker/descriptor termination: 18 earliest snapshots
 retain an index file before later checks find empty storage. Dedicated close/

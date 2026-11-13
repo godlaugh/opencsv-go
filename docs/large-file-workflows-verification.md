@@ -28,6 +28,12 @@ filter cases. A visually incorrect empty-grid label found in their screenshots
 is repaired and revalidated separately; all earlier records retain their exact
 implementation identities.
 
+The [X1 sort matrix](#million-row-xlsx-sort-matrix) adds all 12 million-row XLSX
+path/chooser one/three-key repetitions, bringing valid sort observations to
+**61/108**. Every row/cell and EOF, 200 prepared windows and identical-sort reuse
+pass. C10 has 11 remaining observations and the three XM sheets have 36; broader
+filter/resource/lifecycle and desktop obligations remain unchanged.
+
 The user-approved three-phase sequence governs execution. Later dated sections
 record completed functional slices and measured performance; earlier pending
 statements describe their historical checkpoints. No new features are added in
@@ -41,7 +47,7 @@ real system clipboard and resource acceptance remain distinct requirements.
 | 1. Contracts, fixtures, feasibility | Functional closure | Carry frozen source/result oracles and runtime identities into formal acceptance |
 | 2. Unified fast opening | Functional closure | Complete remaining workflow/resource measurements and applicable legacy gates |
 | 3. Search/filter | Performance stabilization | Original-view search/1%-filter repetition complete; XS 0%/50%/100% repetition added; other selectivities and all-fixture first-page/window/reuse coverage remain |
-| 4. Global sort/composition | Performance stabilization | Functional composition closed; C100/C1/X250/XS complete sort matrices plus one C10 observation cover 49/108 cases with windows/reuse; remaining 59 cases cover C10/X1/every-XM |
+| 4. Global sort/composition | Performance stabilization | Functional composition closed; C100/C1/X250/XS/X1 complete sort matrices plus one C10 observation cover 61/108 cases with windows/reuse; remaining 47 cases cover C10/every-XM |
 | 5. Reliability/regression | Performance stabilization | Natural cancellation/descriptor timing, precise storage high-water, five cycles/restart and applicable legacy acceptance remain |
 | 6. Formal acceptance/handoff | Not started | Every LQ/LQP gate, approved desktop interval, final trial guide and cleanup |
 
@@ -6636,4 +6642,86 @@ OPENCSV_TEST_MODE=background ALPHA_RUN=xs-empty-filter-clean npx playwright test
 node .cache/alpha/audit-xs-sorts.mjs
 node .cache/alpha/audit-xs-filters.mjs
 node .cache/alpha/audit-xs-empty-fixed.mjs
+```
+
+### Million-Row XLSX Sort Matrix
+
+Clean `342b63948ec734c8677c8fbf41e20da196fae62a` passes six X1 direct-path
+sort trials in 456.675 s and six file-chooser trials in 450.603 s, with no
+retries, skips or flaky outcomes. Both runners use the same production binary,
+SHA-256 `249ce1363549a2cce7b0f3e4401238574e06cfd7d8a026a76c0afa087a4c76ad`,
+and identical harness/web hashes verified against that commit's Git blobs.
+No product or tracked test code changes during this checkpoint.
+
+X1 is 1,000,000 rows x 32 columns with 1,000,000 shared strings. Its source is
+297,635,309 bytes, SHA-256
+`2bd1c4f20c7e2aef256ea9e35e534e56d4ddfe3f6dd214337d08acfdcc89c5c7`.
+Runtime remains M2 Max/64 GiB, macOS 26.6.2 (25G83), Go 1.24.5 production
+PGO/GOGC 400 and Chromium 158.0.8127.18, headless at 1440 x 900. Each trial
+restarts its own server and starts the query after its fresh interactive first
+screen, with preparation included in first use. No request interception,
+pre-scan, forced GC, race binary or cold-filesystem-cache claim is used.
+
+| Open | Sort | First Screen ms, Runs 1 / 2 / 3 | First Use ms, Runs 1 / 2 / 3 | Reuse ms, Runs 1 / 2 / 3 | Window P95 ms, Runs 1 / 2 / 3 |
+| --- | --- | --- | --- | --- | --- |
+| path | one-key | 1194.2 / 1207.0 / 1198.6 | 51966.9 / 50868.6 / 51300.9 | 64.6 / 65.8 / 64.2 | 2.650 / 2.780 / 2.590 |
+| path | three-key | 1197.3 / 1200.1 / 1186.4 | 51900.9 / 51702.9 / 51600.7 | 65.6 / 64.9 / 63.3 | 2.937 / 2.960 / 3.758 |
+| chooser | one-key | 1184.1 / 1200.1 / 1187.0 | 51599.0 / 51183.2 / 51201.0 | 63.7 / 65.0 / 67.0 | 2.762 / 2.680 / 2.625 |
+| chooser | three-key | 1203.8 / 1220.6 / 1214.4 | 51386.0 / 51399.9 / 51384.1 | 65.6 / 65.6 / 64.2 | 2.835 / 2.960 / 2.973 |
+
+Every trial verifies all 1,000,000 source ordinals, 32,000,000 complete cell
+values and exact EOF. Both ordering digests match the frozen independent XML
+manifest; complete-value digests agree across all six trials per ordering.
+The oracle allocates its 1,000,000 uint32 IDs only after product timing. Each
+trial verifies 200 distinct 160-row windows before the full scan, then replays
+the same sort through the UI and verifies the same immutable identity in
+`cached` phase. Maximum first screen / first use / reuse / window P95 are
+1220.6 / 51966.9 / 67.0 / 3.758 ms, below unchanged 5000 / 90000 / 200 /
+100 ms limits. Representative final path and chooser screenshots show the
+populated, correctly ordered grid and completed million-row count.
+
+All 29,296 native RSS samples pass sequence/phase validation. Maximum actual
+interval is 56.404 ms and read duration 19.635 ms. Server and page RSS increases
+are at most 239.203 and 44.766 MiB. The separate Node heap loop has a maximum
+1436.632 ms gap, retained as such rather than confused with native RSS sampling.
+Final clean caches contain 160 rows; continuous cache-peak proof remains open.
+Scratch logical / allocated sampled maxima are 987,728,161 / 994,553,856 bytes;
+observed real spill reaches 97,714,176 bytes. These are sampled lower bounds,
+not precise high-water acceptance. Earliest post-close samples are empty, but
+are not proof of subsecond job/descriptor termination.
+
+Each chooser transfers all 297,635,309 bytes in 71 distinct complete blocks
+of at most 4 MiB and seals the source, without the legacy upload route. The
+first returned preview still has only 160 indexed rows and a nonfinal count.
+Source hashes/modification times, editing the companion small tab and cleanup
+checks pass. All 38 recorded worker/server/renderer/sampler PIDs have exited;
+both owned performance roots are absent. Immediate free space is about 111 GiB;
+the earlier Finder-versus-immediately-free correction remains applicable.
+No user files, preview servers, visible browser, desktop input or clipboard
+were touched.
+
+The first path trial records Battery Power at 66% before execution and AC
+attached/not charging at 64% afterward. The second records charging by its end;
+subsequent path snapshots remain AC/charging through 71%. All chooser snapshots
+remain AC/charging from 73% to 81%. These same-context observations establish
+sustained external supply for continued long batches; they do not retroactively
+make the first trial stable-AC. Every raw observation is retained, and power
+settings are unchanged. Earlier cross-context source-label discrepancies and
+invalid C10 RSS observations remain documented, not erased by this successful set.
+
+Evidence: `.cache/alpha/x1-path-sort-three-run-*` and
+`x1-chooser-sort-three-run-*`, including runner reports, before-oracle
+checkpoints, full reports, screenshots and `*-audit.json`. The reusable ignored
+`audit-xlsx-sorts.mjs` was first calibrated against all 12 retained XS sort
+records and agrees with the prior XS audit before auditing X1. Cross-runner
+identity and full-result digest comparisons pass. Sort coverage advances from
+49/108 to **61/108**, leaving 11 C10 and 36 XM observations. The original 324
+search/1%-filter cases and 18 extra XS filter cases are unchanged. Phase 2 is
+still active; no complete LQ/LQP item is closed by this fixture checkpoint.
+
+```sh
+OPENCSV_TEST_MODE=background ALPHA_RUN=x1-path-sort-three-run npx playwright test --project=large-workflows-perf --grep 'X1 path sort-(one|three)-key first use run [123]$' --max-failures=1
+OPENCSV_TEST_MODE=background ALPHA_RUN=x1-chooser-sort-three-run npx playwright test --project=large-workflows-perf --grep 'X1 chooser sort-(one|three)-key first use run [123]$' --max-failures=1
+node .cache/alpha/audit-xlsx-sorts.mjs X1 x1-path-sort-three-run path 342b63948ec734c8677c8fbf41e20da196fae62a
+node .cache/alpha/audit-xlsx-sorts.mjs X1 x1-chooser-sort-three-run chooser 342b63948ec734c8677c8fbf41e20da196fae62a
 ```
