@@ -9696,3 +9696,104 @@ without a relevant change. Existing ordinary-host timing/sampling failures,
 additional-filter **144/162**, sort **103/108**, applicable legacy/frozen checks,
 fresh authorized desktop gates and final report/experience-guide handoff remain.
 Phase 2 and the full goal are active; no formal LQ/LQP gate closes here.
+
+## Production Recovery Storage Envelopes
+
+The next recovery check first exposes a test-tool compilation regression:
+`go run ./tests/large-workflows -generate-native-storage-ui ...` fails because
+the standalone `storage-capabilities.c` is treated as a non-CGO Go package source.
+An initial build constraint below C includes is ineffective and fails with the
+same error. **`21eed5f`** places `//go:build ignore` before the includes. Both CSV
+and XLSX fixture generation then succeed, `go test ./tests/large-workflows` passes
+in 11.720 s, and the unchanged standalone `cc -Wall -Wextra -Werror -O2` build and
+capability query succeed. This is a test-tool repair, not a product engine change.
+
+Harness-only **`eee1594`** routes the two existing production native-recovery
+workflows optionally through the finite storage envelope. CSV uses ordinary path
+opening; XLSX uses its existing small-compressed-file chooser/upload route. Normal
+test mode still generates its own source outside the default owned scratch root.
+Envelope mode uses frozen copies of the same existing 20000 x 3 fixture with
+complete 8 KiB keys, and puts both `TMPDIR` and `SQLITE_TMPDIR` under the verified
+volume. Production code, dependencies, queries and acceptance targets are unchanged.
+
+The new stdlib CSV/ZIP/XML verifier independently parses every source value and
+coordinate, checks exact EOF, counts UTF-8 value bytes and verifies that no shared
+string table is omitted from accounting. Five negative controls reject changed
+values, missing rows, duplicate values/coordinates, unaccounted shared strings
+and invalid XML coordinates. The frozen manifest records:
+
+| Fixture | Source bytes | Decoded value bytes including header | Relevant shared-string bytes | Budget D |
+| --- | ---: | ---: | ---: | ---: |
+| NRCSV | 164328911 | 164268908 | 0 | 164328911 |
+| NRXLSX | 657632 | 164268908 | 0 | 164268908 |
+
+XLSX uses the measured decoded values, not its compressed size, for the unchanged
+`3 * D + 1 GiB` budget. Its generated package creation timestamp means newly
+generated default-mode ZIP hashes/byte lengths can differ; every run separately
+verifies its own source, and envelope mode requires the exact frozen source hash.
+Fourteen focused Node tests pass, including independent JS reconciliation of the
+value digest/decoded bytes, exact workload selectors and unchanged old budgets.
+Both original recovery tests remain enumerated; syntax/diff checks pass.
+
+Four clean-candidate headless cases pass without retries, skips or errors: CSV
+and XLSX default-directory regressions, then the two envelope workflows. Each
+observes real DuckDB memory recovery into SQLite, verifies **all 60000 values,
+every source row and EOF**, reuses the same sort without opening another engine,
+finds the final key through mapped search, closes the document and restarts with
+zero native counters. Three native engines close per case, with no capture errors;
+the SQLite/row-map/staging lifetime is additionally covered by total volume
+containment and empty owned descriptors/directories, not by the native counters.
+
+| Envelope route | Logical/allocated total upper bound, bytes | Frozen budget, bytes | Native spill/profile component bound, bytes | Used bytes before / after |
+| --- | ---: | ---: | ---: | ---: |
+| NRCSV path | 1565294592 | 1566728557 | 52757798 | 262144 / 262144 |
+| NRXLSX chooser | 1564246016 | 1566548548 | 47154470 | 262144 / 262144 |
+
+Both volumes have verified absent sparse/compression/sharing capabilities and
+matching scratch-device identity. They return to their starting used-byte count,
+detach and are removed. Original hashes/mtime remain unchanged; owned roots,
+profiles and source/scratch handles are absent. All **38 recorded PIDs** across
+the four runs are rechecked as exited, including the distinct restarted servers.
+Startup process trees bind worker/server/browser ownership; restarted server PIDs
+come from the joined server fixture and are not represented as live second-tree
+captures. No desktop input, visible browser, system clipboard or preview changes.
+
+Independent per-case audits reparse the actual source and bind full-output hashes,
+candidate/build/harness/web identities, counters, source safety, geometry, volume
+ownership/cleanup and process exits. Default cases reject ten corrupted-report
+controls each; envelope cases reject sixteen. A four-control cross-case audit
+rejects missing format/routes, different full results, duplicate volumes and
+unreclaimed storage. All four full-result digests match, covering **240000 cells**
+in total, including **120000 within the two envelopes**, and twelve closed native
+engines. The four envelope screenshots are visually inspected: the final selected
+row and tail match remain visible at 1440x900/light and 390x844/dark, with current
+canvas geometry. These are headless viewport checks, not 60 Hz desktop acceptance.
+
+Runs use Go 1.24.5/default PGO/CGO/GOGC 400 and the existing opt-in native diagnostic
+flag. Runner durations are 12.797/9.634 s for default CSV/XLSX and 8.674/9.961 s
+for envelope CSV/XLSX. They are **not first-use or ordinary-host latency/RSS
+acceptance**: these recovery cases intentionally hash and prepare the source
+before sorting. The finite-volume bounds are not measured exact peaks or product
+file-size restrictions. This is real memory-recovery coverage, not a new run of
+the separate injected disk-full/permission/quota failure workflows.
+
+Evidence and reproduction:
+`python3 tests/large-workflows/verify-native-storage.py .cache/large-workflows/NR.csv .cache/large-workflows/NR.xlsx`;
+`python3 tests/large-workflows/verify-native-storage.test.py`;
+`OPENCSV_TEST_MODE=background OPENCSV_STORAGE_FILESYSTEM=exfat GOGC=400 node .cache/alpha/run-observed-storage-recovery.mjs FORMAT PREFIX [default]`.
+The envelope recorder selects `node tests/large-workflows/run-storage-envelope.mjs NRCSV path native-recovery`
+or `NRXLSX chooser native-recovery`. Prefixes are `recovery-default-{csv,xlsx}-20261114`
+and `logical-recovery-{csv,xlsx}-eee1594`. Reports, source fixtures, screenshots,
+ownership journals and audits remain under their `.cache/alpha/` prefixes.
+`node .cache/alpha/audit-recovery-storage.mjs PREFIX` audits a run;
+`node .cache/alpha/audit-recovery-storage-matrix.mjs` produces
+`.cache/alpha/recovery-storage-matrix-eee1594.json`. The frozen sources themselves
+remain in `.cache/large-workflows/NR.csv` and `NR.xlsx`; the initial independent
+manifest check is `.cache/alpha/native-recovery-fixture-audit.json`.
+
+Remaining storage work is applicable injected-failure coverage and uncovered
+full-source workflows, not repeating these successful native-recovery slices or
+the completed lifecycle/cancellation matrices. Ordinary-host sampling/timing
+failures, additional-filter **144/162**, sort **103/108**, applicable legacy/frozen
+checks, fresh authorized desktop acceptance and final report/experience-guide
+handoff remain open. Phase 2 and the goal remain active; full LQP-08 is not claimed.

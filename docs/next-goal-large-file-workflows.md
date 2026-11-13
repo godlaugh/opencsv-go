@@ -561,10 +561,23 @@ bounds and used-byte reclamation checks pass. Independent auditing rechecks 1184
 uncached cells and 120 search locators, fourteen controls per case and five matrix
 controls. All 247 recorded matrix/default-regression PIDs exit. See the
 [cancellation storage matrix](large-file-workflows-verification.md#natural-cancellation-storage-matrix).
-Remaining storage work is applicable failure/recovery and uncovered full-source
-coverage. Ordinary-host timing failures and phase exits are unchanged; do not
-repeat the completed lifecycle/cancellation matrices or promote their scoped
-storage evidence to complete LQP-08 or repeated ordinary-host performance acceptance.
+The next check exposes and repairs a test-tool build regression in `21eed5f`:
+the standalone C capability probe is now excluded from Go package discovery;
+the full Go test-tool package and separate C build both pass. Harness-only
+`eee1594` adds measured full-value manifests and optional bounded scratch routing
+for the two existing production native-to-SQLite recovery cases. Four clean
+default/envelope CSV/XLSX cases pass, with 240000 complete cells checked (120000
+in the envelopes), identical result digests, twelve closed native engines and
+38 recorded PIDs exited. Both total-storage bounds remain below `3 * D + 1 GiB`
+and volumes return to their baseline. Four envelope screenshots preserve the tail
+selection at desktop/narrow widths. See the
+[production recovery storage evidence](large-file-workflows-verification.md#production-recovery-storage-envelopes).
+Remaining storage work is applicable injected-failure coverage and uncovered
+full-source workflows. Ordinary-host timing failures and phase exits are unchanged;
+do not repeat the completed lifecycle/cancellation/native-recovery slices or promote
+their scoped storage evidence to full LQP-08 or repeated ordinary-host performance
+acceptance. Recovery cases prepare the source before sorting and supply no
+immediate-first-use performance credit.
 Do not repeat the now-passing ordinary importer repair
 or completed filtered-view lifecycle groups as performance work; their storage
 samples are lower bounds and do not certify standalone full-source sort peaks.
