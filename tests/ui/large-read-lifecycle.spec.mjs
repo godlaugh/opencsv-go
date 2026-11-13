@@ -1,9 +1,11 @@
 import { test as base, expect, fixture, openFile, cell, editCell, command, snapshot, populatedPixels, alphaDir, clickControl } from './helpers.mjs';
 import { execFileSync } from 'node:child_process';
 import { basename, join, resolve } from 'node:path';
-import { mkdir, open, readFile, rename, truncate, unlink, utimes, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, open, readdir, realpath, rmdir, stat, readFile, rename, truncate, unlink, utimes, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
+import { createReadStream } from 'node:fs';
 import { compositionRow, workbookID } from '../large-workflows/composition-oracle.mjs';
+import { readDescriptors, descriptorsWithin } from '../large-workflows/owned-descriptors.mjs';
 
 const test = base.extend({
   serverLaunch: [async ({}, use) => {
@@ -15,6 +17,123 @@ const test = base.extend({
       addrFlag: '-browser-addr', webFlag: '-browser-web', env: { OPENCSV_BROWSER_TEST_HARNESS: '1' }, verifyCleanExit: true });
   }, { scope: 'worker', timeout: 120_000 }],
 });
+
+const storageTest = test.extend({
+  serverLaunch: [async ({ serverLaunch }, use) => {
+    const parent = process.env.OPENCSV_WORKFLOW_SCRATCH_PARENT
+      ? await realpath(process.env.OPENCSV_WORKFLOW_SCRATCH_PARENT) : resolve('.cache/large-workflows');
+    await mkdir(parent, { recursive: true });
+    const scratch = await mkdtemp(join(parent, 'preparation-fault-scratch-'));
+    try { await use({ ...serverLaunch, env: { ...serverLaunch.env, TMPDIR: scratch, SQLITE_TMPDIR: scratch } }); }
+    finally {
+      expect(await readdir(scratch), 'owned preparation scratch after server shutdown').toEqual([]);
+      await rmdir(scratch);
+    }
+  }, { scope: 'worker' }],
+  storageReport: async ({ server, serverLaunch, page, request }, use, info) => {
+    const report = { acceptance: false, title: info.title,
+      scope: 'race-enabled preparation fault correctness and bounded scratch; not latency or RSS acceptance',
+      commit: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
+      trackedChanges: execFileSync('git', ['status', '--short'], { encoding: 'utf8' }),
+      serverPid: server.pid, workerPid: process.pid, executable: serverLaunch.executable,
+      scratch: serverLaunch.env.TMPDIR, scratchFilesystemDevice: (await stat(serverLaunch.env.TMPDIR)).dev,
+      serverScratchEnvironment: { TMPDIR: serverLaunch.env.TMPDIR, SQLITE_TMPDIR: serverLaunch.env.SQLITE_TMPDIR },
+      sources: [], oracles: [], failures: [], expectedResponses: [], errorResponses: [], networkErrors: [],
+      failedSourceIds: [], retiredSourcePolls: [],
+      harnessSHA256: {}, webSHA256: {}, completed: false };
+    if (process.env.OPENCSV_WORKFLOW_SCRATCH_PARENT)
+      report.storageEnvelopeParent = await realpath(process.env.OPENCSV_WORKFLOW_SCRATCH_PARENT);
+    report.binarySHA256 = await digest(serverLaunch.executable);
+    report.buildInfo = execFileSync('go', ['version', '-m', serverLaunch.executable], { encoding: 'utf8' });
+    for (const path of ['tests/ui/large-read-lifecycle.spec.mjs', 'tests/ui/helpers.mjs',
+      'pkg/appserver/browser_storage_test.go', 'pkg/appserver/browser_harness_test.go',
+      'pkg/csvcore/browser_test_storage.go', 'pkg/xlsx/browser_test_storage.go',
+      'tests/large-workflows/composition-oracle.mjs', 'tests/large-workflows/owned-descriptors.mjs'])
+      report.harnessSHA256[path] = await digest(path);
+    for (const path of execFileSync('git', ['ls-files', '-z', 'web'], { encoding: 'utf8' }).split('\0').filter(Boolean))
+      report.webSHA256[path] = await digest(path);
+    const responseBodies = [];
+    page.on('response', response => {
+      if (response.status() < 400) return;
+      const record = responseRecord(response);
+      report.errorResponses.push(record);
+      if (record.method === 'GET' && /^\/api\/sources\/[^/]+\/requests$/.test(new URL(record.url).pathname)) {
+        responseBodies.push(response.json().then(body => report.retiredSourcePolls.push({ ...record, body }))
+          .catch(error => report.retiredSourcePolls.push({ ...record, bodyError: error.message })));
+      }
+    });
+    page.on('requestfailed', request => {
+      if (request.failure()?.errorText !== 'net::ERR_ABORTED') report.networkErrors.push({ url: request.url(), error: request.failure()?.errorText });
+    });
+    console.log(`preparation-storage-ready ${JSON.stringify({ workerPid: process.pid, serverPid: server.pid, scratch: report.scratch })}`);
+    try {
+      await use(report);
+      report.bodyPassed = info.status === 'passed';
+      report.probes = await offsetProbes(request);
+      report.sourceReads = await probes(request);
+      await Promise.all(responseBodies);
+      if (report.bodyPassed) {
+        await expect.poll(() => readdir(report.scratch), { message: 'all preparation scratch reclaimed before server shutdown' }).toEqual([]);
+        const observation = await readDescriptors(server.pid);
+        report.released = { ...observation, scratchEntries: descriptorsWithin(observation.entries, report.scratch),
+          sourceEntries: report.sources.flatMap(source => descriptorsWithin(observation.entries, source.path)),
+          directories: await readdir(report.scratch) };
+        expect(report.released.scratchEntries).toEqual([]); expect(report.released.sourceEntries).toEqual([]);
+        expect(report.networkErrors).toEqual([]);
+        expect(report.retiredSourcePolls.length).toBeLessThanOrEqual(report.failedSourceIds.length);
+        for (const poll of report.retiredSourcePolls) {
+          expect(poll.status).toBe(400); expect(poll.method).toBe('GET');
+          expect(poll.bodyError).toBeUndefined(); expect(poll.body).toEqual({ error: 'file source is closed' });
+          expect(report.failedSourceIds).toContain(new URL(poll.url).pathname.split('/')[3]);
+        }
+        const nonterminal = report.errorResponses.filter(response => !report.retiredSourcePolls.some(poll =>
+          poll.url === response.url && poll.method === response.method && poll.status === response.status));
+        expect(report.errorResponses.length).toBe(report.expectedResponses.length + report.retiredSourcePolls.length);
+        expect(nonterminal).toEqual(report.expectedResponses);
+        for (const source of report.sources) {
+          const after = await stat(source.path);
+          source.sha256After = await digest(source.path);
+          source.statUnchanged = source.bytes === after.size && source.mtimeMs === after.mtimeMs;
+          expect(source.sha256After).toBe(source.sha256); expect(source.statUnchanged).toBe(true);
+        }
+        report.completed = true;
+      }
+    } catch (error) { report.error = error.stack; throw error; }
+    finally {
+      await mkdir(info.outputDir, { recursive: true });
+      const path = info.outputPath('preparation-storage.json');
+      await writeFile(path, JSON.stringify(report, null, 2) + '\n');
+      await info.attach('preparation-storage', { path, contentType: 'application/json' });
+    }
+  },
+});
+storageTest.use({ headless: true, permissions: [], trace: 'off' });
+
+async function digest(path) {
+  const hash = createHash('sha256');
+  for await (const chunk of createReadStream(path)) hash.update(chunk);
+  return hash.digest('hex');
+}
+const responseRecord = response => ({ url: response.url(), status: response.status(), method: response.request().method() });
+async function recordSource(report, path) {
+  const source = await stat(path);
+  report.sources.push({ path, bytes: source.size, mtimeMs: source.mtimeMs, sha256: await digest(path) });
+}
+async function verifyPreparationRows(request, report, documentId, generation, total, row, label) {
+  const values = createHash('sha256');
+  let cells = 0;
+  for (let start = 1; start <= total + 1; start = Math.min(start + 160, total + 1)) {
+    const window = await windowRows(request, documentId, generation, start, 160);
+    const sources = Array.from({ length: Math.min(160, total + 1 - start) }, (_, i) => start + i);
+    const expected = sources.map(row);
+    expect(window.rows).toEqual(expected);
+    expect(window.sourceRows).toEqual(sources.length ? sources : undefined);
+    expect(window.totalRows).toBe(total + 1); expect(window.totalRowsFinal).toBe(true); expect(window.pending).toBe(false);
+    values.update(JSON.stringify(window.rows)); cells += expected.reduce((sum, value) => sum + value.length, 0);
+    if (start === total + 1) break;
+  }
+  report.oracles.push({ label, rows: total, cells, everyValueAndSourceRow: true, exactEOF: true, valuesSHA256: values.digest('hex') });
+}
 
 const count = 100000;
 const oracle = i => [String(i + 1), `\u4e2d\u6587,\t"quoted"\nline-${i + 1}-${'x'.repeat(100)}`, ...(i % 97 === 96 ? [] : [`tag-${i % 7}`])];
@@ -361,7 +480,7 @@ for (const language of ['en', 'zh-cn']) {
 
 for (const format of ['utf16', 'xlsx']) {
 for (const kind of ['row-data', 'row-offsets']) {
-test(`${format} ${kind} storage faults retain the prefix and recover complete queries`, async ({ page, request }, info) => {
+storageTest(`${format} ${kind} storage faults retain the prefix and recover complete queries`, async ({ page, request, storageReport }, info) => {
   const total = 12000;
   const record = source => [String(source), `group-${source % 3}`, `\u4e2d\u6587,"quoted"\n${'x'.repeat(1000)}-needle-${source}`];
   const encode = values => values.map(value => /[",\r\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value).join(',');
@@ -378,6 +497,7 @@ test(`${format} ${kind} storage faults retain the prefix and recover complete qu
   }
   const hash = bytes => createHash('sha256').update(bytes).digest('hex');
   const before = hash(await readFile(path));
+  await recordSource(storageReport, path);
   await page.addInitScript(() => {
     const original = Blob.prototype.arrayBuffer;
     Blob.prototype.arrayBuffer = function () {
@@ -444,7 +564,9 @@ test(`${format} ${kind} storage faults retain the prefix and recover complete qu
     const failedRetry = await storagePlan(request, name, kind, 5, failure);
     const retryResponse = page.waitForResponse(response => response.url().endsWith('/api/index-retry'));
     await page.locator('#retryIndexButton').click();
-    expect((await retryResponse).status()).toBe(400);
+    const rejectedRetry = await retryResponse;
+    expect(rejectedRetry.status()).toBe(400);
+    storageReport.expectedResponses.push(responseRecord(rejectedRetry));
     await expect.poll(async () => (await snapshot(page)).largeReadBusy).toBe(false);
     expect((await snapshot(page)).largeRead.generation).toBe(1);
     expect(await offsetProbe(request, failedRetry)).toMatchObject({ failed: true, closed: true, removed: true, bytes: 5 });
@@ -456,6 +578,8 @@ test(`${format} ${kind} storage faults retain the prefix and recover complete qu
     expect((await snapshot(page)).sourceRowCount).toBe(total);
     expect((await snapshot(page)).largeRead.totalRowsFinal).toBe(true);
     expect((await offsetProbe(request, fault)).removed).toBe(true);
+    storageReport.failures.push({ kind, failure, chooser, fault, failedRetry, prefixRows: failed.availableRows });
+    await verifyPreparationRows(request, storageReport, opened.documentId, 2, total, record, `${failure}-recovered`);
     await page.locator('#commandInput').fill(`where id >= ${total - 2}`);
     await page.locator('#filterButton').click();
     await expect.poll(async () => (await snapshot(page)).largeView?.totalFinal).toBe(true);
@@ -478,7 +602,10 @@ test(`${format} ${kind} storage faults retain the prefix and recover complete qu
       const switchFault = await storagePlan(request, name, kind, 5, failure);
       const switching = page.waitForResponse(response => response.url().endsWith('/api/worksheet'));
       await page.locator('#workbookSheetSelect').selectOption('2');
-      expect((await switching).status()).toBe(400);
+      const rejectedSwitch = await switching;
+      expect(rejectedSwitch.status()).toBe(400);
+      storageReport.expectedResponses.push(responseRecord(rejectedSwitch));
+      storageReport.failures.at(-1).switchFault = switchFault;
       await expect.poll(async () => (await snapshot(page)).largeReadBusy).toBe(false);
       await expect(page.locator('#workbookSheetSelect')).toHaveValue('1');
       expect((await snapshot(page)).largeRead.generation).toBe(2);
@@ -511,7 +638,7 @@ test(`${format} ${kind} storage faults retain the prefix and recover complete qu
 }
 
 for (const kind of ['shared-data', 'shared-offsets']) {
-test(`xlsx ${kind} faults preserve open documents and recover complete queries`, async ({ page, request }, info) => {
+storageTest(`xlsx ${kind} faults preserve open documents and recover complete queries`, async ({ page, request, storageReport }, info) => {
   const spec = { format: 'xlsx', rows: 20000, columns: 12 };
   const faultIds = new Set();
   await mkdir(info.outputDir, { recursive: true });
@@ -521,6 +648,7 @@ test(`xlsx ${kind} faults preserve open documents and recover complete queries`,
   });
   const hash = async () => createHash('sha256').update(await readFile(path)).digest('hex');
   const before = await hash();
+  await recordSource(storageReport, path);
   await page.addInitScript(() => {
     const original = Blob.prototype.arrayBuffer;
     Blob.prototype.arrayBuffer = function () {
@@ -529,6 +657,7 @@ test(`xlsx ${kind} faults preserve open documents and recover complete queries`,
     };
   });
   const small = await fixture(info, 'retained.csv', 'id,value\n1,retained\n');
+  await recordSource(storageReport, small);
   for (const failure of ['disk-full', 'permission']) {
     const chooser = failure === 'permission';
     const name = chooser ? basename(path) : path;
@@ -546,6 +675,8 @@ test(`xlsx ${kind} faults preserve open documents and recover complete queries`,
       await page.locator('#pathInput').press('Enter');
     }
     const rejected = await opening;
+    storageReport.expectedResponses.push(responseRecord(rejected));
+    if (chooser) storageReport.failedSourceIds.push(new URL(rejected.url()).pathname.split('/')[3]);
     expect(rejected.status()).toBe(400);
     expect((await rejected.json()).code).toBe('cache-storage');
     await expect(page.locator('#openFileError')).toContainText(chooser ? '\u53ef\u7528\u7a7a\u95f4\u548c\u5199\u5165\u6743\u9650' : 'free space and permissions');
@@ -574,6 +705,8 @@ test(`xlsx ${kind} faults preserve open documents and recover complete queries`,
     await expect(page.locator('#openFileDialog')).toBeHidden();
     await expect.poll(async () => (await snapshot(page)).largeRead?.state).toBe('ready');
     expect((await snapshot(page)).sourceRowCount).toBe(spec.rows);
+    await verifyPreparationRows(request, storageReport, opened.documentId, 1, spec.rows,
+      source => compositionRow(spec, source), `${failure}-recovered`);
     expect((await windowRows(request, opened.documentId, 1, spec.rows, 1)).rows).toEqual([compositionRow(spec, spec.rows)]);
     await page.keyboard.press('ControlOrMeta+f');
     await page.locator('#findScopeSelect').selectOption('source');
@@ -613,7 +746,9 @@ test(`xlsx ${kind} faults preserve open documents and recover complete queries`,
     faultIds.add(switchFault);
     const switching = page.waitForResponse(response => response.url().endsWith('/api/worksheet'));
     await page.locator('#workbookSheetSelect').selectOption('2');
-    expect((await switching).status()).toBe(400);
+    const rejectedSwitch = await switching;
+    expect(rejectedSwitch.status()).toBe(400);
+    storageReport.expectedResponses.push(responseRecord(rejectedSwitch));
     await expect.poll(async () => (await snapshot(page)).largeReadBusy).toBe(false);
     await expect(page.locator('#workbookSheetSelect')).toHaveValue('1');
     await expect(page.locator('#largeReadMessage')).toContainText(chooser ? '\u53ef\u7528\u7a7a\u95f4\u548c\u5199\u5165\u6743\u9650' : 'free space and permissions');
@@ -632,6 +767,9 @@ test(`xlsx ${kind} faults preserve open documents and recover complete queries`,
     await expect.poll(async () => (await snapshot(page)).largeRead.state).toBe('ready');
     expect((await snapshot(page)).sourceRowCount).toBe(spec.rows);
     expect((await snapshot(page)).largeView.active).toBe(false);
+    await verifyPreparationRows(request, storageReport, opened.documentId, 2, spec.rows,
+      source => compositionRow(spec, source, 1), `${failure}-second-sheet`);
+    storageReport.failures.push({ kind, failure, chooser, fault, retryFault, switchFault });
     expect((await windowRows(request, opened.documentId, 2, spec.rows, 1)).rows).toEqual([compositionRow(spec, spec.rows, 1)]);
     expect((await request.post('/api/view/status', { data: identity })).ok()).toBe(false);
     expect(await hash()).toBe(before);

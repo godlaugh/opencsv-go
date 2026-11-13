@@ -1,0 +1,25 @@
+import assert from 'node:assert/strict';
+
+export const preparationFaultWorkloads = [
+  ...['utf16', 'xlsx'].flatMap(format => ['row-data', 'row-offsets'].map(kind => ({
+    id: `${format}-${kind}`, format, kind,
+    title: `${format} ${kind} storage faults retain the prefix and recover complete queries`,
+  }))),
+  ...['shared-data', 'shared-offsets'].map(kind => ({
+    id: `xlsx-${kind}`, format: 'xlsx', kind,
+    title: `xlsx ${kind} faults preserve open documents and recover complete queries`,
+  })),
+];
+
+export function preparationFaultWorkload(id) {
+  const selected = preparationFaultWorkloads.find(item => item.id === id);
+  assert.ok(selected, 'unknown preparation fault workload');
+  return { ...selected, project: 'large-read-lifecycle',
+    grep: selected.title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$' };
+}
+
+export function preparationFaultBudget() {
+  // 1 GiB <= 3 * D + 1 GiB for every nonnegative D; no invented decoded size.
+  return { limitBytes: 1024 ** 3, imageBytes: 1024 ** 3,
+    basis: 'conservative 1 GiB test ceiling, at most the LQP-08 budget for every nonnegative D; not measured D or a product file-size limit' };
+}
