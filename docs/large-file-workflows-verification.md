@@ -7181,3 +7181,43 @@ broader query resources and the authorized 60 Hz/system-clipboard gates remain.
 OPENCSV_TEST_MODE=background ALPHA_RUN=cancellation-natural-three-run npx playwright test --project=large-workflows-cancel --max-failures=1
 node .cache/alpha/audit-natural-cancellation.mjs cancellation-natural-three-run 8a8be3fc54963a5709d5f67afe6a946ca6a0e89b
 ```
+
+### Expanded Cancellation Harness
+
+The natural cancellation harness now enumerates **72 cases**: the existing six
+sort/preparation workloads plus C10/X1/XS many-match search and 50% filtering,
+both path/chooser opening routes and three repetitions each. Every case requests
+a fresh server window beyond the initial 160-row browser cache after cancellation;
+search also reads a later retained match page. The frozen ordinal oracle derives
+the partial-result cardinality independently of the product mapping. Cancellation
+timing still ends only after the joined response, UI state and resource evidence,
+strictly below 1000 ms; these extra correctness reads occur after that timer.
+
+Ownership checks now include `lsof` access modes. Search/filter cancellation must
+close the result writer while retaining exactly one read-only result handle;
+deleting the valid partial result would be incorrect. Chooser sources bind their
+owned manifest to the returned source ID and frozen byte size. Their two shared
+staging handles remain available until tab close, while job leases are joined by
+the cancel handler; they are not misrepresented as per-job filesystem descriptors.
+Actual close must reclaim those handles, all owned directories and the source
+registration. A read-only runtime snapshot checks the expected GOGC=400 without
+forcing collection. Four descriptor tests pass, including actual access-mode
+observation and malformed/duplicate-access rejection.
+
+Development pilots retain two test-precondition failures: `cancellation-routes-pilot`
+expects the wrong manifest field casing, then `cancellation-routes-pilot-owner`
+observes the normal Find shortcut auto-seeding the selected cell before a filter.
+Neither indicates a product cancellation failure. The corrected test reads the
+manifest's actual lowercase fields, uses the existing dedicated Filter shortcut,
+and opens Find from a column selection. It retains the assertion that exactly one
+target query starts; no extra query is silently ignored. Chooser C10 scanning,
+X1 preparation/ordering pass the route pilot, and `cancellation-query-pilot`
+passes all 12 path/chooser search/filter cases. Independent arithmetic also checks
+their published-prefix counts. These dirty-worktree pilots are harness validation,
+not the pending 72-case clean repetition run. Application behavior is unchanged.
+
+```sh
+node --test tests/large-workflows/owned-descriptors.test.mjs
+OPENCSV_TEST_MODE=background npx playwright test --project=large-workflows-cancel --list
+OPENCSV_TEST_MODE=background ALPHA_RUN=cancellation-query-pilot npx playwright test --project=large-workflows-cancel --grep '(C10|X1|XS) (path|chooser) (search|filter) cancellation run 1$' --max-failures=1
+```

@@ -22,9 +22,10 @@ export function parseDescriptors(output, pid) {
       assert.ok(seenProcess && value, 'file record without owned process');
       current = { descriptor: value };
       entries.push(current);
-    } else if (tag === 't' || tag === 'n') {
+    } else if (tag === 't' || tag === 'n' || tag === 'a') {
       assert.ok(current, 'file field without descriptor');
-      const key = tag === 't' ? 'type' : 'path';
+      const key = tag === 't' ? 'type' : tag === 'n' ? 'path' : 'access';
+      if (tag === 'a') assert.ok(['r', 'w', 'u', ' '].includes(value), 'invalid descriptor access mode');
       assert.equal(Object.hasOwn(current, key), false, 'duplicate file field');
       current[key] = value;
     } else throw new Error(`unexpected lsof field: ${tag}`);
@@ -39,7 +40,7 @@ export function parseDescriptors(output, pid) {
 export async function readDescriptors(pid) {
   assert.ok(Number.isSafeInteger(pid) && pid > 0, 'invalid owned process PID');
   const began = performance.now();
-  const { stdout, stderr } = await execute('/usr/sbin/lsof', ['-nP', '-a', '-p', String(pid), '-F0pftn'],
+  const { stdout, stderr } = await execute('/usr/sbin/lsof', ['-nP', '-a', '-p', String(pid), '-F0paftn'],
     { encoding: 'utf8', timeout: 5000, maxBuffer: 4 * 1024 * 1024 });
   assert.equal(stderr, '', 'lsof warnings invalidate descriptor evidence');
   return { pid, observedAt: new Date().toISOString(), durationMs: performance.now() - began,

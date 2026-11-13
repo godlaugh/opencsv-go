@@ -214,6 +214,13 @@ Chooser/search/filter cancellation, uncached retained-window checks, five cycles
 restart and exact temporary high-water remain required; these 18 cases do not
 close all of LQP-06/LQ-10/LQP-08 or the authorized desktop gates.
 
+The follow-up harness enumerates 72 cancellation repetitions across both ordinary
+opening routes, including C10/X1/XS search/filter. It distinguishes closed query
+writers from retained partial-result readers/shared browser staging and verifies
+fresh windows beyond the browser cache. Four descriptor tests and the 12-case
+query development pilot pass; clean repetitions are pending. See the
+[expanded harness](large-file-workflows-verification.md#expanded-cancellation-harness).
+
 Next: complete the two C10 chooser repeat groups with phase evidence retained
 for every sample. Preserve the diagnosed wait-phase overrun and investigate any
 recurrence before changing sampling behavior; no sampler fix is established. Continue
