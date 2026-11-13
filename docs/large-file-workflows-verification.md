@@ -1,6 +1,6 @@
 # Large-File Workflow Verification
 
-Status: active, phase 2 (Performance Stabilization), 2026-11-13. Phase 1 exited
+Status: active, phase 2 (Performance Stabilization), 2026-11-14. Phase 1 exited
 against frozen functional candidate `419bb2c`; phase 3 (Acceptance and Delivery)
 has not started. No complete LQ/LQP acceptance item has passed under this goal.
 Scope: [next-goal-large-file-workflows.md](next-goal-large-file-workflows.md).
@@ -94,6 +94,13 @@ observations remain. All 720 million result cells, 88,107 valid RSS samples,
 27 selected-sheet ZIP-payload maps and recorded process cleanup are reconciled.
 This does not close total resource, selection-reveal or final acceptance gates.
 
+The later [C10 empty-filter checkpoint](#c10-empty-filter-three-run-groups) adds
+six passing timing/oracle/RSS observations in two complete groups, bringing
+additional-selectivity coverage to **132/162**. C10 50%/100% (12), X250 (15) and
+X1 chooser-empty (3) remain. One chooser trial also records a search-cancel HTTP
+400 allowed by the existing timing harness; this is retained for separate
+reliability diagnosis, not silently described as an error-free workflow.
+
 The user-approved three-phase sequence governs execution. Later dated sections
 record completed functional slices and measured performance; earlier pending
 statements describe their historical checkpoints. No new features are added in
@@ -106,9 +113,9 @@ real system clipboard and resource acceptance remain distinct requirements.
 | --- | --- | --- |
 | 1. Contracts, fixtures, feasibility | Functional closure | Carry frozen source/result oracles and runtime identities into formal acceptance |
 | 2. Unified fast opening | Functional closure | Complete remaining workflow/resource measurements and applicable legacy gates |
-| 3. Search/filter | Performance stabilization | Original-view search/1%-filter repetition complete; additional selectivities now have 126/162 complete-group observations, including all XM and five X1 groups; C10/X250/X1 chooser-empty and broader resource gates remain |
+| 3. Search/filter | Performance stabilization | Original-view search/1%-filter repetition complete; additional selectivities now have 132/162 complete-group observations, including both C10 empty-result groups; C10 50%/100%, X250, X1 chooser-empty and a retained search-cancel 400 still need work |
 | 4. Global sort/composition | Performance stabilization | Functional composition closed; C100/C1/all XLSX matrices, both C10 path groups and one chooser three-key observation cover 103/108 cases with windows/reuse; five observations and both complete C10 chooser groups remain, with a new sampler-gap failure retained |
-| 5. Reliability/regression | Performance stabilization | Chooser close-order repair passes 67 UI regressions and all 72 natural cancellation repetitions; 14 enumerated lifecycle groups have scoped evidence and two workflows have allocated-volume bounds; total/logical storage high-water, broader query resources, a selection-visibility follow-up and applicable legacy acceptance remain |
+| 5. Reliability/regression | Performance stabilization | All 72 natural cancellation repetitions, 14 scoped lifecycle groups, the selection/scroll repairs and 8/8 required headless resource cases have evidence; two workflows have allocated-volume bounds. Total/logical storage high-water, the new cancel-response observation and applicable legacy/frozen acceptance remain |
 | 6. Formal acceptance/handoff | Not started | Every LQ/LQP gate, approved desktop interval, final trial guide and cleanup |
 
 The [contract](large-file-workflows-contract.md) freezes source/view ownership,
@@ -8598,3 +8605,65 @@ probe/sampler PIDs have exited and both owned roots are absent. No product chang
 formal acceptance count, or desktop action is claimed. Continue independent
 unrun gates; X250's failed natural 50% group still needs a materially supported
 remedy rather than another unchanged replay.
+
+## C10 Empty-Filter Three-Run Groups
+
+Clean **`644c626`** passes all **6/6** previously unrun C10 empty-result filter
+cases in `c10-empty-filter-644c626` (316.766 s, no retries/skips). Each uses a fresh
+server/context and ordinary path or file-input opening, with the unchanged
+Go 1.24.5/default PGO/CGO/GOGC 400 runtime. There is no source pre-hash, forced GC,
+visible browser, desktop input or OS-cache flush. The first run of each entry is
+recorded separately; later runs do not claim a cold filesystem cache.
+
+| Entry | First Use ms, Run 1 | Run 2 | Run 3 | Limit ms |
+| --- | ---: | ---: | ---: | ---: |
+| Path | 52850.1 | 38420.1 | 38405.4 | < 60000 |
+| Chooser | 42736.7 | 42502.1 | 42768.7 | < 60000 |
+
+Every query finishes after all **50000001 source rows including the header**,
+returns zero rows and exact EOF, and matches the independent empty-result digest.
+This is not a claim to verify millions of returned cells: there are no result
+cells in these six cases. Identical-current-filter reuse preserves the exact
+identity and returns within 49.2 ms. First-screen maximum is 164.9 ms. Prepared
+160-row windows are correctly inapplicable to empty output, not counted as six
+new window-performance passes. Inspected path/chooser screenshots show the final
+zero-match/full-scan counts and the empty-grid label without stale rows.
+
+The independent audit reconciles all **8556** native RSS samples, maximum gap
+42.507 ms and maximum read duration 8.408 ms. Server/renderer increases peak at
+53.531 / 93.000 MiB; final empty-view caches contain zero rows. Each chooser run
+stages and seals exactly **11307744299 bytes in 2696 distinct blocks**, each at
+most 4 MiB. The source digest and stat are unchanged in every case, and the small
+companion tab remains editable. Five audit negative controls and all 13 focused
+performance/transfer/window/scratch Node tests pass.
+
+All 23 recorded worker/server/browser/renderer/sampler PIDs have exited, and the
+owned scratch root is removed. The first process-inventory invocation had its
+arguments reversed and failed validation before reading a process tree; the
+corrected invocation captures both live start/end trees. All three chooser
+cases' earliest post-close directory sample still sees one 400000008-byte index;
+later joined cleanup finds no files. This is not an instant-close latency claim.
+Sampled logical/allocated peaks (11707747098 / 11711410176 bytes) remain lower
+bounds, not exact high-water certification. The benchmark context records Battery
+Power/discharging from 96% to 94%, with unchanged settings; it is not described
+as AC-controlled evidence.
+
+**Retained reliability observation:** chooser run 2 logs one browser console
+error for HTTP 400 from `/api/search/cancel` during first use. The existing shared
+timing fixture excludes generic 400 console messages, while the newer diagnostic
+observer retains this response location. No exclusion is added or changed here.
+Thus all six timing/oracle/RSS cases pass, but this is **not** an error-free
+transport or complete LQ-10 acceptance claim. The response body is not captured,
+so obsolete-job retirement is only a hypothesis until a focused reproducer
+establishes it. Two separate aborted search-page requests in path runs are also
+retained. Do not conceal the 400 by discarding this trial or rerunning unchanged
+until it disappears.
+
+Evidence is `.cache/alpha/c10-empty-filter-644c626-*`, including all raw reports,
+screenshots, worker log, process trees and `*-audit.json`. The existing generic
+audit is `.cache/alpha/audit-workbook-filter-selectivities.mjs`, invoked with the
+two explicit C10/path+chooser/empty groups and full candidate commit. The scoped
+additional-selectivity count is now **132/162**; remaining observations are C10
+50%/100% (12), X250 (15), and X1 chooser-empty (3). Sort counts, historical
+sampling failures, storage bounds, authorized desktop gates and final delivery
+are unchanged. The goal remains active in phase 2.

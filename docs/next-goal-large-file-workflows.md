@@ -402,6 +402,14 @@ not the final frozen audit or any remaining first-use timing groups. Additional
 23 search regressions and 46 Node checks pass. See the
 [resource matrix](large-file-workflows-verification.md#continuous-query-resource-matrix).
 
+Clean `644c626` then passes both ordinary C10 empty-filter three-run groups:
+**6/6**, with 8556 valid native samples, complete-source/empty-EOF checks, exact
+chooser transfer and final owned-resource cleanup. Additional-selectivity
+coverage is **132/162**, leaving C10 50%/100% (12), X250 (15), and X1 chooser-empty
+(3). One chooser run retains a search-cancel HTTP 400 tolerated by the existing
+timing fixture; it is not error-free transport acceptance or an established root
+cause. See the [C10 checkpoint](large-file-workflows-verification.md#c10-empty-filter-three-run-groups).
+
 Next: continue remaining total/logical temporary high-water gates, extending
 allocated-volume coverage only where needed. Preserve the passed RSS/cache/
 transport candidate evidence; do not rerun the whole matrix without a relevant
@@ -415,6 +423,10 @@ An independent XLSX decoder/storage pipeline experiment also yields only 0.939%
 diagnostic improvement and is fully withdrawn. Do not resume batching/pipeline
 tuning without new evidence; it does not repair the failed X250 browser group.
 See the [pipeline decision](large-file-workflows-verification.md#xlsx-pipeline-experiment).
+Before further chooser timing groups, reproduce and resolve the newly observed
+search-cancel response if it exposes a product retirement race. Keep already
+valid timing/resource evidence scoped to its exact candidate and retain the
+original 400 observation; do not replace it with an unchanged green replay.
 Do not repeat the now-passing ordinary importer repair
 or completed filtered-view lifecycle groups as performance work; their storage
 samples are lower bounds and do not certify standalone full-source sort peaks.
