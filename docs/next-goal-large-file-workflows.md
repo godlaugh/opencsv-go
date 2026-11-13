@@ -591,6 +591,16 @@ remain below the frozen budgets and return to baseline; 44 recorded PIDs exit.
 The 5871 native samples remain within the unchanged gap/budgets, but these
 constrained-volume cases do not replace ordinary-host three-run timing evidence.
 See the [full-sheet storage checkpoint](large-file-workflows-verification.md#full-sheet-xlsx-sort-storage).
+Clean `23ffc85` adds all six C100/C1/X250 path/chooser full-source three-key
+sort envelopes. Every result value/source coordinate and EOF is checked across
+11.94 million rows / 189.28 million cells, with 1200 prepared windows and exact
+query reuse. All six logical/allocated bounds remain below their frozen budgets;
+the volumes return to baseline, and all 66 recorded PIDs exit. Independent
+cross-route digests agree, with fourteen negative controls per case and six
+matrix controls. The 5608 native samples validate, with maximum gap 36.289 ms.
+These constrained-volume runs add storage coverage, not ordinary-host timing
+repetitions or a repair for retained failures. See the
+[core full-sort storage checkpoint](large-file-workflows-verification.md#core-full-source-sort-storage).
 Remaining storage work includes applicable uncovered injected-failure paths,
 OS-permission spill total/logical bounds and uncovered full-source workflows.
 Ordinary-host timing failures and phase exits are unchanged;

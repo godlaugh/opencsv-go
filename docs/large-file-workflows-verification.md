@@ -9970,3 +9970,70 @@ The retained ordinary-host timing/sampling failures, additional filters
 **144/162**, sorts **103/108**, legacy/frozen checks, authorized desktop acceptance
 and final report/experience guide remain open. Phase 2 and the full goal stay
 active. Preserve these four passing slices without unnecessary repetitions.
+
+## Core Full-Source Sort Storage
+
+Clean `23ffc85` (2026-11-14) passes six previously uncovered full-source three-key
+sort storage cases: C100, C1 and X250, each through direct path and actual chooser.
+The unchanged product/harness runs inside the verified finite ExFAT volume,
+including chooser source staging, decoded stores, row maps and engine sidecars.
+No fixture, query, threshold, PGO, GC or dependency changes were made.
+
+| Fixture / Route | Complete Rows / Cells | First Screen ms | First Use ms | Logical and Allocated Upper Bound | Frozen Budget |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| C100 path | 720000 / 8640000 | 101.0 | 1934.0 | 1410105344 bytes | 1412314354 bytes |
+| C100 chooser | 720000 / 8640000 | 128.5 | 1934.0 | 1410105344 bytes | 1412314354 bytes |
+| C1 path | 5000000 / 80000000 | 94.7 | 17551.0 | 4342185984 bytes | 4346065609 bytes |
+| C1 chooser | 5000000 / 80000000 | 110.4 | 17736.6 | 4342185984 bytes | 4346065609 bytes |
+| X250 path | 250000 / 6000000 | 386.3 | 9623.0 | 1352433664 bytes | 1354104310 bytes |
+| X250 chooser | 250000 / 6000000 | 393.5 | 9634.1 | 1352433664 bytes | 1354104310 bytes |
+
+All six complete tests exit zero without retries. Independent post-run auditing
+regenerates every expected sorted value and source coordinate, checks complete
+order and exact EOF, and binds source/build/harness/web hashes to the reports.
+Both routes have identical complete-result digests for each fixture. The matrix
+checks **11940000 rows / 189280000 cells**, plus **1200** nonadjacent 160-row
+prepared windows. Maximum window P95 is **1.713 ms**, and identical-query first-page
+reuse is **47.5-65.2 ms**. Small editable companion tabs and unchanged source
+hash/stat checks pass. Chooser source transfers are exactly **112857510**,
+**1090774595** and **55043323 bytes** respectively; direct paths upload no blocks.
+No console or non-abort transport errors are accepted.
+
+All **5608 native RSS samples** validate; maximum interval is **36.289 ms**.
+Maximum server/renderer increases are **321.109/47.391 MiB**, within the original
+query budgets. All six volumes return to **262144 bytes** used, detach and are
+removed with empty owned scratch. All **66 recorded PIDs** and six browser
+profiles are absent after the joined runs. Scratch environment and volume
+capability/ownership checks pass. Both C1 runs observe native spill, at sampled
+maxima of **505413632/500269056 bytes**; X250 observes none, which does not prove
+zero transient spill. Directory samples are lower bounds; the finite non-sparse,
+non-sharing volume supplies the total logical/allocated upper bound. These test
+volume capacities are not product file-size limits.
+
+Fourteen corrupted-report controls per case and six matrix controls reject missing
+routes, differing binaries, mismatched result values, duplicate volumes,
+unreclaimed storage and incomplete chooser transfers. Six saved screenshots show
+the expected populated, completed sorted grids. The common binary is
+Go 1.24.5/default PGO/CGO/GOGC 400, SHA-256
+`f70789be9e667535dd1f0103e5e757cb2ed0b6707c1b81b08bc3bdc70d863ac1`;
+the host is macOS 26.6.2 (25G83), Chromium 158.0.8127.18. Recorded power is
+Battery Power, 27% to 25% discharging, with unchanged settings. No source pre-scan
+occurs before timing; filesystem caching is not controlled or claimed cold.
+No visible browser, desktop input, OS clipboard, power setting or preview changes.
+
+Prefixes under `.cache/alpha/` are
+`logical-full-{c100,c1,x250}-{path,chooser}-23ffc85`. Reproduction uses unchanged
+`tests/large-workflows/run-storage-envelope.mjs LABEL METHOD sort-three-key 1`
+with `OPENCSV_TEST_MODE=background OPENCSV_STORAGE_FILESYSTEM=exfat GOGC=400` and a
+fresh `ALPHA_RUN`. Ignored ownership/audit tools are
+`run-observed-core-sort-envelope.mjs`, `audit-core-sort-envelope.mjs` and
+`audit-core-sort-envelope-matrix.mjs`; matrix evidence is
+`.cache/alpha/core-full-sort-storage-matrix-23ffc85.json`.
+
+This is scoped storage evidence, not additional ordinary-host three-run timing
+credit, a sampler repair or complete LQP-08. Uncovered source/row/shared-string
+and OS-permission failure storage paths, other applicable full-source routes,
+retained timing/sampling failures, additional filters **144/162**, sorts
+**103/108**, legacy/frozen checks, authorized desktop acceptance and final
+report/experience guide remain open. Phase 2 and the goal remain active. Preserve
+these six passing cases without unnecessary repetitions.
