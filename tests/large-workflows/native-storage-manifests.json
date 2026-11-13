@@ -1,0 +1,19 @@
+{
+  "csv": {
+    "name": "NRCSV", "label": "NRCSV", "format": "csv",
+    "path": ".cache/large-workflows/NR.csv", "rows": 20000, "columns": 3,
+    "bytes": 164328911,
+    "sha256": "58bd5019d769cbb1692e3c4a6d941e49e0cc8014ad20b0d2e0308f58fb98c570",
+    "decodedValueBytes": 164268908, "sharedStringValueBytes": 0,
+    "valuesSHA256": "ed7b82ebe93701444bb5912527768fa2df680e3cb786a99dde9d816c3dc3bcd5"
+  },
+  "xlsx": {
+    "name": "NRXLSX", "label": "NRXLSX", "format": "xlsx",
+    "path": ".cache/large-workflows/NR.xlsx", "rows": 20000, "columns": 3,
+    "bytes": 657632,
+    "sha256": "0d8c21749fe07e9626d3dd4cfd8789c6e3ab92a3a92bc0bb4c9b825bc7f3ba6c",
+    "decodedValueBytes": 164268908, "sharedStringValueBytes": 0,
+    "sheet": "Data", "sheetIndex": 0, "worksheetPath": "xl/worksheets/sheet1.xml",
+    "valuesSHA256": "ed7b82ebe93701444bb5912527768fa2df680e3cb786a99dde9d816c3dc3bcd5"
+  }
+}

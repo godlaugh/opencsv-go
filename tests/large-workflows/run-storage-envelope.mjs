@@ -26,7 +26,8 @@ report.project = workload.project;
 report.testTitle = workload.title;
 report.implementation = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
 report.worktree = execFileSync('git', ['status', '--short'], { encoding: 'utf8' }).trim();
-report.toolSHA256 = Object.fromEntries(['storage-envelope.mjs', 'storage-workload.mjs', 'run-storage-envelope.mjs', 'storage-capabilities.c'].map(name => {
+report.toolSHA256 = Object.fromEntries(['storage-envelope.mjs', 'storage-workload.mjs', 'run-storage-envelope.mjs', 'storage-capabilities.c',
+  'native-storage-oracle.mjs', 'native-storage-manifests.json'].map(name => {
   const path = `tests/large-workflows/${name}`;
   return [path, createHash('sha256').update(fs.readFileSync(path)).digest('hex')];
 }));
@@ -85,6 +86,25 @@ try {
     report.cancellationContainment = { reportPath, root: cancellation.scratchRoot,
       parent: cancellation.storageEnvelopeParent, filesystemDevice: cancellation.scratchFilesystemDevice,
       serverScratchEnvironment: cancellation.serverScratchEnvironment };
+  }
+  if (workload.kind === 'native-recovery') {
+    const results = cases[0].tests.flatMap(test => test.results);
+    assert.equal(results.length, 1);
+    const attachments = results[0].attachments.filter(item => item.name === 'native-storage-integration');
+    assert.equal(attachments.length, 1);
+    const recovery = JSON.parse(fs.readFileSync(attachments[0].path));
+    const childPath = relative(envelope.work, recovery.scratch);
+    assert.ok(childPath && !isAbsolute(childPath) && childPath !== '..' && !childPath.startsWith('../'));
+    assert.equal(recovery.storageEnvelopeParent, envelope.work);
+    assert.equal(recovery.scratchFilesystemDevice, report.observations[0].filesystemDevice);
+    assert.deepEqual(recovery.serverScratchEnvironment, { TMPDIR: recovery.scratch, SQLITE_TMPDIR: recovery.scratch });
+    assert.deepEqual(recovery.fixture, spec);
+    assert.equal(recovery.completed, true);
+    assert.equal(recovery.sourceUnchanged, true);
+    assert.equal(recovery.error, undefined);
+    report.recoveryContainment = { reportPath: attachments[0].path, root: recovery.scratch,
+      parent: recovery.storageEnvelopeParent, filesystemDevice: recovery.scratchFilesystemDevice,
+      serverScratchEnvironment: recovery.serverScratchEnvironment };
   }
   report.workflowPassed = true;
 } catch (error) { report.error = error.stack; process.exitCode = 1; }

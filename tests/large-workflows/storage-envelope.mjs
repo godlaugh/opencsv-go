@@ -3,9 +3,11 @@ import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { join, resolve } from 'node:path';
 import { workbookManifests } from './performance-oracle.mjs';
+import { nativeStorageFixtures } from './native-storage-oracle.mjs';
 
 export function storageBudget(spec) {
-  const sheet = spec.format === 'xlsx' ? workbookManifests[spec.name]?.manifest.sheets[spec.sheetIndex] : null;
+  const sheet = spec.format === 'xlsx' ? workbookManifests[spec.name]?.manifest.sheets[spec.sheetIndex]
+    ?? nativeStorageFixtures.find(item => item.name === spec.name && item.format === 'xlsx' && item.sheetIndex === spec.sheetIndex) : null;
   const dataBytes = sheet ? sheet.decodedValueBytes + sheet.sharedStringValueBytes : spec.bytes;
   assert.ok(Number.isSafeInteger(dataBytes) && dataBytes > 0);
   if (spec.format === 'xlsx') assert.ok(sheet, 'selected worksheet manifest is required');

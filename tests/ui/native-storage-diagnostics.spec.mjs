@@ -2,17 +2,21 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { mkdir, mkdtemp, readdir, rmdir, writeFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { mkdir, mkdtemp, readdir, realpath, rmdir, stat, writeFile } from 'node:fs/promises';
+import { resolve, join } from 'node:path';
 import { test as base, expect, binary, openFile, cell, command, snapshot, populatedPixels } from './helpers.mjs';
 import { completedNativeStorage, nativeStorageDelta } from '../large-workflows/native-storage-metrics.mjs';
+import { nativeStorageManifests, nativeStorageRow } from '../large-workflows/native-storage-oracle.mjs';
+import { readDescriptors, descriptorsWithin } from '../large-workflows/owned-descriptors.mjs';
 
 const test = base.extend({
   serverLaunch: [async ({}, use) => {
-    const scratch = await mkdtemp(resolve('.cache/large-workflows/native-metrics-scratch-'));
+    const parent = process.env.OPENCSV_WORKFLOW_SCRATCH_PARENT
+      ? await realpath(process.env.OPENCSV_WORKFLOW_SCRATCH_PARENT) : resolve('.cache/large-workflows');
+    const scratch = await mkdtemp(join(parent, 'native-metrics-scratch-'));
     try {
       await use({ executable: binary, args: ['serve', '-native-storage-diagnostics'], addrFlag: '-addr', webFlag: '-web',
-        env: { TMPDIR: scratch }, verifyCleanExit: true });
+        env: { TMPDIR: scratch, ...(process.env.OPENCSV_WORKFLOW_SCRATCH_PARENT ? { SQLITE_TMPDIR: scratch } : {}) }, verifyCleanExit: true });
     } finally {
       expect(await readdir(scratch), 'owned native diagnostics scratch after shutdown').toEqual([]);
       await rmdir(scratch);
@@ -23,7 +27,7 @@ test.use({ headless: true, permissions: [], trace: 'off' });
 test.beforeEach(async ({ server }) => { await server.restart(); });
 const identity = value => Object.fromEntries(['documentId', 'generation', 'worksheet', 'viewVersion', 'jobId'].map(key => [key, value[key]]));
 const total = 20000;
-const row = source => [String(source), `group_${source % 3}`, 'x'.repeat(8192) + `key-${String(source).padStart(6, '0')}`];
+const row = nativeStorageRow;
 const digest = async path => {
   const hash = createHash('sha256');
   for await (const chunk of createReadStream(path)) hash.update(chunk);
@@ -45,7 +49,24 @@ for (const format of ['csv', 'xlsx']) {
     const report = { acceptance: false, scope: 'native component integration, not total storage or latency acceptance', format,
       baseCommit: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
       trackedChanges: execFileSync('git', ['status', '--porcelain'], { encoding: 'utf8' }), binarySHA256: await digest(binary),
-      serverPid: server.pid, scratch: serverLaunch.env.TMPDIR, metrics: {} };
+      serverPid: server.pid, workerPid: process.pid, scratch: serverLaunch.env.TMPDIR, metrics: {}, networkErrors: [] };
+    page.on('requestfailed', request => {
+      if (request.failure()?.errorText !== 'net::ERR_ABORTED') report.networkErrors.push({ url: request.url(), error: request.failure()?.errorText });
+    });
+    page.on('console', message => {
+      if (message.type() === 'error') report.networkErrors.push({ error: message.text(), location: message.location() });
+    });
+    report.buildInfo = execFileSync('go', ['version', '-m', binary], { encoding: 'utf8' });
+    report.serverScratchEnvironment = serverLaunch.env;
+    report.scratchFilesystemDevice = (await stat(report.scratch)).dev;
+    if (process.env.OPENCSV_WORKFLOW_SCRATCH_PARENT) report.storageEnvelopeParent = await realpath(process.env.OPENCSV_WORKFLOW_SCRATCH_PARENT);
+    report.harnessSHA256 = {};
+    for (const path of ['tests/ui/native-storage-diagnostics.spec.mjs', 'tests/ui/helpers.mjs',
+      'tests/large-workflows/native-storage-fixture.go', 'tests/large-workflows/native-storage-oracle.mjs',
+      'tests/large-workflows/native-storage-manifests.json', 'tests/large-workflows/native-storage-metrics.mjs',
+      'tests/large-workflows/owned-descriptors.mjs']) report.harnessSHA256[path] = await digest(path);
+    report.webSHA256 = {};
+    for (const path of execFileSync('git', ['ls-files', '-z', 'web'], { encoding: 'utf8' }).split('\0').filter(Boolean)) report.webSHA256[path] = await digest(path);
     const metric = async name => {
       const response = await request.get('/api/debug/native-storage');
       expect(response.ok()).toBe(true);
@@ -58,16 +79,42 @@ for (const format of ['csv', 'xlsx']) {
       return value;
     };
     await mkdir(info.outputDir, { recursive: true });
-    const path = info.outputPath(`native-metrics.${format}`);
-    execFileSync('go', ['run', './tests/large-workflows', '-generate-native-storage-ui', path], {
-      env: { ...process.env, GOCACHE: resolve('.cache/go-build') },
-    });
+    const path = process.env.OPENCSV_WORKFLOW_SCRATCH_PARENT
+      ? resolve(nativeStorageManifests[format].path) : info.outputPath(`native-metrics.${format}`);
+    if (!process.env.OPENCSV_WORKFLOW_SCRATCH_PARENT) {
+      execFileSync('go', ['run', './tests/large-workflows', '-generate-native-storage-ui', path], {
+        env: { ...process.env, GOCACHE: resolve('.cache/go-build') },
+      });
+    }
+    report.sourcePath = path;
+    const sourceBefore = await stat(path);
     report.sourceSHA256 = await digest(path);
+    report.sourceBytes = sourceBefore.size;
+    if (process.env.OPENCSV_WORKFLOW_SCRATCH_PARENT) {
+      report.fixture = nativeStorageManifests[format];
+      expect(report.sourceBytes).toBe(report.fixture.bytes);
+      expect(report.sourceSHA256).toBe(report.fixture.sha256);
+    }
+    const owned = async () => {
+      const observation = await readDescriptors(server.pid);
+      return { ...observation, scratchEntries: descriptorsWithin(observation.entries, report.scratch),
+        sourceEntries: descriptorsWithin(observation.entries, path), directories: (await readdir(report.scratch)).sort() };
+    };
+    const released = async () => {
+      const observation = await owned();
+      expect(observation.scratchEntries).toEqual([]);
+      expect(observation.sourceEntries).toEqual([]);
+      expect(observation.directories).toEqual([]);
+      return observation;
+    };
     try {
+      console.log(`native-recovery/${format}: start`);
+      report.initialOwned = await released();
       const baseline = await metric('baseline');
       expect(baseline.enginesOpened).toBe(0);
       const memory = await request.get('/api/debug/memory');
       expect(memory.ok()).toBe(true);
+      report.runtimeBefore = await memory.json();
       await memory.dispose();
       await page.goto('/');
       let opened;
@@ -104,6 +151,7 @@ for (const format of ['csv', 'xlsx']) {
         await response.dispose();
       }
       report.oracle = { rows: total, cells: total * 3, everyValueAndSourceRow: true, exactEOF: true, valuesSHA256: values.digest('hex') };
+      expect(report.oracle.valuesSHA256).toBe(nativeStorageManifests[format].valuesSHA256);
       const sorted = await metric('sorted');
       expect(sorted.enginesClosed).toBe(2);
       expect(sorted.maxEnginePeakSpillBytes).toBeGreaterThan(0);
@@ -142,12 +190,22 @@ for (const format of ['csv', 'xlsx']) {
       await page.locator(`.file-tab-row[data-document-id="${opened.documentId}"] .file-tab-close`).click();
       await expect.poll(() => readdir(serverLaunch.env.TMPDIR)).toEqual([]);
       expect(await metric('closed')).toEqual(searched);
+      report.closedOwned = await released();
       expect(await digest(path)).toBe(report.sourceSHA256);
+      const sourceAfter = await stat(path);
+      report.sourceUnchanged = sourceAfter.size === sourceBefore.size && sourceAfter.mtimeMs === sourceBefore.mtimeMs;
+      expect(report.sourceUnchanged).toBe(true);
       await server.restart();
       report.restartedServerPid = server.pid;
+      console.log(`native-recovery/${format}: restart`);
       expect(report.restartedServerPid).not.toBe(report.serverPid);
       expect((await metric('restarted')).enginesOpened).toBe(0);
+      report.restartedOwned = await released();
+      expect(report.networkErrors).toEqual([]);
       report.completed = true;
+    } catch (error) {
+      report.error = error.stack;
+      throw error;
     } finally {
       await writeFile(info.outputPath('native-storage-integration.json'), JSON.stringify(report, null, 2));
       await info.attach('native-storage-integration', { path: info.outputPath('native-storage-integration.json'), contentType: 'application/json' });

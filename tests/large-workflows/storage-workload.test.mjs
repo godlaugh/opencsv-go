@@ -5,6 +5,8 @@ import { performanceFixtures, searchActions, filterActions, sortActions } from '
 import { lifecycleFixtures } from './lifecycle-oracle.mjs';
 import { storageBudget } from './storage-envelope.mjs';
 import { cancellationWorkloads } from './cancellation-workloads.mjs';
+import { nativeStorageFixtures, nativeStorageRow } from './native-storage-oracle.mjs';
+import { createHash } from 'node:crypto';
 
 test('storage selectors preserve every existing performance workload and repetition', () => {
   for (const spec of performanceFixtures) for (const method of ['path', 'chooser']) {
@@ -78,4 +80,40 @@ test('storage selectors preserve all 72 natural cancellation cases without chang
     }
   }
   assert.equal(new Set(titles).size, 72);
+});
+
+test('native recovery budgets bind independently measured full-value fixtures, not compressed XLSX bytes', () => {
+  let decoded = 0, window = [];
+  const digest = createHash('sha256');
+  for (let source = 0; source <= 20000; source++) {
+    const row = nativeStorageRow(source);
+    decoded += row.reduce((bytes, cell) => bytes + Buffer.byteLength(cell), 0);
+    if (source) window.push(row);
+    if (window.length === 160) { digest.update(JSON.stringify(window)); window = []; }
+  }
+  digest.update(JSON.stringify(window));
+  const valuesSHA256 = digest.digest('hex');
+  assert.equal(nativeStorageFixtures.length, 2);
+  for (const spec of nativeStorageFixtures) {
+    assert.equal(spec.decodedValueBytes, decoded);
+    assert.equal(spec.sharedStringValueBytes, 0);
+    assert.equal(spec.valuesSHA256, valuesSHA256);
+    const method = spec.format === 'csv' ? 'path' : 'chooser';
+    const selected = storageWorkload(spec.label, method, 'native-recovery');
+    assert.equal(selected.spec, spec);
+    assert.equal(selected.project, 'native-storage-diagnostics');
+    assert.equal(selected.kind, 'native-recovery');
+    assert.equal(selected.repetition, undefined);
+    assert.equal(selected.title, `${spec.format} production native diagnostics survive recovery, mapped search, close and restart`);
+    assert.ok(new RegExp(selected.grep).test(selected.title));
+    const dataBytes = spec.format === 'csv' ? decoded + 3 * 20001 : decoded;
+    assert.equal(storageBudget(spec).dataBytes, dataBytes);
+    assert.equal(storageBudget(spec).limitBytes, 3 * dataBytes + 1024 ** 3);
+    assert.throws(() => storageWorkload(spec.label, method === 'path' ? 'chooser' : 'path', 'native-recovery'));
+    assert.throws(() => storageWorkload(spec.label, method, 'native-recovery', '2'));
+    assert.throws(() => storageWorkload(spec.label, method, 'sort-three-key'));
+  }
+  assert.throws(() => storageWorkload('X1', 'chooser', 'native-recovery'));
+  assert.throws(() => nativeStorageRow(-1));
+  assert.throws(() => nativeStorageRow(20001));
 });

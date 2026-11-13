@@ -2,12 +2,19 @@ import assert from 'node:assert/strict';
 import { performanceFixtures, searchActions, filterActions, sortActions } from './performance-oracle.mjs';
 import { lifecycleFixtures } from './lifecycle-oracle.mjs';
 import { cancellationWorkloads } from './cancellation-workloads.mjs';
+import { nativeStorageFixtures } from './native-storage-oracle.mjs';
 
 export function storageWorkload(label, method, action, repetition = '1') {
-  const spec = performanceFixtures.find(item => item.label === label);
+  const spec = (action === 'native-recovery' ? nativeStorageFixtures : performanceFixtures).find(item => item.label === label);
   assert.ok(spec && ['path', 'chooser'].includes(method), 'unknown fixture or opening route');
   let project, title, kind;
-  if (action === 'lifecycle') {
+  if (action === 'native-recovery') {
+    assert.equal(method, spec.format === 'csv' ? 'path' : 'chooser', 'use the existing native recovery route');
+    assert.equal(repetition, '1', 'one recovery case includes a fresh restart');
+    project = 'native-storage-diagnostics';
+    title = `${spec.format} production native diagnostics survive recovery, mapped search, close and restart`;
+    kind = 'native-recovery';
+  } else if (action === 'lifecycle') {
     const fixture = lifecycleFixtures.find(item => item.name === spec.name);
     const sheet = spec.sheet ?? 'CSV';
     assert.ok(fixture && fixture.sheets.includes(sheet), 'no existing lifecycle case for this fixture');
@@ -32,5 +39,5 @@ export function storageWorkload(label, method, action, repetition = '1') {
   }
   const grep = title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$';
   return { spec, method, action, kind, project, title, grep,
-    ...(kind !== 'lifecycle' ? { repetition: Number(repetition) } : {}) };
+    ...(['first-use', 'cancellation'].includes(kind) ? { repetition: Number(repetition) } : {}) };
 }
