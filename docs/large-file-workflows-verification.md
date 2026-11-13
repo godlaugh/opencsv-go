@@ -8528,3 +8528,39 @@ Total/logical temporary high-water, remaining timing groups, applicable legacy
 gates and freshly authorized 60 Hz/system-clipboard checks still remain. Phase 2
 continues. Host directly free space is approximately 96 GiB after this checkpoint;
 the earlier storage request is not an active blocker and no user cleanup is needed.
+
+## Capacity Recheck and Non-Sparse Volume Probe
+
+The user's Finder capacity question does not establish a storage shortage. A new
+same-volume check reports 103151415296 directly available bytes (about 96.07 GiB)
+and 108049250290 bytes available for important usage through Foundation. These
+are current observations, not a reconstruction of Finder's earlier 180+ GB
+display. The first sandboxed Foundation query returned zero for both policy-based
+capacity keys; the authorized read-only query returned nonzero values. Zero in
+that first query was not treated as evidence of a full disk. The original 60 GiB
+test-space reserve is satisfied without deleting user files or snapshots.
+
+A separate 256 MiB owned HFS+ image explores whether a filesystem envelope can
+also bound logical file lengths. Apple's [file-system comparison](https://developer.apple.com/library/archive/documentation/MacOSX/Conceptual/BPFileSystem/Articles/Comparisons.html)
+describes HFS+ as non-sparse. Runtime `getattrlist` confirms a valid, clear sparse
+capability bit. Both truncate-extension and positioned-write probes create a
+1048579-byte file backed by 1052672 bytes; attempts beyond the image capacity
+fail with `ENOSPC` and leave the original file length unchanged. The image is
+detached and its owned root removed. An initial C compilation lacked `unistd.h`;
+adding the declaration header makes the strict warning build pass.
+
+This is **not** a logical high-water acceptance result: the volume still reports
+transparent-decompression support, and its clone capability is not marked valid.
+These capabilities cannot be silently treated as an unconditional proof for all
+workload files. A second ExFAT image setup fails inside `hdiutil create` with
+`Operation not permitted`; its cause is not established, no workload runs, and
+cleanup verifies no attached image or surviving owned root. No privileged volume
+formatting, host settings change or desktop interaction is attempted.
+
+Reproducible probe sources and raw results are retained under
+`.cache/alpha/hfs-storage-probe.{c,mjs,json}` and
+`.cache/alpha/exfat-storage-probe.json`. Existing APFS allocated-volume evidence
+is unchanged. Neither probe supplies ordinary-host latency/RSS, logical peak,
+or whole LQP-08 credit; no product change or new performance group is claimed.
+Do not repeat the failed setup or promote the HFS+ sample into acceptance without
+resolving these measurement assumptions.

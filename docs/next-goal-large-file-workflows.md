@@ -406,6 +406,11 @@ Next: continue remaining total/logical temporary high-water gates, extending
 allocated-volume coverage only where needed. Preserve the passed RSS/cache/
 transport candidate evidence; do not rerun the whole matrix without a relevant
 change. Final frozen acceptance and applicable legacy resource gates remain.
+The subsequent capacity recheck confirms that the 60 GiB reserve is available;
+no user cleanup is needed. A small HFS+ non-sparse probe passes its file-extension
+checks but does not establish a complete logical bound; ExFAT setup fails before
+any workload. Retain those limitations and do not credit either as LQP-08. See
+the [capacity/probe record](large-file-workflows-verification.md#capacity-recheck-and-non-sparse-volume-probe).
 Do not repeat the now-passing ordinary importer repair
 or completed filtered-view lifecycle groups as performance work; their storage
 samples are lower bounds and do not certify standalone full-source sort peaks.
