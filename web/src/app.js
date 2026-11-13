@@ -19308,6 +19308,7 @@ function currentLargeFind(job) {
 function stopLargeFindJob(id, cancel = true) {
   const job = largeFindJobs.get(id);
   if (!job) return;
+  job.cancelOnLateStart = cancel;
   largeFindJobs.delete(id);
   clearTimeout(job.timer);
   job.controller.abort();
@@ -19341,8 +19342,11 @@ async function startLargeFind(job, options) {
       viewVersion: started.viewVersion, jobId: started.jobId };
     if (largeFindJobs.get(job.id) !== job) {
       // Keep the start response long enough to retire a job abandoned in flight.
-      await fetch("/api/search/cancel", { method: "POST", keepalive: true, headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(job.identity) }).then(response => response.text());
+      // A completed view change or close already retired its server-side job.
+      if (job.cancelOnLateStart !== false) {
+        await fetch("/api/search/cancel", { method: "POST", keepalive: true, headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(job.identity) }).then(response => response.text());
+      }
       throw new DOMException("Search superseded", "AbortError");
     }
     return started;

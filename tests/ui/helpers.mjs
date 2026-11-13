@@ -22,6 +22,7 @@ export async function observeApp(page, { resources = false } = {}) {
     await route.fulfill({ response, body: body + `\n
 globalThis.__alphaRead = (indices = [], includeSearchPage = false) => ({
   documentId, dirty, readOnly, viewMode, sourceRowCount, totalRows,
+  pendingLargeFindStarts: largeFindStarts.size,
   largeRead: largeRead ? {...largeRead} : null,
   largeView: largeView ? {...largeView} : null, viewMapped,
   largeFind: largeFindJobs.get(documentId) ? {

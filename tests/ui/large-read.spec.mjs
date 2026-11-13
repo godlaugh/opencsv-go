@@ -332,6 +332,65 @@ test('background search cancellation consumes its acknowledgement', async ({ pag
   }
 });
 
+for (const retirement of ['filtering', 'closing']) test(`late search starts retired by ${retirement} do not cancel a stale job`, async ({ page, request }, info) => {
+  await page.goto('/');
+  const opened = await openFile(page, await fixture(info, 'filter-search-retirement.csv', largeData()));
+  const held = deferred(), release = deferred(), replies = [];
+  let obsolete;
+  page.on('response', response => {
+    if (!response.url().endsWith('/api/search/cancel') || response.request().postDataJSON().jobId !== obsolete?.jobId) return;
+    replies.push((async () => ({ status: response.status(), body: await response.json() }))());
+  });
+  await page.route('**/api/search/start', async route => {
+    if (route.request().postDataJSON().options.query !== 'large-read-value') return route.continue();
+    const response = await route.fetch();
+    obsolete = await response.json();
+    held.resolve();
+    await release.promise;
+    await route.fulfill({ response });
+  });
+  try {
+    await page.keyboard.press('ControlOrMeta+f');
+    await page.locator('#commandInput').fill('large-read-value');
+    await page.locator('#commandInput').press('Enter');
+    await held.promise;
+    let filtered;
+    if (retirement === 'filtering') {
+      await page.locator('#filterButton').click();
+      await expect.poll(async () => (await snapshot(page)).largeView?.state).toBe('ready');
+      filtered = await snapshot(page);
+      expect(filtered.sourceRowCount).toBe(rowCount);
+      expect(filtered.largeView.viewVersion).not.toBe(obsolete.viewVersion);
+      expect(filtered.largeFind).toBeNull();
+    } else {
+      await tab(page, opened.documentId).locator('.file-tab-close').click();
+      await expect(tab(page, opened.documentId)).toHaveCount(0);
+    }
+    release.resolve();
+    await expect.poll(async () => (await snapshot(page)).pendingLargeFindStarts).toBe(0);
+    if (filtered) {
+      await page.locator('#commandInput').fill('no matching value');
+      await page.locator('#commandInput').press('Enter');
+      await expect(page.locator('body')).toHaveAttribute('data-large-find-state', 'ready');
+      await expect(page.locator('body')).toHaveAttribute('data-large-find-matches', '0');
+      const current = (await snapshot(page)).largeFind.identity;
+      expect(current.jobId).not.toBe(obsolete.jobId);
+      expect(current.viewVersion).toBe(filtered.largeView.viewVersion);
+    }
+    const identity = Object.fromEntries(['documentId', 'generation', 'worksheet', 'viewVersion', 'jobId'].map(key => [key, obsolete[key]]));
+    const oldStatus = await request.post('/api/search/status', { data: identity });
+    expect(oldStatus.status()).toBe(400);
+    const cancellations = await Promise.all(replies);
+    await info.attach('obsolete-search-cancellations', { body: JSON.stringify(cancellations), contentType: 'application/json' });
+    expect(cancellations).toEqual([]);
+  } finally {
+    release.resolve();
+    await page.unrouteAll({ behavior: 'wait' });
+    if (await tab(page, opened.documentId).count()) await tab(page, opened.documentId).locator('.file-tab-close').click();
+    expect((await request.get(`/api/session?id=${opened.documentId}`)).status()).toBe(400);
+  }
+});
+
 test('large CSV search pages beyond 10000 and keeps its job on another editable tab', async ({ page, request }, info) => {
   const path = await fixture(info, 'search-large.csv', largeData());
   const smallPath = await fixture(info, 'search-small.csv', 'id,note\n1,small\n');
@@ -389,7 +448,7 @@ test('large search serializes superseded starts and reveals off-screen matches',
   const held = deferred(), release = deferred(), retired = deferred();
   let obsolete;
   page.on('request', request => {
-    if (request.url().endsWith('/api/search/cancel') && request.postDataJSON().jobId === obsolete?.jobId) retired.resolve();
+    if (request.url().endsWith('/api/search/cancel') && request.postDataJSON().jobId === obsolete?.jobId) retired.resolve(request);
   });
   await page.route('**/api/search/start', async route => {
     if (route.request().postDataJSON().options.query !== 'obsolete query') return route.continue();
@@ -405,7 +464,9 @@ test('large search serializes superseded starts and reveals off-screen matches',
   await page.locator('#commandInput').fill('large-read-value');
   await page.locator('#commandInput').press('Enter');
   release.resolve();
-  await retired.promise;
+  const cancelled = await (await retired.promise).response();
+  expect(cancelled.ok()).toBe(true);
+  expect((await cancelled.body()).length).toBeLessThanOrEqual(16 * 1024);
   await expect(page.locator('body')).toHaveAttribute('data-large-find-matches', '100000');
   await expect(page.locator('body')).toHaveAttribute('data-large-find-state', 'ready');
   const oldStatus = await request.post('/api/search/status', { data: { documentId: obsolete.documentId,

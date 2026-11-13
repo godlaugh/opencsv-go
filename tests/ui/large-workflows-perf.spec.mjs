@@ -689,9 +689,12 @@ for (const spec of performanceFixtures) for (const method of ['path', 'chooser']
         report.sourceStatUnchanged = before.mtimeMs === (await stat(source)).mtimeMs;
         report.ownedScratchAfterClose = await readdir(serverLaunch.env.TMPDIR);
         markPhase('reporting');
+        report.transportErrors = report.networkEvents.filter(event =>
+          event.kind === 'console' || event.error !== 'net::ERR_ABORTED');
         await recordPerformance(info, `${spec.label}-${method}-${action}-${run}`, browser, report);
       }
       expect(report.cleanupErrors).toEqual([]);
+      expect(report.transportErrors, 'no console or non-abort transport errors').toEqual([]);
       expect(report.sourceSHA256After).toBe(spec.sha256);
       expect(report.sourceStatUnchanged).toBe(true);
       expect(report.ownedScratchAfterClose).toEqual([]);

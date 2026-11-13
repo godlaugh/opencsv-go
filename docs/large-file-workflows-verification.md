@@ -8667,3 +8667,38 @@ additional-selectivity count is now **132/162**; remaining observations are C10
 50%/100% (12), X250 (15), and X1 chooser-empty (3). Sort counts, historical
 sampling failures, storage bounds, authorized desktop gates and final delivery
 are unchanged. The goal remains active in phase 2.
+
+## Late Search Start Retirement Repair
+
+On `e3ab34b`, a deterministic headless reproducer holds a real successful
+`/api/search/start` response while an ordinary filter completes. Releasing the
+old response makes the frontend cancel a job the server already retired. The
+captured response is HTTP 400, `query changed; refresh the active job`.
+`search-retirement-filter-before` retains the failed assertion, response body,
+trace and screenshot. This proves a concrete retirement defect consistent with
+the earlier C10 observation; its uncaptured response body still prevents claiming
+that the historical natural trial necessarily had this exact cause.
+
+The frontend now carries the existing retirement decision into a delayed start:
+a completed view change, invalidated source or successful close does not issue
+another cancel. Explicit search replacement still cancels and consumes the
+bounded acknowledgement before a queued start proceeds. No backend, parser,
+engine, performance threshold or runtime setting changes. Deterministic filter
+and close variants require zero obsolete cancellation requests, confirm that the
+old server identity is unavailable, and join all pending start continuations.
+The replacement-search regression also requires a successful bounded cancel
+response, so suppressing every cancellation would not pass.
+
+The four focused headless tests pass in `search-retirement-filter-fixed` (5.7 s).
+`search-retirement-related` then passes all 65 large-read, large-filter,
+large-sort, search-scope and search-options cases (10.4 min, no retries/skips),
+including race-enabled native CSV/XLSX storage-failure/recovery harnesses. A
+further 37 Node checks cover large-view state, query transport, background/desktop
+policy and resource observers; 13 performance/transfer/window/scratch checks also
+pass. The performance harness now independently rejects
+every console error, including HTTP 400, and every non-abort failed request;
+historical runs retain their original scope rather than being relabeled. The
+independent filter audit recognizes this stricter candidate contract and adds
+negative controls for missing, hidden and reported transport errors. Natural
+C10 chooser regression on a clean repair commit remains required. This scoped
+repair does not close the other latency, sampling, storage or acceptance gaps.

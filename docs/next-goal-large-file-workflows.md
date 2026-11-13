@@ -427,6 +427,11 @@ Before further chooser timing groups, reproduce and resolve the newly observed
 search-cancel response if it exposes a product retirement race. Keep already
 valid timing/resource evidence scoped to its exact candidate and retain the
 original 400 observation; do not replace it with an unchanged green replay.
+The subsequent [late-start repair](large-file-workflows-verification.md#late-search-start-retirement-repair)
+reproduces a stale cancel after an accepted filter and suppresses that redundant
+request without suppressing ordinary replacement cancellation. Filter/close and
+replacement regressions pass; the natural C10 chooser follow-up must now reject
+all console errors, including 400, before this reliability slice is accepted.
 Do not repeat the now-passing ordinary importer repair
 or completed filtered-view lifecycle groups as performance work; their storage
 samples are lower bounds and do not certify standalone full-source sort peaks.
