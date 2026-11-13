@@ -202,12 +202,17 @@ phase, not proven to any particular OS cause; no sampler, priority or power
 change is made. See the [three-key group and retained failure](large-file-workflows-verification.md#c10-path-three-key-group-and-chooser-sampling-failure).
 
 A production, headless natural-cancellation harness now covers C10 scanning/
-ordering, X1/XS preparation and X1 scanning/ordering. Its three-case development
-pilot passes; clean three-run evidence is pending. Cancellation timing includes
-the actual UI click, joined response and observed descriptor/owned-directory
-release, with the original subsecond limit unchanged. Retained readable prefix
-storage is distinguished from cancelled worker resources. See the
-[harness checkpoint](large-file-workflows-verification.md#natural-cancellation-harness).
+ordering, X1/XS preparation and X1 scanning/ordering. Clean `8a8be3f` passes all
+18 three-run cases: cancellation through the actual UI click, joined response
+and observed descriptor/owned-directory release is at most 678.511 ms, below the
+unchanged strict 1000 ms gate. All source hashes and post-close handle/storage
+checks pass; all 24 recorded test PIDs exit. Retained indexed prefix storage is
+distinguished from cancelled worker resources. The run records Battery Power
+98% to 93%, not an AC-controlled environment. See the
+[natural cancellation checkpoint](large-file-workflows-verification.md#natural-cancellation-three-run-checkpoint).
+Chooser/search/filter cancellation, uncached retained-window checks, five cycles/
+restart and exact temporary high-water remain required; these 18 cases do not
+close all of LQP-06/LQ-10/LQP-08 or the authorized desktop gates.
 
 Next: complete the two C10 chooser repeat groups with phase evidence retained
 for every sample. Preserve the diagnosed wait-phase overrun and investigate any
@@ -242,8 +247,10 @@ with unchanged settings; the failed sampler interval is not excused by this.
 The C1 chooser cleanup audit also shows why session
 removal is not proof of worker/descriptor termination: 18 earliest snapshots
 retain an index file before later checks find empty storage. Dedicated close/
-cancellation timing remains required; this is not an established timeout failure
-or a passed subsecond cleanup gate. This slice closes no complete LQP gate.
+cancellation timing was still required at that checkpoint; it was not an
+established timeout failure or a passed subsecond cleanup gate. The newer
+18-case path matrix supplies scoped joined-worker/descriptor timing, not the
+remaining chooser/search/filter or full lifecycle evidence. No complete LQP gate closes.
 The five-cycle/restart query-resource matrix, valid continuous RSS/temp sampling,
 three natural repeats, applicable legacy performance gates and fresh authorized
 60 Hz/system-clipboard acceptance remain mandatory. Do not add features or call

@@ -55,6 +55,13 @@ runner stops with five cases unrun. Both chooser groups still need complete
 three-run evidence. The delay is in the native wait phase, with no established
 underlying OS cause or sampler fix. Full resource and final acceptance remain open.
 
+The [natural cancellation matrix](#natural-cancellation-three-run-checkpoint)
+adds 18/18 clean path-open repetitions across C10 sort scanning/ordering, X1/XS
+preparation and X1 sort scanning/ordering. Cancellation through joined work and
+descriptor/directory release takes at most 678.511 ms against the unchanged
+strict subsecond limit. This is scoped cancellation evidence, not completion of
+LQP-06, the lifecycle/storage matrix or desktop acceptance.
+
 The user-approved three-phase sequence governs execution. Later dated sections
 record completed functional slices and measured performance; earlier pending
 statements describe their historical checkpoints. No new features are added in
@@ -69,7 +76,7 @@ real system clipboard and resource acceptance remain distinct requirements.
 | 2. Unified fast opening | Functional closure | Complete remaining workflow/resource measurements and applicable legacy gates |
 | 3. Search/filter | Performance stabilization | Original-view search/1%-filter repetition complete; XS 0%/50%/100% repetition added; other selectivities and all-fixture first-page/window/reuse coverage remain |
 | 4. Global sort/composition | Performance stabilization | Functional composition closed; C100/C1/all XLSX matrices, both C10 path groups and one chooser three-key observation cover 103/108 cases with windows/reuse; five observations and both complete C10 chooser groups remain, with a new sampler-gap failure retained |
-| 5. Reliability/regression | Performance stabilization | Natural cancellation/descriptor timing, precise storage high-water, five cycles/restart and applicable legacy acceptance remain |
+| 5. Reliability/regression | Performance stabilization | 18 path-open natural cancellation repeats pass; chooser/search/filter cancellation, precise storage high-water, five cycles/restart and applicable legacy acceptance remain |
 | 6. Formal acceptance/handoff | Not started | Every LQ/LQP gate, approved desktop interval, final trial guide and cleanup |
 
 The [contract](large-file-workflows-contract.md) freezes source/view ownership,
@@ -7105,4 +7112,72 @@ remain separate obligations. No application code or runtime/sampling policy chan
 node --test tests/large-workflows/owned-descriptors.test.mjs
 OPENCSV_TEST_MODE=background npx playwright test --project=large-workflows-cancel --list
 OPENCSV_TEST_MODE=background ALPHA_RUN=cancellation-natural-pilot-spill npx playwright test --project=large-workflows-cancel --grep '(C10 path sort-scanning|X1 path prepare|X1 path sort-ordering) cancellation run 1$' --max-failures=1
+```
+
+### Natural Cancellation Three-Run Checkpoint
+
+Clean `8a8be3fc54963a5709d5f67afe6a946ca6a0e89b` passes **18/18** natural
+path-open cancellation cases in 612.566 s, with no retries, failures, skips or
+unexpected browser errors. The production Go 1.24.5/default-PGO/CGO binary is
+`1991bb756da14fafd7a25b14d7156035b390a039e3e4aaefc434f252cfa9bc4c`.
+Environment: M2 Max/64 GiB, macOS 26.6.2 (25G83), headless Chromium
+158.0.8127.18 at 1440 x 900. Each test has a fresh server/browser context;
+there are no synthetic read gates, race builds or forced GC. No desktop input,
+host clipboard, preview server, application implementation or sampler is changed.
+
+| Path-Open Workload | Run 1 / 2 / 3 Cancel-to-Release (ms) | Owned Target Handles Before Cancel |
+| --- | --- | --- |
+| C10 sort scanning | 611.576 / 608.728 / 606.355 | 5 / 5 / 7 native spill handles |
+| C10 sort ordering | 666.357 / 678.510 / 667.475 | 7 / 7 / 7 native spill handles |
+| X1 worksheet preparation | 121.258 / 105.097 / 106.025 | 2 shared-string handles plus 1 source per run |
+| XS worksheet preparation | 106.834 / 107.781 / 108.163 | 2 shared-string handles plus 1 source per run |
+| X1 sort scanning | 101.548 / 107.018 / 110.965 | No native file handles opened yet; owned directory exists |
+| X1 sort ordering | 603.969 / 622.756 / 631.979 | 6 / 6 / 6 native spill handles |
+
+The clock starts before the actual Cancel click and includes UI/API delivery,
+worker join, UI confirmation and system observations. Maximum is **678.511 ms**,
+strictly below 1000 ms. C10 scanning cancellation observes 2,447,360 processed
+rows and real native spill, not a row-count assumption. Ordering cancellation
+observes all 50,000,001 CSV or 1,000,001 X1 rows including headers and the actual
+`ordering` phase before and in the cancelled response; it is not cancellation
+of an already-completed result.
+
+Every cancelled target directory and its descriptors disappear. The three C10
+and three X1 scanning cases retain exactly one source descriptor belonging to
+the still-running index, not an extra query reader; all other cases retain none.
+X1/XS preparation specifically releases the original source and shared-string
+files while retaining the indexed row prefix. Twenty displayed prefix rows are
+checked against the independent value oracle, and a companion small document is
+edited. This cached-prefix check is not a new uncached-window/full-prefix oracle;
+that distinction remains relevant for the five-cycle resource matrix.
+
+Actual tab close additionally leaves no source/scratch descriptors, directories
+or session in every trial. Observed close-to-release is 112.765-201.914 ms;
+this does not replace the separate cancellation timer. All frozen source hashes,
+sizes and modification times remain unchanged. The 18 report files exactly match
+their runner attachments and share one clean build/web/harness identity; hashes
+are checked against the measured commit. Six audit negative controls reject a
+1000 ms equality, an unjoined response, remaining native/source handles, missing
+cleanup and a dirty build. The audit initially hits Node's default output-buffer
+limit while reading the committed 1+ MiB app module; increasing only the audit
+reader buffer resolves it without changing benchmark records or thresholds.
+
+All 24 recorded worker/server/browser/renderer PIDs have exited, and owned root
+`cancellation-scratch-pCpGYE` is absent. This supplements the per-cancellation
+live-server handle evidence; process exit alone is not used as the subsecond
+proof. The 36 environment snapshots report **Battery Power, 98% down to 93%**,
+with unchanged settings. These are retained as observed, not described as an
+AC-controlled run or used to alter any threshold. Final immediately available
+storage is 115,790,528,512 bytes; no user-file cleanup is required or performed.
+
+Evidence: `.cache/alpha/cancellation-natural-three-run-*`, including all raw
+reports, runner JSON/logs, start/end process trees and `*-audit.json`.
+The earlier restricted-launch/precondition failures and development pilot remain
+separate. No full LQP-06/LQ-10/LQP-08 item or phase exit is claimed. Chooser and
+search/filter cancellation, five cycles/restart, exact temporary high-water,
+broader query resources and the authorized 60 Hz/system-clipboard gates remain.
+
+```sh
+OPENCSV_TEST_MODE=background ALPHA_RUN=cancellation-natural-three-run npx playwright test --project=large-workflows-cancel --max-failures=1
+node .cache/alpha/audit-natural-cancellation.mjs cancellation-natural-three-run 8a8be3fc54963a5709d5f67afe6a946ca6a0e89b
 ```
