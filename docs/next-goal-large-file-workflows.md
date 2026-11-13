@@ -162,8 +162,21 @@ Sort observations now cover **61/108**, leaving 11 C10 and 36 every-XM cases.
 Both runners use the same clean implementation and full-result digests agree.
 See the [X1 sort matrix](large-file-workflows-verification.md#million-row-xlsx-sort-matrix).
 
-Next: continue bounded repeat groups with phase evidence retained for every
-sample; investigate any recurrence before changing sampling behavior. Continue
+Clean `5fc705f` adds all 36 XM North/Central/South path/chooser sort trials,
+each validating 500,000 rows / 16,000,000 cells and EOF. Maximum first screen
+(including required sheet switching) is 3.483 s, first use 26.237 s, reuse
+69.5 ms and window P95 2.356 ms. All 45,128 native samples validate, with a
+39.006 ms maximum gap. Independent ZIP-payload auditing verifies full required
+parts and only partial unselected-sheet coverage for all 18 chooser trials.
+Sort observations now cover **97/108**, leaving 11 C10 cases; other gates are
+unchanged. See the [three-sheet matrix](large-file-workflows-verification.md#three-sheet-xlsx-sort-matrix).
+An isolated pinned-engine probe also confirms an internal spill high-water
+counter survives file release, while profiling-file output remains correctly
+blocked by the existing security setting. Product integration and all other
+owned-storage coverage remain pending; this is not resource acceptance.
+
+Next: complete remaining C10 sort repeat groups with phase evidence retained
+for every sample; investigate any recurrence before changing sampling behavior. Continue
 the other in-scope filter/page/window/resource/lifecycle checks where feasible;
 the remaining large sorts, repeated timings and full acceptance obligations are
 unchanged. Do not discard failed runs or pool them as valid repeats.
@@ -185,6 +198,8 @@ attached at 64%, then sustained charging through 71%; every subsequent chooser
 snapshot reports AC/charging from 73% to 81%. This resolves the external-supply
 hold for continued long batches, while retaining the first path trial's mixed
 power observations. No power setting is changed.
+All 72 later XM benchmark snapshots also report AC/charging, from 84% to 96%,
+with the same settings.
 The C1 chooser cleanup audit also shows why session
 removal is not proof of worker/descriptor termination: 18 earliest snapshots
 retain an index file before later checks find empty storage. Dedicated close/

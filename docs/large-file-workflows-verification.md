@@ -34,6 +34,13 @@ path/chooser one/three-key repetitions, bringing valid sort observations to
 pass. C10 has 11 remaining observations and the three XM sheets have 36; broader
 filter/resource/lifecycle and desktop obligations remain unchanged.
 
+The [three-sheet XM sort matrix](#three-sheet-xlsx-sort-matrix) subsequently
+passes all 36 path/chooser sort repetitions, bringing valid observations to
+**97/108**. Only 11 C10 sort observations remain uncovered; other performance,
+resource/lifecycle and authorized desktop gates still remain open. Independent
+ZIP-payload auditing confirms complete selected-sheet/shared-string transfer
+without complete unselected-sheet transfer in all 18 XM chooser trials.
+
 The user-approved three-phase sequence governs execution. Later dated sections
 record completed functional slices and measured performance; earlier pending
 statements describe their historical checkpoints. No new features are added in
@@ -47,7 +54,7 @@ real system clipboard and resource acceptance remain distinct requirements.
 | 1. Contracts, fixtures, feasibility | Functional closure | Carry frozen source/result oracles and runtime identities into formal acceptance |
 | 2. Unified fast opening | Functional closure | Complete remaining workflow/resource measurements and applicable legacy gates |
 | 3. Search/filter | Performance stabilization | Original-view search/1%-filter repetition complete; XS 0%/50%/100% repetition added; other selectivities and all-fixture first-page/window/reuse coverage remain |
-| 4. Global sort/composition | Performance stabilization | Functional composition closed; C100/C1/X250/XS/X1 complete sort matrices plus one C10 observation cover 61/108 cases with windows/reuse; remaining 47 cases cover C10/every-XM |
+| 4. Global sort/composition | Performance stabilization | Functional composition closed; C100/C1/all XLSX sort matrices plus one C10 observation cover 97/108 cases with windows/reuse; remaining 11 cases cover C10 |
 | 5. Reliability/regression | Performance stabilization | Natural cancellation/descriptor timing, precise storage high-water, five cycles/restart and applicable legacy acceptance remain |
 | 6. Formal acceptance/handoff | Not started | Every LQ/LQP gate, approved desktop interval, final trial guide and cleanup |
 
@@ -6725,3 +6732,119 @@ OPENCSV_TEST_MODE=background ALPHA_RUN=x1-chooser-sort-three-run npx playwright 
 node .cache/alpha/audit-xlsx-sorts.mjs X1 x1-path-sort-three-run path 342b63948ec734c8677c8fbf41e20da196fae62a
 node .cache/alpha/audit-xlsx-sorts.mjs X1 x1-chooser-sort-three-run chooser 342b63948ec734c8677c8fbf41e20da196fae62a
 ```
+
+### Three-Sheet XLSX Sort Matrix
+
+Clean `5fc705fcbaba5f1869ff867ca2b65fc041480c79` passes 12 trials each for
+XM North, Central and South in 477.033 / 494.546 / 495.592 s, without retries,
+skips or flaky outcomes. All three runners share binary SHA-256
+`391f956e2cf4d51739b0ec3608fcd19a43dad86983840f922023ecdfa32690b3`, build
+information and harness/web hashes verified against the measured Git commit.
+No product or tracked harness changes occur during this checkpoint.
+
+The workbook is 446,621,255 bytes with three 500,000 x 32 sheets and 1,500,000
+shared strings, source SHA-256
+`571e784ddcefe8e811eac6652b1bb18be8f06f4873527c05a4b86de94653df64`.
+Runtime remains M2 Max/64 GiB, macOS 26.6.2 (25G83), Go 1.24.5 production
+PGO/GOGC 400 and Chromium 158.0.8127.18, headless at 1440 x 900. Each trial
+restarts its server and opens a fresh document with a small editable companion.
+Central/South first-screen timing includes opening the default sheet and the
+actual worksheet selection. Queries still start after the selected sheet's
+interactive first screen; source preparation is not moved outside first use.
+
+| Sheet | Open | Sort | First Screen ms, Runs 1 / 2 / 3 | First Use ms, Runs 1 / 2 / 3 | Reuse ms, Runs 1 / 2 / 3 |
+| --- | --- | --- | --- | --- | --- |
+| North | path | one-key | 1721.1 / 1699.4 / 1715.8 | 25451.9 / 25420.3 / 25453.3 | 64.3 / 67.1 / 64.7 |
+| North | path | three-key | 1709.4 / 1731.0 / 1729.5 | 25850.8 / 25868.3 / 25868.6 | 65.2 / 64.9 / 64.7 |
+| North | chooser | one-key | 1814.2 / 1787.4 / 1765.6 | 26033.9 / 25834.7 / 25851.1 | 63.8 / 64.4 / 66.3 |
+| North | chooser | three-key | 1810.1 / 1768.9 / 1765.7 | 26036.2 / 25849.2 / 26051.4 | 64.3 / 66.8 / 65.8 |
+| Central | path | one-key | 3358.2 / 3398.3 / 3417.3 | 25668.7 / 25652.8 / 25835.8 | 65.9 / 65.3 / 64.4 |
+| Central | path | three-key | 3420.9 / 3350.9 / 3384.0 | 25848.7 / 25868.5 / 25850.7 | 65.2 / 65.1 / 66.6 |
+| Central | chooser | one-key | 3432.9 / 3419.3 / 3418.5 | 26053.1 / 26053.3 / 25851.1 | 65.3 / 66.6 / 64.8 |
+| Central | chooser | three-key | 3482.6 / 3451.8 / 3416.7 | 26036.3 / 26034.8 / 25851.9 | 64.9 / 65.1 / 65.0 |
+| South | path | one-key | 3383.4 / 3402.0 / 3418.1 | 25850.3 / 25851.1 / 25868.6 | 69.5 / 64.9 / 64.6 |
+| South | path | three-key | 3431.8 / 3398.9 / 3385.6 | 26084.8 / 25852.7 / 26050.9 | 65.4 / 65.1 / 63.9 |
+| South | chooser | one-key | 3420.1 / 3433.9 / 3482.4 | 25851.5 / 26051.7 / 26067.1 | 64.9 / 65.1 / 65.0 |
+| South | chooser | three-key | 3433.5 / 3449.1 / 3451.1 | 26237.4 / 26035.0 / 26020.0 | 65.6 / 64.5 / 63.2 |
+
+Each trial checks all 500,000 source ordinals, 16,000,000 complete values and
+exact EOF. Order digests match the independent frozen XML oracle; all six
+complete-value digests per sheet/order agree, while the three sheets' value
+digests differ as expected. Selected worksheet names, generations, sort
+identities and reused identities agree with sheet1/sheet2/sheet3 respectively.
+Representative screenshots show the correct selected sheet, populated sorted
+data and completed counts. Each trial also verifies 200 nonadjacent 160-row
+windows before its full oracle and actual UI reuse of the same cached identity.
+Maximum first screen / first use / reuse / window P95 are 3482.6 / 26237.4 /
+69.5 / 2.356 ms, below unchanged 5000 / 45000 / 200 / 100 ms gates.
+
+All 45,128 native samples validate, with maximum gap 39.006 ms and read duration
+1.312 ms. Maximum server/page RSS increases are 201.625 / 47.625 MiB. The
+separate heap-loop maximum gap is 754.412 ms, not a native RSS gap. Final clean
+caches contain 160 rows. Scratch sampled logical/allocated maxima are
+824,696,326 / 562,982,912 bytes, with no observed native spill in these fixtures.
+Sparse source staging explains why logical size exceeds allocated size.
+Continuous cache peaks, precise whole-workflow storage bounds and subsecond
+worker/descriptor termination remain separate obligations; empty post-close
+samples do not prove them.
+
+All six chooser trials per sheet transfer identical totals: North/South
+165,602,887 bytes in 40 complete blocks; Central 169,797,191 bytes in 41.
+Blocks remain <=4 MiB, unique and exactly consistent with server receipt;
+these partial workbook sources correctly remain unsealed. After all timed
+trials, independent Go `archive/zip` payload offsets plus actual block maps
+verify full coverage of the selected sheet and all 19,102,489 compressed
+shared-string bytes. Every unselected sheet has only partial compressed-payload
+coverage (at most 4,610,854 bytes, versus >=142,156,254 bytes per full sheet).
+Boundary blocks and the initial default-sheet preview do include some
+unselected bytes; this is not a zero-unselected-byte or read-syscall claim.
+The independent audit rechecks the source hash, without pre-reading it before
+the timed trials. Source modification times and companion-tab editing also pass.
+
+All 72 benchmark power snapshots report AC/charging, from 84% to 96%, with
+identical settings. All 111 recorded worker/server/renderer/sampler PIDs have
+exited; all three owned scratch roots are absent. Immediate free space remains
+about 111 GiB. Existing previews, user files, visible browsers, desktop input
+and system clipboard were untouched. Evidence is retained in
+`.cache/alpha/xm-{north,central,south}-sort-three-run-*`, their `*-audit.json`
+files, `xm-sort-transfer-coverage.json` and `xm-sort-cleanup-audit.json`.
+
+Sort observations advance from 61/108 to **97/108**, leaving 11 C10 cases.
+The original 324 search/1%-filter and 18 extra XS filter cases are unchanged.
+Other selectivities, broader reuse, precise resources, lifecycle, applicable
+legacy and authorized desktop gates remain open. This closes the XM sort
+checkpoint, not phase 2 or a complete LQ/LQP item.
+
+```sh
+OPENCSV_TEST_MODE=background ALPHA_RUN=xm-north-sort-three-run npx playwright test --project=large-workflows-perf --grep 'XM-North (path|chooser) sort-(one|three)-key first use run [123]$' --max-failures=1
+OPENCSV_TEST_MODE=background ALPHA_RUN=xm-central-sort-three-run npx playwright test --project=large-workflows-perf --grep 'XM-Central (path|chooser) sort-(one|three)-key first use run [123]$' --max-failures=1
+OPENCSV_TEST_MODE=background ALPHA_RUN=xm-south-sort-three-run npx playwright test --project=large-workflows-perf --grep 'XM-South (path|chooser) sort-(one|three)-key first use run [123]$' --max-failures=1
+node .cache/alpha/audit-xlsx-sorts.mjs XM-North xm-north-sort-three-run path,chooser 5fc705fcbaba5f1869ff867ca2b65fc041480c79
+node .cache/alpha/audit-xlsx-sorts.mjs XM-Central xm-central-sort-three-run path,chooser 5fc705fcbaba5f1869ff867ca2b65fc041480c79
+node .cache/alpha/audit-xlsx-sorts.mjs XM-South xm-south-sort-three-run path,chooser 5fc705fcbaba5f1869ff867ca2b65fc041480c79
+GOPROXY=off go run .cache/alpha/audit-xm-transfers.go
+```
+
+### Native Storage-Peak Probe
+
+Between the Central and South timing batches, an isolated synthetic probe
+checked the pinned DuckDB v1.4.5 metric exposed by the installed Go driver.
+The [1.4 configuration reference](https://www.duckdb.org/docs/1.4/configuration/overview)
+lists `SYSTEM_PEAK_TEMP_DIR_SIZE` among configurable profiling metrics. With a
+64 MiB native buffer limit, one thread and file access still disabled, one million
+synthetic rows spill during creation and sorting. The direct profiling API
+reports 47,316,992 bytes after creation, then a peak of 213,680,128 after sorting
+when current spill files contain only 130,940,928 bytes. The same peak survives
+dropping the table and a subsequent idle query, when current spill files are
+zero. This demonstrates why a final directory size cannot replace a peak.
+
+The initial probe exits 1 when it attempts profiling output to a file: the
+existing `enable_external_access=false` configuration rejects that operation.
+The corrected diagnostic retains that rejection as an asserted result and
+records the direct API metrics; it does not enable file access. Its synthetic
+query phase takes 895 ms, which is not a product timing claim. Both probe-owned
+directories are removed. Evidence is `.cache/alpha/probe-duckdb-peak.go` and
+`duckdb-peak-probe.json`; no product/harness source or dependency is changed.
+Production-path metric collection, coverage of all non-native staging/sidecars
+and whole-workflow peak-bound proof remain to be implemented/verified. This
+probe adds a measurement lead, not LQP-08 acceptance.
