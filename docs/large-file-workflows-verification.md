@@ -105,6 +105,11 @@ and fixes a redundant stale cancellation. Its [C10 chooser regression](#c10-choo
 passes three natural repeats with a strict zero-console/non-abort-error gate.
 This revalidates an existing group, so additional-selectivity coverage stays
 132/162; it does not erase the historical 400 or certify every retirement race.
+The later [C10 path half-filter group](#c10-path-half-filter-group) adds three
+previously unrun repetitions, bringing coverage to **135/162**. The ExFAT
+[logical-envelope probe](#non-sparse-logical-storage-envelope) also resolves the
+earlier setup obstacle without altering product limits; full workflow coverage
+under that envelope remains a separate requirement.
 
 The user-approved three-phase sequence governs execution. Later dated sections
 record completed functional slices and measured performance; earlier pending
@@ -118,7 +123,7 @@ real system clipboard and resource acceptance remain distinct requirements.
 | --- | --- | --- |
 | 1. Contracts, fixtures, feasibility | Functional closure | Carry frozen source/result oracles and runtime identities into formal acceptance |
 | 2. Unified fast opening | Functional closure | Complete remaining workflow/resource measurements and applicable legacy gates |
-| 3. Search/filter | Performance stabilization | Original-view search/1%-filter repetition complete; additional selectivities have 132/162 complete-group observations; C10 chooser-empty also passes strict transport regression after the late-start repair. C10 50%/100%, X250 and X1 chooser-empty remain |
+| 3. Search/filter | Performance stabilization | Original-view search/1%-filter repetition complete; additional selectivities have 135/162 complete-group observations, including C10 path 50%. C10 chooser 50% and both 100% routes, X250 and X1 chooser-empty remain |
 | 4. Global sort/composition | Performance stabilization | Functional composition closed; C100/C1/all XLSX matrices, both C10 path groups and one chooser three-key observation cover 103/108 cases with windows/reuse; five observations and both complete C10 chooser groups remain, with a new sampler-gap failure retained |
 | 5. Reliability/regression | Performance stabilization | All 72 natural cancellation repetitions, 14 scoped lifecycle groups, selection/scroll/late-start repairs and 8/8 required headless resource cases have evidence; two workflows have allocated-volume bounds. Total/logical storage high-water and applicable legacy/frozen acceptance remain |
 | 6. Formal acceptance/handoff | Not started | Every LQ/LQP gate, approved desktop interval, final trial guide and cleanup |
@@ -8757,3 +8762,81 @@ LQ-10 requirements. Additional-selectivity coverage stays **132/162** and sort
 coverage **103/108**. Remaining C10/X250/X1 timing groups, native sampling
 failures, total/logical temporary peaks, applicable legacy/frozen gates and fresh
 60 Hz/system-clipboard authorization remain. Phase 2 and the goal stay active.
+
+## C10 Path Half-Filter Group
+
+Clean **`515bf56`** passes all **3/3** previously unrun C10 path 50%-filter
+repetitions in `c10-half-filter-515bf56` (787.044 s, no retries/skips).
+The ordinary host filesystem and unchanged Go 1.24.5/default PGO/CGO/GOGC 400
+runtime are used, with fresh server/context, no measurement interception,
+pre-scan, forced GC or desktop access. The first run is distinguished from later
+OS-cache-warm repeats; power is Battery/discharging from 89% to 85%, with unchanged
+settings rather than AC-controlled operation.
+
+| Metric ms | Run 1 | Run 2 | Run 3 | Limit |
+| --- | ---: | ---: | ---: | ---: |
+| First screen | 92.2 | 90.7 | 98.5 | < 3000 |
+| First matching 160-row page | 136.0 | 140.2 | 137.4 | < 500 |
+| First-use full filter | 39333.1 | 39307.1 | 39517.5 | < 60000 |
+| Prepared-window P95 | 1.058 | 1.044 | 0.976 | < 100 |
+| Identical-filter reuse | 48.3 | 49.2 | 64.0 | < 200 |
+
+Each run scans 50000001 source rows including the header, then verifies all
+**25000000 result rows / 400000000 cells**, source ordinals and exact EOF against
+the independent fixture formula. All three output digests agree; the separate
+audit recomputes the full source-order digest. Across the group this is 1.2
+billion checked result cells, not 1.2 billion distinct source cells. All 600
+prepared windows and same-identity reuse pass. The inspected second-run screenshot
+shows complete counts, populated rows and selection without overlapping controls.
+
+All **24712** native RSS samples reconcile; maximum interval/read durations are
+53.936 / 3.203 ms. Maximum server/renderer increments are 53.891 / 73.391 MiB.
+Final observed caches have 160 rows. The first run retains one aborted search-page
+request; all three strict transport-error arrays are empty. Source hashes/stats
+are unchanged, companion tabs stay editable, and all 14 recorded owned process
+PIDs exit. The owned `performance-scratch-VrY2tW` root is removed. Eight audit
+negative controls pass. Sampled scratch peaks (600000031 logical / 605188096
+allocated bytes) and coarse heap/scratch sampling remain observations, not exact
+temporary high-water certification.
+
+Evidence is `.cache/alpha/c10-half-filter-515bf56-*`, including all raw reports,
+runner JSON, screenshots, live process trees and the independently generated
+`*-audit.json`. Command: `OPENCSV_TEST_MODE=background GOGC=400 ALPHA_RUN=c10-half-filter-515bf56 npx playwright test --project=large-workflows-perf --grep 'C10 path filter-fifty-percent first use run [123]$' --max-failures=1`.
+Additional-selectivity coverage is now **135/162**: C10 has nine observations
+remaining (chooser 50%, both routes 100%), X250 fifteen, and X1 chooser-empty
+three. Other timing failures, sort/resource/frozen/desktop gates stay unchanged.
+
+## Non-Sparse Logical Storage Envelope
+
+The installed Apple `newfs_exfat(8)` manual constrains volume labels to 11 UTF-16
+characters; the prior probe supplied `OpenCSV Storage Probe`. A single controlled
+follow-up changes the label to `OCSVProbe` while retaining its other creation
+options. It succeeds; the prior `Operation not permitted` failure is retained,
+not reclassified as a successful workload. `exfat-short-label-storage-probe.json`
+records the actual ExFAT volume and successful truncate/positioned-write probes.
+
+The test-only envelope now offers opt-in `OPENCSV_STORAGE_FILESYSTEM=exfat`;
+APFS remains the default. A strict-warning native `getattrlist` reader records
+capabilities. Logical bounds require valid, clear sparse, transparent-decompression,
+hard-link and clone bits, plus the owned image/partition/mount, stable UUID,
+filesystem device and bounded capacity. Unknown or supported bits fail closed.
+This excludes the HFS+ probe's unresolved compression/cloning assumptions.
+The production app, normal scratch location, runtime, dependencies and product
+file-size policy are unchanged. Tool source hashes are recorded in new reports.
+
+`exfat-envelope-probe` validates a 256 MiB owned hidden image with a **268107776
+byte** filesystem upper bound. Both one-MiB truncate and positioned-write files
+have allocated size at least logical length; extending beyond capacity yields
+`ENOSPC` without increasing file length. An unlinked-open file reaches 267386880
+bytes and then `ENOSPC` despite an empty directory. Closing it returns used space
+to the 40960-byte baseline. The image is detached and its owned root removed.
+The three focused unit tests include negative controls for unknown/enabled
+capabilities, wrong host/mount/backing device, enlarged capacity, invalid UUID
+and invalid counters. Native compilation, JS syntax and diff checks pass.
+
+Evidence and reproducible probe are `.cache/alpha/exfat-envelope-probe.{mjs,json}`;
+the smaller label follow-up and original failure remain separate. This proves
+the measurement mechanism, not an application workload or whole LQP-08. Next
+run complete production workflows under the logical/allocated envelope, retain
+their original result and cleanup checks, and do not count constrained-filesystem
+timings toward ordinary-host three-run performance groups.

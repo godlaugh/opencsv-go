@@ -439,6 +439,19 @@ This revalidates an existing group; coverage stays 132/162. Proceed to previousl
 unrun C10 50%/100% groups and bounded investigation of the retained X250 latency,
 native sampling and storage gaps; do not rerun this passing slice without a
 relevant change. Historical evidence and remaining gates stay unchanged.
+Clean `515bf56` subsequently passes the three previously unrun C10 path 50%-filter
+cases: each verifies 25 million result rows / 400 million cells, 200 prepared
+windows and reuse. First-use maximum is 39.5175 s, first page 140.2 ms and window
+P95 1.058 ms; native sampling and owned cleanup pass. Additional-selectivity
+coverage is **135/162**, leaving C10 chooser 50% and both 100% routes (9), X250
+(15) and X1 chooser-empty (3). See the
+[half-filter group](large-file-workflows-verification.md#c10-path-half-filter-group).
+The prior ExFAT setup issue is resolved by a documented-valid short volume label.
+An opt-in test-only ExFAT envelope now verifies known absent sparse/compression/
+cloning capabilities and a bounded owned volume; its unlinked-open/truncate/write
+probes pass. Complete application workflows under this logical/allocated envelope
+remain required before storage acceptance. The APFS default and production code
+are unchanged. See the [logical envelope](large-file-workflows-verification.md#non-sparse-logical-storage-envelope).
 Do not repeat the now-passing ordinary importer repair
 or completed filtered-view lifecycle groups as performance work; their storage
 samples are lower bounds and do not certify standalone full-source sort peaks.
