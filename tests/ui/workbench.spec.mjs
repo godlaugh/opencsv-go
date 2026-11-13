@@ -1,4 +1,7 @@
 import { test, expect, fixture, openFile, cell, snapshot, populatedPixels, command, clickControl } from './helpers.mjs';
+import { execFileSync } from 'node:child_process';
+import { mkdir } from 'node:fs/promises';
+import { resolve } from 'node:path';
 
 const people = [
   ['LS-001', 'Lane Daniels', 'Consumer', 'Brisbane', 'Queensland', 'Australia', 'Oceania', '22'],
@@ -174,3 +177,70 @@ test('split editor, Chinese labels and return from tool views stay usable', asyn
   await page.locator('#homeButton').click();
   await expect(page.locator('#grid')).toBeFocused();
 });
+
+for (const locale of ['en', 'zh-cn']) for (const format of ['small CSV', 'large CSV', 'large XLSX']) {
+  test(`empty grid keeps the open document distinct (${format}, ${locale})`, async ({ page }, info) => {
+    await page.addInitScript(() => {
+      const prototype = CanvasRenderingContext2D.prototype;
+      for (const method of ['clearRect', 'fillText', 'strokeRect', 'stroke']) {
+        const original = prototype[method];
+        prototype[method] = function(...args) {
+          if (this.canvas.id === 'grid') {
+            if (method === 'clearRect') globalThis.__emptyGridPaint = { text: [], selection: [], lines: 0 };
+            else if (method === 'fillText') globalThis.__emptyGridPaint?.text.push(String(args[0]));
+            else if (method === 'stroke') { if (globalThis.__emptyGridPaint) globalThis.__emptyGridPaint.lines++; }
+            else globalThis.__emptyGridPaint?.selection.push(args);
+          }
+          return original.apply(this, args);
+        };
+      }
+    });
+    await page.goto('/');
+    await page.locator('#settingsQuickButton').click();
+    await page.locator('#localeSelect').selectOption(locale);
+    await page.locator('#homeButton').click();
+    const message = locale === 'en' ? 'No rows to display' : '\u6ca1\u6709\u53ef\u663e\u793a\u7684\u884c';
+    let path;
+    if (format === 'large XLSX') {
+      await mkdir(info.outputDir, { recursive: true });
+      path = info.outputPath('empty-filter.xlsx');
+      execFileSync('go', ['run', './tests/large-workflows', '-generate-workbook-ui', path], {
+        env: { ...process.env, GOCACHE: resolve('.cache/go-build') },
+      });
+    } else {
+      const contents = format === 'small CSV' ? 'id,note\n1,alpha\n2,beta\n'
+        : 'id,note\n' + ('1,' + 'x'.repeat(120) + '\n').repeat(100000);
+      path = await fixture(info, 'empty-filter.csv', contents);
+    }
+    const opened = await openFile(page, path);
+    if (format !== 'small CSV') {
+      expect(opened.largeRead).toBeTruthy();
+      await expect.poll(async () => (await snapshot(page)).largeRead.state).toBe('ready');
+    }
+    const before = await snapshot(page, [0]);
+    expect(before.sourceRowCount).toBeGreaterThan(0);
+    await page.keyboard.press('ControlOrMeta+f');
+    await page.locator('#commandInput').fill('where 1 = 0');
+    await page.locator('#filterButton').click();
+    await expect.poll(async () => (await snapshot(page)).sourceRowCount).toBe(0);
+    if (format !== 'small CSV') await expect.poll(async () => (await snapshot(page)).largeView.state).toBe('ready');
+    expect((await snapshot(page)).documentId).toBe(opened.documentId);
+    await expect(page.locator('#welcomeScreen')).toBeHidden();
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect.poll(() => page.evaluate(() => __emptyGridPaint.text)).toContain(message);
+      expect(await page.evaluate(() => __emptyGridPaint.selection)).toEqual([]);
+      expect(await page.evaluate(() => __emptyGridPaint.lines)).toBe(0);
+      await page.screenshot({ path: info.outputPath(`empty-${width}.png`) });
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await command(page, 'view.clear');
+    await expect.poll(async () => (await snapshot(page)).sourceRowCount).toBe(before.sourceRowCount);
+    await expect.poll(async () => (await snapshot(page, [0])).records[0].values).toEqual(before.records[0].values);
+    await expect.poll(() => page.evaluate(() => __emptyGridPaint.text.includes('No rows to display') ||
+      __emptyGridPaint.text.includes('\u6ca1\u6709\u53ef\u663e\u793a\u7684\u884c'))).toBe(false);
+    expect((await page.evaluate(() => __emptyGridPaint.selection)).length).toBeGreaterThan(0);
+    await page.locator(`.file-tab-row[data-document-id="${opened.documentId}"] .file-tab-close`).click();
+    await expect(page.locator('#welcomeScreen')).toBeVisible();
+  });
+}

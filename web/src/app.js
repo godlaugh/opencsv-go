@@ -1459,6 +1459,7 @@ const localeCatalog = {
     "workbench.columnFallback": "Column",
     "grid.frameAria": "CSV grid prototype",
     "grid.cellEditorAria": "Cell editor",
+    "grid.emptyRows": "No rows to display",
     "workbench.rowsColumns": "{{rows}} rows, {{columns}} columns",
     "workbench.rowCount": "{{rows}} rows",
     "workbench.columnCount": "{{columns}} columns",
@@ -3202,6 +3203,7 @@ const localeCatalog = {
     "workbench.columnFallback": "列",
     "grid.frameAria": "CSV 表格原型",
     "grid.cellEditorAria": "单元格编辑器",
+    "grid.emptyRows": "没有可显示的行",
     "workbench.rowsColumns": "{{rows}} 行，{{columns}} 列",
     "workbench.rowCount": "{{rows}} 行",
     "workbench.columnCount": "{{columns}} 列",
@@ -14474,7 +14476,7 @@ function drawHeaderMenuGlyph(target, x, width, centerY) {
 }
 
 function drawBodySeparators(width, height) {
-  if (columns.length === 0 || height <= headerHeight) return;
+  if (columns.length === 0 || totalRows === 0 || height <= headerHeight) return;
 
   ctx.save();
   ctx.beginPath();
@@ -14511,7 +14513,7 @@ function drawRows(width, height) {
     ctx.fillStyle = themeColors.muted;
     ctx.font = "13px Inter, system-ui, sans-serif";
     ctx.textBaseline = "top";
-    ctx.fillText("No file open", rowNumberWidth + 10, headerHeight + 14);
+    ctx.fillText(t(documentId ? "grid.emptyRows" : "workbench.noFileOpen"), rowNumberWidth + 10, headerHeight + 14);
     return;
   }
 
@@ -14773,7 +14775,7 @@ function regexFindRanges(value, query, caseSensitive) {
 }
 
 function drawSelection() {
-  if (columns.length === 0) return;
+  if (columns.length === 0 || totalRows === 0) return;
   ctx.save();
   ctx.beginPath();
   ctx.rect(0, headerHeight, canvas.clientWidth, Math.max(0, canvas.clientHeight - headerHeight));
