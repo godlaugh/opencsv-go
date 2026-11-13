@@ -8466,3 +8466,65 @@ diagnostic interruptions, navigation failures and cancel-drain failures remain
 recorded under their `resource-observer-*`/`resource-metadata-*` prefixes.
 No earlier failed observation is relabelled as passed. C1/C10/X1/XS resource
 coverage and complete LQP-07 acceptance remain pending at this checkpoint.
+
+## Continuous Query Resource Matrix
+
+On clean product candidate **`f633cdf`**, `query-resource-matrix-f633cdf` passes
+all **8/8** required headless resource workflows, without skips or retries.
+Each case uses a fresh browser context and server, identical recorded source
+hashes, Go 1.24.5/default PGO, GOGC 400 and no forced GC. All eight server and
+renderer PIDs are distinct. OS filesystem caches are not flushed. C1 is the
+reading-only preservation case; C10/X1/XS each include full search, a 100% filter,
+three-key global sort, original/filter/sort navigation, and another editable tab.
+
+Peak RSS values below are **increments above the case's idle baseline**, in MiB.
+
+| Fixture | Entry | Server | Renderer | Largest Native Sample Gap (ms) |
+| --- | --- | ---: | ---: | ---: |
+| C1 | Path | 27.922 | 117.125 | 39.820 |
+| C1 | Chooser | 28.469 | 137.234 | 35.113 |
+| C10 | Path | 743.375 | 161.031 | 57.345 |
+| C10 | Chooser | 721.313 | 145.141 | 38.530 |
+| X1 | Path | 224.703 | 228.063 | 36.184 |
+| X1 | Chooser | 239.359 | 229.313 | 36.001 |
+| XS | Path | 137.469 | 193.750 | 35.134 |
+| XS | Chooser | 131.859 | 201.063 | 37.388 |
+
+All C1 cases retain the 512 MiB server-increase limit. All query cases satisfy
+the 1 GiB server and 256 MiB renderer limits. The clean row and mapping caches
+never exceed 4096 entries; the separately recorded transient pre-trim count
+reaches 4256, not misreported as a clean-cache violation. Every observed metadata
+reply satisfies its byte and row-array guards: **3762** replies, maximum session
+214497 bytes and maximum progress 768 bytes. No failed or unread response is
+discarded. Search cancellation acknowledgements now complete normally.
+
+The audit independently recomputes peak increments and sampling gaps from
+**29518** native samples. The **2000** actual UI window jumps independently check
+**46400** target-row cell values and source coordinates. This samples one full
+row per visited window, not every row in every window or the complete sorted
+output; it adds no full-result oracle or first-use three-run timing credit.
+All source hashes and mtimes remain unchanged, both sessions close in each case,
+and every owned scratch root is empty and removed after worker teardown. The
+targeted inventory confirms all 25 recorded worker/server/renderer/sampler PIDs
+are gone. The first inventory attempt was denied by the sandbox (`EPERM`), not
+treated as proof of exit; the authorized read-only targeted inventory succeeds.
+No existing preview, user file, unrelated cache or snapshot is deleted.
+
+Evidence is under `.cache/alpha/query-resource-matrix-f633cdf-*`, including eight
+full resource reports, UI result JSON/screenshots, server log and `*-audit.json`;
+the reproducible raw-sample audit is `.cache/alpha/query-resource-matrix-audit.mjs`.
+Inspected X1/XS chooser screenshots show populated sorted data and visible
+selection. `search-cancel-ack-related` also passes **23/23** search-scope/options
+UI regressions after measurements finish, and all **46/46** focused Node tests
+pass. JavaScript syntax checks and `git diff --check` pass. No new Go-package
+or race run is claimed for these frontend/test changes. The existing preview at
+http://127.0.0.1:62822 returns HTTP 200 and serves current web sources.
+
+This closes the required **headless LQP-07 resource matrix** at this candidate,
+not the whole-goal frozen acceptance audit. Historical additional-selectivity
+coverage stays 126/162 and sort observations 103/108. Previously recorded timing
+and RSS-sampling failures are not erased by this different combined workflow.
+Total/logical temporary high-water, remaining timing groups, applicable legacy
+gates and freshly authorized 60 Hz/system-clipboard checks still remain. Phase 2
+continues. Host directly free space is approximately 96 GiB after this checkpoint;
+the earlier storage request is not an active blocker and no user cleanup is needed.

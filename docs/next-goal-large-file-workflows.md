@@ -388,12 +388,24 @@ observer awaited a cancel-response completion. A real-transport reproducer then
 identified ignored acknowledgement bodies in both background search retirement
 paths. Consuming them passes all 22 large-read regressions and both C100 resource
 smokes. The continuous cache/metadata/RSS observer has 16 passing focused Node
-checks; the required C1/C10/X1/XS matrix and full LQP-07 remain pending.
-See the [scroll echo repair](large-file-workflows-verification.md#delayed-native-scroll-echo-repair).
+checks; the required matrix was still pending at that checkpoint.
+See the [scroll echo repair](large-file-workflows-verification.md#delayed-native-scroll-echo-repair)
 and [resource observer checkpoint](large-file-workflows-verification.md#cancel-acknowledgement-and-resource-observer).
 
-Next: continue remaining total/logical temporary high-water and RSS/cache/transport
-gates, extending allocated-volume coverage only where needed.
+The subsequent clean `f633cdf` candidate passes all **8/8** headless C1/C10/X1/XS
+resource cases across both entry routes. All 29,518 native RSS samples, 2,000
+window jumps and 3,762 metadata replies verify; server increases top out at
+743.375 MiB and renderer increases at 229.313 MiB. Clean caches stay within 4096
+entries, originals are unchanged, and owned sessions, scratch and recorded
+processes are reclaimed. This completes the required headless LQP-07 matrix,
+not the final frozen audit or any remaining first-use timing groups. Additional
+23 search regressions and 46 Node checks pass. See the
+[resource matrix](large-file-workflows-verification.md#continuous-query-resource-matrix).
+
+Next: continue remaining total/logical temporary high-water gates, extending
+allocated-volume coverage only where needed. Preserve the passed RSS/cache/
+transport candidate evidence; do not rerun the whole matrix without a relevant
+change. Final frozen acceptance and applicable legacy resource gates remain.
 Do not repeat the now-passing ordinary importer repair
 or completed filtered-view lifecycle groups as performance work; their storage
 samples are lower bounds and do not certify standalone full-source sort peaks.
