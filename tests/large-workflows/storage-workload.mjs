@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { performanceFixtures, searchActions, filterActions, sortActions } from './performance-oracle.mjs';
 import { lifecycleFixtures } from './lifecycle-oracle.mjs';
+import { cancellationWorkloads } from './cancellation-workloads.mjs';
 
 export function storageWorkload(label, method, action, repetition = '1') {
   const spec = performanceFixtures.find(item => item.label === label);
@@ -14,6 +15,14 @@ export function storageWorkload(label, method, action, repetition = '1') {
     project = 'large-workflows-lifecycle';
     title = `${spec.name} ${sheet} ${method}: five query lifecycles and fresh restart`;
     kind = 'lifecycle';
+  } else if (action.startsWith('cancel-')) {
+    const phase = action.slice('cancel-'.length);
+    assert.ok(cancellationWorkloads.some(([fixture, candidate]) => fixture === label && candidate === phase),
+      'no existing cancellation case for this fixture and phase');
+    assert.match(repetition, /^[123]$/);
+    project = 'large-workflows-cancel';
+    title = `${label} ${method} ${phase} cancellation run ${repetition}`;
+    kind = 'cancellation';
   } else {
     assert.ok([...searchActions, ...filterActions, ...sortActions].includes(action), 'unknown performance action');
     assert.match(repetition, /^[123]$/);
@@ -23,5 +32,5 @@ export function storageWorkload(label, method, action, repetition = '1') {
   }
   const grep = title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$';
   return { spec, method, action, kind, project, title, grep,
-    ...(kind === 'first-use' ? { repetition: Number(repetition) } : {}) };
+    ...(kind !== 'lifecycle' ? { repetition: Number(repetition) } : {}) };
 }

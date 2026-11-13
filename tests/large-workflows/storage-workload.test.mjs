@@ -4,6 +4,7 @@ import { storageWorkload } from './storage-workload.mjs';
 import { performanceFixtures, searchActions, filterActions, sortActions } from './performance-oracle.mjs';
 import { lifecycleFixtures } from './lifecycle-oracle.mjs';
 import { storageBudget } from './storage-envelope.mjs';
+import { cancellationWorkloads } from './cancellation-workloads.mjs';
 
 test('storage selectors preserve every existing performance workload and repetition', () => {
   for (const spec of performanceFixtures) for (const method of ['path', 'chooser']) {
@@ -49,7 +50,32 @@ test('storage selectors reject unknown, expanded or ambiguous workloads', () => 
     ['XM', 'chooser', 'lifecycle'], ['XM-North|XS', 'chooser', 'lifecycle'],
     ['XS', 'chooser', 'lifecycle', '2'], ['C10', 'path', 'filter-all', '0'],
     ['C10', 'path', 'filter-all', '4'], ['C10', 'path', 'filter-all', '1|2'],
-    ['C10', 'path', 'unknown'], ['C10', 'path', 'sort-one-key$', '1']]) {
+    ['C10', 'path', 'unknown'], ['C10', 'path', 'sort-one-key$', '1'],
+    ['C10', 'path', 'cancel-prepare'], ['XS', 'chooser', 'cancel-sort-ordering'],
+    ['X1', 'path', 'cancel-search$', '1'], ['X1', 'path', 'cancel-prepare', '4']]) {
     assert.throws(() => storageWorkload(...args));
   }
+});
+
+test('storage selectors preserve all 72 natural cancellation cases without changing phases or repeats', () => {
+  assert.deepEqual(cancellationWorkloads, [
+    ['C10', 'sort-scanning'], ['C10', 'sort-ordering'], ['X1', 'prepare'], ['XS', 'prepare'],
+    ['X1', 'sort-scanning'], ['X1', 'sort-ordering'], ['C10', 'search'], ['C10', 'filter'],
+    ['X1', 'search'], ['X1', 'filter'], ['XS', 'search'], ['XS', 'filter'],
+  ]);
+  const titles = [];
+  for (const [label, action] of cancellationWorkloads) for (const method of ['path', 'chooser']) {
+    for (const run of ['1', '2', '3']) {
+      const selected = storageWorkload(label, method, `cancel-${action}`, run);
+      assert.equal(selected.kind, 'cancellation');
+      assert.equal(selected.project, 'large-workflows-cancel');
+      assert.equal(selected.repetition, Number(run));
+      assert.equal(selected.title, `${label} ${method} ${action} cancellation run ${run}`);
+      titles.push(selected.title);
+      assert.ok(new RegExp(selected.grep).test(selected.title));
+      assert.ok(!new RegExp(selected.grep).test(`${selected.title}0`));
+      assert.deepEqual(storageBudget(selected.spec), storageBudget(performanceFixtures.find(spec => spec.label === label)));
+    }
+  }
+  assert.equal(new Set(titles).size, 72);
 });

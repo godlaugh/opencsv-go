@@ -2,13 +2,14 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { mkdtemp, readFile, readdir, rmdir, stat } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, realpath, rmdir, stat } from 'node:fs/promises';
 import { resolve, join, basename } from 'node:path';
 import { test as base, expect, binary, fixture, openFile, cell, snapshot, populatedPixels,
   editCell, command, clickControl } from './helpers.mjs';
 import { recordPerformance, closeTestDocuments, captureBenchmarkEnvironment } from './large-read-perf-helpers.mjs';
 import { performanceFixtures, performanceRow, sortWorkload, searchWorkload, filterWorkload } from '../large-workflows/performance-oracle.mjs';
 import { readDescriptors, descriptorsWithin } from '../large-workflows/owned-descriptors.mjs';
+import { cancellationWorkloads } from '../large-workflows/cancellation-workloads.mjs';
 
 const identity = value => Object.fromEntries(['documentId', 'generation', 'worksheet', 'viewVersion', 'jobId'].map(key => [key, value[key]]));
 const sha256 = async path => {
@@ -18,11 +19,16 @@ const sha256 = async path => {
 };
 const test = base.extend({
   serverLaunch: [async ({}, use) => {
-    const scratch = await mkdtemp(resolve('.cache/large-workflows/cancellation-scratch-'));
-    await use({ executable: binary, args: ['serve', '-diagnostics'], addrFlag: '-addr', webFlag: '-web',
-      env: { TMPDIR: scratch }, verifyCleanExit: true });
-    expect(await readdir(scratch), 'owned scratch after server shutdown').toEqual([]);
-    await rmdir(scratch);
+    const parent = process.env.OPENCSV_WORKFLOW_SCRATCH_PARENT
+      ? await realpath(process.env.OPENCSV_WORKFLOW_SCRATCH_PARENT) : resolve('.cache/large-workflows');
+    const scratch = await mkdtemp(join(parent, 'cancellation-scratch-'));
+    try {
+      await use({ executable: binary, args: ['serve', '-diagnostics'], addrFlag: '-addr', webFlag: '-web',
+        env: { TMPDIR: scratch, ...(process.env.OPENCSV_WORKFLOW_SCRATCH_PARENT ? { SQLITE_TMPDIR: scratch } : {}) }, verifyCleanExit: true });
+    } finally {
+      expect(await readdir(scratch), 'owned scratch after server shutdown').toEqual([]);
+      await rmdir(scratch);
+    }
   }, { scope: 'worker' }],
 });
 test.use({ headless: true, permissions: [], trace: 'off', actionTimeout: 30_000 });
@@ -46,12 +52,7 @@ async function observeOwned(server, root, source) {
 
 // No gated reads, fault injection or artificial delay: these phases must be
 // observed while the production worker naturally processes the frozen fixture.
-const cases = [
-  ['C10', 'sort-scanning'], ['C10', 'sort-ordering'],
-  ['X1', 'prepare'], ['XS', 'prepare'], ['X1', 'sort-scanning'], ['X1', 'sort-ordering'],
-  ...['C10', 'X1', 'XS'].flatMap(label => [[label, 'search'], [label, 'filter']]),
-];
-for (const [label, action] of cases) for (const method of ['path', 'chooser']) for (let run = 1; run <= 3; run++) {
+for (const [label, action] of cancellationWorkloads) for (const method of ['path', 'chooser']) for (let run = 1; run <= 3; run++) {
   test(`${label} ${method} ${action} cancellation run ${run}`, async ({ page, request, server, serverLaunch, browser }, info) => {
     const spec = performanceFixtures.find(item => item.label === label);
     assert.ok(spec);
@@ -73,6 +74,9 @@ for (const [label, action] of cases) for (const method of ['path', 'chooser']) f
       workerPid: process.pid, serverPid: server.pid, scratchRoot: root,
       harnessSHA256: {}, webSHA256: {}, hostEnvironment: {}, queryStarts: [], cleanupErrors: [],
       phaseEvents: [], networkEvents: [] };
+    report.serverScratchEnvironment = serverLaunch.env;
+    report.scratchFilesystemDevice = (await stat(root)).dev;
+    if (process.env.OPENCSV_WORKFLOW_SCRATCH_PARENT) report.storageEnvelopeParent = await realpath(process.env.OPENCSV_WORKFLOW_SCRATCH_PARENT);
     let stage = 'setup';
     const markPhase = next => {
       stage = next;
@@ -90,6 +94,7 @@ for (const [label, action] of cases) for (const method of ['path', 'chooser']) f
     });
     for (const path of ['tests/ui/large-workflows-cancel.spec.mjs', 'tests/ui/helpers.mjs',
       'tests/ui/large-read-perf-helpers.mjs', 'tests/large-workflows/owned-descriptors.mjs',
+      'tests/large-workflows/cancellation-workloads.mjs',
       'tests/large-workflows/performance-oracle.mjs', 'tests/large-workflows/composition-oracle.mjs',
       'tests/large-workflows/workbook-manifests.json']) report.harnessSHA256[path] = await sha256(path);
     for (const path of execFileSync('git', ['ls-files', '-z', 'web'], { encoding: 'utf8' }).split('\0').filter(Boolean)) {
@@ -355,6 +360,7 @@ for (const [label, action] of cases) for (const method of ['path', 'chooser']) f
         }, { intervals: [10] }).toBe(404);
         expect(report.closedSource.body).toEqual({ error: 'file source not found' });
       }
+      report.complete = true;
     } catch (error) {
       report.failure = { message: error.message, stack: error.stack };
       throw error;

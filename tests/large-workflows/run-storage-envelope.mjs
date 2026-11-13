@@ -64,6 +64,28 @@ try {
       parent: lifecycle.storageEnvelopeParent, filesystemDevice: lifecycle.scratchFilesystemDevice,
       serverScratchEnvironment: lifecycle.serverScratchEnvironment };
   }
+  if (workload.kind === 'cancellation') {
+    const results = cases[0].tests.flatMap(test => test.results);
+    assert.equal(results.length, 1);
+    const name = `${label}-${method}-${action.slice('cancel-'.length)}-cancel-${workload.repetition}`;
+    const attachments = results[0].attachments.filter(item => item.name === name);
+    assert.equal(attachments.length, 1);
+    const reportPath = `.cache/alpha/${run}-${name}.json`;
+    const cancellation = JSON.parse(fs.readFileSync(reportPath));
+    assert.deepEqual(JSON.parse(Buffer.from(attachments[0].body, 'base64').toString()), cancellation);
+    const childPath = relative(envelope.work, cancellation.scratchRoot);
+    assert.ok(childPath && !isAbsolute(childPath) && childPath !== '..' && !childPath.startsWith('../'));
+    assert.equal(cancellation.storageEnvelopeParent, envelope.work);
+    assert.equal(cancellation.scratchFilesystemDevice, report.observations[0].filesystemDevice);
+    assert.deepEqual(cancellation.serverScratchEnvironment, { TMPDIR: cancellation.scratchRoot, SQLITE_TMPDIR: cancellation.scratchRoot });
+    assert.equal(cancellation.complete, true);
+    assert.equal(cancellation.cancellationPassed, true);
+    assert.deepEqual(cancellation.cleanupErrors, []);
+    assert.deepEqual(cancellation.transportErrors, []);
+    report.cancellationContainment = { reportPath, root: cancellation.scratchRoot,
+      parent: cancellation.storageEnvelopeParent, filesystemDevice: cancellation.scratchFilesystemDevice,
+      serverScratchEnvironment: cancellation.serverScratchEnvironment };
+  }
   report.workflowPassed = true;
 } catch (error) { report.error = error.stack; process.exitCode = 1; }
 finally {
