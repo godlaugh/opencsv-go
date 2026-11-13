@@ -9311,3 +9311,100 @@ product measurements before adoption. Do not resume rejected buffer/page tuning
 or repeat the failed browser group unchanged to select a pass. Other in-scope
 resource and sampling work can continue while the prototype decision is pending.
 Phase 2 and the full goal remain active.
+
+## Lifecycle Storage Envelopes
+
+Test-only `12e04cf` extends the existing storage wrapper to select the fourteen
+existing lifecycle fixture/routes, without adding a product limit, modifying
+queries or replacing the original performance selector. The opt-in scratch parent
+contains both `TMPDIR` and `SQLITE_TMPDIR`; the wrapper checks the actual root,
+filesystem device, exact selected case and attached complete lifecycle report.
+The original default-scratch XS path smoke passes all six cycles on the preceding
+dirty harness candidate in `storage-lifecycle-default-smoke` (87.342 s). That smoke
+is regression evidence, not a clean-candidate performance/storage-bound pass.
+
+The first clean XS envelope attempt, `logical-lifecycle-xs-12e04cf`, fails during
+small-companion setup, before any large-file cycle: this host creates a 4096-byte
+`._opencsv-work-*.csv` beside the 16-byte editable working file on ExFAT. The
+original one-file directory assertion correctly refuses the unexpected entry.
+Joined cleanup is empty and the image detaches/removes; the three recorded
+runner/worker/server PIDs exit. No complete browser-profile observation was
+captured for this early failure, so it is not promoted to full process-tree proof.
+
+A tiny Go file-creation probe reproduces the sidecar's AppleDouble v2 signature
+`0005160700020000` and `com.apple.provenance` on the working file. Its first
+diagnostic attempt to read attributes of the sidecar itself returns EPERM and
+retains the detached owned image. A targeted recovery remount reads the evidence,
+deletes only the known 16-byte probe file, observes automatic sidecar removal,
+then detaches/deletes that image. Evidence is `exfat-companion-probe.go` and
+`exfat-companion-recovery.json` under `.cache/alpha`; no unrelated files or
+extended attributes are removed.
+
+Test-only **`bb1ff4f`** records the exact optional companion sidecar, requires a
+regular file and the observed signature, and includes its logical/allocated
+bytes in the baseline and every sample. It does not ignore `._*` entries or
+permit any extra directory entry or open sidecar handle. Closing the companion
+still requires an entirely empty directory. All **24** targeted Node tests pass,
+including malformed/truncated/version-mismatched metadata, symlinks, missing
+companions, storage capabilities/selectors, descriptor parsing, native counters,
+scratch sampling and desktop isolation. Product sources/dependencies are unchanged.
+
+Both clean `bb1ff4f` chooser cases now pass without retries or skips:
+
+| Observation | XS SharedStrings | C10 CSV |
+| --- | ---: | ---: |
+| Same-process cycles + fresh-server cycle | 5 + 1 | 5 + 1 |
+| Cells verified across filter/sort/replacement | 1080000 | 144000000 |
+| Completed native engines | 12 | 24 |
+| Logical and allocated upper bound, bytes | 1659600896 | 34992160768 |
+| Frozen budget, bytes | 1661341420 | 34996974721 |
+| Volume used before / after, bytes | 262144 / 262144 | 1048576 / 1048576 |
+| Runner duration, seconds (not latency acceptance) | 91.439 | 826.594 |
+
+Every cycle verifies all values/source coordinates and exact EOF for the original
+1% filter, three-key sorted view and replacement filter. It checks tail search,
+clear-to-source, stale closed identity rejection, editable companion edit/undo,
+unchanged source hash/mtime, joined native counters and absence of owned source
+or obsolete scratch handles. The first five cycles share a service PID; the sixth
+uses a fresh PID with zeroed counters. Saved tail screenshots are inspected for
+XS cycle 6 and C10 cycles 5/6: final result counts, selected last row, cell content
+and rendered grid agree with their oracle checks.
+
+Each editable working-file-plus-metadata baseline contains two files / 4112 logical bytes;
+allocated baseline is 65536 bytes on XS and 262144 on C10. Sampled maxima are
+340645492 / 336723968 logical/allocated bytes for XS and
+11722125312 / 11720982528 for C10. The 328 / 2951 scratch samples have maximum
+gaps 344.075 / 1369.149 ms; these remain **lower bounds**, not exact peaks.
+No native spill is recorded in these filtered-result cases. The upper-bound proof
+comes from the verified finite non-sparse/non-compressing/non-sharing volume,
+including filesystem overhead and unlinked-open allocation, not those samples.
+It is a test-only envelope, not an arbitrary product file-size cap.
+
+Independent audits regenerate all three complete expected result digests and
+verify report/build/harness identities, source hashes, scratch containment,
+capacity/device/UUID stability, volume-use baseline restoration and empty final
+directories. Each rejects thirteen corrupted-evidence controls, including
+unaccounted metadata, wrong device, escaped SQLite scratch and an attached image.
+All **16** recorded successful-workload PIDs exit, both unique browser profiles
+are absent with no matching process, and both owned images/roots are gone.
+C10 has live start/restarted process-tree snapshots. XS's late end-tree attempt
+occurs after worker exit and fails; its successful start snapshot plus both
+reported service PIDs and unique profile supply the recorded closure evidence,
+not an invented live end snapshot.
+
+Commands (one fixture at a time, no competing benchmark):
+`OPENCSV_TEST_MODE=background OPENCSV_STORAGE_FILESYSTEM=exfat ALPHA_RUN=logical-lifecycle-xs-bb1ff4f GOGC=400 node tests/large-workflows/run-storage-envelope.mjs XS chooser lifecycle`
+and the corresponding `C10` / `logical-lifecycle-c10-bb1ff4f` command.
+Both use the original Go 1.24.5/default PGO/CGO/GOGC 400 build and headless browser,
+with no desktop input or system clipboard. Raw reports, screenshots, profile and
+process-tree observations, envelope records and `*-audit.json` are under
+`.cache/alpha/logical-lifecycle-{xs,c10}-bb1ff4f-*`; the reproduction auditor is
+`.cache/alpha/audit-storage-lifecycle.mjs PREFIX bb1ff4fa4ba5fd7779d2cf3ede0f8d5cc7e9ba4b`.
+
+This closes only the two enumerated lifecycle storage slices. It does not replace
+full-source sort spill evidence, ordinary-host timing/RSS groups, other relevant
+fixture/recovery storage coverage or complete LQP-08. Additional-filter coverage
+stays **144/162** and sort coverage **103/108**. Existing X250/X1 sampling/latency
+and C10 chooser-sort failures, frozen/legacy checks and freshly authorized
+desktop gates remain open. Phase 2 and the goal remain active; do not repeat these
+completed slices unchanged or mark the final report/experience guide delivered.

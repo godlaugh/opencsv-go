@@ -523,6 +523,17 @@ change or formal integration is approved.
 Continue other in-scope resource/sampling work while awaiting the decision. Do not
 rerun the now-complete C10 filter groups without a relevant change, or promote
 these diagnostic timings into the failed X250 browser gate.
+Clean `bb1ff4f` now passes XS and C10 chooser five-cycle-plus-restart workflows
+inside the verified ExFAT logical/allocated envelope, checking 1.08 / 144 million
+cells and reclaiming all owned workload storage. Bounds remain 1659600896 /
+34992160768 bytes, below the unchanged fixture budgets. The test-only companion
+metadata correction counts observed AppleDouble sidecars explicitly, retaining
+the initial setup failure and strict final empty-directory/handle checks.
+Both independent audits and thirteen negative controls per case pass. See the
+[lifecycle storage slices](large-file-workflows-verification.md#lifecycle-storage-envelopes).
+This is not ordinary-host timing/RSS, full-source sorting or complete LQP-08;
+remaining relevant fixture/recovery storage work and failed natural timing groups
+stay open. Do not repeat these completed storage slices without a relevant change.
 Do not repeat the now-passing ordinary importer repair
 or completed filtered-view lifecycle groups as performance work; their storage
 samples are lower bounds and do not certify standalone full-source sort peaks.
