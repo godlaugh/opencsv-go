@@ -302,8 +302,16 @@ confirms a 23-pixel last-row clipping defect after the long-match preview opens;
 query coordinates are correct, but complete UI acceptance is not established.
 See the [end-to-end diagnostic checkpoint](large-file-workflows-verification.md#native-storage-end-to-end-diagnostics).
 
-Next: repair and revalidate the demonstrated long-match tail-reveal clipping,
-then cover remaining owned-storage/lifecycle paths. Choose a different bounded,
+The long-match tail-reveal clipping is now repaired: final scrolling uses the
+post-fragment canvas dimensions and preserves a manual selection made while the
+fragment response is pending. All 23 related headless cases pass, with two further
+CSV/XLSX checks confirming actual 1440x900 and 390x844 geometry, plus 30 Node tests.
+A newly added test's missing tab cleanup is fixed without changing the product
+session limit. This closes that demonstrated reveal regression, not full UI or
+performance acceptance. See the [tail-reveal repair](large-file-workflows-verification.md#long-match-tail-reveal-repair).
+
+Next: cover remaining non-native/allocated owned-storage and lifecycle paths.
+Choose a different bounded,
 measured approach to the failed X250 50% margin; the two rejected batching trials
 are not a demonstrated repair. Do not
 repeat that unchanged group just to select a passing run. Complete the remaining

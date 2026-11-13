@@ -29,6 +29,16 @@ const digest = async path => {
   for await (const chunk of createReadStream(path)) hash.update(chunk);
   return hash.digest('hex');
 };
+const selectionGeometry = async page => page.evaluate(state => {
+  const grid = document.querySelector('#grid');
+  const frame = document.querySelector('.grid-frame').getBoundingClientRect();
+  const top = state.headerHeight + state.selected.row * state.rowHeight - state.scrollY;
+  const bottom = top + state.rowHeight;
+  const layoutCurrent = grid.clientWidth === Math.round(frame.width) && grid.clientHeight === Math.round(frame.height);
+  return { top, bottom, canvasWidth: grid.clientWidth, canvasHeight: grid.clientHeight,
+    frameWidth: frame.width, frameHeight: frame.height, viewportWidth: innerWidth, viewportHeight: innerHeight, layoutCurrent,
+    fullyVisible: layoutCurrent && top >= state.headerHeight && bottom <= Math.min(grid.clientHeight, frame.height) };
+}, await snapshot(page));
 
 for (const format of ['csv', 'xlsx']) {
   test(`${format} production native diagnostics survive recovery, mapped search, close and restart`, async ({ page, request, server, serverLaunch }, info) => {
@@ -108,14 +118,25 @@ for (const format of ['csv', 'xlsx']) {
       const searched = await metric('searched');
       expect(searched.enginesClosed).toBe(3);
       report.nativeComponent = nativeStorageDelta(baseline, searched);
-      report.tailSelectionGeometry = await page.evaluate(state => {
-        const grid = document.querySelector('#grid');
-        const top = state.headerHeight + state.selected.row * state.rowHeight - state.scrollY;
-        const bottom = top + state.rowHeight;
-        return { top, bottom, canvasHeight: grid.clientHeight, fullyVisible: top >= state.headerHeight && bottom <= grid.clientHeight };
-      }, await snapshot(page));
+      await expect(page.locator('#findSourceValue mark')).toHaveText('key-020000');
+      await expect.poll(async () => {
+        report.tailSelectionGeometry = await selectionGeometry(page);
+        return report.tailSelectionGeometry.fullyVisible;
+      }, { message: 'tail selection after long-cell preview' }).toBe(true);
       expect(await populatedPixels(page)).toBeGreaterThan(10);
       await page.screenshot({ path: info.outputPath('tail-result.png') });
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.emulateMedia({ colorScheme: 'dark' });
+      await expect(page.locator('body')).toHaveAttribute('data-theme', 'dark');
+      await page.locator('#commandInput').press('Enter');
+      await expect(page.locator('#findSourceValue mark')).toHaveText('key-020000');
+      await expect.poll(async () => {
+        report.narrowTailSelectionGeometry = await selectionGeometry(page);
+        return report.narrowTailSelectionGeometry.fullyVisible;
+      }, { message: 'narrow tail selection after long-cell preview' }).toBe(true);
+      expect((await snapshot(page)).selected).toEqual({ row: total - 1, col: 2 });
+      expect(await populatedPixels(page)).toBeGreaterThan(10);
+      await page.screenshot({ path: info.outputPath('tail-result-narrow.png') });
       await command(page, 'view.clear');
       await expect.poll(async () => (await snapshot(page)).largeView.active).toBe(false);
       await page.locator(`.file-tab-row[data-document-id="${opened.documentId}"] .file-tab-close`).click();

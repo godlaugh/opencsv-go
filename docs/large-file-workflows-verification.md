@@ -7720,3 +7720,46 @@ tests prove result/metric correctness, not fully visible selection. Geometry is
 retained in both reports. Repair/revalidate that existing search behavior next;
 it prevents claiming complete UI acceptance. Phase 2 remains active, with the
 earlier X250 timing and C10 sampling failures and remaining resource gates open.
+
+### Long-Match Tail Reveal Repair
+
+The search-reveal geometry defect is reproduced as a failing assertion, then
+again after waiting for the full match fragment and polling visibility for ten
+seconds. It is not a screenshot race. `selectFindMatch` previously applied its
+final scroll clamp before the fragment reduced the grid height. It now synchronizes
+the canvas size and clamps after that layout change, before drawing.
+
+An intermediate candidate reveals a further ownership issue: if the user manually
+selects another row while the fragment response is held, the old reveal moves the
+viewport by 24 pixels. The final candidate checks that the original selection
+still owns the reveal after the awaited fragment. Its held-response regression
+preserves both the manually selected cell and scroll offset; existing query/tab/
+source-invalidation checks remain intact.
+
+The first expanded batch stops at 12 passed / 1 failed / 10 unrun because the new
+test leaves its own large-file tab open in a shared server, reaching the existing
+session limit. Only that test's finally-cleanup is repaired; no product admission
+limit or timeout is relaxed. The next complete batch passes **23/23** background
+cases: 13 search-scope, eight long-display and two native diagnostic workflows.
+Thirty Node transport/view/desktop-policy tests and JS syntax checks pass.
+
+A follow-up tightens geometry sampling to require canvas dimensions to match the
+current frame and viewport; the earlier narrow sample could still reflect the
+desktop canvas. Both CSV and XLSX repeat successfully with no product change.
+At 1440x900 the selected last row spans y=598..622 in a 623-pixel canvas; at
+390x844/dark it spans y=382..406 in a 431-pixel canvas. Four inspected screenshots
+show the complete selected row. These are headless viewport checks, not actual
+60 Hz/display acceptance. Complete values, source coordinates, native metrics,
+recovery/reuse, cleanup and restart still pass in both supplemental cases.
+
+Evidence: `.cache/alpha/tail-selection-{visibility-baseline-case,settled-baseline,manual-baseline,final,quiesced-final,viewport-final}-ui-results*`,
+`tail-selection-node.tap`, `tail-selection-audit.json` and the correcting
+`tail-selection-viewport-audit.json`. The initial unmatched test selector runs no
+tests and is not counted as evidence. Recorded native-test servers exit and owned
+roots are absent in both final batches. Current app SHA-256 is
+`b90fff3c868829ca83bec26343e64f85d1282317a22633875f3ad35e2b0d1a50`;
+the base is `be0fa36` plus this UI/test checkpoint. Backend/engine/runtime sources
+are unchanged from the previous 326-test/29-race checkpoint. No source values,
+query semantics, performance thresholds or default profiling settings change.
+This repairs the demonstrated reveal regression only; phase 2 and the remaining
+latency, total-storage, full lifecycle and authorized desktop gates stay open.

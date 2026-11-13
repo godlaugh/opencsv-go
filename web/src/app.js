@@ -19886,11 +19886,12 @@ async function selectFindMatch(match, query) {
   await maybeLoadWindow(displayRow, true);
   if (activation !== documentActivationVersion || targetId !== documentId || selected !== matchSelection || state !== findState || state.matches[state.index] !== match ||
     viewVersion !== searchViewVersion || (view && !sameQueryIdentity(view, largeView))) return;
-  // The bounded window may have advanced the known row count beyond the old clamp.
-  scrollRangeIntoView({ startRow: displayRow, startCol: visibleCol });
   if (largeRead && rawServerMatchRanges(match).some(range => range.end > String(rows.get(displayRow)?.[match.col] ?? "").length)) {
-    if (!await showFindSourcePreview(match)) return;
+    if (!await showFindSourcePreview(match) || selected !== matchSelection) return;
   }
+  // Loading may grow the row count; a match fragment may shrink the viewport.
+  syncCanvasSize();
+  scrollRangeIntoView({ startRow: displayRow, startCol: visibleCol });
   draw();
   updateFindMatchCount();
   updateFindHighlightDataset();

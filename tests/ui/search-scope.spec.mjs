@@ -217,6 +217,42 @@ test('late source previews cannot overwrite a new query or tab', async ({ page }
   await expect(page.locator('#findSourcePreview')).toBeHidden();
 });
 
+test('late long-match previews preserve a manually selected row and viewport', async ({ page }, info) => {
+  const count = 30000;
+  const path = await fixture(info, 'late-long.csv', 'id,note\n' + Array.from({ length: count }, (_, index) =>
+    `${index + 1},${'x'.repeat(index === count - 1 ? 12000 : 400)}${index === count - 1 ? 'needle' : ''}\n`).join(''));
+  await page.goto('/');
+  const opened = await openFile(page, path);
+  const held = deferred(), release = deferred(), delivered = deferred();
+  await page.route('**/api/cell/page', async route => {
+    const response = await route.fetch();
+    held.resolve();
+    await release.promise;
+    await route.fulfill({ response });
+    delivered.resolve();
+  });
+  try {
+    await find(page, 'needle');
+    await held.promise;
+    const before = await snapshot(page);
+    await page.locator('#grid').click({ position: { x: before.rowNumberWidth + 20, y: before.headerHeight + before.rowHeight / 2 } });
+    const chosen = await snapshot(page);
+    expect(chosen.selected.row).toBeLessThan(count - 1);
+    release.resolve();
+    await delivered.promise;
+    await expect(page.locator('#findSourceValue mark')).toHaveText('needle');
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const after = await snapshot(page);
+    expect(after.selected).toEqual(chosen.selected);
+    expect(after.scrollY).toBe(chosen.scrollY);
+  } finally {
+    release.resolve();
+    const tab = page.locator(`.file-tab-row[data-document-id="${opened.documentId}"]`);
+    await tab.locator('.file-tab-close').click();
+    await expect(tab).toHaveCount(0);
+  }
+});
+
 test('small current-view replace stays mapped and leaves hidden matches unchanged', async ({ page, request }, info) => {
   const path = await fixture(info, 'replace-scope.csv', 'id,label,group\n1,needle,hide\n2,needle,keep\n3,needle,keep\n');
   await page.goto('/');
