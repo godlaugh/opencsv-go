@@ -85,6 +85,15 @@ its two successful observations do not complete that group. A 256 KiB row-write
 buffer trial improves a separate profiled diagnostic by only 0.7% and is reverted.
 No new product change or complete acceptance gate results from this checkpoint.
 
+The [workbook selectivity checkpoint](#million-row-and-multi-sheet-filter-selectivities)
+adds 69 observations in 23 complete groups on clean `75132d0`: X1 direct-path
+0%/50%/100%, chooser 50%/100%, and every XM sheet/route/selectivity. Additional
+filter coverage is now **126/162**. X1 chooser-empty retains a 136.116 ms native
+RSS gap and is not rerun or counted; C10's 18, X250's 15 and this X1 group's three
+observations remain. All 720 million result cells, 88,107 valid RSS samples,
+27 selected-sheet ZIP-payload maps and recorded process cleanup are reconciled.
+This does not close total resource, selection-reveal or final acceptance gates.
+
 The user-approved three-phase sequence governs execution. Later dated sections
 record completed functional slices and measured performance; earlier pending
 statements describe their historical checkpoints. No new features are added in
@@ -97,9 +106,9 @@ real system clipboard and resource acceptance remain distinct requirements.
 | --- | --- | --- |
 | 1. Contracts, fixtures, feasibility | Functional closure | Carry frozen source/result oracles and runtime identities into formal acceptance |
 | 2. Unified fast opening | Functional closure | Complete remaining workflow/resource measurements and applicable legacy gates |
-| 3. Search/filter | Performance stabilization | Original-view search/1%-filter repetition complete; C100/C1/XS additional selectivities and X250 path empty group bring complete-group coverage to 57/162; X250 50% latency/RSS failure, remaining selectivities and broader page/window/reuse coverage remain |
+| 3. Search/filter | Performance stabilization | Original-view search/1%-filter repetition complete; additional selectivities now have 126/162 complete-group observations, including all XM and five X1 groups; C10/X250/X1 chooser-empty and broader resource gates remain |
 | 4. Global sort/composition | Performance stabilization | Functional composition closed; C100/C1/all XLSX matrices, both C10 path groups and one chooser three-key observation cover 103/108 cases with windows/reuse; five observations and both complete C10 chooser groups remain, with a new sampler-gap failure retained |
-| 5. Reliability/regression | Performance stabilization | Chooser close-order repair passes 67 UI regressions and all 72 natural cancellation repetitions; precise storage high-water, five cycles/restart, broader query resources and applicable legacy acceptance remain |
+| 5. Reliability/regression | Performance stabilization | Chooser close-order repair passes 67 UI regressions and all 72 natural cancellation repetitions; 14 enumerated lifecycle groups have scoped evidence and two workflows have allocated-volume bounds; total/logical storage high-water, broader query resources, a selection-visibility follow-up and applicable legacy acceptance remain |
 | 6. Formal acceptance/handoff | Not started | Every LQ/LQP gate, approved desktop interval, final trial guide and cleanup |
 
 The [contract](large-file-workflows-contract.md) freezes source/view ownership,
@@ -8188,3 +8197,118 @@ No visible browser, desktop input or system clipboard is used. These are two
 scoped allocated-storage proofs, not exact logical high-water, the entire
 workload/resource matrix, ordinary-host timing groups or whole LQP-08 acceptance.
 Phase 2 and the goal remain active.
+
+### Million-Row and Multi-Sheet Filter Selectivities
+
+Clean `75132d0564b812e25216b38e6af134b64c54b892` adds 23 complete natural
+three-run groups without product, benchmark, threshold, sampler, priority or
+power-setting changes. The ordinary-host scratch path is used, not the previous
+bounded APFS test volume. Go 1.24.5/default PGO/CGO/GOGC=400 and the frozen
+fixtures/predicates/oracles remain unchanged. Binary SHA-256 is
+`47f7cfc346607ddb0a31bff20a17222931831d79d7a04636b208023de50736fd`.
+
+The initial 72-case `workbook-filter-selectivities-full` attempt fails before
+the first test body (`0 ms`) with sandbox `listen EPERM ... 127.0.0.1`; 71 cases
+are unrun and no workflow report exists. This is retained as an environment
+setup failure, not a latency result. Explicit local-loopback execution permission
+allows `workbook-filter-selectivities-local` to run the same selection. It stops
+after **9 passed / 1 failed / 62 unrun**, 593.449 s, with no retries.
+
+The failed case is X1 chooser 0% run 1. Complete scan/empty EOF, first screen
+1188.700 ms, first use 51734.500 ms, identical reuse 47.800 ms, source hash and
+cleanup all verify, but one of its 1803 native RSS samples has a **136.116 ms**
+gap. Of that, 136.086 ms is in native waiting, 0.018 ms in prior output and
+0.011 ms in process reads. This occurs during first use, unlike the prior C10
+post-query gap; no underlying OS cause is established. The sampling gate stays
+<=100 ms and the entire X1 chooser-empty group remains incomplete. No repeat
+of that group, scheduler change or passing-run selection is used as a repair.
+
+`workbook-filter-unrun-groups` selects only 60 previously unexecuted cases:
+X1 chooser 50%/100% and all three XM sheets, routes and additional selectivities.
+It passes **60/60**, no skips/flakes/retries, in 2235.798 s. The earlier failed
+runner remains failed. Commands for these two actual workload batches:
+
+```sh
+OPENCSV_TEST_MODE=background ALPHA_RUN=workbook-filter-selectivities-local GOGC=400 node node_modules/@playwright/test/cli.js test --project=large-workflows-perf --grep '(X1|XM-(North|Central|South)) (path|chooser) filter-(zero-percent|fifty-percent|all) first use run [123]$' --max-failures=1
+OPENCSV_TEST_MODE=background ALPHA_RUN=workbook-filter-unrun-groups GOGC=400 node node_modules/@playwright/test/cli.js test --project=large-workflows-perf --grep '(X1 chooser filter-(fifty-percent|all)|XM-(North|Central|South) (path|chooser) filter-(zero-percent|fifty-percent|all)) first use run [123]$' --max-failures=1
+```
+
+First-use timings include UI entry, pending source preparation and publication:
+
+| Fixture / Entry | Filter | Run 1 ms | Run 2 ms | Run 3 ms |
+| --- | --- | ---: | ---: | ---: |
+| X1 / path | 0% | 49188.9 | 48783.0 | 49001.5 |
+| X1 / path | 50% | 48967.5 | 48953.5 | 48735.4 |
+| X1 / path | 100% | 48752.8 | 48768.4 | 48751.8 |
+| X1 / chooser | 50% | 50734.2 | 51082.4 | 51104.7 |
+| X1 / chooser | 100% | 50883.5 | 50816.4 | 50665.6 |
+| XM-North / path | 0% | 25201.4 | 25199.8 | 25434.8 |
+| XM-North / path | 50% | 25273.6 | 25302.6 | 25302.1 |
+| XM-North / path | 100% | 25254.4 | 25284.9 | 25300.4 |
+| XM-North / chooser | 0% | 25401.0 | 25419.3 | 25633.5 |
+| XM-North / chooser | 50% | 25486.2 | 25518.7 | 25488.7 |
+| XM-North / chooser | 100% | 25502.6 | 25517.7 | 25501.9 |
+| XM-Central / path | 0% | 25166.7 | 25402.5 | 25200.9 |
+| XM-Central / path | 50% | 25503.0 | 25518.7 | 25501.4 |
+| XM-Central / path | 100% | 25518.8 | 25505.4 | 25283.5 |
+| XM-Central / chooser | 0% | 25605.1 | 25617.4 | 25819.8 |
+| XM-Central / chooser | 50% | 25702.9 | 25465.1 | 25502.1 |
+| XM-Central / chooser | 100% | 25517.6 | 25483.5 | 25686.3 |
+| XM-South / path | 0% | 25385.8 | 24935.2 | 24919.7 |
+| XM-South / path | 50% | 25003.4 | 25003.2 | 25002.6 |
+| XM-South / path | 100% | 24986.3 | 24990.9 | 24786.5 |
+| XM-South / chooser | 0% | 24903.4 | 25120.7 | 25169.8 |
+| XM-South / chooser | 50% | 25039.0 | 25219.5 | 24986.8 |
+| XM-South / chooser | 100% | 25204.1 | 25204.3 | 25420.9 |
+
+These 69 passing observations verify **22,500,000 rows / 720,000,000 cells**,
+all source ordinals and exact EOF. Repeated and cross-route full-value digests
+agree; independent arithmetic digests validate source order. Nonempty cases add
+9600 prepared 160-row windows. Maximum first screen is 1296.100 ms for X1 and
+3493.200 ms across XM; first matching page <=153.100 ms, prepared-window P95
+<=4.479 ms and identical-query reuse <=66.900 ms. The 88,107 retained native RSS
+samples have maximum gap 72.375 ms and read duration 17.291 ms. Sampled server/
+renderer increases are at most 85.297/86.922 MiB. The separate heap-loop gap
+reaches 135.845 ms; directory/cache samples remain observations, not continuous
+cache or exact temporary high-water proofs. No forced GC occurs.
+
+All 27 XM chooser payload maps are separately checked using `archive/zip`
+compressed-payload offsets and actual uploaded blocks after timing. Every map
+covers the selected worksheet and required shared strings completely, but not
+any complete unselected worksheet. North/South transfer 165,602,887 bytes and
+Central 169,797,191, versus the 446,621,255-byte source. Initial preview/boundary
+blocks may include unselected bytes; this is not zero unrelated I/O or a full
+read-syscall accounting claim. Both frozen source hashes are freshly rechecked.
+
+All 220 recorded test PIDs plus the denied-at-start worker are absent, as are
+both measured scratch roots. The 60-case run's start descendant tree is retained;
+no live end-tree snapshot was taken. A separately timestamped post-exit process
+inventory finds neither its worker nor any matching headless-shell/sampler
+process. This is not relabelled as a live end-tree observation. All case-recorded
+server/renderer/sampler PIDs are independently checked. Final owned storage is
+empty; the source files and existing preview servers remain untouched.
+
+Inspected screenshots cover X1 empty/half/full results and all XM full results
+through both routes, with correct counts and worksheet-specific values. One
+North chooser full-result third-run image retains a horizontal offset that hides
+the selected first column. Value/source checks still pass, but this image is not
+proof of selection visibility; a focused reveal-state check remains before full
+UI acceptance. No behavior change is inferred or introduced from that image alone.
+
+Evidence under `.cache/alpha/`: the three named `*-ui-results*` runners, all
+complete workflow reports, `workbook-filter-selectivities-local-selected-audit.json`,
+`workbook-filter-selectivities-local-sampling-failure.json`,
+`workbook-filter-unrun-groups-audit.json`, `*-xm-transfer-coverage.json`,
+`*-post-exit-inventory.json`, `workbook-filter-selectivities-reconciled.json`
+and `workbook-filter-oracle-checks.tap`. The two audits reject 10 and 12 injected
+defects respectively. All 16 focused oracle/transport/desktop-policy Node checks
+and `git diff --check` pass. No new Go/race run or product modification is claimed.
+Power snapshots remain AC/100% with unchanged settings; immediately free host
+space is about 98 GiB. No visible browser, desktop input or OS clipboard is used.
+
+Additional filter coverage advances from **57/162 to 126/162** complete-group
+observations. The remaining 36 are C10 both routes/all three selectivities (18),
+X250's five incomplete groups (15), and X1 chooser-empty (3). Sort groups,
+total/logical resource bounds, selection-reveal follow-up, applicable legacy
+gates and authorized real-display/clipboard checks also remain. This is not
+overall-goal completion or whole LQ/LQP acceptance; phase 2 continues.

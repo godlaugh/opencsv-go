@@ -358,7 +358,19 @@ neither run adds a complete ordinary-host three-run group. Sparse logical length
 other workloads and whole LQP-08 remain unproven. Product sources are unchanged.
 See the [allocated-storage checkpoint](large-file-workflows-verification.md#allocated-storage-envelope-checkpoint).
 
-Next: prove remaining total/logical temporary high-water and the remaining
+The subsequent ordinary-host workbook filter matrix adds 69 valid observations
+in 23 complete groups: X1 path 0%/50%/100%, chooser 50%/100%, and every XM
+sheet/route/additional-selectivity combination. Full result checks cover 720
+million cells; 88,107 native RSS samples, 27 selected-sheet transfer maps and
+recorded process/storage cleanup verify. Additional-selectivity coverage is now
+**126/162**. X1 chooser-empty retains a 136.116 ms native sampling gap; its group
+is not rerun or credited. C10 (18), X250 (15) and X1 chooser-empty (3) account
+for the remaining 36 observations. A North chooser screenshot's horizontal
+selection visibility also needs focused verification before UI acceptance.
+See the [workbook selectivity checkpoint](large-file-workflows-verification.md#million-row-and-multi-sheet-filter-selectivities).
+
+Next: check the observed North chooser horizontal offset with focused reveal-state
+evidence, then continue remaining total/logical temporary high-water and
 RSS/cache/transport gates, extending allocated-volume coverage only where needed.
 Do not repeat the now-passing ordinary importer repair
 or completed filtered-view lifecycle groups as performance work; their storage
