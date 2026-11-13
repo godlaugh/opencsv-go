@@ -9595,3 +9595,104 @@ ordinary-host latency/sampling failures, additional-filter **144/162**, sort
 **103/108**, applicable legacy/frozen checks, fresh desktop authorization and final
 experience-guide delivery remain open. No new parser/engine is adopted. Phase 2
 and the goal remain active; complete LQP-08 or final handoff is not claimed.
+
+## Natural Cancellation Storage Matrix
+
+Harness-only **`7e19428`** adds optional storage-envelope routing to the existing
+natural cancellation tests. The original twelve fixture/phase pairs, two opening
+routes and three repetitions remain exactly **72 enumerated tests**. The selector
+shares that list, rejects unsupported phase/fixture combinations, and retains
+the original subsecond cancel-to-joined-release assertion. Eleven focused selector,
+volume and descriptor tests pass, as do syntax checks and the 72-case listing.
+No production code, dependency, source fixture, query, timeout or performance
+gate changes. `TMPDIR` and `SQLITE_TMPDIR` both point inside the owned volume only
+when envelope routing is selected; default routing remains unchanged.
+
+A clean default-directory X1/path preparation-cancellation regression passes in
+8.806 s runner time: cancel-to-release 107.968 ms, independently checked uncached
+rows and small-tab editing remain usable, and all eight recorded PIDs exit.
+Its independent audit rejects eight corrupted-record controls. This is one
+regression observation, not replacement three-run timing acceptance.
+
+The same clean candidate then passes **all 24 distinct natural cancellation
+storage routes**, one envelope run per route. X1/path preparation and XS/chooser
+search are verified first; the remaining 22 run serially, with each workload and
+independent audit joined before the next image is created. No retries, skips,
+flaky cases, console errors or non-abort transport errors occur. All runs use
+Go 1.24.5/default PGO/CGO/GOGC 400 and headless browsers; no desktop input, visible
+browser or system clipboard is used.
+
+| Fixture / cancelled phase | Path cancel-to-release ms | Chooser cancel-to-release ms |
+| --- | ---: | ---: |
+| C10 sort scanning | 663.729 | 175.911 |
+| C10 sort ordering | 881.275 | 862.738 |
+| X1 preparation | 139.457 | 121.935 |
+| XS preparation | 160.999 | 158.217 |
+| X1 sort scanning | 107.124 | 103.146 |
+| X1 sort ordering | 664.286 | 697.476 |
+| C10 search | 108.446 | 115.063 |
+| C10 filter | 106.492 | 114.498 |
+| X1 search | 112.756 | 114.296 |
+| X1 filter | 103.240 | 105.107 |
+| XS search | 128.702 | 99.927 |
+| XS filter | 100.267 | 112.242 |
+
+These are observations on the envelope filesystem, not ordinary-host performance
+acceptance or completed first-use sort timings. Cancellation occurs only after a
+running production phase is observed, with real native spill handles required for
+C10 sorts. Search/filter producer handles close while their partial-result readers
+remain valid. Counts are independently derived from the frozen source arithmetic;
+partial results remain explicitly nonfinal. The harness checks 20800 retained
+cells in total. The independent audit rechecks all **11840 uncached window cells**
+from their recorded values/source coordinates and **120 search locators/ranges**;
+it does not promote recorded prefix-verification flags to independent value proof.
+Small-tab editing, tab close, closed document/source lookup rejection and original
+file hashes/mtime all pass. Maximum separate tab-close-to-release is 920.527 ms, not folded
+into the cancellation clock or used to rewrite historical close observations.
+
+| Fixture | Routes | Logical/allocated upper bound, bytes | Frozen budget, bytes | Used bytes before / after |
+| --- | ---: | ---: | ---: | ---: |
+| C10 | 8 | 34992160768 | 34996974721 | 1048576 / 1048576 |
+| X1 | 10 | 2607448064 | 2609594641 | 262144 / 262144 |
+| XS | 6 | 1659600896 | 1661341420 | 262144 / 262144 |
+
+Each case completes inside its own verified finite ExFAT volume, with known absent
+sparse/compression/sharing capabilities, correct mount ownership, matching device
+identity and actual scratch containment. These bounds include engine sidecars and
+chooser staging; they are not sampled exact peaks or product file-size limits.
+Original source files remain outside the scratch volume. All 24 volumes reclaim
+their original used-byte baseline, detach and are removed; owned roots/profiles
+and source/scratch descriptors are gone. The matrix verifies **239 recorded PIDs**
+exited; together with the separate default regression, **247 distinct recorded
+PIDs** are rechecked as exited. No user previews or unrelated files are touched.
+
+Each envelope passes the independent cancellation-record validator plus fourteen
+negative controls, including remaining handles, wrong retained values, one-second
+equality, transport failure, external SQLite scratch, invalid volume capabilities
+and unreclaimed storage. The cross-case audit binds raw report/observer/envelope
+hashes, all 24 distinct phases/routes/volume UUIDs, exact budgets and cleanup.
+Five further controls reject missing routes, wrong phases, duplicate volumes,
+over-budget bounds and unreclaimed storage. The validator is mechanically derived
+from the previous natural-cancellation audit; only its explicit commit argument
+and expected scratch parent differ. The original audit remains unchanged.
+
+Commands/artifacts:
+`OPENCSV_TEST_MODE=background OPENCSV_STORAGE_FILESYSTEM=exfat GOGC=400 node .cache/alpha/run-observed-storage-cancellation.mjs LABEL METHOD PHASE PREFIX`;
+the recorder selects unchanged test semantics via
+`node tests/large-workflows/run-storage-envelope.mjs LABEL METHOD cancel-PHASE`.
+Prefixes are `logical-cancel-{c10,x1,xs}-{path,chooser}-PHASE-7e19428` for the table's
+valid pairs. Per-case results, records, process trees, profiles and envelope/audit
+reports remain in `.cache/alpha/`. The default regression prefix is
+`cancel-default-x1-path-prepare-20261114`. Independent audit command:
+`node .cache/alpha/audit-cancel-storage.mjs PREFIX`.
+The joined batch journal is `cancellation-storage-matrix-7e19428-runner.json`;
+`node .cache/alpha/audit-cancellation-storage-matrix.mjs` writes
+`cancellation-storage-matrix-7e19428.json`, also under `.cache/alpha/`.
+
+This closes the enumerated natural-cancellation storage matrix, not all LQP-08.
+Next storage work is applicable failure/recovery and uncovered full-source paths;
+do not rerun these 24 passing routes or the fourteen completed lifecycle envelopes
+without a relevant change. Existing ordinary-host timing/sampling failures,
+additional-filter **144/162**, sort **103/108**, applicable legacy/frozen checks,
+fresh authorized desktop gates and final report/experience-guide handoff remain.
+Phase 2 and the full goal are active; no formal LQ/LQP gate closes here.

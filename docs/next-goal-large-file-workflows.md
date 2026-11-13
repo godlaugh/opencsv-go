@@ -550,10 +550,21 @@ matches every complete filter/sort/replacement digest with its chooser counterpa
 and rejects five corrupted-matrix controls. See the
 [complete lifecycle storage matrix](large-file-workflows-verification.md#path-and-chooser-lifecycle-storage).
 The fourteen enumerated routes now have scoped bounded/reclaimed storage evidence
-across 84 cycles and 347.76 million cells. Remaining storage work is the applicable
-cancellation/recovery/full-source coverage. Ordinary-host timing failures and
-phase exits are unchanged; do not repeat the completed lifecycle matrix or promote
-it to full LQP-08 acceptance.
+across 84 cycles and 347.76 million cells.
+Harness-only `7e19428` then adds opt-in envelope routing while preserving all 72
+natural cancellation tests. Eleven focused helper tests and a default-directory
+X1 preparation-cancellation regression pass. The clean candidate passes all 24
+distinct cancellation storage routes, one run each: C10/X1 sort scanning/ordering,
+X1/XS preparation, and C10/X1/XS search/filter, each via path and chooser. Maximum
+cancel-to-release is 881.275 ms within these envelope runs; all frozen storage
+bounds and used-byte reclamation checks pass. Independent auditing rechecks 11840
+uncached cells and 120 search locators, fourteen controls per case and five matrix
+controls. All 247 recorded matrix/default-regression PIDs exit. See the
+[cancellation storage matrix](large-file-workflows-verification.md#natural-cancellation-storage-matrix).
+Remaining storage work is applicable failure/recovery and uncovered full-source
+coverage. Ordinary-host timing failures and phase exits are unchanged; do not
+repeat the completed lifecycle/cancellation matrices or promote their scoped
+storage evidence to complete LQP-08 or repeated ordinary-host performance acceptance.
 Do not repeat the now-passing ordinary importer repair
 or completed filtered-view lifecycle groups as performance work; their storage
 samples are lower bounds and do not certify standalone full-source sort peaks.
