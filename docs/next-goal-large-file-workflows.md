@@ -114,11 +114,27 @@ valid RSS sampling remains within the original interval/budgets. A separate
 and repeated unchanged; it is not accepted as peak-memory evidence. No production
 or measurement configuration changes. See the [CSV/X250 sort checkpoint](large-file-workflows-verification.md#csv-and-x250-complete-sort-matrices).
 
-Next: other filter selectivities, remaining first matching pages, global sorts,
-all-fixture windows/reuse and resource/lifecycle proof.
+Initial C10 path one-key and chooser three-key probes now verify all 50,000,000
+rows / 800,000,000 cells and exact EOF, with first-use observations of 85.017 s
+and 172.561 s. Neither is an accepted performance trial: native RSS gaps reach
+108.185 / 190.033 ms. A separate three-key attempt hits the test's 15-minute
+overall timeout after returning its sorted first page in 176.194 s. Harness-only
+repair `d15311c` preserves pre-oracle evidence and million-row progress, and gives
+C10 sorting 30 minutes for the whole test; the query gate remains 180 seconds.
+Two smaller regression cases preserve their full-result digests. All failures
+remain recorded, and valid sort coverage stays **36/108**. See the
+[C10 probe evidence](large-file-workflows-verification.md#c10-sort-probes-and-oracle-progress).
+
+Next: diagnose long-run native sampling gaps before another expensive sort
+matrix, then continue other filter selectivities, remaining first matching
+pages/global sorts, all-fixture windows/reuse and resource/lifecycle proof.
 The power hold is resolved by measured sustained AC charging through all 18
 search trials (13% to 16%) and a later 27% charging observation; no settings were
-changed. Long background matrices can resume. The C1 chooser cleanup audit also shows why session
+changed. That resolved the earlier low-battery hold. The latest C10 replay records
+Battery Power from 98% to 91%, followed by a separate AC Power/90% discharging
+observation. Do not treat those as unchanged AC conditions; recheck sustained
+supply before another long matrix. Low-load sampling/evidence work can continue.
+The C1 chooser cleanup audit also shows why session
 removal is not proof of worker/descriptor termination: 18 earliest snapshots
 retain an index file before later checks find empty storage. Dedicated close/
 cancellation timing remains required; this is not an established timeout failure

@@ -14,6 +14,11 @@ requirements. The original-view five-search/1%-filter matrix now has 324/324
 three-run checkpoint coverage, including all three XM sheets. Other filter
 selectivities, remaining sorts, broader first-page/window/reuse coverage,
 resource/lifecycle proof and authorized desktop acceptance remain open.
+Initial C10 one/three-key sorts have complete-order/value evidence, but native
+RSS gaps invalidate both performance observations; an earlier three-key oracle
+also reaches the overall test timeout. Valid sort coverage remains 36/108.
+The [C10 probe record](#c10-sort-probes-and-oracle-progress) retains all failures
+and the bounded harness repair; it closes no acceptance gate.
 
 The user-approved three-phase sequence governs execution. Later dated sections
 record completed functional slices and measured performance; earlier pending
@@ -6200,4 +6205,125 @@ OPENCSV_TEST_MODE=background ALPHA_RUN=c1-sort-probe npx playwright test --proje
 OPENCSV_TEST_MODE=background ALPHA_RUN=csv-x250-sort-repeats npx playwright test --project=large-workflows-perf --grep '(C100|C1|X250) (path|chooser) sort-(one-key|three-key) first use run [123]$' --grep-invert 'C1 (path sort-one-key|chooser sort-three-key) first use run 1$' --max-failures=1
 OPENCSV_TEST_MODE=background ALPHA_RUN=csv-x250-sort-resume npx playwright test --project=large-workflows-perf --grep 'C1 chooser sort-(one-key|three-key) first use run [23]$|X250 (path|chooser) sort-(one-key|three-key) first use run [123]$' --max-failures=1
 node .cache/alpha/audit-csv-x250-sorts.mjs
+```
+
+### C10 Sort Probes and Oracle Progress
+
+The first C10 sort probes use the unchanged 11,307,744,299-byte CSV with
+50,000,000 data rows and 16 columns. Both completed oracles check every source
+coordinate, all **800,000,000 cells** and exact EOF. They provide complete-result
+correctness evidence, but **zero new valid performance trials**: both have native
+RSS sampling gaps above the unchanged 100 ms requirement. Sort coverage remains
+36/108 and phase 2 remains active.
+
+The initial clean candidate is `28a5b61d83ffb01db9b62a6c9014f6e4ef5ea795`, with
+production PGO binary SHA-256
+`c864388c538ca44aa787e8cad73ce0efb1b53bdafe15522025c52c53cff43c19`.
+
+- `c10-sort-probe`: path one-key run 1 finishes its complete oracle, reuse and
+  cleanup, but fails RSS sampling; the chooser three-key case is unrun because
+  of `--max-failures=1`. Runner duration is 537.946 s.
+- `c10-sort-three-probe`: chooser three-key run 1 returns a correct painted
+  first page in 176194.3 ms, but the whole test reaches its 900000 ms timeout
+  during subsequent full-result verification. Runner duration is 904.474 s.
+  No full oracle or final resource report was emitted. Retained runner stdout,
+  screenshot and error context are incomplete evidence, not a passed result or
+  a 15-minute application sort.
+- `c10-sort-three-progress`: the clean harness repair below completes the full
+  three-key oracle, reuse and cleanup in a 786.854 s runner, but also fails the
+  native RSS interval gate. This finishes within 15 minutes naturally; the
+  earlier timed-out attempt is not retroactively relabelled successful.
+
+Harness-only commit `d15311c0801b7500b49eea0430bf9c1f0b254f6a` changes no product
+source, query threshold, sampler frequency, priority or power setting. Only C10
+sort tests receive a 30-minute whole-test timeout to accommodate complete-order
+verification and cleanup. Their first-use gate remains **<180000 ms**, including
+UI entry, source preparation, native ordering and the first painted result.
+Other workloads retain their previous timeout. Before full sort verification,
+the harness now persists a clearly incomplete identity/timing/window checkpoint;
+it then appends progress approximately every million rows and separately records
+EOF. These writes occur after query and prepared-window timing. The final report
+still requires every row/cell, actual reuse, source hash and cleanup checks.
+
+Two dirty-worktree harness regressions, C100 chooser three-key and C1 path
+one-key, pass in 71.894 s. Their complete coordinate/value digests match the
+earlier frozen results. Persisted first-use/window measurements match their final
+reports exactly; both retain 900000 ms test limits. C100 records start/EOF and
+C1 records start, five million-row boundaries and separate EOF. These regressions
+are not additional clean-candidate timing coverage. Three native sampler
+self-tests also pass in 1.155 s; the cause of the long-run gaps is not established.
+
+The final clean replay uses the new harness candidate above, binary SHA-256
+`0ca30a443223832ef81d5c1f1ae79c14b31b552e9581cd09ff82e48a667daaf7`.
+Product/web sources, the independent row oracle and all other recorded harness
+helpers are unchanged. Its 52 progress records cover zero through 50 million
+verified rows plus explicit EOF. No source pre-hash/pre-scan or prebuilt result
+is introduced; OS caching is neither flushed nor claimed cold.
+
+| Observation | First Screen ms | First Use ms | Full Oracle s | Reuse ms | 200-Window P95 ms | Maximum RSS Gap ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Path one-key, invalid sampling | 103.5 | 85016.6 | 437.222 | 64.3 | 1.142 | 108.185 |
+| Chooser three-key replay, invalid sampling | 98.7 | 172560.5 | 597.172 | 64.6 | 7.292 | 190.033 |
+
+The one-key gap occurs 469.323 s into RSS sampling, during the full oracle; the
+sample ending that gap takes 0.013 ms. Three-key gaps are 164.055 ms at 131.026 s
+(during first use) and 190.033 ms at 681.264 s (during the oracle), ending in
+0.010/0.012 ms native reads. Maximum individual sample durations are respectively
+20.541 and 3.323 ms. These gaps are retained, not removed from maximum calculations.
+Neither observation certifies peak RSS, even though observed server increases
+are 692.891/756.969 MiB and page increases 33.109/44.469 MiB. Further expensive
+matrices should follow a bounded diagnosis of the missing sample intervals,
+not repeated attempts to obtain a passing maximum by chance.
+
+Each completed probe verifies 200 distinct 160-row windows and actual identical
+sort replay, returning the same verified immutable identity in `cached` phase.
+Both have exactly two sort starts, final cache size 160 and an editable small
+companion tab. One-key/three-key coordinate digests are respectively
+`a400df0a4013af8bd14233558c060f900d42738405e0abdadfaa4286095a6a6e` and
+`3608e5dc826918a47989c955281ae8170c7b9e85c1a81500e9830dc41d329bc7`;
+complete-value digests are
+`8c41a794e15e6e9b26527deabefc67f56da14733d6b58bceba091692d8d3c8a5` and
+`dca1f2c5c1a0f7fbc41923fb461fc57c1d1a09770e528aebd282185eadbe5b2c`.
+The CSV oracle retains no N-row array; the three-key ordinal calculation uses
+84 groups. Inspected screenshots show the expected ordering, 50-million-row
+final count and usable controls.
+
+Real spill is observed: sampled peak spill bytes are 6,141,640,704 and
+7,702,052,864; total logical scratch peaks are 6,541,640,712 and 19,409,799,939.
+Those are sampled lower bounds, not exact storage high-water proof. The chooser
+transfers exactly 11,307,744,299 bytes in 2,696 distinct complete blocks, each
+<=4 MiB, with matching sealed server counts and no legacy upload. Both complete
+probes retain the original source hash/modification time. The chooser's earliest
+post-session-removal sample retains one 400,000,008-byte index, while its later
+directory check is empty and the final root is removed. All performance scratch
+roots are absent at final inspection. All 17 recorded worker/server/renderer/
+sampler PIDs across these attempts and the harness regressions have exited;
+no native RSS sampler remains, and the timed-out server port is released. This
+does not prove subsecond worker/descriptor cleanup.
+
+The one-key trial records AC Power at 100%. The final three-key replay instead
+records Battery Power, 98% to 91%; a later shell check reports AC Power, 90%,
+discharging. Raw power settings remain unchanged and the task changes none.
+These are not one unchanged AC environment. Recheck sustained supply before
+another long matrix; low-load diagnostics can continue. Final immediate free
+space is about 111 GiB. Finder/important-usage capacity is a different measure;
+the earlier request to clear 21 GiB remains withdrawn. No user data, unrelated
+previews, visible browser windows, physical input or clipboard are touched.
+
+All three runners, the two finalized raw reports, incomplete checkpoint,
+progress journal, screenshots and `c10-sort-probe-audit.json` remain under
+`.cache/alpha/`. The audit explicitly reports zero valid cases, retains the
+missing final report from the timed-out trial, and checks the complete oracles,
+transport, progress boundaries and harness/product identities separately.
+Remaining C10 repetitions, other fixtures/selectivities, precise resources and
+natural cancellation, lifecycle/restart, legacy performance and authorized
+desktop checks remain required. No complete LQ/LQP item is accepted.
+
+```sh
+OPENCSV_TEST_MODE=background ALPHA_RUN=c10-sort-probe npx playwright test --project=large-workflows-perf --grep 'C10 (path sort-one-key|chooser sort-three-key) first use run 1$' --max-failures=1
+OPENCSV_TEST_MODE=background ALPHA_RUN=c10-sort-three-probe npx playwright test --project=large-workflows-perf --grep 'C10 chooser sort-three-key first use run 1$' --max-failures=1
+node --test tests/ui/rss-sampler.test.mjs
+OPENCSV_TEST_MODE=background ALPHA_RUN=sort-oracle-progress-regression npx playwright test --project=large-workflows-perf --grep 'C100 chooser sort-three-key first use run 1$|C1 path sort-one-key first use run 1$' --max-failures=1
+OPENCSV_TEST_MODE=background ALPHA_RUN=c10-sort-three-progress npx playwright test --project=large-workflows-perf --grep 'C10 chooser sort-three-key first use run 1$' --max-failures=1
+node .cache/alpha/audit-c10-sort-probe.mjs
 ```
