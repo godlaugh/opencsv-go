@@ -21,7 +21,12 @@ trial passes, bringing valid sort observations to 37/108, not a completed C10
 three-run group. The [C10 probe record](#c10-sort-probes-and-oracle-progress)
 retains all failures; the [new observation](#instrumented-c10-sort-observation)
 does not establish that the intermittent sampling problem is fixed. Neither
-record closes a complete acceptance gate.
+record closes a complete acceptance gate. The subsequent
+[XS matrices](#shared-string-sort-and-selectivity-matrices) add all 12 XS sort
+cases, bringing sort observations to **49/108**, plus 18 repeated 0%/50%/100%
+filter cases. A visually incorrect empty-grid label found in their screenshots
+is repaired and revalidated separately; all earlier records retain their exact
+implementation identities.
 
 The user-approved three-phase sequence governs execution. Later dated sections
 record completed functional slices and measured performance; earlier pending
@@ -35,8 +40,8 @@ real system clipboard and resource acceptance remain distinct requirements.
 | --- | --- | --- |
 | 1. Contracts, fixtures, feasibility | Functional closure | Carry frozen source/result oracles and runtime identities into formal acceptance |
 | 2. Unified fast opening | Functional closure | Complete remaining workflow/resource measurements and applicable legacy gates |
-| 3. Search/filter | Performance stabilization | Original-view search/1%-filter repetition complete; other selectivities and all-fixture first-page/window/reuse coverage remain |
-| 4. Global sort/composition | Performance stabilization | Functional composition closed; C100/C1/X250 complete sort matrices plus one C10 observation cover 37/108 cases with windows/reuse; remaining 71 cases cover C10/X1/every-XM/XS |
+| 3. Search/filter | Performance stabilization | Original-view search/1%-filter repetition complete; XS 0%/50%/100% repetition added; other selectivities and all-fixture first-page/window/reuse coverage remain |
+| 4. Global sort/composition | Performance stabilization | Functional composition closed; C100/C1/X250/XS complete sort matrices plus one C10 observation cover 49/108 cases with windows/reuse; remaining 59 cases cover C10/X1/every-XM |
 | 5. Reliability/regression | Performance stabilization | Natural cancellation/descriptor timing, precise storage high-water, five cycles/restart and applicable legacy acceptance remain |
 | 6. Formal acceptance/handoff | Not started | Every LQ/LQP gate, approved desktop interval, final trial guide and cleanup |
 
@@ -6504,4 +6509,131 @@ Phase 2 remains active; no complete LQ/LQP acceptance gate is closed.
 ```sh
 OPENCSV_TEST_MODE=background ALPHA_RUN=c10-rss-phases npx playwright test --project=large-workflows-perf --grep 'C10 chooser sort-three-key first use run 1$' --max-failures=1
 node .cache/alpha/audit-c10-rss-phases.mjs
+```
+
+### Shared-String Sort and Selectivity Matrices
+
+Clean `f8bea77086cc70f7df73ac313a49cf852291f3a4` passes 12 XS sort trials in
+214.834 s and 18 XS 0%/50%/100% filter trials in 266.145 s, without retries,
+skips or flaky outcomes. Binary SHA-256 is
+`d1436c0460cf990f298c334a9307fcfe367133479d63e9b87911e10570913f43`.
+The fixture remains 250,000 x 24 with 2,000,000 shared strings, source hash
+`bc71c2dac780c126e26fac7e9cb63778beb0ced6b3cdbbab60b141f506e2b4f0`.
+Runtime is M2 Max/64 GiB, macOS 26.6.2 (25G83), Go 1.24.5 production PGO/GOGC
+400 and Chromium 158.0.8127.18, headless at 1440 x 900. Each action still starts
+after its own fresh interactive screen, with source preparation and UI entry
+inside first-use timing; no source pre-scan, forced GC or OS-cache-flush claim.
+
+| Open | Sort | First Use ms, Runs 1 / 2 / 3 | Reuse ms, Runs 1 / 2 / 3 | Window P95 ms, Runs 1 / 2 / 3 |
+| --- | --- | --- | --- | --- |
+| path | one-key | 9622.1 / 9404.4 / 9404.3 | 64.2 / 64.1 / 66.2 | 1.239 / 2.027 / 1.297 |
+| path | three-key | 9405.0 / 9602.8 / 9404.2 | 66.7 / 66.8 / 64.9 | 1.442 / 1.252 / 1.307 |
+| chooser | one-key | 9420.5 / 9638.3 / 9619.9 | 62.9 / 65.2 / 65.1 | 1.366 / 1.379 / 1.333 |
+| chooser | three-key | 9621.7 / 9620.1 / 9619.8 | 65.3 / 63.9 / 66.6 | 1.451 / 1.304 / 1.274 |
+
+All sorts verify 250,000 source ordinals / 6,000,000 complete cell values and
+EOF. Order digests match the independent frozen XLSX manifests; complete-value
+digests agree across all six observations of each ordering. The three-key oracle
+retains 250,000 uint32 IDs only after product timing; the one-key oracle is O(1).
+Every trial verifies 200 distinct 160-row windows before the full oracle, then
+actual UI replay of the exact same completed immutable identity in `cached` phase.
+
+| Open | Filter | First Use ms, Runs 1 / 2 / 3 | First Page ms, Runs 1 / 2 / 3 | Reuse ms, Runs 1 / 2 / 3 |
+| --- | --- | --- | --- | --- |
+| path | 0% | 9269.8 / 9485.3 / 9271.7 | n/a | 47.4 / 50.0 / 49.3 |
+| path | 50% | 9303.2 / 9304.2 / 9304.2 | 137.3 / 136.4 / 135.9 | 66.4 / 65.2 / 65.6 |
+| path | 100% | 9306.1 / 9490.2 / 9290.3 | 139.6 / 122.7 / 138.3 | 65.0 / 66.4 / 65.2 |
+| chooser | 0% | 9487.9 / 9255.8 / 9487.2 | n/a | 48.7 / 49.0 / 47.6 |
+| chooser | 50% | 9503.2 / 9305.0 / 9504.3 | 138.6 / 138.3 / 139.0 | 65.1 / 63.5 / 65.0 |
+| chooser | 100% | 9304.1 / 9304.4 / 9505.1 | 137.3 / 138.3 / 138.1 | 64.5 / 65.0 / 65.1 |
+
+Filters verify exactly 0 / 125,000 / 250,000 rows, every cell/source coordinate
+and EOF, including a separate empty EOF request. Nonempty first pages contain
+all 160 expected rows while progress is still nonfinal; empty results wait for
+all 250,001 source records and have no matching-page/window claim. Each nonempty
+filter verifies 200 prepared windows (maximum P95 1.569 ms). All 18 identical
+replays reuse the verified identity, including zero matches. Opening Find can
+start its normal selected-cell search within timed UI entry; it is not an
+untimed preconditioning step, and both filter starts/options are retained.
+
+Maximum interactive first screen across the 30 trials is 2279.6 ms, below the
+unchanged XS 10000 ms gate. Sort/filter full-use limits remain 90000/60000 ms;
+nonempty first-page, reuse and prepared-window limits remain 1000/200/100 ms.
+All 14,459 native RSS samples validate their sequence and interval phases.
+Maximum native gap is 49.596 ms, maximum read duration 0.220 ms, server increase
+158.063 MiB and renderer increase 71.219 MiB. The independent heap loop reaches
+162.275 ms, not a native RSS gap. Final clean row caches are 0 or 160; this is
+not proof of a continuously measured cache peak. Scratch logical/allocated
+sampled maxima are 340,373,006 / 356,253,696 bytes, with no observed spill.
+These are lower bounds, not exact high-water proof.
+
+Every chooser transfers the exact 71,424,731 source bytes in 18 distinct complete
+blocks <=4 MiB and seals the source; no legacy whole-file upload occurs. Source
+hash/time, small-tab editing and cleanup checks pass. Earliest post-close storage
+samples are empty, but do not establish subsecond descriptor/worker timing.
+The two runners record Battery Power from 74% to 71%, unchanged settings; no
+stable-AC claim is made. The original 324-case search/1%-filter evidence is not
+recounted. Sort observations advance from 37/108 to **49/108**, leaving C10's
+11 cases, X1's 12 and every-XM's 36. Other fixture selectivities, broader reuse,
+precise resource/lifecycle, legacy and authorized desktop gates remain open.
+
+Raw runners/reports/screenshots are under `xs-sort-three-run-*` and
+`xs-filter-selectivities-*` in `.cache/alpha/`. `xs-sort-audit.json` and
+`xs-filter-audit.json` retain every group, digest, runtime identity, power snapshot
+and PID. Their source audits verify the measured commit's Git blobs rather than
+silently treating later working-tree files as the measured implementation.
+
+### Empty-Grid Rendering Repair
+
+Screenshot inspection of the valid 0% timing trials found a separate visual
+defect: the document and completed empty view were intact, but Canvas said
+"No file open", drew an empty cell selection, and let column separators cross
+the message. The initial regression fixture incorrectly assumed automatic header
+detection would remove a lone CSV record; that setup failure is retained as
+`empty-grid-baseline`. Corrected `empty-grid-repro` then fails on the actual
+painted label, independently reproducing the defect in a small CSV.
+
+Repair `63971866fd40763a6c61bc5d0b7aeec6844e9102` only adds localized empty-row
+text and zero-row guards for body separators/selection. Query, source ownership,
+normal populated-row drawing, backend and performance settings are unchanged.
+Six new regressions observe actual Canvas paint calls for small CSV, large CSV
+and large XLSX in English/Chinese at desktop and 390-pixel widths. They verify
+the file stays open, the empty message has no selection/separator overlay, clearing
+restores exact data and selection, and closing returns to the welcome screen.
+Inspected final screenshots show unobstructed labels. The final affected suite
+passes **23/23** in 103.582 s, including all workbench and race-instrumented large
+filter tests. Earlier 6- and 17-case green checkpoints remain recorded separately,
+not counted as additional unique regression coverage.
+
+Clean repair `6397186` also passes all six XS path/chooser 0% filter repeats in
+81.787 s, with binary SHA-256
+`2059f7071e139e5703573e289def0079f470bca4b3c6fb0241f22789b32c51da`.
+Path first use is 9267.2 / 9286.3 / 9269.7 ms; chooser is 9471.0 / 9470.2 /
+9469.6 ms. Reuse is 47.2-48.8 ms. Empty full-result digests are unchanged,
+all 2,293 native samples validate (maximum gap 36.819 ms), and server/page
+increases are at most 41.938/55.828 MiB. These revalidate six existing cases,
+not six additional matrix entries. Their Battery Power snapshots are 70% to 69%.
+Earlier nonempty timing records retain `f8bea77` as their measured candidate;
+they are not relabelled as measurements of the rendering repair.
+
+All 111 recorded performance worker/server/renderer/sampler PIDs across these
+three runners have exited and all three owned performance roots are absent.
+The existing documented backup server at port 43256, started on November 11,
+is not a new test orphan and is left untouched. Immediate free storage remains
+about 111 GiB. The existing preview **http://127.0.0.1:55713** returns HTTP 200
+and byte-identical current `web/src/app.js` (SHA-256
+`08b0ce0afcebe2ae0917ece7e7bce480eb457ad0d53bda07d649c211a24cb35f`), without
+restart or visible-browser/desktop/clipboard use. Its backend implementation is
+unchanged. Evidence is `empty-grid-*-ui-results.json`, `xs-empty-filter-clean-*`,
+`xs-empty-fixed-audit.json` and `empty-grid-preview-audit.json` under `.cache/alpha/`.
+Phase 2 remains active; this repair and fixture slice close no complete LQ/LQP gate.
+
+```sh
+OPENCSV_TEST_MODE=background ALPHA_RUN=xs-sort-three-run npx playwright test --project=large-workflows-perf --grep 'XS (path|chooser) sort-(one|three)-key first use run [123]$' --max-failures=1
+OPENCSV_TEST_MODE=background ALPHA_RUN=xs-filter-selectivities npx playwright test --project=large-workflows-perf --grep 'XS (path|chooser) filter-(zero-percent|fifty-percent|all) first use run [123]$' --max-failures=1
+OPENCSV_TEST_MODE=background ALPHA_RUN=empty-grid-final npx playwright test --project=workbench --project=large-filter --max-failures=1
+OPENCSV_TEST_MODE=background ALPHA_RUN=xs-empty-filter-clean npx playwright test --project=large-workflows-perf --grep 'XS (path|chooser) filter-zero-percent first use run [123]$' --max-failures=1
+node .cache/alpha/audit-xs-sorts.mjs
+node .cache/alpha/audit-xs-filters.mjs
+node .cache/alpha/audit-xs-empty-fixed.mjs
 ```

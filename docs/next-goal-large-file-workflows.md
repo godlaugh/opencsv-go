@@ -142,6 +142,18 @@ three-run group. Previous failed trials remain invalid, and the intermittent
 sampling problem is not declared fixed. See the
 [instrumented C10 observation](large-file-workflows-verification.md#instrumented-c10-sort-observation).
 
+Clean `f8bea77` completes all 12 XS one/three-key sort repetitions and 18 XS
+0%/50%/100% filter repetitions across path and chooser opening. Maximum first
+screen is 2.280 s, sort first use 9.638 s, filter first use 9.505 s and nonempty
+filter first page 139.6 ms. Every result row/cell and EOF is checked; prepared
+window P95 is at most 2.027 ms and actual same-query reuse at most 66.8 ms.
+Sort observations now cover **49/108**, with 59 C10/X1/every-XM cases remaining.
+Screenshot inspection found that empty filtered grids incorrectly said "No file
+open". Rendering-only repair `6397186` distinguishes open empty grids, localizes
+the message and removes empty selection/grid lines. All 23 affected UI tests and
+six clean XS empty-filter repeats pass; earlier timings retain their measured
+commit identities. See the [XS matrix and repair record](large-file-workflows-verification.md#shared-string-sort-and-selectivity-matrices).
+
 Next: continue bounded repeat groups with phase evidence retained for every
 sample; investigate any recurrence before changing sampling behavior. Continue
 the other in-scope filter/page/window/resource/lifecycle checks where feasible;
@@ -158,7 +170,9 @@ source transition. Retain the raw observations and each trial's own environment;
 do not infer stable AC or a charger fault. The new C10 trial records Battery Power,
 77% to 74%, in the benchmark context, with unchanged settings. Stable external
 supply remains to be confirmed before another long matrix; short/background
-work can continue. No power setting is changed.
+work can continue. The bounded XS groups record Battery Power from 74% to 71%,
+and the clean empty-filter replay from 70% to 69%, with unchanged settings.
+No power setting is changed.
 The C1 chooser cleanup audit also shows why session
 removal is not proof of worker/descriptor termination: 18 earliest snapshots
 retain an index file before later checks find empty storage. Dedicated close/
