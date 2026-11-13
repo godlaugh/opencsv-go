@@ -540,10 +540,20 @@ Independent per-case audits and a four-control cross-case audit pass. The seven
 enumerated chooser routes now have 42 cycles / 173.88 million checked cells /
 156 closed native engines, with product and harness unchanged between candidates.
 See the [chooser storage matrix](large-file-workflows-verification.md#chooser-lifecycle-storage-matrix).
-The seven direct-path lifecycle envelopes and applicable cancellation/recovery/
-full-source storage paths remain; existing ordinary-host timing failures and
-phase exits are unchanged. Continue those missing scopes without repeating the
-completed chooser matrix or promoting it to full LQP-08 acceptance.
+At that checkpoint, seven direct-path lifecycle envelopes and applicable
+cancellation/recovery/full-source storage paths remained.
+Clean `5760510` subsequently passes all seven direct-path envelopes, adding
+42 cycles / 173.88 million checked cells / 156 closed native engines. Automated
+event-triggered ownership observations capture both live process trees in every
+case; all 77 newly recorded workload/observer processes exit. Cross-route auditing
+matches every complete filter/sort/replacement digest with its chooser counterpart
+and rejects five corrupted-matrix controls. See the
+[complete lifecycle storage matrix](large-file-workflows-verification.md#path-and-chooser-lifecycle-storage).
+The fourteen enumerated routes now have scoped bounded/reclaimed storage evidence
+across 84 cycles and 347.76 million cells. Remaining storage work is the applicable
+cancellation/recovery/full-source coverage. Ordinary-host timing failures and
+phase exits are unchanged; do not repeat the completed lifecycle matrix or promote
+it to full LQP-08 acceptance.
 Do not repeat the now-passing ordinary importer repair
 or completed filtered-view lifecycle groups as performance work; their storage
 samples are lower bounds and do not certify standalone full-source sort peaks.

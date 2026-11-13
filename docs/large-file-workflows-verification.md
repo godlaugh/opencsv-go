@@ -9498,3 +9498,100 @@ failures, additional-filter **144/162**, sort **103/108**, applicable legacy/fro
 checks and newly authorized desktop gates are unchanged. Do not rerun the seven
 completed chooser slices without a relevant change. Phase 2 and the full goal
 remain active; complete LQP-08 and final handoff are not claimed.
+
+## Path and Chooser Lifecycle Storage
+
+Clean **`5760510`** passes the remaining seven direct-path lifecycle envelopes:
+C1, C10, X1, XM North/Central/South and XS. All seven complete their original
+five same-server cycles plus a fresh-server sixth cycle without retries/skips.
+This adds **42 cycles / 173880000 checked result cells / 156 closed native
+engines**. Product code, dependencies, tracked test harness, fixtures, queries,
+timeouts and budgets are unchanged. Runs remain sequential and headless with
+Go 1.24.5/default PGO/CGO/GOGC 400 and no desktop input or system clipboard.
+
+A diagnostic-only outer recorder observes the existing worker log and cycle-1/6
+events. At each event it captures the owned descendant tree, checks the worker's
+runner parent against its own spawned envelope process, identifies the owned
+server/headless browser and records the unique browser profile. The restarted
+server must differ, while worker/browser/profile identities must remain coherent.
+It waits for full envelope exit, reconciles both service PIDs with the lifecycle
+report, and only then runs the independent audit. It does not change source reads,
+queries, preparation, test timeout or acceptance thresholds. Three focused parser
+tests cover the exact worker warning, fixture/sheet/route/cycle matching, unrelated
+events, invalid PID and terminal color. All pass. Recorder/helper hashes, command,
+observations and exit statuses are retained in each `*-observer.json`.
+
+| Direct-path fixture | Logical/allocated upper bound, bytes | Frozen budget, bytes | Runner seconds, not latency acceptance |
+| --- | ---: | ---: | ---: |
+| C1 | 4342185984 | 4346065609 | 95.951 |
+| C10 | 34992160768 | 34996974721 | 762.338 |
+| X1 | 2607448064 | 2609594641 | 327.350 |
+| XM North | 1837858816 | 1839974020 | 182.186 |
+| XM Central | 1837858816 | 1839974020 | 190.949 |
+| XM South | 1837858816 | 1839974020 | 192.053 |
+| XS | 1659600896 | 1661341420 | 85.946 |
+
+Each cycle checks all values and source coordinates for its 1% filter, three-key
+sorted view and replacement filter, including exact EOF and tail search. Clearing
+the query restores source order; closed identities are rejected. Small-companion
+edit/undo remains usable; original source hashes/mtime are unchanged. Every
+selected XM worksheet uses its own value oracle and manifest budget. All seven
+cycle-6 screenshots are inspected: correct last result, full selected-cell value,
+final count and, where applicable, sheet selector are visible.
+
+All seven volumes return to the original used-byte baseline: 1048576 bytes for
+C10 and 262144 bytes for the other six. Between large-file cycles only the active
+small working file and explicitly counted metadata remain. Final close/restart
+checks find no owned source/scratch handles or directory entries. The images are
+detached and removed, as are owned roots and browser profiles. Every case now has
+both live start and restarted process-tree snapshots; the previous late-snapshot
+limitations are not retroactively rewritten. All **77 newly recorded PIDs** exit:
+56 workload/runner/browser processes plus 21 recorder/envelope/auditor processes.
+
+| Direct-path fixture | Sampled logical maximum, bytes | Sampled allocated maximum, bytes | Samples / maximum gap ms |
+| --- | ---: | ---: | ---: |
+| C1 | 41930567 | 42106880 | 331 / 291.976 |
+| C10 | 417675579 | 415629312 | 2739 / 1362.772 |
+| X1 | 668076174 | 663977984 | 1255 / 561.919 |
+| XM North | 378495967 | 312836096 | 690 / 306.553 |
+| XM Central | 378495967 | 312705024 | 723 / 307.120 |
+| XM South | 378495967 | 312770560 | 728 / 285.863 |
+| XS | 269204290 | 268009472 | 320 / 338.445 |
+
+The 6786 scratch samples are diagnostic lower bounds, not exact high-water or
+RSS acceptance. The total logical/allocated upper bounds come from successful
+complete workflows inside the verified finite, non-sparse/non-compressing/
+non-sharing ExFAT volume with actual scratch containment. Original direct-path
+sources remain outside the test scratch volume and are not counted as temporary
+copies. Neither these bounds nor the reported runner durations claim ordinary-host
+latency/RSS performance or introduce a product file-size limit.
+
+Each case passes its independent audit and thirteen negative controls. The new
+cross-route audit verifies raw report/audit/recorder hashes, exact route and sheet,
+budgets, resource cleanup, both live observations, and fourteen distinct owned
+volume UUIDs/roots. For every fixture/sheet, all three complete result digests
+match the corresponding chooser case. It confirms only documentation changed
+between the relevant candidate commits. Five controls reject a missing path case,
+wrong route, differing complete result, duplicated volume and missing restart
+observation. Across both routes, the existing fourteen-case lifecycle storage
+matrix now has **84 cycles / 347760000 cells / 312 closed native engines**.
+This closes that enumerated lifecycle matrix, not a narrowed replacement goal.
+
+Command for each label:
+`OPENCSV_TEST_MODE=background OPENCSV_STORAGE_FILESYSTEM=exfat GOGC=400 node .cache/alpha/run-observed-storage-lifecycle.mjs LABEL path PREFIX`.
+Labels are `C1`, `C10`, `X1`, `XM-North`, `XM-Central`, `XM-South`, `XS`;
+prefixes are `logical-lifecycle-{c1,c10,x1,xm-north,xm-central,xm-south,xs}-path-5760510`.
+The recorder invokes the unchanged `run-storage-envelope.mjs LABEL path lifecycle`
+and `audit-storage-lifecycle.mjs PREFIX 57605103b596d95eda9d47333516d2022b273a7f`.
+Reports, screenshots, envelope records, live trees, profiles, observer journals
+and audits are in `.cache/alpha/` under those prefixes. Reproduce the event controls
+with `node --test .cache/alpha/lifecycle-capture-events.test.mjs`; the cross-route
+check is `node .cache/alpha/audit-path-storage-matrix.mjs`, producing
+`.cache/alpha/path-storage-matrix-5760510.json` and binding the prior chooser matrix.
+
+Remaining LQP-08 work concerns applicable cancellation/recovery and full-source
+storage paths, not rerunning the completed fourteen lifecycle envelopes. Existing
+ordinary-host latency/sampling failures, additional-filter **144/162**, sort
+**103/108**, applicable legacy/frozen checks, fresh desktop authorization and final
+experience-guide delivery remain open. No new parser/engine is adopted. Phase 2
+and the goal remain active; complete LQP-08 or final handoff is not claimed.
