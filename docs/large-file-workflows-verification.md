@@ -118,6 +118,10 @@ verifies all 800 million cells and cleanup within the bounded volume, with real
 native spill. Its 203.2303 s first use exceeds 180 s: the full test remains failed,
 while correctness and logical/allocated storage evidence are separately scoped.
 Neither constrained-volume case adds an ordinary-host timing repetition.
+The later [C10 chooser half-filter group](#c10-chooser-half-filter-group) passes
+all three previously unrun natural repeats and brings additional-selectivity
+coverage to **138/162**. Both C10 100% routes, X250 and X1 chooser-empty remain;
+the retained sort/sampler failures and broader resource/final gates are unchanged.
 
 The user-approved three-phase sequence governs execution. Later dated sections
 record completed functional slices and measured performance; earlier pending
@@ -131,7 +135,7 @@ real system clipboard and resource acceptance remain distinct requirements.
 | --- | --- | --- |
 | 1. Contracts, fixtures, feasibility | Functional closure | Carry frozen source/result oracles and runtime identities into formal acceptance |
 | 2. Unified fast opening | Functional closure | Complete remaining workflow/resource measurements and applicable legacy gates |
-| 3. Search/filter | Performance stabilization | Original-view search/1%-filter repetition complete; additional selectivities have 135/162 complete-group observations, including C10 path 50%. C10 chooser 50% and both 100% routes, X250 and X1 chooser-empty remain |
+| 3. Search/filter | Performance stabilization | Original-view search/1%-filter repetition complete; additional selectivities have 138/162 complete-group observations, including both C10 50% routes. Both C10 100% routes, X250 and X1 chooser-empty remain |
 | 4. Global sort/composition | Performance stabilization | Functional composition closed; C100/C1/all XLSX matrices, both C10 path groups and one chooser three-key observation cover 103/108 cases with windows/reuse; five observations and both complete C10 chooser groups remain, with a new sampler-gap failure retained |
 | 5. Reliability/regression | Performance stabilization | All 72 natural cancellation repetitions, 14 scoped lifecycle groups, selection/scroll/late-start repairs and 8/8 required headless resource cases have evidence; two APFS allocated-volume bounds and scoped XS/C10 logical/allocated evidence are verified. The C10 envelope run retains a first-use latency failure; broader storage coverage and applicable legacy/frozen acceptance remain |
 | 6. Formal acceptance/handoff | Not started | Every LQ/LQP gate, approved desktop interval, final trial guide and cleanup |
@@ -9003,3 +9007,68 @@ ordinary-host timing and sampler groups, applicable legacy/frozen gates and
 freshly authorized 60 Hz/system-clipboard checks remain. Preserve these completed
 XS/C10 storage slices; do not unchanged-rerun the constrained-volume latency
 failure to select a pass. Phase 2 and the goal remain active.
+
+## C10 Chooser Half-Filter Group
+
+Clean **`a5a190e`** passes the three previously unrun natural C10 file-chooser
+50%-filter repetitions in `c10-chooser-half-a5a190e` (872.040 s, no retries,
+skips or failures). Each uses a fresh server/context with the unchanged
+Go 1.24.5/default PGO/CGO/GOGC 400 runtime. First use starts at the interactive
+preview and includes remaining source staging/preparation, condition entry and
+publication; no prebuilt index, forced GC or request interception is introduced.
+The first run remains separately identified; later runs do not claim a cold
+filesystem cache.
+
+| Observation ms | Run 1 | Run 2 | Run 3 | Limit |
+| --- | ---: | ---: | ---: | ---: |
+| First screen | 147.0 | 99.2 | 87.8 | < 3000 |
+| First matching 160-row page | 123.6 | 138.0 | 139.4 | < 500 |
+| First-use full filter | 45338.6 | 42838.1 | 43102.8 | < 60000 |
+| Prepared-window P95 | 1.294 | 1.496 | 1.230 | < 100 |
+| Identical-filter reuse | 48.1 | 65.3 | 48.6 | < 200 |
+
+Each run scans all **50000001 source rows including the header**, then checks
+every **25000000 result rows / 400000000 cells**, source ordinal and exact EOF
+against the independent fixture formula. All three source/value digests agree
+with the already verified direct-path half-filter group. The separate audit
+regenerates the entire source-order digest. This is 1.2 billion checked result
+cells across three runs, not distinct source cells. All 600 prepared windows,
+immutable-view reuse and editable companion tabs pass. The inspected second-run
+screenshot shows the final match/scan counts, populated rows, filter condition
+and selection without overlapping controls.
+
+Every chooser run stages and seals exactly **11307744299 bytes in 2696 distinct
+blocks**, each at most 4 MiB. Original SHA-256 and modification time are unchanged.
+All network-event and strict transport-error arrays are empty. All **27309**
+native RSS samples reconcile, with maximum gap/read times **44.085 / 1.136 ms**.
+Maximum server/renderer increases are **54.063 / 92.281 MiB**; final observed
+caches contain 160 rows. Coarser heap/scratch sample gaps reach 3155.573 /
+3140.108 ms; they are not promoted into exact peak evidence. Sampled logical/
+allocated scratch maxima are 11907747098 / 11913109504 bytes, with no native
+spill observed for this filter. These samples do not close whole LQP-08.
+
+Each earliest post-close sample still sees one 400000008-byte offset file;
+later explicit scratch checks are empty. All **14** recorded worker/server/
+browser/renderer/sampler PIDs and the separate runner PID exit, the unique
+browser profile and any process naming it are absent, and owned
+`performance-scratch-zCSIGT` is removed. This is joined cleanup evidence, not an
+immediate-close latency claim. Five independent audit negative controls reject
+unsealed/duplicate transfer and missing/hidden/reported transport errors.
+The benchmark environment records battery 80% to 75%, discharging with unchanged
+settings, not a controlled AC run. No desktop input or system clipboard is used.
+
+Command:
+`OPENCSV_TEST_MODE=background GOGC=400 ALPHA_RUN=c10-chooser-half-a5a190e npx playwright test --project=large-workflows-perf --grep 'C10 chooser filter-fifty-percent first use run [123]$' --max-failures=1`.
+Evidence is `.cache/alpha/c10-chooser-half-a5a190e-*`, including all reports,
+runner JSON, screenshots, live start/end process trees, `*-audit.json` and
+`*-closure-crosscheck.json`. The existing independent auditor is
+`.cache/alpha/audit-workbook-filter-selectivities.mjs`. Only documentation changes
+in this checkpoint; no product change or unrelated green matrix rerun is claimed.
+
+Additional-selectivity coverage is now **138/162**, leaving C10 path/chooser
+100% (six observations), X250 (fifteen) and X1 chooser-empty (three). Sort coverage
+stays **103/108**. Next complete the previously unrun C10 full-filter groups and
+continue bounded diagnosis of the retained performance/sampler and broader
+storage gaps. Preserve the passing half-filter groups without gratuitous reruns.
+Applicable legacy/frozen gates and fresh 60 Hz/system-clipboard authorization
+remain required. Phase 2 and the goal stay active.

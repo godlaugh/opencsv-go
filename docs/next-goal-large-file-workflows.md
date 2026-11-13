@@ -476,6 +476,17 @@ XS and C10 now have scoped logical/allocated storage evidence; remaining relevan
 lifecycle/recovery storage coverage and the ordinary-host performance failures
 stay open. Do not repeat these completed storage slices without a relevant change,
 or unchanged-rerun the constrained-volume latency failure to select a pass.
+Clean `a5a190e` subsequently passes all three previously unrun C10 chooser
+50%-filter repetitions: each verifies 25 million rows / 400 million cells,
+complete 11.3 GB source staging, 200 windows, reuse and joined cleanup.
+First-use maximum is 45.3386 s, first matching page 139.4 ms and window P95
+1.496 ms; all 27309 native RSS samples and strict transport checks validate.
+Additional-selectivity coverage is now **138/162**, leaving both C10 100% routes
+(6), X250 (15) and X1 chooser-empty (3). See the
+[chooser half-filter group](large-file-workflows-verification.md#c10-chooser-half-filter-group).
+Continue the previously unrun C10 full-filter groups; preserve this completed
+slice without rerunning it absent a relevant change. Other failed/pending gates
+are not replaced by this group.
 Do not repeat the now-passing ordinary importer repair
 or completed filtered-view lifecycle groups as performance work; their storage
 samples are lower bounds and do not certify standalone full-source sort peaks.
