@@ -362,7 +362,22 @@ for (const spec of performanceFixtures) for (const method of ['path', 'chooser']
         sort: sortPlan ? { keys: sortPlan.keys, expectedRows: sortPlan.count, limitMs: sortPlan.limitMs,
           submission: 'one normal saved-sort Apply after first screen; semantic keys imported before opening the timed source' } : null,
         queryStarts: [], testTimeoutMs: info.timeout,
-        hostEnvironment: {}, cleanupErrors: [] };
+        hostEnvironment: {}, cleanupErrors: [], phaseEvents: [], networkEvents: [] };
+      let stage = 'setup';
+      const markPhase = next => {
+        stage = next;
+        report.phaseEvents.push({ phase: stage, observedAt: new Date().toISOString(), timeMs: performance.now() });
+      };
+      const networkEvent = event => {
+        const observation = { phase: stage, observedAt: new Date().toISOString(), timeMs: performance.now(), ...event };
+        report.networkEvents.push(observation);
+        if (event.error !== 'net::ERR_ABORTED') console.log(`browser-network-event ${JSON.stringify(observation)}`);
+      };
+      page.on('requestfailed', request => networkEvent({ kind: 'requestfailed', url: request.url(),
+        method: request.method(), resourceType: request.resourceType(), error: request.failure()?.errorText }));
+      page.on('console', message => {
+        if (message.type() === 'error') networkEvent({ kind: 'console', error: message.text(), location: message.location() });
+      });
       for (const path of ['tests/ui/large-workflows-perf.spec.mjs', 'tests/ui/large-read-perf-helpers.mjs',
         'tests/ui/rss-sampler.c', 'tests/ui/rss-sampler.mjs',
         'tests/ui/helpers.mjs', 'tests/large-workflows/composition-oracle.mjs', 'tests/large-workflows/performance-oracle.mjs',
@@ -425,6 +440,7 @@ for (const spec of performanceFixtures) for (const method of ['path', 'chooser']
           return result;
         };
       }, { marker: performanceRow(spec, 1)[1], sheet: spec.sheet });
+      markPhase('startup');
       await page.goto('/');
       await page.evaluate(() => document.fonts.ready);
       // Keep the injected read-only observer, but disable Chromium's all-request
@@ -449,6 +465,7 @@ for (const spec of performanceFixtures) for (const method of ['path', 'chooser']
         report.hostEnvironment.before = captureBenchmarkEnvironment();
         memory = await startMemorySampling(page, server, renderer.pid);
         scratch = await startScratchSampler(serverLaunch.env.TMPDIR);
+        markPhase('opening');
         console.log(`${spec.label}/${method}/${action}/${run}: opening`);
         await page.evaluate(() => { globalThis.__workflowArmed = true; });
         let opened;
@@ -477,6 +494,7 @@ for (const spec of performanceFixtures) for (const method of ['path', 'chooser']
         expect((await snapshot(page)).selected).toEqual({ row: 0, col: 1 });
         expect(await populatedPixels(page)).toBeGreaterThan(10);
         await page.evaluate(() => { globalThis.__workflowTiming.interactiveEnd = performance.now(); });
+        markPhase('first-use');
 
         if (plan?.options.column !== undefined) {
           const state = await snapshot(page), column = plan.options.column;
@@ -565,6 +583,7 @@ for (const spec of performanceFixtures) for (const method of ['path', 'chooser']
           expect(current.identity.generation).toBe(report.selectedSource.generation);
           expect(current.identity.worksheet || '').toBe(spec.worksheetPath || '');
           report.searchIdentity = current.identity;
+          markPhase('full-result-oracle');
           report.oracle = await verifySearch(server, current, spec, plan);
           report.oracleMs = performance.now() - verificationStarted;
           if (plan.count > 10000) {
@@ -576,14 +595,19 @@ for (const spec of performanceFixtures) for (const method of ['path', 'chooser']
             await expect(page.locator('#findMatchCount')).toHaveText(`1/${plan.count.toLocaleString('en-US')}`);
             report.navigation = { lastOrdinal: plan.count - 1, wrapToFirst: true };
           }
+          markPhase('query-reuse');
           await measureSearchReuse(page, spec, plan, report);
         } else if (filterPlan) {
+          markPhase('prepared-windows');
           report.preparedWindows = await measurePreparedWindows(page, server, spec, filterPlan);
+          markPhase('full-result-oracle');
           const fullOracleStarted = performance.now();
           report.oracle = await verifyView(page, server, spec, filterPlan);
           report.oracleMs = performance.now() - fullOracleStarted;
+          markPhase('query-reuse');
           await measureViewReuse(page, spec, filterPlan, false, report);
         } else {
+          markPhase('sort-oracle-preparation');
           const oracle = sortPlan.prepareOracle();
           report.sort.oraclePreparationMs = performance.now() - verificationStarted;
           report.sort.oracleRetainedRowIDs = oracle.retainedRowIDs;
@@ -595,9 +619,11 @@ for (const spec of performanceFixtures) for (const method of ['path', 'chooser']
             expect(record.values).toEqual(performanceRow(spec, source));
           });
           report.sort.firstPageVerified = true;
+          markPhase('prepared-windows');
           report.preparedWindows = await measurePreparedWindows(page, server, spec, oracle);
           await recordPerformance(info, `${spec.label}-${method}-${action}-${run}-before-oracle`, browser,
             { ...report, checkpointOnly: true, completion: 'incomplete; full oracle, reuse and resources pending' });
+          markPhase('full-result-oracle');
           const fullOracleStarted = performance.now();
           report.oracle = await verifyView(page, server, spec, oracle, async progress => {
             report.oracleProgress = progress;
@@ -611,8 +637,10 @@ for (const spec of performanceFixtures) for (const method of ['path', 'chooser']
           }
           expect(report.queryStarts).toHaveLength(1);
           report.oracleMs = performance.now() - fullOracleStarted;
+          markPhase('query-reuse');
           await measureViewReuse(page, spec, oracle, true, report);
         }
+        markPhase('companion-tab');
         report.maxObservedCachedRows = (await snapshot(page)).cacheRows;
         await page.screenshot({ path: info.outputPath('query-complete.png') });
         await page.locator(`.file-tab-row[data-document-id="${small.documentId}"] .file-button`).click();
@@ -620,6 +648,7 @@ for (const spec of performanceFixtures) for (const method of ['path', 'chooser']
         await editCell(page, 0, 1, 'editable alongside query');
         report.smallTabEditable = true;
         expect((await pageRenderer(browser, page, info.outputPath('renderer-after.json'))).pid).toBe(renderer.pid);
+        markPhase('transfer-verification');
         await Promise.all(transfers);
         expect(report.transport.legacyUploads).toBe(0);
         if (method === 'chooser') {
@@ -650,11 +679,14 @@ for (const spec of performanceFixtures) for (const method of ['path', 'chooser']
           ['scratch', async () => { if (scratch) report.scratch = await scratch.stop(); }],
           ['hostEnvironment', async () => { report.hostEnvironment.after = captureBenchmarkEnvironment(); }],
         ]) {
+          markPhase(`cleanup-${name}`);
           try { await cleanup(); } catch (error) { report.cleanupErrors.push({ name, error: String(error) }); }
         }
+        markPhase('source-verification');
         report.sourceSHA256After = await sha256(source);
         report.sourceStatUnchanged = before.mtimeMs === (await stat(source)).mtimeMs;
         report.ownedScratchAfterClose = await readdir(serverLaunch.env.TMPDIR);
+        markPhase('reporting');
         await recordPerformance(info, `${spec.label}-${method}-${action}-${run}`, browser, report);
       }
       expect(report.cleanupErrors).toEqual([]);

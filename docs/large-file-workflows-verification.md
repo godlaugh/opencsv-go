@@ -7418,3 +7418,57 @@ still prevent phase-2 exit and overall LQ/LQP acceptance.
 OPENCSV_TEST_MODE=background ALPHA_RUN=cancellation-quiesced-three-run npx playwright test --project=large-workflows-cancel --max-failures=1
 node .cache/alpha/audit-cancellation-routes.mjs cancellation-quiesced-three-run 8ff84115ceb9f8631c43538503b5ab5e2c7a5f4e
 ```
+
+### Core Filter Selectivity Baseline
+
+The next slice selects 51 previously missing C100/C1/X250 0%/50%/100% filter
+repetitions. The three qualified C100 chooser 0% observations in
+`filter-reuse-clean` are retained rather than rerun. All original 1% observations
+also remain separate; no source, predicate, threshold or application code changes.
+
+Clean `52cf672420ca442d51cb5164624c81061ae581a5` finishes **21 passed / 1 failed /
+29 unrun** in 275.927 s. Binary SHA-256 is
+`5b437f02f98ca4d1bc1b89e4183a9a7b83386f518584a4c36ab40fa7610060cf`.
+Seven complete groups pass the independent selected-group audit:
+
+| Fixture / Open / Filter | First Use ms, Runs 1 / 2 / 3 |
+| --- | --- |
+| C100 path 0% | 684.5 / 720.3 / 717.6 |
+| C100 path 50% | 720.3 / 718.3 / 717.5 |
+| C100 path 100% | 720.0 / 737.8 / 718.8 |
+| C100 chooser 50% | 719.1 / 720.4 / 719.1 |
+| C100 chooser 100% | 720.0 / 735.5 / 720.5 |
+| C1 path 0% | 4987.5 / 4171.1 / 3968.9 |
+| C1 path 50% | 4186.8 / 4186.0 / 4201.3 |
+
+Every complete output value/source ordinal and EOF passes, with independent
+arithmetic source-order digests and matching complete-value digests across
+repetitions/routes. Nonempty cases verify 200 distinct prepared windows and
+actual identical-query reuse. Maximum first matching page is 154.2 ms, prepared
+window P95 2.545 ms and reuse 49.3 ms. The 7041 native RSS samples have maximum
+gap 41.819 ms, server/page increases 53.204/54.657 MiB, and no missing samples.
+Heap-loop and filesystem-sampler gaps are reported separately; sampled temporary
+bytes and final cache rows do not claim exact high-water or continuous cache peaks.
+All 71 recorded test PIDs exit and owned scratch `performance-scratch-OHKiQW`
+is absent. Eleven audit negative controls reject incomplete results, wrong
+order/reuse, dropped samples, bad transfer accounting and dirty builds.
+
+C1 path 100% run 1 verifies all 5,000,000 rows / 80,000,000 cells and EOF,
+first use 4186.5 ms, reuse 47.8 ms and native gap 34.802 ms, but the runner
+correctly rejects an unexpected browser `ERR_NETWORK_CHANGED`. It is **not**
+accepted as a passing repetition. The old log lacks its request URL and phase;
+no cause is established. Both power snapshots are AC/100% with unchanged settings,
+not the battery-to-AC transition observed in the earlier cancellation failure.
+Source hashes and cleanup checks pass but do not override the fixture failure.
+
+The performance harness now records request-failure URL/method/type, console
+location, wall/monotonic timestamps and lifecycle phase, including immediate
+runner output for non-abort errors. It changes no request handling, retry,
+timeout, launch flags, application code, timing boundaries or error exclusions.
+A short dirty-worktree observer pilot passes and records intentional search-page
+and cleanup aborts with their phases; it is not another qualifying repetition.
+Thirty cases remain for clean repetition, including all three C1 path 100% runs.
+
+Evidence: `.cache/alpha/core-filter-selectivities-*`, its explicit selected audit,
+and `filter-network-observer-pilot-*`. The entire runner remains failed, the 29
+unrun titles remain listed, and no complete LQ/LQP gate is closed here.

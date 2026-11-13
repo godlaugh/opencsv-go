@@ -254,6 +254,16 @@ LQP-06/LQ-10/LQP-08: exact high-water, five cycles/restart, broader resource gat
 and authorized desktop acceptance remain. See the
 [complete matrix](large-file-workflows-verification.md#complete-natural-cancellation-matrix).
 
+The next C100/C1/X250 filter-selectivity slice adds 21 valid repetitions across
+seven complete 0%/50%/100% groups. C100 first use is at most 737.8 ms; C1 path
+0%/50% at most 4987.5 ms. First matching pages, 200 prepared windows, identical
+reuse and complete source/value oracles pass. The next C1 path 100% case is
+invalidated by a browser `ERR_NETWORK_CHANGED`, despite valid body assertions;
+29 cases remain unrun. Request URL/phase diagnostics are added without changing
+product behavior, retry policy or thresholds. The remaining 30 repetitions and
+all broader resource/acceptance obligations stay open. See the
+[selectivity baseline](large-file-workflows-verification.md#core-filter-selectivity-baseline).
+
 Next: complete the two C10 chooser repeat groups with phase evidence retained
 for every sample. Preserve the diagnosed wait-phase overrun and investigate any
 recurrence before changing sampling behavior; no sampler fix is established. Continue
