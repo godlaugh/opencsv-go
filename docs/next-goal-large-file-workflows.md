@@ -366,12 +366,21 @@ recorded process/storage cleanup verify. Additional-selectivity coverage is now
 **126/162**. X1 chooser-empty retains a 136.116 ms native sampling gap; its group
 is not rerun or credited. C10 (18), X250 (15) and X1 chooser-empty (3) account
 for the remaining 36 observations. A North chooser screenshot's horizontal
-selection visibility also needs focused verification before UI acceptance.
+selection offset prompted the separate repair recorded below.
 See the [workbook selectivity checkpoint](large-file-workflows-verification.md#million-row-and-multi-sheet-filter-selectivities).
 
-Next: check the observed North chooser horizontal offset with focused reveal-state
-evidence, then continue remaining total/logical temporary high-water and
-RSS/cache/transport gates, extending allocated-volume coverage only where needed.
+The selection follow-up reproduces seeded-search navigation leaving the first
+selected column offscreen after filtering. A narrow frontend repair now reveals
+the new selection without moving already-visible selections or later manual
+scrolling, and repaints ordinary empty-result filters. Final coverage is 53 unique
+headless cases plus 35 Node checks, including the real 500,000-row North chooser
+workflow at settled desktop/narrow sizes. Earlier test-data/configuration issues
+and the initially stale narrow-width reading remain documented. No new performance
+trial is credited, backend/query semantics are unchanged, and phase 2 remains
+active. See the [selection repair](large-file-workflows-verification.md#filter-selection-visibility-repair).
+
+Next: continue remaining total/logical temporary high-water and RSS/cache/transport
+gates, extending allocated-volume coverage only where needed.
 Do not repeat the now-passing ordinary importer repair
 or completed filtered-view lifecycle groups as performance work; their storage
 samples are lower bounds and do not certify standalone full-source sort peaks.

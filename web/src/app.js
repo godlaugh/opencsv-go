@@ -4983,6 +4983,18 @@ function maxHorizontalScroll() {
   return Math.max(0, totalWidth - canvas.clientWidth + rowNumberWidth + scrollbarWidth);
 }
 
+function revealSelectedColumn() {
+  const column = columns[selected.col];
+  if (!column) return;
+  const left = columns.slice(0, selected.col).reduce((sum, item) => sum + item.width, 0);
+  const scrollbarWidth = totalRows * rowHeight > canvas.clientHeight - headerHeight ? 12 : 0;
+  const viewportWidth = Math.max(1, canvas.clientWidth - rowNumberWidth - scrollbarWidth);
+  const right = left + Math.min(column.width, viewportWidth);
+  if (left < scrollX) scrollX = left;
+  else if (right > scrollX + viewportWidth) scrollX = right - viewportWidth;
+  scrollX = Math.max(0, Math.min(maxHorizontalScroll(), scrollX));
+}
+
 function scrollPositionKey() {
   const path = metadata?.path || activeFileEntry?.detail || "";
   return path && path !== "temporary upload" ? path : "";
@@ -15998,6 +16010,7 @@ function applyLargeViewStatus(job, restoring = false) {
       setSmartSelectionRanges([]);
       scrollY = 0;
       wheelRemainderY = 0;
+      revealSelectedColumn();
     }
     aggregateRows = [];
     document.body.dataset.filterStreamed = String(Boolean(next.active && job.descriptor));
@@ -21258,12 +21271,15 @@ async function applyFilterRequest(body, label, preserveCol = selected.col, statu
   aggregateRows = [];
   sourceRowCount = payload.totalRows ?? 0;
   syncTotalRows();
+  revealSelectedColumn();
   windowStart = 0;
   windowEnd = 0;
   if (retainedKeys.length) {
     if (!await applySortKeys(retainedKeys, selected.col, "", { stable: retainedStable, recordUndo: false })) return false;
   } else await maybeLoadWindow(0);
   if (body.documentId !== documentId || activation !== documentActivationVersion) return false;
+  // Empty views have no window response to repaint the grid and scrollbars.
+  if (!sourceRowCount) draw();
   const count = sourceRowCount.toLocaleString(localeLanguageTag());
   status.textContent = statusKeys.matched
     ? tf(statusKeys.matched, { count, ...(statusKeys.values || {}) })

@@ -1,4 +1,4 @@
-import { test, expect, fixture, openFile, cell, editCell, command, snapshot, apiRows, populatedPixels, clickControl } from './helpers.mjs';
+import { test, expect, fixture, openFile, cell, editCell, command, snapshot, apiRows, populatedPixels, clickControl, waitForObservedApp } from './helpers.mjs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -10,6 +10,101 @@ test.beforeEach(async ({}, info) => {
 });
 
 const sample = 'id,name,team,score,date,note\n1,Ada,red,12,2026-05-01,alpha\n2,Bob,blue,8,2026-05-02,beta\n3,Chen,red,20,2026-05-03,alpha\n4,Dana,blue,5,2026-05-04,gamma\n';
+
+for (const kind of ['small-csv', 'large-csv', 'large-xlsx-upload']) {
+for (const width of [1440, 390]) {
+test(`filter reveals its selected column after seeded search (${kind}, ${width})`, async ({ page }, info) => {
+  const count = kind === 'large-csv' ? 20000 : 10;
+  const row = index => [String(index + 1), ...Array.from({ length: 22 }, (_, col) => `value_${col + 1}_${index}`), 'x'.repeat(512)];
+  const csv = await fixture(info, 'wide.csv', [Array.from({ length: 24 }, (_, col) => `field_${col}`).join(','),
+    ...Array.from({ length: count }, (_, index) => row(index).join(','))].join('\n'));
+  await page.setViewportSize({ width, height: 900 });
+  await page.goto('/');
+  await waitForObservedApp(page);
+  if (kind === 'large-xlsx-upload') {
+    await mkdir(info.outputDir, { recursive: true });
+    const path = info.outputPath('wide.xlsx');
+    execFileSync('go', ['run', './tests/large-workflows', '-generate-workbook-ui', path, '-workbook-ui-csv', csv], {
+      env: { ...process.env, GOCACHE: resolve('.cache/go-build') },
+    });
+    await page.keyboard.press('ControlOrMeta+o');
+    await page.locator('#fileInput').setInputFiles(path);
+  } else await openFile(page, csv);
+  await expect.poll(async () => (await snapshot(page, [0])).records[0].values).toEqual(row(0));
+  expect(Boolean((await snapshot(page)).largeRead)).toBe(kind !== 'small-csv');
+  await cell(page, 0, 1);
+  await page.keyboard.press('ControlOrMeta+f');
+  await expect(page.locator('#commandInput')).toHaveValue('value_1_0');
+  await expect.poll(async () => (await snapshot(page)).scrollX).toBeGreaterThan(0);
+  await info.attach('seeded-search-position', { body: JSON.stringify(await snapshot(page)), contentType: 'application/json' });
+  await page.locator('#commandInput').fill('where CAST(c1 AS number) >= 1');
+  await page.locator('#filterButton').click();
+  await expect.poll(async () => (await snapshot(page)).viewMapped).toBe(true);
+  if (kind !== 'small-csv') await expect.poll(async () => (await snapshot(page)).largeView?.state).toBe('ready');
+  await expect.poll(async () => (await snapshot(page, [0])).records[0].values).toEqual(row(0));
+  await expect.poll(async () => (await snapshot(page)).selected).toEqual({ row: 0, col: 0 });
+  await expect.poll(async () => (await snapshot(page)).scrollX).toBe(0);
+  expect((await snapshot(page)).sourceRowCount).toBe(count);
+  expect(await populatedPixels(page)).toBeGreaterThan(10);
+  const assertVisible = async name => {
+    const position = await page.evaluate(() => {
+      const state = __alphaRead(), grid = document.querySelector('#grid');
+      const left = state.rowNumberWidth + state.columns.slice(0, state.selected.col).reduce((sum, col) => sum + col.width, 0) - state.scrollX;
+      return { ...state, left, right: left + state.columns[state.selected.col].width,
+        viewportRight: grid.clientWidth - 12, nativeX: document.querySelector('#gridHorizontalScroll').scrollLeft };
+    });
+    await info.attach(name, { body: JSON.stringify(position), contentType: 'application/json' });
+    expect(position.left).toBeGreaterThanOrEqual(position.rowNumberWidth);
+    expect(position.right).toBeLessThanOrEqual(position.viewportRight);
+    expect(position.nativeX).toBeCloseTo(position.scrollX, 0);
+  };
+  await assertVisible('filtered-position');
+  await page.screenshot({ path: info.outputPath('filtered-selection.png') });
+
+  const offset = (await snapshot(page)).columns[0].width;
+  await page.locator('#grid').dispatchEvent('wheel', { deltaX: offset, deltaY: 0 });
+  await expect.poll(async () => (await snapshot(page)).scrollX).toBe(offset);
+  await cell(page, 0, 1);
+  await command(page, 'column.filterBySelectedValue');
+  await expect.poll(async () => (await snapshot(page)).sourceRowCount).toBe(1);
+  if (kind !== 'small-csv') await expect.poll(async () => (await snapshot(page)).largeView?.state).toBe('ready');
+  expect((await snapshot(page)).selected).toEqual({ row: 0, col: 1 });
+  expect((await snapshot(page)).scrollX).toBe(offset);
+  await assertVisible('preserved-column-position');
+
+  for (const remaining of [count / 2, 0]) {
+    await page.locator('#commandInput').fill(`where CAST(c1 AS number) <= ${remaining}`);
+    await page.locator('#filterButton').click();
+    await expect.poll(async () => (await snapshot(page)).sourceRowCount).toBe(remaining);
+    if (kind !== 'small-csv') await expect.poll(async () => (await snapshot(page)).largeView?.state).toBe('ready');
+    await expect.poll(async () => (await snapshot(page)).scrollX).toBe(0);
+    expect((await snapshot(page)).selected).toEqual({ row: 0, col: 0 });
+    const beforeReuse = (await snapshot(page)).largeView;
+    const response = page.waitForResponse(reply => new URL(reply.url()).pathname === (kind === 'small-csv' ? '/api/filter' : '/api/filter/start'));
+    await page.locator('#filterButton').click();
+    expect((await response).ok()).toBe(true);
+    if (beforeReuse) {
+      expect((await snapshot(page)).largeView.jobId).toBe(beforeReuse.jobId);
+      expect((await snapshot(page)).largeView.viewVersion).toBe(beforeReuse.viewVersion);
+    }
+    await assertVisible(`reused-${remaining}-position`);
+    if (remaining) await expect.poll(async () => (await snapshot(page, [0])).records[0].values).toEqual(row(0));
+    else {
+      expect((await snapshot(page)).cacheRows).toBe(0);
+      await page.screenshot({ path: info.outputPath('empty-filter.png') });
+    }
+    await page.locator('#grid').dispatchEvent('wheel', { deltaX: offset, deltaY: 0 });
+    await page.setViewportSize({ width: width + 1, height: 900 });
+    await expect.poll(() => page.locator('#grid').evaluate(grid => grid.clientWidth)).toBe(width + 1);
+    await page.setViewportSize({ width, height: 900 });
+    await expect.poll(() => page.locator('#grid').evaluate(grid => grid.clientWidth)).toBe(width);
+    await expect.poll(async () => (await snapshot(page)).scrollX).toBe(offset);
+  }
+  await page.locator(`.file-tab-close[data-document-id="${(await snapshot(page)).documentId}"]`).click();
+  await expect.poll(async () => (await snapshot(page)).documentId).toBe('');
+});
+}
+}
 
 test('large XLSX upload switches sheets without reopening a guessed path', async ({ page, request }, info) => {
   await mkdir(info.outputDir, { recursive: true });

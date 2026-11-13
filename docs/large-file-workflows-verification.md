@@ -8312,3 +8312,78 @@ X250's five incomplete groups (15), and X1 chooser-empty (3). Sort groups,
 total/logical resource bounds, selection-reveal follow-up, applicable legacy
 gates and authorized real-display/clipboard checks also remain. This is not
 overall-goal completion or whole LQ/LQP acceptance; phase 2 continues.
+
+## Filter Selection Visibility Repair
+
+The North chooser screenshot follow-up identifies a frontend selection-reveal
+defect, not an incorrect filter mapping. On an empty find bar, the find shortcut
+seeds and runs a search from the selected cell. If that search navigates before
+the replacement filter is entered, column 2 becomes the leftmost visible column.
+The find-bar filter then selects column 1 but previously retained the horizontal
+offset. Waiting explicitly for seeded navigation reproduces this on ordinary
+CSV, large CSV and large-route XLSX upload at both 1440 and 390 pixels wide.
+The small reproducer retains 127 px; the real North workbook retains 92 px.
+This explains a reproducible path to the prior screenshot, without claiming an
+event trace was captured during that historical performance run.
+
+The product change is limited to `web/src/app.js`: newly published query views
+reveal their selected column only when it falls outside the viewport, keeping
+already-visible selections and subsequent manual scrolling unchanged. The
+ordinary filter path also repaints empty results explicitly, because no row
+window is fetched to trigger its normal redraw. Neither query semantics, native
+engines, dependencies nor performance/sampling thresholds change.
+The tested baseline is `61e1133` plus this repair; final `web/src/app.js` SHA-256
+is `1f602904349e1a0cee48428a33f222f2e53c60f6f003920f6cb7c8bbabbbdcee`.
+
+The retained diagnostic sequence under `.cache/alpha/` is:
+
+| Run Prefix | Result and Scope |
+| --- | --- |
+| `filter-selection-before` | Two ordinary-CSV cases reproduce the 127 px defect; four large-route cases stop earlier at an incorrect full-value expectation for a truncated 1024-character display cell. |
+| `filter-selection-before-corrected` | After shortening that display cell and increasing CSV rows to keep the large route, all four large-route cases reproduce the same horizontal defect. No product fix yet. |
+| `filter-selection-fixed` | Six original reveal cases pass after the selected-column repair. |
+| `filter-selection-extended` | Four large-route cases pass; two ordinary-CSV cases expose the separate empty-result repaint defect: logical offset 0 but native scrollbar offset 127. |
+| `filter-selection-final` | After the empty-result repaint repair, all six expanded cases and five existing open/search/filter/sort regressions pass: 11/11, no skips or retries. |
+| `filter-selection-related` | All 41 related saved-view, search-scope, large-filter and large-sort regressions pass, including 18 cases with race-enabled backend harnesses; no skips, failures or automatic retries. |
+| `north-selection` | Real XM North chooser workflow passes its first/tail data and cleanup assertions. Its first 390 px geometry read precedes resize settlement; that stale width is not accepted as narrow-layout geometry evidence. |
+| `filter-selection-settled` | All six permanent cases pass with explicit module/resize settlement and additional empty-result screenshots. |
+| `north-selection-settled` | The corrected real North diagnostic passes with actual 1440/390 px canvas widths, checked geometry, images and clean shutdown. |
+
+The expanded permanent cases cover full, half and empty filters, exact-current
+query reuse, preserved selected-value filtering, native scrollbar agreement,
+manual scrolling across redraws, populated canvas and document close. Their
+XLSX fixture uses existing UI-only ZIP padding to select the large route; it is
+not a performance workload. The final harness waits for module startup and
+settled canvas dimensions and captures the empty-result image as well. An initial
+temporary North config failed to resolve its relative global-setup module before
+any test started; using the absolute setup path repairs that configuration error.
+Final unique browser coverage is **53 cases**, not the sum of repeated executions:
+six new cases, five existing workflow cases, 41 related cases and one real North
+diagnostic. All final cases pass; earlier failures remain recorded above.
+
+The real diagnostic uses unchanged 446,621,255-byte `XM.xlsx`, SHA-256
+`571e784ddcefe8e811eac6652b1bb18be8f06f4873527c05a4b86de94653df64`.
+It checks the first and last 160 rows (10,240 cells), exact EOF, 500,000-result
+count, reused query identity, original source hash, source deletion after close
+and an empty owned scratch root after clean server exit. This is deliberately
+**not** another full-result oracle or performance trial, and adds no three-run
+performance credit. Both desktop and narrow screenshots are inspected. Settled
+geometry records selected `{row:0,col:0}`, logical/native horizontal offsets 0,
+cell bounds 71..163 px and viewport right edges 1428/378 px respectively.
+The ordinary empty-result screenshots now show a cleared body and the first
+column, not stale rows or the previous horizontal position. Both North servers
+exit cleanly; recorded server/worker PIDs are absent and no `selection-scratch-*`
+directory remains. These are scoped cleanup checks, not new resource-peak proof.
+
+All 35 focused large-view lifecycle, filter-preset, query-transport and desktop
+policy Node tests pass, without skips. JavaScript syntax checks and
+`git diff --check` pass. Full Go-package tests are not repeated for this frontend
+change; the related large-filter/sort suites retain their race-enabled backend.
+Everything runs headlessly without a visible window, desktop input or OS clipboard.
+The existing preview at **http://127.0.0.1:62822** still serves the current web
+sources and returns HTTP 200; no existing preview is stopped or replaced.
+
+Phase 2 remains active. Historical other-selectivity coverage stays **126/162**
+and sort observations **103/108**, with the same incomplete groups and native
+sampling failures. Total/logical resource bounds, applicable legacy gates and
+freshly authorized real-display/clipboard acceptance remain open.
