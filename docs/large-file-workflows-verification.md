@@ -76,6 +76,15 @@ cancel-to-release is 760.228 ms. The [audited matrix](#complete-natural-cancella
 is a scoped LQP-06 cancellation checkpoint, not completion of the 60 Hz,
 five-cycle/restart, exact storage-high-water or overall acceptance gates.
 
+The [core filter checkpoint](#core-csv-filter-checkpoint-and-xlsx-margin-failure)
+adds 36 qualified observations in complete three-run groups. With retained C100
+chooser-empty and XS evidence, other-selectivity coverage is **57/162** in
+complete groups. C100/C1 now cover both routes and all three additional
+selectivities. X250 path 50% fails at 10.1212 s and a 107.912 ms native RSS gap;
+its two successful observations do not complete that group. A 256 KiB row-write
+buffer trial improves a separate profiled diagnostic by only 0.7% and is reverted.
+No new product change or complete acceptance gate results from this checkpoint.
+
 The user-approved three-phase sequence governs execution. Later dated sections
 record completed functional slices and measured performance; earlier pending
 statements describe their historical checkpoints. No new features are added in
@@ -88,7 +97,7 @@ real system clipboard and resource acceptance remain distinct requirements.
 | --- | --- | --- |
 | 1. Contracts, fixtures, feasibility | Functional closure | Carry frozen source/result oracles and runtime identities into formal acceptance |
 | 2. Unified fast opening | Functional closure | Complete remaining workflow/resource measurements and applicable legacy gates |
-| 3. Search/filter | Performance stabilization | Original-view search/1%-filter repetition complete; XS 0%/50%/100% repetition added; other selectivities and all-fixture first-page/window/reuse coverage remain |
+| 3. Search/filter | Performance stabilization | Original-view search/1%-filter repetition complete; C100/C1/XS additional selectivities and X250 path empty group bring complete-group coverage to 57/162; X250 50% latency/RSS failure, remaining selectivities and broader page/window/reuse coverage remain |
 | 4. Global sort/composition | Performance stabilization | Functional composition closed; C100/C1/all XLSX matrices, both C10 path groups and one chooser three-key observation cover 103/108 cases with windows/reuse; five observations and both complete C10 chooser groups remain, with a new sampler-gap failure retained |
 | 5. Reliability/regression | Performance stabilization | Chooser close-order repair passes 67 UI regressions and all 72 natural cancellation repetitions; precise storage high-water, five cycles/restart, broader query resources and applicable legacy acceptance remain |
 | 6. Formal acceptance/handoff | Not started | Every LQ/LQP gate, approved desktop interval, final trial guide and cleanup |
@@ -7472,3 +7481,95 @@ Thirty cases remain for clean repetition, including all three C1 path 100% runs.
 Evidence: `.cache/alpha/core-filter-selectivities-*`, its explicit selected audit,
 and `filter-network-observer-pilot-*`. The entire runner remains failed, the 29
 unrun titles remain listed, and no complete LQ/LQP gate is closed here.
+
+### Core CSV Filter Checkpoint and XLSX Margin Failure
+
+Clean `2f2cf3a16a3488ca657ac3650fd95969ee7fafe5` runs the remaining 30 selected
+cases as `core-filter-remaining-three-run`. It stops at **17 passed / 1 failed /
+12 unrun** in 532.282 s, without retry. Production binary SHA-256 is
+`b659084ee08deb06e04820faffcb02a84236862dcbf18a4aeae7ebed92d851e0`.
+The only changes from the previous measured `52cf672` are the two documents and
+performance diagnostic events; no product, PGO, runtime, launch or threshold
+changes intervene. Five complete groups pass the independent selected audit:
+
+| Fixture / Open / Filter | First Use ms, Runs 1 / 2 / 3 |
+| --- | --- |
+| C1 path 100% | 4785.7 / 4187.3 / 4187.4 |
+| C1 chooser 0% | 4570.4 / 4184.6 / 4169.2 |
+| C1 chooser 50% | 4203.3 / 4160.8 / 4172.4 |
+| C1 chooser 100% | 4387.3 / 4384.3 / 4186.0 |
+| X250 path 0% | 9885.2 / 9886.5 / 9885.8 |
+
+All complete outputs and EOF agree with the independent oracle, including
+5,000,000 rows / 80,000,000 cells per C1 100% run. Nonempty groups verify 200
+distinct windows and identical-filter reuse. These 15 trials have maximum
+first matching page 153 ms, window P95 1.474 ms, reuse 64.9 ms, native RSS gap
+50.765 ms and sampled server/page increases 53.266/66.516 MiB. All 16,681 native
+samples are retained; the maximum native read duration is 12.034 ms. The separate
+heap/filesystem sampler gaps, sampled scratch bytes and final cache rows remain
+observations, not exact high-water or continuous-cache certificates.
+
+Combined with the prior 21-case selected audit, **36** new observations belong
+to complete three-run groups. Their 23,722 native samples and complete source/
+value digests are independently reconciled, including digests across routes.
+Retaining the previously qualified three C100 chooser-empty and 18 XS cases
+brings other-selectivity complete-group coverage to **57/162**. C100/C1 now have
+all 0%/50%/100% groups on both routes. Historical observations retain their own
+build identities; they are not relabelled as measurements of `2f2cf3a`.
+
+X250 path 50% remains an **incomplete, failing group**:
+
+| Run | First Use (ms), Limit < 10000 | Native RSS Gap (ms), Limit <= 100 | Verdict |
+| --- | ---: | ---: | --- |
+| 1 | 9921.5 | 33.469 | Passing observation only |
+| 2 | 9905.8 | 32.880 | Passing observation only |
+| 3 | 10121.2 | 107.912 | Failed on both gates |
+
+All three verify 125,000 rows / 3,000,000 cells and EOF, with identical full-value
+and source-order digests. Run 3 first page is 137.3 ms, reuse 63.6 ms and prepared
+window P95 1.886 ms, but these do not override the two failures. Its largest native
+gap is in `full-result-oracle`, after first-use timing: 107.884 ms in the native
+wait phase, 0.016 ms previous output and 0.012 ms read. No sequence is dropped.
+The gap does not explain the earlier first-use overrun, and no underlying OS
+cause or sampling fix is established. Both power snapshots are AC/100% charged
+with unchanged settings. X250 path 100% and all three chooser selectivities are
+unrun; all five groups still require complete three-run evidence after diagnosis.
+
+There are no console/non-abort network errors in any of the 18 executed trials;
+30 intentional aborts retain request URL and phase. The earlier network-change
+failure remains unresolved historical evidence, not a declared repaired issue.
+Twelve selected-audit negative controls pass; six additional reconciliation
+controls reject both whole failed runners, failed groups and unrun groups without
+overwriting either valid selected audit. All **130 recorded test PIDs** across
+the two batches are gone, and both owned roots are absent. Every source hash/stat
+and close cleanup check passes. Inspected CSV full-result and XLSX empty/50%
+screenshots show correct final counts, selected values and the empty-grid label.
+Screenshots do not turn the failing XLSX timing into acceptance.
+
+A bounded diagnostic uses the existing frozen X250 **1% API filter**, not the
+failing browser 50% workload. Go 1.24.5, the retained PGO and GOGC=400 are kept;
+each run includes pending preparation and then verifies every output value.
+The baseline is 9640.332 ms. CPU samples attribute 8.68/10.18 s to workbook
+indexing, including 2.30 s `pread`, 1.95 s buffered writes and 4.38 s XML token
+decoding. These cumulative categories overlap and are not additive wall times.
+Changing only the row-store write buffer from 64 to 256 KiB lowers sampled write
+CPU to 1.12 s but total diagnostic time only to 9570.415 ms (**0.725%**). That is
+insufficient end-to-end improvement, so the one-line candidate is **reverted**.
+The original source hash is checked after restoration; no parser, publication
+boundary or product buffer change is retained. No second buffer-tuning iteration
+or green-run selection is used to claim the failed gate repaired.
+
+Both profile processes and their samplers exit, owned probe roots are empty and
+removed, and result/source digests agree. Profiles, allocation sidecars, source
+hashes, the rejected patch and the decision are retained in
+`.cache/large-workflows/x250-filter-{margin,buffer256}*` and
+`x250-filter-buffer-trial-audit.json`. These profiles warm source hashes and add
+profiling overhead; they are diagnostic evidence only, not qualifying timings or
+proof that the RSS gap is fixed.
+
+Primary evidence: `.cache/alpha/core-filter-remaining-three-run-*`, both
+`*-selected-audit.json` files and `core-filter-selectivities-reconciled.json`.
+No desktop input, system clipboard access, display change or preview-server
+restart occurs. Phase 2 remains active. Remaining X250/C10/X1/XM selectivities,
+C10 chooser sorts, broader resource/window/lifecycle evidence and authorized
+desktop gates still prevent phase exit and final delivery.

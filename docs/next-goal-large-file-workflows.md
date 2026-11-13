@@ -264,12 +264,28 @@ product behavior, retry policy or thresholds. The remaining 30 repetitions and
 all broader resource/acceptance obligations stay open. See the
 [selectivity baseline](large-file-workflows-verification.md#core-filter-selectivity-baseline).
 
-Next: complete the two C10 chooser repeat groups with phase evidence retained
-for every sample. Preserve the diagnosed wait-phase overrun and investigate any
-recurrence before changing sampling behavior; no sampler fix is established. Continue
-the other in-scope filter/page/window/resource/lifecycle checks where feasible;
-the remaining large sorts, repeated timings and full acceptance obligations are
-unchanged. Do not discard failed runs or pool them as valid repeats.
+Clean `2f2cf3a` adds 15 more observations in complete three-run groups: C1 path
+100%, every C1 chooser selectivity and X250 path empty. C100/C1 now cover both
+routes and all additional selectivities; retained XS/C100 evidence brings this
+coverage to **57/162** complete-group repetitions. The runner stops at 17 passed /
+1 failed / 12 unrun: X250 path 50% run 3 takes 10.1212 s against <10 s and has a
+107.912 ms native RSS gap. Its first two passing observations do not complete the
+group. The gap is in the wait phase during the later full-result oracle, distinct
+from the first-use overrun. No non-abort network errors recur. Both failed batches,
+all source checks and cleanup evidence remain intact. A single 64-to-256 KiB
+row-write-buffer diagnostic trial improves total profiled time by only 0.7% and
+is reverted; no product change or sampler fix is retained. See the
+[CSV checkpoint and XLSX failure](large-file-workflows-verification.md#core-csv-filter-checkpoint-and-xlsx-margin-failure).
+
+Next: diagnose the failed X250 50% first-use margin with bounded, hypothesis-led
+work; the first write-buffer trial is rejected, not a demonstrated repair. Do not
+repeat that unchanged group just to select a passing run. Complete the remaining
+five core XLSX selectivity groups and the two C10 chooser sort groups when their
+failure conditions are addressed, retaining phase evidence for every sample.
+Preserve the separate native wait-phase overruns; no OS cause or sampler fix is
+established. Continue other in-scope filter/page/window/resource/lifecycle checks
+where feasible. Do not discard failures, weaken gates or pool incomplete groups
+as valid three-run evidence.
 The power hold is resolved by measured sustained AC charging through all 18
 search trials (13% to 16%) and a later 27% charging observation; no settings were
 changed. That resolved the earlier low-battery hold. Subsequent C10 and idle
