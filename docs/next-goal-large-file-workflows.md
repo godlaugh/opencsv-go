@@ -430,8 +430,15 @@ original 400 observation; do not replace it with an unchanged green replay.
 The subsequent [late-start repair](large-file-workflows-verification.md#late-search-start-retirement-repair)
 reproduces a stale cancel after an accepted filter and suppresses that redundant
 request without suppressing ordinary replacement cancellation. Filter/close and
-replacement regressions pass; the natural C10 chooser follow-up must now reject
-all console errors, including 400, before this reliability slice is accepted.
+replacement regressions pass, followed by 65 related browser regressions and
+50 focused Node checks. Clean `407af74` then passes all three natural C10 chooser
+empty-filter repeats with no console/non-abort errors, including 400. First-use
+maximum is 43.5522 s, native gap maximum 39.261 ms, and owned resources are
+reclaimed. See the [strict regression](large-file-workflows-verification.md#c10-chooser-retirement-regression).
+This revalidates an existing group; coverage stays 132/162. Proceed to previously
+unrun C10 50%/100% groups and bounded investigation of the retained X250 latency,
+native sampling and storage gaps; do not rerun this passing slice without a
+relevant change. Historical evidence and remaining gates stay unchanged.
 Do not repeat the now-passing ordinary importer repair
 or completed filtered-view lifecycle groups as performance work; their storage
 samples are lower bounds and do not certify standalone full-source sort peaks.

@@ -100,6 +100,11 @@ additional-selectivity coverage to **132/162**. C10 50%/100% (12), X250 (15) and
 X1 chooser-empty (3) remain. One chooser trial also records a search-cancel HTTP
 400 allowed by the existing timing harness; this is retained for separate
 reliability diagnosis, not silently described as an error-free workflow.
+The [late-start repair](#late-search-start-retirement-repair) subsequently proves
+and fixes a redundant stale cancellation. Its [C10 chooser regression](#c10-chooser-retirement-regression)
+passes three natural repeats with a strict zero-console/non-abort-error gate.
+This revalidates an existing group, so additional-selectivity coverage stays
+132/162; it does not erase the historical 400 or certify every retirement race.
 
 The user-approved three-phase sequence governs execution. Later dated sections
 record completed functional slices and measured performance; earlier pending
@@ -113,9 +118,9 @@ real system clipboard and resource acceptance remain distinct requirements.
 | --- | --- | --- |
 | 1. Contracts, fixtures, feasibility | Functional closure | Carry frozen source/result oracles and runtime identities into formal acceptance |
 | 2. Unified fast opening | Functional closure | Complete remaining workflow/resource measurements and applicable legacy gates |
-| 3. Search/filter | Performance stabilization | Original-view search/1%-filter repetition complete; additional selectivities now have 132/162 complete-group observations, including both C10 empty-result groups; C10 50%/100%, X250, X1 chooser-empty and a retained search-cancel 400 still need work |
+| 3. Search/filter | Performance stabilization | Original-view search/1%-filter repetition complete; additional selectivities have 132/162 complete-group observations; C10 chooser-empty also passes strict transport regression after the late-start repair. C10 50%/100%, X250 and X1 chooser-empty remain |
 | 4. Global sort/composition | Performance stabilization | Functional composition closed; C100/C1/all XLSX matrices, both C10 path groups and one chooser three-key observation cover 103/108 cases with windows/reuse; five observations and both complete C10 chooser groups remain, with a new sampler-gap failure retained |
-| 5. Reliability/regression | Performance stabilization | All 72 natural cancellation repetitions, 14 scoped lifecycle groups, the selection/scroll repairs and 8/8 required headless resource cases have evidence; two workflows have allocated-volume bounds. Total/logical storage high-water, the new cancel-response observation and applicable legacy/frozen acceptance remain |
+| 5. Reliability/regression | Performance stabilization | All 72 natural cancellation repetitions, 14 scoped lifecycle groups, selection/scroll/late-start repairs and 8/8 required headless resource cases have evidence; two workflows have allocated-volume bounds. Total/logical storage high-water and applicable legacy/frozen acceptance remain |
 | 6. Formal acceptance/handoff | Not started | Every LQ/LQP gate, approved desktop interval, final trial guide and cleanup |
 
 The [contract](large-file-workflows-contract.md) freezes source/view ownership,
@@ -8702,3 +8707,53 @@ independent filter audit recognizes this stricter candidate contract and adds
 negative controls for missing, hidden and reported transport errors. Natural
 C10 chooser regression on a clean repair commit remains required. This scoped
 repair does not close the other latency, sampling, storage or acceptance gaps.
+
+## C10 Chooser Retirement Regression
+
+Clean repair **`407af74`** passes all **3/3** natural C10 chooser empty-filter
+repetitions in `c10-chooser-retirement-407af74` (161.118 s, no retries/skips).
+Command: `OPENCSV_TEST_MODE=background GOGC=400 ALPHA_RUN=c10-chooser-retirement-407af74 npx playwright test --project=large-workflows-perf --grep 'C10 chooser filter-zero-percent first use run [123]$' --max-failures=1`.
+The runtime remains Go 1.24.5/default PGO/CGO/GOGC 400 with fresh servers and
+browser contexts, no request interception during measurement, no forced GC,
+no source pre-hash and no desktop/clipboard use. Battery Power falls from 90%
+to 89%, with unchanged power settings; this is not AC-controlled evidence.
+
+| Metric ms | Run 1 | Run 2 | Run 3 | Limit |
+| --- | ---: | ---: | ---: | ---: |
+| First screen | 108.1 | 96.2 | 92.2 | < 3000 |
+| First-use full filter | 43552.2 | 42168.0 | 42369.2 | < 60000 |
+| Identical-filter reuse | 46.6 | 47.2 | 47.0 | < 200 |
+
+All runs scan **50000001 source rows including the header**, return exact empty
+EOF/digests, preserve the source hash/stat, retain the editable companion tab,
+and stage/seal all **11307744299 bytes in 2696 distinct bounded blocks**. Empty
+output has no result cells or prepared 160-row windows; this is not evidence for
+the still-unrun 50%/100% groups. The inspected third-run screenshot shows the
+complete-filter count and empty-grid label, without stale result rows.
+
+Every strict `transportErrors` result is empty. The raw observer retains one
+aborted search-status request in run 2 and one aborted search-page request in
+run 3; neither is discarded or mislabeled as an error-free request stream.
+There are no console errors or non-abort failed requests, including HTTP 400.
+The independent audit checks all 4406 native RSS samples, with maximum gap
+39.261 ms and read duration 0.504 ms. Maximum server/renderer increases are
+46.719 / 84.625 MiB, and final empty-view caches contain zero rows. All eight
+audit negative controls pass, including missing/hidden/reported transport errors.
+
+Both live process trees and raw report identities reconcile: all 14 recorded
+owned worker/server/browser/renderer/sampler PIDs have exited, and
+`performance-scratch-pcDfZv` is absent. As before, each earliest post-close
+directory sample still contains the 400000008-byte index; later joined cleanup
+is empty, not evidence of instantaneous deletion. Sampled scratch peaks of
+11707747098 logical / 11710717952 allocated bytes remain lower bounds, not
+LQP-08 high-water certification.
+
+Evidence is `.cache/alpha/c10-chooser-retirement-407af74-*`, including the three
+raw reports, runner JSON, screenshots, live process trees and `*-audit.json`.
+The reproducible audit is `.cache/alpha/audit-workbook-filter-selectivities.mjs`
+with this full commit and the explicit C10/chooser/empty group. The deterministic
+repair plus natural regression closes this scoped retirement defect, not all
+LQ-10 requirements. Additional-selectivity coverage stays **132/162** and sort
+coverage **103/108**. Remaining C10/X250/X1 timing groups, native sampling
+failures, total/logical temporary peaks, applicable legacy/frozen gates and fresh
+60 Hz/system-clipboard authorization remain. Phase 2 and the goal stay active.
