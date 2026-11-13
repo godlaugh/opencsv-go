@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { mkdir, mkdtemp, readdir, rmdir, stat, writeFile } from 'node:fs/promises';
-import { resolve, basename, dirname } from 'node:path';
+import { mkdir, mkdtemp, readdir, realpath, rmdir, stat, writeFile } from 'node:fs/promises';
+import { resolve, basename, dirname, join } from 'node:path';
 import { test as base, expect, binary, fixture, openFile, command, snapshot, populatedPixels, editCell, clickControl, observeApp, waitForObservedApp } from './helpers.mjs';
 import { closeTestDocuments } from './large-read-perf-helpers.mjs';
 import { lifecycleFixtures, lifecycleRow, lifecycleKeys, lifecycleFilter, lifecycleSources, lifecycleTailColumn, lifecycleNativeEngines } from '../large-workflows/lifecycle-oracle.mjs';
@@ -13,10 +13,12 @@ import { readScratchUsage, startScratchSampler } from '../large-workflows/scratc
 
 const test = base.extend({
   serverLaunch: [async ({}, use) => {
-    const scratch = await mkdtemp(resolve('.cache/large-workflows/workflow-lifecycle-scratch-'));
+    const parent = process.env.OPENCSV_WORKFLOW_SCRATCH_PARENT
+      ? await realpath(process.env.OPENCSV_WORKFLOW_SCRATCH_PARENT) : resolve('.cache/large-workflows');
+    const scratch = await mkdtemp(join(parent, 'workflow-lifecycle-scratch-'));
     try {
       await use({ executable: binary, args: ['serve', '-native-storage-diagnostics'], addrFlag: '-addr', webFlag: '-web',
-        env: { TMPDIR: scratch }, verifyCleanExit: true });
+        env: { TMPDIR: scratch, ...(process.env.OPENCSV_WORKFLOW_SCRATCH_PARENT ? { SQLITE_TMPDIR: scratch } : {}) }, verifyCleanExit: true });
     } finally {
       expect(await readdir(scratch), 'owned scratch after server shutdown').toEqual([]);
       await rmdir(scratch);
@@ -69,6 +71,9 @@ for (const spec of lifecycleFixtures) for (const [sheet, sheetName] of spec.shee
       worktree: execFileSync('git', ['status', '--short'], { encoding: 'utf8' }).trim(),
       binarySHA256: await sha256(binary), buildInfo: execFileSync('go', ['version', '-m', binary], { encoding: 'utf8' }),
       fixture: spec, sheet, method, root, serverPids: [server.pid], observationBoots: [], cycles: [], networkErrors: [], cleanupErrors: [] };
+    report.serverScratchEnvironment = serverLaunch.env;
+    report.scratchFilesystemDevice = (await stat(root)).dev;
+    if (process.env.OPENCSV_WORKFLOW_SCRATCH_PARENT) report.storageEnvelopeParent = await realpath(process.env.OPENCSV_WORKFLOW_SCRATCH_PARENT);
     report.harnessSHA256 = {};
     for (const path of ['tests/ui/large-workflows-lifecycle.spec.mjs', 'tests/ui/helpers.mjs', 'tests/ui/large-read-perf-helpers.mjs',
       'tests/large-workflows/composition-oracle.mjs', 'tests/large-workflows/lifecycle-oracle.mjs',

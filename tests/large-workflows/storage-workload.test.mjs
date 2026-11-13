@@ -1,0 +1,55 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { storageWorkload } from './storage-workload.mjs';
+import { performanceFixtures, searchActions, filterActions, sortActions } from './performance-oracle.mjs';
+import { lifecycleFixtures } from './lifecycle-oracle.mjs';
+import { storageBudget } from './storage-envelope.mjs';
+
+test('storage selectors preserve every existing performance workload and repetition', () => {
+  for (const spec of performanceFixtures) for (const method of ['path', 'chooser']) {
+    for (const action of [...searchActions, ...filterActions, ...sortActions]) for (const repetition of ['1', '2', '3']) {
+      const selected = storageWorkload(spec.label, method, action, repetition);
+      assert.equal(selected.kind, 'first-use');
+      assert.equal(selected.project, 'large-workflows-perf');
+      assert.equal(selected.spec, spec);
+      assert.equal(selected.repetition, Number(repetition));
+      const title = `${spec.label} ${method} ${action} first use run ${repetition}`;
+      assert.equal(selected.title, title);
+      assert.ok(new RegExp(selected.grep).test(`[large-workflows-perf] file ${title}`));
+      assert.ok(!new RegExp(selected.grep).test(`${title} extra`));
+    }
+  }
+});
+
+test('storage selectors cover exactly the fourteen existing lifecycle routes and selected-sheet budgets', () => {
+  const titles = [];
+  for (const spec of lifecycleFixtures) for (const sheet of spec.sheets) for (const method of ['path', 'chooser']) {
+    titles.push(`${spec.name} ${sheet} ${method}: five query lifecycles and fresh restart`);
+  }
+  assert.equal(titles.length, 14);
+  let selectedCount = 0;
+  for (const spec of performanceFixtures) for (const method of ['path', 'chooser']) {
+    if (['C100', 'X250'].includes(spec.name)) {
+      assert.throws(() => storageWorkload(spec.label, method, 'lifecycle'), /no existing lifecycle/);
+      continue;
+    }
+    const selected = storageWorkload(spec.label, method, 'lifecycle');
+    selectedCount++;
+    assert.equal(selected.kind, 'lifecycle');
+    assert.equal(selected.project, 'large-workflows-lifecycle');
+    assert.equal(selected.repetition, undefined);
+    assert.deepEqual(titles.filter(title => new RegExp(selected.grep).test(title)), [selected.title]);
+    assert.deepEqual(storageBudget(selected.spec), storageBudget(spec));
+  }
+  assert.equal(selectedCount, 14);
+});
+
+test('storage selectors reject unknown, expanded or ambiguous workloads', () => {
+  for (const args of [['missing', 'path', 'sort-one-key'], ['C10', 'other', 'lifecycle'],
+    ['XM', 'chooser', 'lifecycle'], ['XM-North|XS', 'chooser', 'lifecycle'],
+    ['XS', 'chooser', 'lifecycle', '2'], ['C10', 'path', 'filter-all', '0'],
+    ['C10', 'path', 'filter-all', '4'], ['C10', 'path', 'filter-all', '1|2'],
+    ['C10', 'path', 'unknown'], ['C10', 'path', 'sort-one-key$', '1']]) {
+    assert.throws(() => storageWorkload(...args));
+  }
+});

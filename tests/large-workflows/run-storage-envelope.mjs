@@ -3,15 +3,13 @@ import fs from 'node:fs';
 import { createHash } from 'node:crypto';
 import { spawn, execFileSync } from 'node:child_process';
 import { once } from 'node:events';
-import { resolve } from 'node:path';
-import { performanceFixtures, searchActions, filterActions, sortActions } from './performance-oracle.mjs';
+import { resolve, relative, isAbsolute } from 'node:path';
 import { storageBudget, createStorageEnvelope } from './storage-envelope.mjs';
+import { storageWorkload } from './storage-workload.mjs';
 
 const [label, method, action, repetition = '1'] = process.argv.slice(2);
-const spec = performanceFixtures.find(spec => spec.label === label);
-assert.ok(spec && ['path', 'chooser'].includes(method));
-assert.ok([...searchActions, ...filterActions, ...sortActions].includes(action));
-assert.match(repetition, /^[123]$/);
+const workload = storageWorkload(label, method, action, repetition);
+const { spec } = workload;
 assert.equal(process.env.OPENCSV_TEST_MODE, 'background');
 assert.match(process.env.ALPHA_RUN ?? '', /^[a-zA-Z0-9_-]+$/);
 const run = process.env.ALPHA_RUN;
@@ -22,17 +20,19 @@ const report = envelope.report;
 report.fixture = spec;
 report.method = method;
 report.action = action;
-report.repetition = Number(repetition);
+report.repetition = workload.repetition;
+report.workloadKind = workload.kind;
+report.project = workload.project;
+report.testTitle = workload.title;
 report.implementation = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
 report.worktree = execFileSync('git', ['status', '--short'], { encoding: 'utf8' }).trim();
-report.toolSHA256 = Object.fromEntries(['storage-envelope.mjs', 'run-storage-envelope.mjs', 'storage-capabilities.c'].map(name => {
+report.toolSHA256 = Object.fromEntries(['storage-envelope.mjs', 'storage-workload.mjs', 'run-storage-envelope.mjs', 'storage-capabilities.c'].map(name => {
   const path = `tests/large-workflows/${name}`;
   return [path, createHash('sha256').update(fs.readFileSync(path)).digest('hex')];
 }));
-const escape = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 try {
   const child = spawn(process.execPath, [resolve('node_modules/@playwright/test/cli.js'), 'test',
-    '--project=large-workflows-perf', '--grep', `${escape(label)} ${method} ${action} first use run ${repetition}$`],
+    `--project=${workload.project}`, '--grep', workload.grep],
   { stdio: 'inherit', env: { ...process.env, OPENCSV_WORKFLOW_SCRATCH_PARENT: envelope.work } });
   report.runnerPid = child.pid;
   const [code, signal] = await once(child, 'exit');
@@ -42,6 +42,28 @@ try {
   const results = JSON.parse(fs.readFileSync(`.cache/alpha/${run}-ui-results.json`));
   assert.equal(results.stats.expected, 1);
   for (const key of ['unexpected', 'skipped', 'flaky']) assert.equal(results.stats[key], 0);
+  assert.deepEqual(results.errors, []);
+  const flatten = suite => [...suite.specs ?? [], ...(suite.suites ?? []).flatMap(flatten)];
+  const cases = flatten(results);
+  assert.equal(cases.length, 1);
+  assert.equal(cases[0].title, workload.title);
+  if (workload.kind === 'lifecycle') {
+    const results = cases[0].tests.flatMap(test => test.results);
+    assert.equal(results.length, 1);
+    const attachments = results[0].attachments.filter(item => item.name === 'workflow-lifecycle');
+    assert.equal(attachments.length, 1);
+    const lifecycle = JSON.parse(fs.readFileSync(attachments[0].path));
+    const childPath = relative(envelope.work, lifecycle.root);
+    assert.ok(childPath && !isAbsolute(childPath) && childPath !== '..' && !childPath.startsWith('../'));
+    assert.equal(lifecycle.storageEnvelopeParent, envelope.work);
+    assert.equal(lifecycle.scratchFilesystemDevice, report.observations[0].filesystemDevice);
+    assert.deepEqual(lifecycle.serverScratchEnvironment, { TMPDIR: lifecycle.root, SQLITE_TMPDIR: lifecycle.root });
+    assert.equal(lifecycle.complete, true);
+    assert.deepEqual(lifecycle.cleanupErrors, []);
+    report.lifecycleContainment = { reportPath: attachments[0].path, root: lifecycle.root,
+      parent: lifecycle.storageEnvelopeParent, filesystemDevice: lifecycle.scratchFilesystemDevice,
+      serverScratchEnvironment: lifecycle.serverScratchEnvironment };
+  }
   report.workflowPassed = true;
 } catch (error) { report.error = error.stack; process.exitCode = 1; }
 finally {
