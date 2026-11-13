@@ -7,6 +7,7 @@ import { storageBudget } from './storage-envelope.mjs';
 import { cancellationWorkloads } from './cancellation-workloads.mjs';
 import { nativeStorageFixtures, nativeStorageRow } from './native-storage-oracle.mjs';
 import { createHash } from 'node:crypto';
+import { nativeFaultScenarios } from './native-fault-scenarios.mjs';
 
 test('storage selectors preserve every existing performance workload and repetition', () => {
   for (const spec of performanceFixtures) for (const method of ['path', 'chooser']) {
@@ -22,6 +23,27 @@ test('storage selectors preserve every existing performance workload and repetit
       assert.ok(!new RegExp(selected.grep).test(`${title} extra`));
     }
   }
+});
+
+test('bounded native faults are explicit additions, not replacement of OS permission coverage', () => {
+  assert.deepEqual(nativeFaultScenarios.map(item => item.name), ['host-permissions', 'bounded-writes']);
+  assert.deepEqual(nativeFaultScenarios[0].faults, [['sort-spill', 'permission', 0], ['sort-spill', 'quota', 0],
+    ['sort-rows', 'disk-full', 515], ['sort-rows', 'permission', 515]]);
+  assert.deepEqual(nativeFaultScenarios[1].faults, nativeFaultScenarios[0].faults.slice(1));
+  for (const spec of nativeStorageFixtures) {
+    const method = spec.format === 'csv' ? 'path' : 'chooser';
+    const selected = storageWorkload(spec.label, method, 'native-faults');
+    assert.equal(selected.spec, spec);
+    assert.equal(selected.project, 'large-sort');
+    assert.equal(selected.kind, 'native-faults');
+    assert.equal(selected.repetition, undefined);
+    assert.equal(selected.title, `${spec.format} ${nativeFaultScenarios[1].title}`);
+    assert.ok(new RegExp(selected.grep).test(selected.title));
+    assert.ok(!new RegExp(selected.grep).test(`${spec.format} ${nativeFaultScenarios[0].title}`));
+    assert.throws(() => storageWorkload(spec.label, method === 'path' ? 'chooser' : 'path', 'native-faults'));
+    assert.throws(() => storageWorkload(spec.label, method, 'native-faults', '2'));
+  }
+  assert.throws(() => storageWorkload('X1', 'chooser', 'native-faults'));
 });
 
 test('storage selectors cover exactly the fourteen existing lifecycle routes and selected-sheet budgets', () => {

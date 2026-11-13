@@ -2,8 +2,11 @@ import { test as base, expect, fixture, openFile, cell, editCell, command, snaps
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, realpath, rmdir, stat, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
+import { nativeFaultScenarios } from '../large-workflows/native-fault-scenarios.mjs';
+import { nativeStorageManifests, nativeStorageRow } from '../large-workflows/native-storage-oracle.mjs';
+import { readDescriptors, descriptorsWithin } from '../large-workflows/owned-descriptors.mjs';
 
 const test = base.extend({
   serverLaunch: [async ({}, use) => {
@@ -15,6 +18,21 @@ const test = base.extend({
       addrFlag: '-browser-addr', webFlag: '-browser-web', env: { OPENCSV_BROWSER_TEST_HARNESS: '1' }, verifyCleanExit: true });
   }, { scope: 'worker', timeout: 120_000 }],
 });
+
+const faultTest = test.extend({
+  serverLaunch: [async ({ serverLaunch }, use) => {
+    const parent = process.env.OPENCSV_WORKFLOW_SCRATCH_PARENT
+      ? await realpath(process.env.OPENCSV_WORKFLOW_SCRATCH_PARENT) : resolve('.cache/large-workflows');
+    const scratch = await mkdtemp(join(parent, 'native-fault-scratch-'));
+    try {
+      await use({ ...serverLaunch, env: { ...serverLaunch.env, TMPDIR: scratch, SQLITE_TMPDIR: scratch } });
+    } finally {
+      expect(await readdir(scratch), 'owned fault scratch after server shutdown').toEqual([]);
+      await rmdir(scratch);
+    }
+  }, { scope: 'worker' }],
+});
+faultTest.use({ headless: true, permissions: [], trace: 'off' });
 
 const note = 'needle-' + 'x'.repeat(120);
 const record = row => [String(row), `group_${row % 4}`, note];
@@ -270,144 +288,217 @@ test('source invalidation stops a pending sort and never publishes its prefix', 
   await tab(page, opened.documentId).locator('.file-tab-close').click();
 });
 
-for (const format of ['csv', 'xlsx']) {
-test(`${format} native spill and partial row-map failures keep the previous sorted view`, async ({ page, request }, info) => {
-  test.setTimeout(240_000);
+for (const scenario of nativeFaultScenarios) for (const format of ['csv', 'xlsx']) {
+faultTest(`${format} ${scenario.title}`, async ({ page, request, server, serverLaunch }, info) => {
+  faultTest.setTimeout(240_000);
+  await server.restart();
   await mkdir(info.outputDir, { recursive: true });
-  const path = info.outputPath(`native-storage.${format}`);
-  execFileSync('go', ['run', './tests/large-workflows', '-generate-native-storage-ui', path], {
-    env: { ...process.env, GOCACHE: resolve('.cache/go-build') },
-  });
-  const digest = async () => {
+  const envelope = Boolean(process.env.OPENCSV_WORKFLOW_SCRATCH_PARENT);
+  if (envelope) expect(scenario.name, 'OS permission faults must run on a permission-enforcing filesystem').toBe('bounded-writes');
+  const path = envelope ? resolve(nativeStorageManifests[format].path) : info.outputPath(`native-storage.${format}`);
+  if (!envelope) {
+    execFileSync('go', ['run', './tests/large-workflows', '-generate-native-storage-ui', path], {
+      env: { ...process.env, GOCACHE: resolve('.cache/go-build') },
+    });
+  }
+  const digest = async (file = path) => {
     const hash = createHash('sha256');
-    for await (const chunk of createReadStream(path)) hash.update(chunk);
+    for await (const chunk of createReadStream(file)) hash.update(chunk);
     return hash.digest('hex');
   };
   const before = await digest();
-  const total = 20000;
-  const row = source => [String(source), `group_${source % 3}`, 'x'.repeat(8192) + `key-${String(source).padStart(6, '0')}`];
-  const zh = format === 'xlsx';
-  await page.addInitScript(() => {
-    const original = Blob.prototype.arrayBuffer;
-    Blob.prototype.arrayBuffer = function () {
-      if (this.size > 4 * 1024 * 1024) throw new Error('whole-file array buffer is forbidden');
-      return original.call(this);
-    };
-    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { write: async () => {}, writeText: async () => {} } });
-  });
-  await page.emulateMedia({ colorScheme: zh ? 'dark' : 'light' });
-  await page.goto('/');
-  await clickControl(page, '#settingsTabButton');
-  await page.locator('#localeSelect').selectOption(zh ? 'zh-cn' : 'en');
-  await clickControl(page, '#gridTabButton');
-  let opened;
-  if (!zh) opened = await openFile(page, path);
-  else {
-    const opening = page.waitForResponse(response => response.url().endsWith('/api/upload-open'));
-    await page.keyboard.press('ControlOrMeta+o');
-    await page.locator('#fileInput').setInputFiles(path);
-    const response = await opening;
-    expect(response.ok()).toBe(true);
-    opened = await response.json();
-    expect(opened.sourceKind).toBe('upload');
+  const sourceBefore = await stat(path);
+  const report = { acceptance: false, scope: 'race-enabled injected-failure correctness and storage containment; not latency or RSS acceptance',
+    format, scenario, baseCommit: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
+    trackedChanges: execFileSync('git', ['status', '--porcelain'], { encoding: 'utf8' }),
+    serverPid: server.pid, workerPid: process.pid, scratch: serverLaunch.env.TMPDIR,
+    serverScratchEnvironment: { TMPDIR: serverLaunch.env.TMPDIR, SQLITE_TMPDIR: serverLaunch.env.SQLITE_TMPDIR },
+    scratchFilesystemDevice: (await stat(serverLaunch.env.TMPDIR)).dev,
+    sourcePath: path, sourceBytes: sourceBefore.size, sourceSHA256: before, sourceMtimeMs: sourceBefore.mtimeMs,
+    binarySHA256: await digest(serverLaunch.executable),
+    buildInfo: execFileSync('go', ['version', '-m', serverLaunch.executable], { encoding: 'utf8' }),
+    oracles: [], failures: [], screenshots: [], networkErrors: [], harnessSHA256: {}, webSHA256: {} };
+  if (envelope) {
+    report.storageEnvelopeParent = await realpath(process.env.OPENCSV_WORKFLOW_SCRATCH_PARENT);
+    report.fixture = nativeStorageManifests[format];
+    expect(sourceBefore.size).toBe(report.fixture.bytes);
+    expect(before).toBe(report.fixture.sha256);
   }
-  await expect.poll(async () => (await snapshot(page)).largeRead?.state, { timeout: 60_000 }).toBe('ready');
-  expect((await snapshot(page)).sourceRowCount).toBe(total);
-  await filter(page, 'where id > 0');
-  await expect.poll(async () => (await snapshot(page)).largeView?.totalFinal).toBe(true);
-  await cell(page, 0, 0);
-  await command(page, 'column.sortDescending');
-  await sorted(page, total);
-  const prior = (await snapshot(page)).largeView;
-  const verifyPrior = async () => {
-    expect((await snapshot(page)).largeView.jobId).toBe(prior.jobId);
-    for (const start of [0, total - 3]) {
-      const response = await request.post('/api/view/window', { data: { ...identity(prior), start, count: 3 } });
+  for (const file of ['tests/ui/large-sort.spec.mjs', 'tests/ui/helpers.mjs', 'pkg/appserver/browser_storage_test.go',
+    'pkg/appserver/browser_harness_test.go', 'pkg/queryview/browser_test_storage.go',
+    'tests/large-workflows/native-storage-oracle.mjs', 'tests/large-workflows/native-storage-manifests.json',
+    'tests/large-workflows/native-fault-scenarios.mjs', 'tests/large-workflows/owned-descriptors.mjs']) {
+    report.harnessSHA256[file] = await digest(file);
+  }
+  for (const file of execFileSync('git', ['ls-files', '-z', 'web'], { encoding: 'utf8' }).split('\0').filter(Boolean))
+    report.webSHA256[file] = await digest(file);
+  page.on('requestfailed', request => {
+    if (request.failure()?.errorText !== 'net::ERR_ABORTED') report.networkErrors.push({ url: request.url(), error: request.failure()?.errorText });
+  });
+  const released = async () => {
+    const observation = await readDescriptors(server.pid);
+    const owned = { ...observation, scratchEntries: descriptorsWithin(observation.entries, report.scratch),
+      sourceEntries: descriptorsWithin(observation.entries, path), directories: (await readdir(report.scratch)).sort() };
+    expect(owned.scratchEntries).toEqual([]);
+    expect(owned.sourceEntries).toEqual([]);
+    expect(owned.directories).toEqual([]);
+    return owned;
+  };
+  const total = 20000;
+  const row = nativeStorageRow;
+  const verifyFull = async (view, descending, label) => {
+    const values = createHash('sha256');
+    for (let start = 0; start <= total; start += 160) {
+      const response = await request.post('/api/view/window', { data: { ...identity(view), start, count: 160 } });
       expect(response.ok()).toBe(true);
       const result = await response.json();
-      const sources = [total - start, total - start - 1, total - start - 2];
+      const sources = Array.from({ length: Math.min(160, total - start) }, (_, i) => descending ? total - start - i : start + i + 1);
       expect(result.rows).toEqual(sources.map(row));
-      expect(result.sourceRows).toEqual(sources);
+      expect(result.sourceRows ?? []).toEqual(sources);
       expect(result.totalRowsFinal).toBe(true);
+      values.update(JSON.stringify(result.rows));
       await response.dispose();
     }
+    const oracle = { label, jobId: view.jobId, descending, rows: total, cells: total * 3,
+      everyValueAndSourceRow: true, exactEOF: true, valuesSHA256: values.digest('hex') };
+    if (!descending) expect(oracle.valuesSHA256).toBe(nativeStorageManifests[format].valuesSHA256);
+    report.oracles.push(oracle);
+    return oracle;
   };
-  const faultIds = new Set();
-  const failures = [];
-  for (const [kind, failure, afterBytes] of [
-    ['sort-spill', 'permission', 0], ['sort-spill', 'quota', 0],
-    ['sort-rows', 'disk-full', 515], ['sort-rows', 'permission', 515],
-  ]) {
-    const planned = await request.post('/__test/offset-plan', { data: { path: opened.documentId, kind, failure, afterBytes } });
-    expect(planned.ok()).toBe(true);
-    const faultId = (await planned.json()).id;
-    faultIds.add(faultId);
-    const failing = page.waitForResponse(async response => response.url().endsWith('/api/sort/status') && response.ok() && (await response.json()).state === 'failed');
-    await cell(page, 0, 2);
-    await command(page, 'column.sortAscending');
-    const failed = await (await failing).json();
-    expect(failed.result).toBeUndefined();
-    expect(failed.error).not.toContain('cannot rollback');
-    expect(failed.error).toContain(failure === 'quota' ? 'max_temp_directory_size' : failure === 'disk-full' ? 'no space' : 'ermission');
-    failures.push(failed);
-    await expect(page.locator('#largeViewMessage')).toContainText(zh ? '\u539f\u89c6\u56fe\u4fdd\u6301\u4e0d\u53d8' : 'previous view is unchanged');
-    await verifyPrior();
-    const probes = await (await request.get('/__test/offsets')).json();
-    const fault = probes.find(item => item.id === faultId);
-    expect(fault).toMatchObject({ started: true, closed: true, removed: true, nativeClosed: true });
-    if (failure === 'quota') expect(fault.scratchBytes).toBeGreaterThan(0);
-    if (kind === 'sort-rows') expect(fault).toMatchObject({ failed: true, bytes: afterBytes });
-    for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
-      await page.setViewportSize(viewport);
-      expect(await page.locator('#largeViewMessage').evaluate(element => {
-        const rect = element.getBoundingClientRect();
-        return rect.left >= 0 && rect.right <= innerWidth && element.scrollWidth <= element.clientWidth;
-      })).toBe(true);
-      expect(await populatedPixels(page)).toBeGreaterThan(10);
-      await page.screenshot({ path: info.outputPath(`${kind}-${failure}-${viewport.width}.png`) });
+  try {
+    console.log(`native-faults/${format}/${scenario.name}: start`);
+    report.initialOwned = await released();
+    const zh = format === 'xlsx';
+    await page.addInitScript(() => {
+      const original = Blob.prototype.arrayBuffer;
+      Blob.prototype.arrayBuffer = function () {
+        if (this.size > 4 * 1024 * 1024) throw new Error('whole-file array buffer is forbidden');
+        return original.call(this);
+      };
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { write: async () => {}, writeText: async () => {} } });
+    });
+    await page.emulateMedia({ colorScheme: zh ? 'dark' : 'light' });
+    await page.goto('/');
+    await clickControl(page, '#settingsTabButton');
+    await page.locator('#localeSelect').selectOption(zh ? 'zh-cn' : 'en');
+    await clickControl(page, '#gridTabButton');
+    let opened;
+    if (!zh) opened = await openFile(page, path);
+    else {
+      const opening = page.waitForResponse(response => response.url().endsWith('/api/upload-open'));
+      await page.keyboard.press('ControlOrMeta+o');
+      await page.locator('#fileInput').setInputFiles(path);
+      const response = await opening;
+      expect(response.ok()).toBe(true);
+      opened = await response.json();
+      expect(opened.sourceKind).toBe('upload');
     }
-    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect.poll(async () => (await snapshot(page)).largeRead?.state, { timeout: 60_000 }).toBe('ready');
+    expect((await snapshot(page)).sourceRowCount).toBe(total);
+    await filter(page, 'where id > 0');
+    await expect.poll(async () => (await snapshot(page)).largeView?.totalFinal).toBe(true);
+    await cell(page, 0, 0);
+    await command(page, 'column.sortDescending');
+    await sorted(page, total);
+    const prior = (await snapshot(page)).largeView;
+    report.prior = prior;
+    const originalOracle = await verifyFull(prior, true, 'before-faults');
+    const verifyPrior = async label => {
+      expect((await snapshot(page)).largeView.jobId).toBe(prior.jobId);
+      expect((await verifyFull(prior, true, label)).valuesSHA256).toBe(originalOracle.valuesSHA256);
+    };
+    const faultIds = new Set();
+    const failures = [];
+    for (const [kind, failure, afterBytes] of scenario.faults) {
+      console.log(`native-faults/${format}/${scenario.name}: ${kind}-${failure}`);
+      const planned = await request.post('/__test/offset-plan', { data: { path: opened.documentId, kind, failure, afterBytes } });
+      expect(planned.ok()).toBe(true);
+      const faultId = (await planned.json()).id;
+      faultIds.add(faultId);
+      const failing = page.waitForResponse(async response => response.url().endsWith('/api/sort/status') && response.ok() && (await response.json()).state === 'failed');
+      await cell(page, 0, 2);
+      await command(page, 'column.sortAscending');
+      const failed = await (await failing).json();
+      expect(failed.result).toBeUndefined();
+      expect(failed.error).not.toContain('cannot rollback');
+      expect(failed.error).toContain(failure === 'quota' ? 'max_temp_directory_size' : failure === 'disk-full' ? 'no space' : 'ermission');
+      failures.push(failed);
+      await expect(page.locator('#largeViewMessage')).toContainText(zh ? '\u539f\u89c6\u56fe\u4fdd\u6301\u4e0d\u53d8' : 'previous view is unchanged');
+      await verifyPrior(`${kind}-${failure}`);
+      const probes = await (await request.get('/__test/offsets')).json();
+      const fault = probes.find(item => item.id === faultId);
+      expect(fault).toMatchObject({ started: true, closed: true, removed: true, nativeClosed: true });
+      if (failure === 'quota') expect(fault.scratchBytes).toBeGreaterThan(0);
+      if (kind === 'sort-rows') expect(fault).toMatchObject({ failed: true, bytes: afterBytes });
+      report.failures.push({ plan: [kind, failure, afterBytes], status: failed, probe: fault });
+      for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+        await page.setViewportSize(viewport);
+        expect(await page.locator('#largeViewMessage').evaluate(element => {
+          const rect = element.getBoundingClientRect();
+          return rect.left >= 0 && rect.right <= innerWidth && element.scrollWidth <= element.clientWidth;
+        })).toBe(true);
+        expect(await populatedPixels(page)).toBeGreaterThan(10);
+        const screenshot = info.outputPath(`${kind}-${failure}-${viewport.width}.png`);
+        await page.screenshot({ path: screenshot });
+        report.screenshots.push({ kind, failure, viewport, path: screenshot, sha256: await digest(screenshot) });
+      }
+      await page.setViewportSize({ width: 1440, height: 900 });
+    }
+    console.log(`native-faults/${format}/${scenario.name}: recovery`);
+    await cell(page, 0, 2);
+    const recoveryStatus = page.waitForResponse(async response => response.url().endsWith('/api/sort/status') && response.ok() && (await response.json()).state === 'ready', { timeout: 60_000 });
+    await command(page, 'column.sortAscending');
+    await sorted(page, 1, 60_000);
+    report.recoveryStatus = await (await recoveryStatus).json();
+    expect(report.recoveryStatus.recoveryEngine).toBe('sqlite');
+    await expect(page.locator('#largeViewMessage')).toBeHidden();
+    const recovered = (await snapshot(page)).largeView;
+    const cachedStatus = page.waitForResponse(response => response.url().endsWith('/api/sort/start'));
+    await command(page, 'column.sortAscending');
+    const cached = await (await cachedStatus).json();
+    report.cachedStatus = cached;
+    expect(cached).toMatchObject({ state: 'ready', phase: 'cached', recoveryEngine: 'sqlite' });
+    expect(cached.result.jobId).toBe(recovered.jobId);
+    await sorted(page, 1);
+    await verifyFull(recovered, false, 'recovered');
+    await page.keyboard.press('ControlOrMeta+f');
+    await page.locator('#findScopeSelect').selectOption('view');
+    await page.locator('#commandInput').fill('key-020000');
+    await page.locator('#commandInput').press('Enter');
+    await expect(page.locator('body')).toHaveAttribute('data-large-find-state', 'ready');
+    await expect.poll(async () => (await snapshot(page)).selected).toEqual({ row: total - 1, col: 2 });
+    report.search = (await snapshot(page)).largeFind;
+    await command(page, 'edit.copyRowCsv');
+    await expect.poll(() => page.evaluate(() => window.__opencsvLastCopiedText)).toBe(row(total).join(','));
+    report.inPageCopyVerified = true;
+    await command(page, 'view.clear');
+    await expect.poll(async () => (await snapshot(page)).largeView.active).toBe(false);
+    await expect.poll(async () => (await snapshot(page, [0])).records[0].values?.[0]).toBe('1');
+    await tab(page, opened.documentId).locator('.file-tab-close').click();
+    const probes = (await (await request.get('/__test/offsets')).json()).filter(item => faultIds.has(item.id));
+    expect(probes).toHaveLength(scenario.faults.length);
+    expect(probes.every(item => item.closed && item.removed && item.nativeClosed)).toBe(true);
+    report.probes = probes;
+    await expect.poll(() => readdir(report.scratch)).toEqual([]);
+    report.closedOwned = await released();
+    expect(await digest()).toBe(before);
+    const sourceAfter = await stat(path);
+    report.sourceUnchanged = sourceAfter.size === sourceBefore.size && sourceAfter.mtimeMs === sourceBefore.mtimeMs;
+    expect(report.sourceUnchanged).toBe(true);
+    await server.restart();
+    report.restartedServerPid = server.pid;
+    expect(server.pid).not.toBe(report.serverPid);
+    report.restartedOwned = await released();
+    expect(await (await request.get('/__test/offsets')).json()).toEqual([]);
+    expect(report.networkErrors).toEqual([]);
+    await info.attach('native-storage-probes', { body: JSON.stringify(probes, null, 2), contentType: 'application/json' });
+    await info.attach('native-storage-errors', { body: JSON.stringify(failures, null, 2), contentType: 'application/json' });
+    report.completed = true;
+  } catch (error) { report.error = error.stack; throw error; }
+  finally {
+    const path = info.outputPath('native-fault-integration.json');
+    await writeFile(path, JSON.stringify(report, null, 2));
+    await info.attach('native-fault-integration', { path, contentType: 'application/json' });
   }
-  await cell(page, 0, 2);
-  const recoveryStatus = page.waitForResponse(async response => response.url().endsWith('/api/sort/status') && response.ok() && (await response.json()).state === 'ready', { timeout: 60_000 });
-  await command(page, 'column.sortAscending');
-  await sorted(page, 1, 60_000);
-  expect((await (await recoveryStatus).json()).recoveryEngine).toBe('sqlite');
-  await expect(page.locator('#largeViewMessage')).toBeHidden();
-  const recovered = (await snapshot(page)).largeView;
-  const cachedStatus = page.waitForResponse(response => response.url().endsWith('/api/sort/start'));
-  await command(page, 'column.sortAscending');
-  const cached = await (await cachedStatus).json();
-  expect(cached).toMatchObject({ state: 'ready', phase: 'cached', recoveryEngine: 'sqlite' });
-  expect(cached.result.jobId).toBe(recovered.jobId);
-  await sorted(page, 1);
-  for (let start = 0; start < total; start += 160) {
-    const response = await request.post('/api/view/window', { data: { ...identity(recovered), start, count: 160 } });
-    expect(response.ok()).toBe(true);
-    const result = await response.json();
-    const sources = Array.from({ length: Math.min(160, total - start) }, (_, i) => start + i + 1);
-    expect(result.rows).toEqual(sources.map(row));
-    expect(result.sourceRows).toEqual(sources);
-    expect(result.totalRowsFinal).toBe(true);
-    await response.dispose();
-  }
-  await page.keyboard.press('ControlOrMeta+f');
-  await page.locator('#findScopeSelect').selectOption('view');
-  await page.locator('#commandInput').fill('key-020000');
-  await page.locator('#commandInput').press('Enter');
-  await expect(page.locator('body')).toHaveAttribute('data-large-find-state', 'ready');
-  await expect.poll(async () => (await snapshot(page)).selected).toEqual({ row: total - 1, col: 2 });
-  await command(page, 'edit.copyRowCsv');
-  await expect.poll(() => page.evaluate(() => window.__opencsvLastCopiedText)).toBe(row(total).join(','));
-  await command(page, 'view.clear');
-  await expect.poll(async () => (await snapshot(page)).largeView.active).toBe(false);
-  await expect.poll(async () => (await snapshot(page, [0])).records[0].values?.[0]).toBe('1');
-  expect(await digest()).toBe(before);
-  await tab(page, opened.documentId).locator('.file-tab-close').click();
-  const probes = (await (await request.get('/__test/offsets')).json()).filter(item => faultIds.has(item.id));
-  expect(probes).toHaveLength(4);
-  expect(probes.every(item => item.closed && item.removed && item.nativeClosed)).toBe(true);
-  await info.attach('native-storage-probes', { body: JSON.stringify(probes, null, 2), contentType: 'application/json' });
-  await info.attach('native-storage-errors', { body: JSON.stringify(failures, null, 2), contentType: 'application/json' });
 });
 }

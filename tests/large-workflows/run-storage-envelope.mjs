@@ -6,6 +6,7 @@ import { once } from 'node:events';
 import { resolve, relative, isAbsolute } from 'node:path';
 import { storageBudget, createStorageEnvelope } from './storage-envelope.mjs';
 import { storageWorkload } from './storage-workload.mjs';
+import { nativeFaultScenarios } from './native-fault-scenarios.mjs';
 
 const [label, method, action, repetition = '1'] = process.argv.slice(2);
 const workload = storageWorkload(label, method, action, repetition);
@@ -27,7 +28,7 @@ report.testTitle = workload.title;
 report.implementation = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
 report.worktree = execFileSync('git', ['status', '--short'], { encoding: 'utf8' }).trim();
 report.toolSHA256 = Object.fromEntries(['storage-envelope.mjs', 'storage-workload.mjs', 'run-storage-envelope.mjs', 'storage-capabilities.c',
-  'native-storage-oracle.mjs', 'native-storage-manifests.json'].map(name => {
+  'native-storage-oracle.mjs', 'native-storage-manifests.json', 'native-fault-scenarios.mjs'].map(name => {
   const path = `tests/large-workflows/${name}`;
   return [path, createHash('sha256').update(fs.readFileSync(path)).digest('hex')];
 }));
@@ -105,6 +106,26 @@ try {
     report.recoveryContainment = { reportPath: attachments[0].path, root: recovery.scratch,
       parent: recovery.storageEnvelopeParent, filesystemDevice: recovery.scratchFilesystemDevice,
       serverScratchEnvironment: recovery.serverScratchEnvironment };
+  }
+  if (workload.kind === 'native-faults') {
+    const results = cases[0].tests.flatMap(test => test.results);
+    assert.equal(results.length, 1);
+    const attachments = results[0].attachments.filter(item => item.name === 'native-fault-integration');
+    assert.equal(attachments.length, 1);
+    const fault = JSON.parse(fs.readFileSync(attachments[0].path));
+    const childPath = relative(envelope.work, fault.scratch);
+    assert.ok(childPath && !isAbsolute(childPath) && childPath !== '..' && !childPath.startsWith('../'));
+    assert.equal(fault.storageEnvelopeParent, envelope.work);
+    assert.equal(fault.scratchFilesystemDevice, report.observations[0].filesystemDevice);
+    assert.deepEqual(fault.serverScratchEnvironment, { TMPDIR: fault.scratch, SQLITE_TMPDIR: fault.scratch });
+    assert.deepEqual(fault.fixture, spec);
+    assert.deepEqual(fault.scenario, nativeFaultScenarios.find(item => item.name === 'bounded-writes'));
+    assert.equal(fault.completed, true);
+    assert.equal(fault.sourceUnchanged, true);
+    assert.equal(fault.error, undefined);
+    report.faultContainment = { reportPath: attachments[0].path, root: fault.scratch,
+      parent: fault.storageEnvelopeParent, filesystemDevice: fault.scratchFilesystemDevice,
+      serverScratchEnvironment: fault.serverScratchEnvironment };
   }
   report.workflowPassed = true;
 } catch (error) { report.error = error.stack; process.exitCode = 1; }
