@@ -242,6 +242,18 @@ close-time 400/404 transport errors are now explicitly rejected. The previous
 network-change failure is not attributed to this defect. See the
 [close-order checkpoint](large-file-workflows-verification.md#chooser-close-ordering-repair).
 
+Clean repair `8ff8411` now passes **all 72 natural cancellation repetitions** in
+one 26.1-minute run: both ordinary opening routes, three fresh sessions each,
+with maximum cancel-to-release 760.228 ms and no console/non-abort transport
+errors. The independent audit checks 35,520 uncached cells, 360 retained search
+locators, unchanged source files, all 78 recorded test PIDs exited and empty owned
+storage after close. The separate maximum tab-close observation is 1951.584 ms,
+not misreported as subsecond cancellation or close latency. Historical failures
+remain recorded. This completes the enumerated cancellation matrix, not full
+LQP-06/LQ-10/LQP-08: exact high-water, five cycles/restart, broader resource gates
+and authorized desktop acceptance remain. See the
+[complete matrix](large-file-workflows-verification.md#complete-natural-cancellation-matrix).
+
 Next: complete the two C10 chooser repeat groups with phase evidence retained
 for every sample. Preserve the diagnosed wait-phase overrun and investigate any
 recurrence before changing sampling behavior; no sampler fix is established. Continue

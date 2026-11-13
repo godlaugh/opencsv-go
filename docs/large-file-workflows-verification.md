@@ -69,6 +69,13 @@ has deleted the source. A reversible pause/join repair passes affected regressio
 neither failure is discarded or promoted to a successful repetition. See the
 [close-order checkpoint](#chooser-close-ordering-repair).
 
+Clean repair `8ff8411` subsequently passes the complete **72/72** enumerated
+natural cancellation matrix. Both opening routes, three repetitions per group,
+uncached retained windows and zero non-abort transport errors pass; maximum
+cancel-to-release is 760.228 ms. The [audited matrix](#complete-natural-cancellation-matrix)
+is a scoped LQP-06 cancellation checkpoint, not completion of the 60 Hz,
+five-cycle/restart, exact storage-high-water or overall acceptance gates.
+
 The user-approved three-phase sequence governs execution. Later dated sections
 record completed functional slices and measured performance; earlier pending
 statements describe their historical checkpoints. No new features are added in
@@ -83,7 +90,7 @@ real system clipboard and resource acceptance remain distinct requirements.
 | 2. Unified fast opening | Functional closure | Complete remaining workflow/resource measurements and applicable legacy gates |
 | 3. Search/filter | Performance stabilization | Original-view search/1%-filter repetition complete; XS 0%/50%/100% repetition added; other selectivities and all-fixture first-page/window/reuse coverage remain |
 | 4. Global sort/composition | Performance stabilization | Functional composition closed; C100/C1/all XLSX matrices, both C10 path groups and one chooser three-key observation cover 103/108 cases with windows/reuse; five observations and both complete C10 chooser groups remain, with a new sampler-gap failure retained |
-| 5. Reliability/regression | Performance stabilization | Historical path/expanded cancellation evidence retained; chooser close-order repair passes 67 UI regressions; complete clean cancellation matrix, precise storage high-water, five cycles/restart and applicable legacy acceptance remain |
+| 5. Reliability/regression | Performance stabilization | Chooser close-order repair passes 67 UI regressions and all 72 natural cancellation repetitions; precise storage high-water, five cycles/restart, broader query resources and applicable legacy acceptance remain |
 | 6. Formal acceptance/handoff | Not started | Every LQ/LQP gate, approved desktop interval, final trial guide and cleanup |
 
 The [contract](large-file-workflows-contract.md) freezes source/view ownership,
@@ -7332,3 +7339,82 @@ development regressions, not clean performance repetitions or desktop gates.
 Evidence: `.cache/alpha/cancellation-remaining-three-run-*`, its
 `*-selected-audit.json`, and `chooser-close-order-pilot-*`. The first run's
 interruption and all older successful/failed observations remain intact.
+
+### Complete Natural Cancellation Matrix
+
+Clean `8ff84115ceb9f8631c43538503b5ab5e2c7a5f4e` passes **72/72** cases in
+1567.026 s, with no retries, failures, skips or runner errors. This is one
+complete candidate run, not an aggregate of earlier interrupted batches.
+Production binary SHA-256:
+`76203a2467947e7e5a309d4781bae4cff6e378e5b2b360fce181b9c1308603b3`.
+Go 1.24.5/default PGO/CGO and GOGC=400 remain unchanged. The environment is
+M2 Max/64 GiB, macOS 26.6.2 (25G83), headless Chromium 158.0.8127.18,
+1440 x 900, fresh server/browser context per case, no forced GC or read gates.
+
+Each table entry is the maximum of three natural repetitions in milliseconds,
+rounded to the nearest 0.001 ms. The overall bound, rounded upward, is
+**760.228 ms**, strictly below the unchanged 1000 ms cancellation limit.
+
+| Workload | Path Maximum (ms) | Chooser Maximum (ms) |
+| --- | ---: | ---: |
+| C10 sort scanning | 606.899 | 603.059 |
+| C10 sort ordering | 665.823 | 760.227 |
+| X1 preparation | 116.865 | 110.327 |
+| XS preparation | 107.418 | 111.021 |
+| X1 sort scanning | 615.127 | 125.979 |
+| X1 sort ordering | 626.431 | 619.531 |
+| C10 many-match search | 120.087 | 126.912 |
+| C10 50% filter | 135.597 | 117.561 |
+| X1 many-match search | 128.171 | 114.333 |
+| X1 50% filter | 120.841 | 119.022 |
+| XS many-match search | 110.483 | 108.550 |
+| XS 50% filter | 132.383 | 113.718 |
+
+Timing starts before the actual Cancel click and includes the joined API response,
+UI confirmation and live-server descriptor/directory release observations. C10
+scanning has actual native spill handles; ordering reaches the real ordering
+phase after 50,000,001 C10 or 1,000,001 X1 rows including headers. Retained
+search/filter results keep exactly the read-only row-log handle, with the writer
+closed. Chooser sources keep their two shared staging handles until tab close.
+Preparation releases its owned shared-string storage while retaining the usable
+indexed prefix. These are observed ownership distinctions, not process-exit-only
+claims or deletion of still-valid partial results.
+
+All **35,520 uncached window cells** and **360 later search locators/ranges**
+match the independent frozen oracle. Arithmetic independently verifies partial
+search/filter cardinalities. Each trial edits a companion small document, closes
+the large tab, verifies empty owned directories/descriptors and removed session,
+and verifies chooser source removal. Frozen source hashes, sizes and mtimes are
+unchanged. All 72 reports match their runner attachments and the committed
+web/harness/build identities. Fourteen negative audit controls reject invalid
+timing, unjoined work, retained writers/handles, bad ownership/results, dirty
+builds, close-time HTTP errors and a missing strict transport verdict.
+
+There are **zero console or non-abort request errors**, including no 400/404
+source polling/upload errors; 54 intentional request-abort events are retained.
+The formerly failing C10 chooser-filter group passes all three repetitions.
+The separate tab-close-to-release observation reaches **1951.584 ms** in C10
+chooser-ordering run 2. This is explicitly not the cancellation timer and is not
+reported as subsecond close latency. No cause is inferred for that longer close
+or for the earlier `ERR_NETWORK_CHANGED` observation.
+
+All **78 recorded test PIDs** have exited, and owned root
+`cancellation-scratch-8rqMrQ` is absent. All 144 power snapshots report AC power,
+99% through fully charged, with unchanged settings. Final immediately available
+filesystem space is 109,561,532,416 bytes; this is not Finder's available-capacity
+metric. No user-file deletion, desktop input, clipboard use, display setting or
+existing preview-server restart occurs.
+
+Evidence: `.cache/alpha/cancellation-quiesced-three-run-*`, including raw reports,
+runner JSON/server log, start/end process trees and `*-audit.json`.
+Earlier interrupted matrices, the deterministic development tests and the
+worksheet-test synchronization failure remain separate historical evidence.
+This closes the enumerated natural cancellation matrix only. Exact temporary
+high-water, five cycles/restart, broader query/RSS/cache/transfer coverage,
+remaining performance repetitions and authorized 60 Hz/system-clipboard gates
+still prevent phase-2 exit and overall LQ/LQP acceptance.
+
+```sh
+OPENCSV_TEST_MODE=background ALPHA_RUN=cancellation-quiesced-three-run npx playwright test --project=large-workflows-cancel --max-failures=1
+node .cache/alpha/audit-cancellation-routes.mjs cancellation-quiesced-three-run 8ff84115ceb9f8631c43538503b5ab5e2c7a5f4e
+```
