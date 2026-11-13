@@ -411,6 +411,10 @@ no user cleanup is needed. A small HFS+ non-sparse probe passes its file-extensi
 checks but does not establish a complete logical bound; ExFAT setup fails before
 any workload. Retain those limitations and do not credit either as LQP-08. See
 the [capacity/probe record](large-file-workflows-verification.md#capacity-recheck-and-non-sparse-volume-probe).
+An independent XLSX decoder/storage pipeline experiment also yields only 0.939%
+diagnostic improvement and is fully withdrawn. Do not resume batching/pipeline
+tuning without new evidence; it does not repair the failed X250 browser group.
+See the [pipeline decision](large-file-workflows-verification.md#xlsx-pipeline-experiment).
 Do not repeat the now-passing ordinary importer repair
 or completed filtered-view lifecycle groups as performance work; their storage
 samples are lower bounds and do not certify standalone full-source sort peaks.

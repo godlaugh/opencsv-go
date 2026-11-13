@@ -8564,3 +8564,37 @@ is unchanged. Neither probe supplies ordinary-host latency/RSS, logical peak,
 or whole LQP-08 credit; no product change or new performance group is claimed.
 Do not repeat the failed setup or promote the HFS+ sample into acceptance without
 resolving these measurement assumptions.
+
+## XLSX Pipeline Experiment
+
+On `651f092`, a fresh frozen-X250 worksheet diagnostic takes 8.603 s and retains
+2219 shared-data / 1229 shared-offset backing reads. The production parser, 16 KiB
+dictionary pages, 64 KiB row-store buffer, PGO and GOGC 400 remain unchanged.
+The fresh profiled API 1% filter baseline completes in **8951.014 ms**. This does
+not relabel the historical failing browser 50% group as passed.
+
+A separate candidate overlaps standard XML decoding with row-store writes using
+an unbuffered two-stage handoff. Each normal batch is bounded by 64 rows and
+256 KiB, with one current decoded row; an oversized row is acknowledged before
+decoding another. New tests check complete order/metadata, malformed-suffix
+prefixes, row/byte backpressure, oversized-row acknowledgement, blocked-read
+cancellation and consumer-failure join. These and the existing `LargeWorkbook`
+regressions pass in 3.214 s. No parser, dependency, first-screen path, publication
+cadence or threshold is changed by the candidate.
+
+The same profiled API filter then takes **8866.930 ms**, only **0.939%** faster.
+Both cases verify all 2500 returned rows / 60000 values and identical source and
+source-order digests. Process RSS peaks are 62.484 / 61.250 MiB; native sampling
+gaps top out at 35.055 / 36.858 ms. These are one diagnostic pair, not natural
+three-run browser timing or a demonstrated repair for the historical RSS gap.
+The extra concurrency is not justified by this result, so **all candidate code
+and tests are removed** and the original source hash is verified. This distinct
+pipeline hypothesis is closed without further batch-size tuning.
+
+Evidence is `.cache/large-workflows/x250-pipeline-{before,candidate}.{json,cpu,cpu.allocs}`,
+their CPU summaries, `x250-pipeline-rejected.patch` and `x250-pipeline-audit.json`.
+The reproducible audit is `.cache/alpha/audit-x250-pipeline.mjs`. All four exact
+probe/sampler PIDs have exited and both owned roots are absent. No product change,
+formal acceptance count, or desktop action is claimed. Continue independent
+unrun gates; X250's failed natural 50% group still needs a materially supported
+remedy rather than another unchanged replay.
