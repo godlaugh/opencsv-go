@@ -291,8 +291,19 @@ This is component groundwork only: Manager/HTTP/harness integration, non-native
 files, allocated storage, five cycles/restart and whole LQP-08 remain pending.
 See the [native accounting checkpoint](large-file-workflows-verification.md#opt-in-native-storage-accounting).
 
-Next: integrate the opt-in accounting into end-to-end resource diagnostics and
-cover remaining owned-storage/lifecycle paths. Choose a different bounded,
+Native accounting now reaches the production Manager/HTTP/CLI through a separate
+`-native-storage-diagnostics` flag; ordinary memory diagnostics remain unchanged.
+Release counts publish only after native handle close. All four affected Go
+packages, focused race/test-build suites and two headless CSV/XLSX production
+workflows pass. The latter check every 8 KiB value, native-memory recovery,
+mapped search, close/restart and retained metrics. This still excludes non-native
+and allocated storage and the full five-cycle matrix. Screenshot geometry also
+confirms a 23-pixel last-row clipping defect after the long-match preview opens;
+query coordinates are correct, but complete UI acceptance is not established.
+See the [end-to-end diagnostic checkpoint](large-file-workflows-verification.md#native-storage-end-to-end-diagnostics).
+
+Next: repair and revalidate the demonstrated long-match tail-reveal clipping,
+then cover remaining owned-storage/lifecycle paths. Choose a different bounded,
 measured approach to the failed X250 50% margin; the two rejected batching trials
 are not a demonstrated repair. Do not
 repeat that unchanged group just to select a passing run. Complete the remaining

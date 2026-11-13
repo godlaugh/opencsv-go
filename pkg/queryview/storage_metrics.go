@@ -39,6 +39,39 @@ type nativeStorageCollector struct {
 	NativeStorageMetrics
 }
 
+// NativeStorageTracker retains bounded aggregate metrics across stores and their
+// mapped searches without retaining the stores. Its zero value is ready to use.
+type NativeStorageTracker struct {
+	collector nativeStorageCollector
+}
+
+func (tracker *NativeStorageTracker) NewStore(ctx context.Context, root string, keys int) (*Store, error) {
+	if tracker == nil {
+		return nil, errors.New("native storage tracker is unavailable")
+	}
+	return newStore(ctx, root, keys, &tracker.collector)
+}
+
+// Snapshot remains available after every owned store closes. A nil tracker is
+// disabled; an unused tracker is enabled with zero opened engines.
+func (tracker *NativeStorageTracker) Snapshot() NativeStorageMetrics {
+	if tracker == nil {
+		return NativeStorageMetrics{}
+	}
+	metric := tracker.collector.snapshot()
+	metric.Enabled = true
+	return metric
+}
+
+func (collector *nativeStorageCollector) snapshot() NativeStorageMetrics {
+	if collector == nil {
+		return NativeStorageMetrics{}
+	}
+	collector.mu.Lock()
+	defer collector.mu.Unlock()
+	return collector.NativeStorageMetrics
+}
+
 type nativeStorageProfile struct {
 	collector *nativeStorageCollector
 	path      string
@@ -163,42 +196,46 @@ func (profile *nativeStorageProfile) capture(conn *duckdb.Conn) (uint64, uint64,
 	return *metric.Peak, max(profileBytes, finalBytes, uint64(len(data))), nil
 }
 
-// Measurement failure is visible in the snapshot, but must not change query
-// results or stop resource cleanup. Capture runs only under the connection owner.
-func (profile *nativeStorageProfile) close(conn *duckdb.Conn) {
+// Capture runs before release, but the owner publishes it only after closing
+// both native handles. Measurement failure must not prevent resource cleanup.
+func (profile *nativeStorageProfile) prepareClose(conn *duckdb.Conn) func(error) {
 	if profile == nil || profile.closed {
-		return
+		return nil
 	}
 	profile.closed = true
 	peak, bytes, err := profile.capture(conn)
 	if removeErr := os.Remove(profile.path); removeErr != nil && !errors.Is(removeErr, os.ErrNotExist) {
 		err = errors.Join(err, removeErr)
 	}
-	collector := profile.collector
-	collector.mu.Lock()
-	defer collector.mu.Unlock()
-	collector.EnginesClosed++
-	if math.MaxUint64-collector.SumEnginePeakSpillBytes < peak || math.MaxUint64-collector.SumProfileBytes < bytes {
-		err = errors.Join(err, errors.New("native storage metric sum overflow"))
-	} else {
-		collector.SumEnginePeakSpillBytes += peak
-		collector.SumProfileBytes += bytes
-		collector.MaxEnginePeakSpillBytes = max(collector.MaxEnginePeakSpillBytes, peak)
-	}
-	if err != nil {
-		collector.CaptureErrors++
-		collector.LastError = fmt.Sprintf("%.512s", err.Error())
+	recorded := false
+	return func(closeErr error) {
+		if recorded {
+			return
+		}
+		recorded = true
+		err = errors.Join(err, closeErr)
+		collector := profile.collector
+		collector.mu.Lock()
+		defer collector.mu.Unlock()
+		collector.EnginesClosed++
+		if math.MaxUint64-collector.SumEnginePeakSpillBytes < peak || math.MaxUint64-collector.SumProfileBytes < bytes {
+			err = errors.Join(err, errors.New("native storage metric sum overflow"))
+		} else {
+			collector.SumEnginePeakSpillBytes += peak
+			collector.SumProfileBytes += bytes
+			collector.MaxEnginePeakSpillBytes = max(collector.MaxEnginePeakSpillBytes, peak)
+		}
+		if err != nil {
+			collector.CaptureErrors++
+			collector.LastError = fmt.Sprintf("%.512s", err.Error())
+		}
 	}
 }
 
 // NativeStorageMetrics is safe to inspect while an owned engine is running and
-// remains available after Close. Open connections or capture errors invalidate
+// remains available after Close. Tracker-created stores share its aggregate.
+// Open connections or capture errors invalidate
 // a completed-lifetime bound; zero is never a substitute for missing evidence.
 func (s *Store) NativeStorageMetrics() NativeStorageMetrics {
-	if s.metrics == nil {
-		return NativeStorageMetrics{}
-	}
-	s.metrics.mu.Lock()
-	defer s.metrics.mu.Unlock()
-	return s.metrics.NativeStorageMetrics
+	return s.metrics.snapshot()
 }

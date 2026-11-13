@@ -86,6 +86,25 @@ Xcode/Command Line Tools. It reads `proc_pidinfo` resident bytes every 25 ms in 
 separate process, timestamps them before delivery to Node, and exits on explicit
 stop or parent loss. It is not part of the application binary or a desktop shell.
 
+Native spill measurement has a separate opt-in:
+`serve -native-storage-diagnostics` adds lifetime profiling, read-only
+`GET /api/debug/native-storage` and the memory endpoint. Unlike memory diagnostics,
+this changes native profiling configuration and has measurement overhead. Do not
+silently add it to ordinary latency runs or relabel earlier measurements.
+Snapshots aggregate sort/map/search connections across the manager lifetime,
+remain readable after document close, contain no result arrays and reset on a new
+server. Read requests do not capture profiles, trigger GC or scan directories.
+
+`OPENCSV_TEST_MODE=background ALPHA_RUN=native-metrics make test-native-storage-diagnostics`
+checks CSV path/XLSX chooser opening, actual long-key memory recovery, every
+sorted value/source coordinate, mapped tail search, cached sort reuse, close and
+restart through the production CLI. The tests remain headless with no clipboard
+permissions. Missing/failed/open-engine measurements are rejected. The reported
+sum is only a conservative native-spill/profile logical bound: SQLite recovery,
+row maps, staging, dictionaries, other caches and allocated blocks are not yet
+included. This component test is not LQP-08, the full five-cycle matrix, formal
+latency or display acceptance.
+
 Formal `make test-large-read-perf` still requires the authorized desktop checks
 above. It has 13 cases: six interactive first screens, three natural full-index
 and window runs, three natural cancellation/descriptor runs, and one continuous

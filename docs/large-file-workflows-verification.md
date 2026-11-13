@@ -7652,3 +7652,71 @@ No frontend, default runtime, sampler, fixture, acceptance threshold or preview
 server changes. Phase 2 remains active. Next resource work is opt-in end-to-end
 collection, non-native/allocated storage and the required lifecycle matrix;
 X250 first-use and C10 chooser sampling failures remain independent open gates.
+
+### Native Storage End-to-End Diagnostics
+
+The native collector now has a fixed-size, thread-safe manager lifetime. Sort
+replacement, clear, cancellation, tab close and `CloseAll` do not discard its
+aggregates or retain the closed stores. CSV/XLSX tests check complete ascending/
+descending maps and every mapped-search coordinate/EOF. An incompatible test-only
+sort factory is rejected rather than silently bypassing measurement.
+
+The production CLI adds explicit `serve -native-storage-diagnostics`, exposing
+read-only `GET /api/debug/native-storage` and the memory endpoint. Ordinary
+startup and `-diagnostics` remain unprofiled; existing performance harness launch
+flags are unchanged. The new endpoint is compact/no-store, does not force GC,
+capture a profile, scan files or serialize document values. Completed snapshots
+and deltas reject disabled/missing/failed/inexact counters, open engines,
+regressions and numeric overflow. A new manager/server starts with zero counters.
+
+A release-order negative control proves the earlier collector incremented its
+closed count while the native handles were still owned. Capture now occurs before
+close, but publication waits for both connection and connector release; native
+close errors invalidate the measurement. The original failing test is retained
+in `.cache/alpha/native-storage-release-baseline.jsonl`. The first real-socket
+test was denied loopback binding by the sandbox before any query; authorized
+loopback-only reruns pass without changing the test's network requirement.
+
+Final Go 1.24.5/unchanged-PGO regression passes all **326 top-level / 271 subtests**
+in queryview, document, appserver and the CLI, **29 / 52** focused race tests,
+and six diagnostics/test-factory checks in the browser-test build. No failures
+or skips remain in those runs. Two Node verifier tests include negative controls
+for incomplete/failed/missing/overflowed accounting. `go vet` on all four packages
+and `git diff --check` pass. Earlier integration pilots are not substituted for
+these final release-order results.
+
+Two production-binary, headless integration cases pass: CSV ordinary path and
+XLSX file chooser, each 20,000 rows with complete 8 KiB sort keys. Both exercise
+actual native-memory recovery into SQLite, verify **60,000 complete values plus
+every source row and EOF**, reuse the sort without new engines, and find the tail
+match through a third native mapped-search connection. Final byte observations:
+
+| Route | Native Spill Peak Sum | Profile Bytes | Native Component Logical Bound |
+| --- | ---: | ---: | ---: |
+| CSV path | 47,546,368 | 1,318 | 47,547,686 |
+| XLSX chooser | 48,988,160 | 1,318 | 48,989,478 |
+
+All three engines per case are closed with zero capture errors; metrics survive
+tab close unchanged. Owned scratch is empty after close and absent after runner
+shutdown. Restarted servers have different PIDs and zero counters. Every source
+hash is unchanged, and complete-value digests agree between formats. The four
+recorded final server PIDs (94675/94828/94830/94970) have exited. No visible browser,
+system clipboard or existing preview server is used. Binary SHA-256:
+`58a9157bff20dd3ff08e67dd4cc55c94094b0a2c8c16659a5979e496ada86439`.
+
+Evidence: `.cache/alpha/native-storage-integration-{packages-final,race-final,tagged-final}.jsonl`,
+`native-storage-integration-final-ui-results*`, saved screenshots and the
+independent `native-storage-integration-audit.json` with source/artifact hashes.
+The measured implementation is `860d438` plus this checkpoint, not a clean
+formal acceptance candidate. `make test-native-storage-diagnostics` reproduces
+this component suite. SQLite files, maps, staging, dictionaries, other caches,
+allocated blocks and full five-cycle/restart acceptance remain outside its bound.
+No LQP-08 or latency gate is closed.
+
+Screenshot inspection finds a separate search-reveal defect: after the long-cell
+match fragment appears, the selected last row spans canvas y=622..646 while the
+canvas is only 623 pixels tall, clipping 23 pixels on both routes. The component
+tests prove result/metric correctness, not fully visible selection. Geometry is
+retained in both reports. Repair/revalidate that existing search behavior next;
+it prevents claiming complete UI acceptance. Phase 2 remains active, with the
+earlier X250 timing and C10 sampling failures and remaining resource gates open.

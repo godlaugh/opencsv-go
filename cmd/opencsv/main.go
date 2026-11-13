@@ -921,10 +921,14 @@ func serve(args []string) error {
 	addr := flags.String("addr", "127.0.0.1:43255", "listen address")
 	webDir := flags.String("web", "web", "static web directory")
 	diagnostics := flags.Bool("diagnostics", false, "enable read-only runtime memory diagnostics")
+	nativeStorage := flags.Bool("native-storage-diagnostics", false, "enable native spill lifetime profiling and diagnostics (measurement overhead)")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
 	appruntime.Configure()
+	if *nativeStorage {
+		return appserver.ListenAndServeWithNativeStorageDiagnostics(*addr, *webDir)
+	}
 	if *diagnostics {
 		return appserver.ListenAndServeWithDiagnostics(*addr, *webDir)
 	}

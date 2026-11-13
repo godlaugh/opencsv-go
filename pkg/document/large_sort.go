@@ -198,7 +198,13 @@ func (manager *Manager) runLargeSort(epoch *windowEpoch, job *largeSort, header 
 	case manager.sortSlots <- struct{}{}:
 		defer func() { <-manager.sortSlots }()
 		if manager.newSort != nil {
-			job.store, err = manager.newSort(job.ctx, job.status.DocumentID, len(job.keys))
+			if manager.nativeStorage != nil {
+				err = errors.New("native storage diagnostics require the production sort factory")
+			} else {
+				job.store, err = manager.newSort(job.ctx, job.status.DocumentID, len(job.keys))
+			}
+		} else if manager.nativeStorage != nil {
+			job.store, err = manager.nativeStorage.NewStore(job.ctx, "", len(job.keys))
 		} else {
 			job.store, err = queryview.New(job.ctx, "", len(job.keys))
 		}

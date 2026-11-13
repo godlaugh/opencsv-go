@@ -85,14 +85,18 @@ func openPositionConnection(ctx context.Context, path, scratch string, readOnly 
 
 func (connection *positionConnection) close() error {
 	var err error
+	var finishMetrics func(error)
 	if connection.conn != nil {
-		connection.profile.close(connection.conn)
+		finishMetrics = connection.profile.prepareClose(connection.conn)
 		err = connection.conn.Close()
 		connection.conn = nil
 	}
 	if connection.connector != nil {
 		err = errors.Join(err, connection.connector.Close())
 		connection.connector = nil
+	}
+	if finishMetrics != nil {
+		finishMetrics(err)
 	}
 	return err
 }

@@ -29,6 +29,113 @@ func assertNativeStorageMetric(t *testing.T, store *Store, engines uint64) Nativ
 	return metric
 }
 
+func TestNativeStorageTrackerAggregatesIndependentStores(t *testing.T) {
+	var disabled *NativeStorageTracker
+	if disabled.Snapshot() != (NativeStorageMetrics{}) {
+		t.Fatal("nil tracker is not disabled")
+	}
+	if _, err := disabled.NewStore(context.Background(), t.TempDir(), 1); err == nil {
+		t.Fatal("nil tracker accepted a store")
+	}
+	var tracker NativeStorageTracker
+	if tracker.Snapshot() != (NativeStorageMetrics{Enabled: true}) {
+		t.Fatal("new tracker inherited data")
+	}
+	root := t.TempDir()
+	var workers sync.WaitGroup
+	for range 3 {
+		workers.Add(1)
+		go func() {
+			defer workers.Done()
+			store, err := tracker.NewStore(context.Background(), root, 1)
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			if err := store.Seal(context.Background()); err != nil {
+				t.Error(err)
+			}
+			if err := store.Close(); err != nil {
+				t.Error(err)
+			}
+		}()
+	}
+	for range 1000 {
+		metric := tracker.Snapshot()
+		if !metric.Enabled || metric.EnginesClosed > metric.EnginesOpened {
+			t.Error("inconsistent concurrent snapshot", metric)
+		}
+	}
+	workers.Wait()
+	metric := tracker.Snapshot()
+	if metric.EnginesOpened != 3 || metric.EnginesClosed != 3 || metric.CaptureErrors != 0 || metric.SumProfileBytes == 0 {
+		t.Fatal("store metrics lost after close", metric)
+	}
+	if entries, err := os.ReadDir(root); err != nil || len(entries) != 0 {
+		t.Fatal("aggregate tracker retained owned storage", entries, err)
+	}
+	var fresh NativeStorageTracker
+	if fresh.Snapshot() != (NativeStorageMetrics{Enabled: true}) {
+		t.Fatal("trackers share global counters")
+	}
+}
+
+func TestNativeStorageMetricsWaitForEngineRelease(t *testing.T) {
+	for _, closeFailure := range []bool{false, true} {
+		t.Run(fmt.Sprint(closeFailure), func(t *testing.T) {
+			ctx := context.Background()
+			store, err := NewWithNativeStorageMetrics(ctx, t.TempDir(), 1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer store.Close()
+			if err := store.appender.Close(); err != nil {
+				t.Fatal(err)
+			}
+			store.appender = nil
+			if _, err := store.conn.ExecContext(ctx, "ROLLBACK", nil); err != nil {
+				t.Fatal(err)
+			}
+			store.inTx = false
+			finish := store.profile.prepareClose(store.conn)
+			if finish == nil {
+				t.Fatal("missing completion callback")
+			}
+			metric := store.NativeStorageMetrics()
+			if metric.EnginesOpened != 1 || metric.EnginesClosed != 0 {
+				t.Fatal("metrics report release while the engine is still owned", metric)
+			}
+			if err := store.conn.Close(); err != nil {
+				t.Fatal(err)
+			}
+			store.conn = nil
+			if store.NativeStorageMetrics().EnginesClosed != 0 {
+				t.Fatal("metrics ignore the still-owned connector")
+			}
+			if err := store.connector.Close(); err != nil {
+				t.Fatal(err)
+			}
+			store.connector = nil
+			var reported error
+			if closeFailure {
+				reported = errors.New("injected native close failure")
+			}
+			finish(reported)
+			metric = store.NativeStorageMetrics()
+			if metric.EnginesClosed != 1 || (metric.CaptureErrors != 0) != closeFailure {
+				t.Fatal("incorrect engine-release accounting", metric)
+			}
+			if !closeFailure {
+				assertNativeStorageMetric(t, store, 1)
+			}
+			finish(reported)
+			if err := store.Close(); err != nil || metric != store.NativeStorageMetrics() {
+				t.Fatal("repeated release changed metrics", err)
+			}
+		})
+	}
+}
+
 func TestNativeStorageMetricsOptInAndMappedLifetimes(t *testing.T) {
 	for _, enabled := range []bool{false, true} {
 		t.Run(map[bool]string{false: "default", true: "enabled"}[enabled], func(t *testing.T) {

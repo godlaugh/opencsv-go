@@ -5,6 +5,7 @@ import (
 	"runtime"
 
 	"github.com/opencsv/opencsv/internal/appruntime"
+	"github.com/opencsv/opencsv/pkg/document"
 )
 
 type memoryDiagnostics struct {
@@ -17,6 +18,17 @@ type memoryDiagnostics struct {
 	NumGC             uint32              `json:"numGC"`
 	Goroutines        int                 `json:"goroutines"`
 	Runtime           appruntime.Settings `json:"runtime"`
+}
+
+// NewWithNativeStorageDiagnostics opts into native profiling before accepting
+// documents. GET snapshots are read-only and never trigger a capture or a scan.
+func NewWithNativeStorageDiagnostics(webDir string) *Server {
+	server := newServer(webDir, document.NewManagerWithNativeStorageMetrics())
+	server.mux.HandleFunc("GET /api/debug/native-storage", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		writeJSON(w, http.StatusOK, server.documents.NativeStorageMetrics())
+	})
+	return server
 }
 
 // EnableDiagnostics installs read-only runtime metrics before serving requests.

@@ -2,7 +2,7 @@
 
 GO_BUILD_CACHE ?= $(CURDIR)/.cache/go-build
 
-.PHONY: test-pgo
+.PHONY: test-pgo test-native-storage-diagnostics
 
 fmt:
 	gofmt -w cmd pkg
@@ -38,12 +38,18 @@ test-large-read-lifecycle-ui:
 
 test-large-workflows:
 	GOCACHE=$(GO_BUILD_CACHE) go test ./pkg/csvcore ./pkg/queryview ./pkg/xlsx ./tests/large-workflows -count=1
-	GOCACHE=$(GO_BUILD_CACHE) go test -p 1 ./pkg/document ./pkg/appserver -run 'Large(Search|Filter|Values|View|Sort|Cell|Workbook|Mapped|Copy|Display)|NormalizedCSV|LongCSV|RangeUpload|LegacyLarge|LargeReadAPIInterpretationGuards' -count=1
+	GOCACHE=$(GO_BUILD_CACHE) go test -p 1 ./pkg/document ./pkg/appserver -run 'Large(Search|Filter|Values|View|Sort|Cell|Workbook|Mapped|Copy|Display)|NormalizedCSV|LongCSV|RangeUpload|LegacyLarge|LargeReadAPIInterpretationGuards|NativeStorage|MemoryDiagnostics' -count=1
 	GOCACHE=$(GO_BUILD_CACHE) go test -tags=opencsv_browser_test ./pkg/appserver -run '^TestBrowser(Read|Offset|Row|Sort)PlanConsumedOnce$$' -count=1
 	node --test tests/ui/large-views.test.mjs tests/ui/filter-presets.test.mjs
 	node --test tests/ui/range-upload.test.mjs
 	node --test tests/large-workflows/scratch-sampler.test.mjs
 	node --test tests/large-workflows/composition-oracle.test.mjs
+	node --test tests/large-workflows/native-storage-metrics.test.mjs
+
+test-native-storage-diagnostics:
+	GOCACHE=$(GO_BUILD_CACHE) go test -p 1 -pgo=$(CURDIR)/cmd/opencsv/default.pgo ./pkg/queryview ./pkg/document ./pkg/appserver -run 'NativeStorage|MemoryDiagnostics' -count=1
+	node --test tests/large-workflows/native-storage-metrics.test.mjs
+	npx playwright test --project=native-storage-diagnostics
 
 test-large-workflows-ui:
 	npx playwright test --project=large-filter --project=large-sort --project=large-read --project=long-display --project=workflows --project=saved-views --project=sort-modes --project=search-scope --project=encoded-csv --project=quoted-csv

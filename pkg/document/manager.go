@@ -136,6 +136,7 @@ type Manager struct {
 	newRows       func(string) (*csvcore.RowStore, error)
 	openWorkbook  func(context.Context, string, io.ReaderAt, int64) (*xlsx.StreamWorkbook, error)
 	newSort       func(context.Context, string, int) (*queryview.Store, error)
+	nativeStorage *queryview.NativeStorageTracker
 	windowSource  func(context.Context, *os.File) io.ReaderAt
 	previewSource func(*os.File) io.ReaderAt
 	largeSessions sync.WaitGroup // Includes sessions removed from the map but still cleaning up.
@@ -145,6 +146,20 @@ const defaultTransposeCellLimit = 1_000_000
 
 func NewManager() *Manager {
 	return &Manager{sessions: make(map[string]*Session), indexSlots: make(chan struct{}, 1), sortSlots: make(chan struct{}, 1)}
+}
+
+// NewManagerWithNativeStorageMetrics enables lifetime profiling before any job
+// starts. It is separate from ordinary read-only memory diagnostics.
+func NewManagerWithNativeStorageMetrics() *Manager {
+	manager := NewManager()
+	manager.nativeStorage = new(queryview.NativeStorageTracker)
+	return manager
+}
+
+// NativeStorageMetrics survives tab close and CloseAll. It covers only native
+// spill/profile files, not all storage owned by the document manager.
+func (manager *Manager) NativeStorageMetrics() queryview.NativeStorageMetrics {
+	return manager.nativeStorage.Snapshot()
 }
 
 func (manager *Manager) OpenPath(path string, kind SourceKind, displayName string, options csvcore.OpenOptions) (*Session, error) {

@@ -60,7 +60,7 @@ func New(ctx context.Context, root string, keys int) (_ *Store, err error) {
 // NewWithNativeStorageMetrics enables bounded, opt-in spill lifetime accounting.
 // Ordinary stores do not enable profiling or allow a measurement output path.
 func NewWithNativeStorageMetrics(ctx context.Context, root string, keys int) (*Store, error) {
-	return newStore(ctx, root, keys, &nativeStorageCollector{})
+	return new(NativeStorageTracker).NewStore(ctx, root, keys)
 }
 
 func newStore(ctx context.Context, root string, keys int, metrics *nativeStorageCollector) (_ *Store, err error) {
@@ -392,14 +392,19 @@ func (s *Store) closeNative() error {
 		err = errors.Join(err, rollbackErr)
 		s.inTx = false
 	}
+	var nativeErr error
+	var finishMetrics func(error)
 	if s.conn != nil {
-		s.profile.close(s.conn)
-		err = errors.Join(err, s.conn.Close())
+		finishMetrics = s.profile.prepareClose(s.conn)
+		nativeErr = s.conn.Close()
 		s.conn = nil
 	}
 	if s.connector != nil {
-		err = errors.Join(err, s.connector.Close())
+		nativeErr = errors.Join(nativeErr, s.connector.Close())
 		s.connector = nil
 	}
-	return err
+	if finishMetrics != nil {
+		finishMetrics(nativeErr)
+	}
+	return errors.Join(err, nativeErr)
 }

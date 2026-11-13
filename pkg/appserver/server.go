@@ -43,10 +43,14 @@ const (
 )
 
 func New(webDir string) *Server {
+	return newServer(webDir, docstore.NewManager())
+}
+
+func newServer(webDir string, documents *docstore.Manager) *Server {
 	server := &Server{
 		mux:       http.NewServeMux(),
 		webDir:    webDir,
-		documents: docstore.NewManager(),
+		documents: documents,
 		sources:   make(map[string]*browserSource),
 		uploads:   make(map[string]string),
 	}
@@ -2249,18 +2253,29 @@ func ResolveWebDir(value string) string {
 }
 
 func ListenAndServe(addr string, webDir string) error {
-	return listenAndServe(addr, webDir, false)
+	return listenAndServe(addr, webDir, false, false)
 }
 
 func ListenAndServeWithDiagnostics(addr string, webDir string) error {
-	return listenAndServe(addr, webDir, true)
+	return listenAndServe(addr, webDir, true, false)
 }
 
-func listenAndServe(addr string, webDir string, diagnostics bool) error {
+// ListenAndServeWithNativeStorageDiagnostics includes memory diagnostics and
+// explicitly opts into native lifetime profiling and its measurement overhead.
+func ListenAndServeWithNativeStorageDiagnostics(addr string, webDir string) error {
+	return listenAndServe(addr, webDir, true, true)
+}
+
+func listenAndServe(addr string, webDir string, diagnostics, nativeStorage bool) error {
 	if addr == "" {
 		addr = "127.0.0.1:43255"
 	}
-	server := New(ResolveWebDir(webDir))
+	var server *Server
+	if nativeStorage {
+		server = NewWithNativeStorageDiagnostics(ResolveWebDir(webDir))
+	} else {
+		server = New(ResolveWebDir(webDir))
+	}
 	defer server.Close()
 	if diagnostics {
 		server.EnableDiagnostics()
