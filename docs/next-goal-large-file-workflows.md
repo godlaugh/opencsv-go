@@ -452,6 +452,17 @@ cloning capabilities and a bounded owned volume; its unlinked-open/truncate/writ
 probes pass. Complete application workflows under this logical/allocated envelope
 remain required before storage acceptance. The APFS default and production code
 are unchanged. See the [logical envelope](large-file-workflows-verification.md#non-sparse-logical-storage-envelope).
+Clean `e4e49af` then passes one complete XS chooser/three-key workflow inside the
+verified ExFAT envelope: 250000 rows / 6 million values, 200 windows, reuse,
+source transfer and cleanup. Its 1659600896-byte logical/allocated upper bound
+is below the 1661341420-byte budget. A focused follow-up confirms that concurrent
+directory allocation counters can be smaller than logical length; all 223 diagnostic logical
+sums remain covered by volume-level used space. The bound relies on the finite
+non-sparse/non-sharing volume, not those directory counters or an inferred exact
+peak. This is one scoped storage proof, not ordinary-host timing credit or whole
+LQP-08. Extend it next to C10/native spill and remaining relevant paths; do not
+rerun the passed XS slice without a relevant change. See the
+[XS storage workflow](large-file-workflows-verification.md#xs-logical-storage-workflow).
 Do not repeat the now-passing ordinary importer repair
 or completed filtered-view lifecycle groups as performance work; their storage
 samples are lower bounds and do not certify standalone full-source sort peaks.

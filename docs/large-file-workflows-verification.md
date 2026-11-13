@@ -110,6 +110,9 @@ previously unrun repetitions, bringing coverage to **135/162**. The ExFAT
 [logical-envelope probe](#non-sparse-logical-storage-envelope) also resolves the
 earlier setup obstacle without altering product limits; full workflow coverage
 under that envelope remains a separate requirement.
+The first [complete XS logical-envelope workflow](#xs-logical-storage-workflow)
+now passes with all 6 million result cells and cleanup verified. It qualifies one
+bounded-storage workflow, not C10/native-spill coverage or ordinary-host timing.
 
 The user-approved three-phase sequence governs execution. Later dated sections
 record completed functional slices and measured performance; earlier pending
@@ -125,7 +128,7 @@ real system clipboard and resource acceptance remain distinct requirements.
 | 2. Unified fast opening | Functional closure | Complete remaining workflow/resource measurements and applicable legacy gates |
 | 3. Search/filter | Performance stabilization | Original-view search/1%-filter repetition complete; additional selectivities have 135/162 complete-group observations, including C10 path 50%. C10 chooser 50% and both 100% routes, X250 and X1 chooser-empty remain |
 | 4. Global sort/composition | Performance stabilization | Functional composition closed; C100/C1/all XLSX matrices, both C10 path groups and one chooser three-key observation cover 103/108 cases with windows/reuse; five observations and both complete C10 chooser groups remain, with a new sampler-gap failure retained |
-| 5. Reliability/regression | Performance stabilization | All 72 natural cancellation repetitions, 14 scoped lifecycle groups, selection/scroll/late-start repairs and 8/8 required headless resource cases have evidence; two workflows have allocated-volume bounds. Total/logical storage high-water and applicable legacy/frozen acceptance remain |
+| 5. Reliability/regression | Performance stabilization | All 72 natural cancellation repetitions, 14 scoped lifecycle groups, selection/scroll/late-start repairs and 8/8 required headless resource cases have evidence; two APFS allocated-volume bounds and one XS logical/allocated envelope are verified. Broader logical storage coverage and applicable legacy/frozen acceptance remain |
 | 6. Formal acceptance/handoff | Not started | Every LQ/LQP gate, approved desktop interval, final trial guide and cleanup |
 
 The [contract](large-file-workflows-contract.md) freezes source/view ownership,
@@ -8840,3 +8843,76 @@ the measurement mechanism, not an application workload or whole LQP-08. Next
 run complete production workflows under the logical/allocated envelope, retain
 their original result and cleanup checks, and do not count constrained-filesystem
 timings toward ordinary-host three-run performance groups.
+
+## XS Logical Storage Workflow
+
+Clean **`e4e49af`** passes the complete high-cardinality XLSX chooser/three-key
+sort in `logical-envelope-xs-e4e49af` (one test, 18.4 s; runner 23.8 s), using
+`OPENCSV_TEST_MODE=background OPENCSV_STORAGE_FILESYSTEM=exfat ALPHA_RUN=logical-envelope-xs-e4e49af GOGC=400 node tests/large-workflows/run-storage-envelope.mjs XS chooser sort-three-key 1`.
+The enforced logical/allocated filesystem upper bound is **1659600896 bytes**,
+below the frozen **1661341420-byte** budget. The envelope covers the staging,
+decoded rows/dictionary, indices, view maps, engine files and sidecars on the
+owned volume, including unlinked-open files. It is an upper-bound proof, not an
+exact measured peak or a product quota/file-size restriction. Production sources
+and ordinary scratch/runtime settings are unchanged.
+
+Every one of the **250000 rows / 6000000 cells**, complete order, source ordinal
+and EOF matches the independent oracle. The audit regenerates the full value
+digest rather than relying only on a previously reported hash. All 200 windows,
+identical-sort reuse, editable companion tab and 18-block / 71424731-byte complete
+source staging pass. Source hash/stat are unchanged. The inspected screenshot
+shows the complete sorted grid, three sort keys and visible selection.
+
+Recorded constrained-filesystem metrics are first screen 2354.3 ms, first use
+9619.6 ms, window P95 1.495 ms and reuse 65 ms. All 535 native RSS samples validate,
+with maximum gap/read time 35.336 / 0.032 ms; server/renderer increases are
+152.609 / 40.625 MiB. Final observed cache is 160 rows and transport errors are
+empty. Battery remains at 85%, discharging. These metrics do **not** add an
+ordinary-host timing repetition, replace historical failures or close all LQP-07.
+No native spill is observed here; C10/native-spill storage coverage is still
+required. Volume use returns to its 262144-byte baseline before detach/removal.
+
+The live process-tree capture arrives after the short runner already exits and
+fails its existence assertion; no live tree is claimed. The audit instead proves
+exit of all five recorded worker/server/renderer/sampler/runner PIDs, absence of
+the exact browser profile and any process naming that unique profile, and absence
+of the owned mount/root/image. Eleven injected record defects are rejected.
+Sixteen focused storage/descriptor/sampler/desktop-policy Node tests also pass.
+
+### Concurrent Allocation Reporting
+
+The raw workflow's directory samples sometimes report less `st_blocks` allocation
+than logical file length (sampled peaks 248152064 allocated versus 340528344
+logical bytes). Those counters are **not** promoted into an instantaneous or
+complete allocation proof. A new two-file pre-`fsync` capacity probe still stops
+at `ENOSPC` with combined logical lengths 267386880 bytes, below the 268107776-byte
+test volume. Closing returns space; no logical overcommit is observed. A separate
+stable-file probe finds synchronous/asynchronous/descriptor/native stat APIs agree
+before/after `fsync` and close, so an always-broken API is not established.
+
+A diagnostic-only complete XS replay adds synchronous per-file and volume-use
+observations, without changing product code. Its initial anchored test selector
+matches no tests; that failure and successful volume cleanup remain in
+`exfat-xs-allocation-diagnostic.json`. The corrected selector's distinct
+`exfat-xs-allocation-diagnostic-fixed` run passes full output verification.
+Of 223 observations, 114 show directory counter differences on active caches,
+but **every observed logical sum is covered by the bracketing volume-used values**.
+The maximum observed logical sum is 339739251 bytes; volume use reaches 340721664.
+All files remain on the verified owned device. A forged under-accounting sample
+is rejected. Both recorded PID/profile sets and both volume roots are reclaimed.
+
+The exact kernel cause of the live directory-stat discrepancy is not proven.
+The scoped envelope proof relies instead on the finite owned-volume capacity,
+valid absent sparse/compression/sharing capabilities, reservation/extension probes
+and verified write-path containment. It does not rely on directory `st_blocks`
+or claim that either sampled maximum is the exact high-water mark. The diagnostic
+adds no natural performance repetition and is not an unchanged retry to select a
+passing result.
+
+Evidence is `.cache/alpha/logical-envelope-xs-e4e49af-*` and
+`.cache/alpha/audit-logical-storage-envelope.mjs`, plus
+`exfat-live-allocation-probe.{mjs,json}`, `exfat-stat-api-probe.{mjs,json}` and the
+separate allocation-diagnostic records/script. Additional-filter coverage stays
+**135/162**, sort coverage **103/108**. Next extend the logical envelope to the
+required C10 spill workflow and any uncovered lifecycle/recovery paths; preserve
+the passed XS slice without gratuitous reruns. Phase 2 and the goal remain active.
