@@ -133,19 +133,32 @@ records 20,594 samples with maximum gap 43.013 ms, without reproducing the natur
 C10 failures. This adds diagnosis, not a sampler fix or acceptance coverage.
 See the [interval diagnostic record](large-file-workflows-verification.md#native-rss-interval-diagnostics).
 
-Next: capture the new phase evidence during a real failing workload before
-changing sampling behavior or repeating a broad sort matrix. Continue the other
-in-scope filter/page/window/resource/lifecycle checks where feasible; the remaining
-large sorts, repeated timings and full acceptance obligations are unchanged.
+Clean `74a0af7` now passes one instrumented C10 chooser three-key trial: first
+screen 114.2 ms, first use 168.628 s, all 50,000,000 rows / 800,000,000 cells and
+EOF verified, prepared-window P95 6.856 ms, and identical-sort reuse 64.7 ms.
+All 20,586 native samples validate; maximum interval is 40.590 ms. This adds one
+valid observation, bringing sort coverage to **37/108**, not a completed C10
+three-run group. Previous failed trials remain invalid, and the intermittent
+sampling problem is not declared fixed. See the
+[instrumented C10 observation](large-file-workflows-verification.md#instrumented-c10-sort-observation).
+
+Next: continue bounded repeat groups with phase evidence retained for every
+sample; investigate any recurrence before changing sampling behavior. Continue
+the other in-scope filter/page/window/resource/lifecycle checks where feasible;
+the remaining large sorts, repeated timings and full acceptance obligations are
+unchanged. Do not discard failed runs or pool them as valid repeats.
 The power hold is resolved by measured sustained AC charging through all 18
 search trials (13% to 16%) and a later 27% charging observation; no settings were
-changed. That resolved the earlier low-battery hold. The latest C10 replay records
-Battery Power from 98% to 91%, followed by a separate AC Power/90% discharging
-observation. Do not treat those as unchanged AC conditions; recheck sustained
-supply before another long matrix. Low-load sampling/evidence work can continue.
-The later idle diagnostic records Battery Power from 86% to 81%; short UI cases
-record 81% to 80%, followed by a separate AC Power/80% discharging observation.
-No new sustained-AC claim or power-setting change is made.
+changed. That resolved the earlier low-battery hold. Subsequent C10 and idle
+diagnostics record Battery Power; separate default-shell snapshots report AC
+Power while also reporting discharge. Paired absolute-path `pmset` checks now
+show different source labels in default and benchmark execution contexts, with
+identical battery details. Those cross-context labels do not establish a physical
+source transition. Retain the raw observations and each trial's own environment;
+do not infer stable AC or a charger fault. The new C10 trial records Battery Power,
+77% to 74%, in the benchmark context, with unchanged settings. Stable external
+supply remains to be confirmed before another long matrix; short/background
+work can continue. No power setting is changed.
 The C1 chooser cleanup audit also shows why session
 removal is not proof of worker/descriptor termination: 18 earliest snapshots
 retain an index file before later checks find empty storage. Dedicated close/

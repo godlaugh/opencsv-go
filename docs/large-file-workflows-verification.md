@@ -16,9 +16,12 @@ selectivities, remaining sorts, broader first-page/window/reuse coverage,
 resource/lifecycle proof and authorized desktop acceptance remain open.
 Initial C10 one/three-key sorts have complete-order/value evidence, but native
 RSS gaps invalidate both performance observations; an earlier three-key oracle
-also reaches the overall test timeout. Valid sort coverage remains 36/108.
-The [C10 probe record](#c10-sort-probes-and-oracle-progress) retains all failures
-and the bounded harness repair; it closes no acceptance gate.
+also reaches the overall test timeout. A later instrumented C10 chooser three-key
+trial passes, bringing valid sort observations to 37/108, not a completed C10
+three-run group. The [C10 probe record](#c10-sort-probes-and-oracle-progress)
+retains all failures; the [new observation](#instrumented-c10-sort-observation)
+does not establish that the intermittent sampling problem is fixed. Neither
+record closes a complete acceptance gate.
 
 The user-approved three-phase sequence governs execution. Later dated sections
 record completed functional slices and measured performance; earlier pending
@@ -33,7 +36,7 @@ real system clipboard and resource acceptance remain distinct requirements.
 | 1. Contracts, fixtures, feasibility | Functional closure | Carry frozen source/result oracles and runtime identities into formal acceptance |
 | 2. Unified fast opening | Functional closure | Complete remaining workflow/resource measurements and applicable legacy gates |
 | 3. Search/filter | Performance stabilization | Original-view search/1%-filter repetition complete; other selectivities and all-fixture first-page/window/reuse coverage remain |
-| 4. Global sort/composition | Performance stabilization | Functional composition closed; C100/C1/X250 sort matrices cover 36/108 cases with windows/reuse; remaining 72 cases cover C10/X1/every-XM/XS |
+| 4. Global sort/composition | Performance stabilization | Functional composition closed; C100/C1/X250 complete sort matrices plus one C10 observation cover 37/108 cases with windows/reuse; remaining 71 cases cover C10/X1/every-XM/XS |
 | 5. Reliability/regression | Performance stabilization | Natural cancellation/descriptor timing, precise storage high-water, five cycles/restart and applicable legacy acceptance remain |
 | 6. Formal acceptance/handoff | Not started | Every LQ/LQP gate, approved desktop interval, final trial guide and cleanup |
 
@@ -6418,4 +6421,87 @@ node --test tests/ui/rss-sampler.test.mjs tests/ui/large-read-perf-helpers.test.
 node .cache/alpha/rss-phase-probe.mjs
 OPENCSV_TEST_MODE=background ALPHA_RUN=rss-phase-ui-regression npx playwright test --project=large-read-telemetry --project=large-workflows-perf --grep 'background|C100 path sort-three-key first use run 1$|X250 chooser filter-one-percent first use run 1$' --max-failures=1
 node .cache/alpha/audit-rss-phases.mjs
+```
+
+### Instrumented C10 Sort Observation
+
+One bounded real-workload replay on clean candidate
+`74a0af7a07e40d7f4921d2876187fb042a271a03` passes without retries, skips or flaky
+results. Its runner takes 647.633 s; the independent full-result oracle accounts
+for 462.900 s after first-use timing. Binary SHA-256 is
+`ef72aa1b86f35e678ecdc95fd1443024927df2a1e4318456c8af2a6f2adb38ed`.
+Product/web sources and query thresholds are unchanged from the earlier C10
+probes. Native sampler source hashes match the interval diagnostic checkpoint.
+No sampling interval, priority, power setting or GC policy is changed.
+
+| C10 Chooser Three-Key, Run 1 | Observation | Existing Limit |
+| --- | ---: | ---: |
+| Interactive first screen | 114.2 ms | <3000 ms |
+| First sorted result, including remaining preparation | 168627.9 ms | <180000 ms |
+| 200 distinct 160-row prepared windows, P95 | 6.856 ms | <100 ms |
+| Actual identical-sort replay, first painted result | 64.7 ms | <200 ms |
+| Server RSS increase over idle | 755.594 MiB | <=1024 MiB |
+| Renderer RSS increase over idle | 42.094 MiB | <=256 MiB |
+| Maximum native RSS interval | 40.590 ms | <=100 ms |
+
+The oracle verifies all 50,000,000 rows / 800,000,000 cells and exact EOF. Both
+complete coordinate/value digests equal the earlier three-key probe's digests;
+the ordinal oracle retains no N-row array and uses 84 groups. Fifty-two progress
+records retain zero, million-row boundaries, completion and separate EOF. The
+clearly incomplete pre-oracle checkpoint matches final timing/identity evidence.
+The inspected screenshot shows the expected first-page order, completed sort,
+50-million-row count and usable controls. The small companion tab remains editable.
+Actual replay returns the same verified identity in `cached` phase, with exactly
+two sort starts. Final cached rows are 160; this is not a continuous cache-peak
+measurement. No source pre-hash/pre-scan or cold-OS-cache claim is introduced.
+
+All 20,586 native samples pass sequence, identity, phase-sum and interval checks;
+the sampler exits 0. The largest gap comprises 0.020 ms preceding output,
+33.571 ms preceding wait, zero before-read gap and 6.999 ms combined native
+reads. Maximum receipt delay is 73.399 ms. The separate Node heap loop reaches
+a 138.725 ms interval; it does not replace or redefine the native RSS clock.
+This trial does not reproduce the historical >100 ms native gaps, so it neither
+attributes their cause nor proves them repaired. Those failures remain invalid.
+
+Chooser transport is exactly 11,307,744,299 bytes in 2,696 distinct complete
+blocks of at most 4 MiB, with a sealed source and no legacy upload. Original
+source hash and modification time are unchanged. Scratch sampling observes real
+spill of 7,588,249,600 bytes and a logical peak of 19,295,996,675 bytes (allocated
+19,326,353,408). These are sampled lower bounds, not exact high-water proof.
+The earliest post-session-removal snapshot retains one 400,000,008-byte index;
+later owned storage is empty and the final root is absent. This still does not
+prove subsecond worker/descriptor cleanup. All four recorded worker/server/
+renderer/sampler PIDs have exited, and no performance scratch root remains.
+
+Power interpretation is corrected without rewriting earlier raw evidence.
+Repeated checks using the same absolute `/usr/bin/pmset -g batt` command report
+different source labels across execution contexts. The saved pair at
+03:11:02.536Z / 03:11:08.460Z reports AC Power in the default context and Battery
+Power in the benchmark's escalated context, while both report exactly 76%,
+discharging and 3:51 remaining. These observations do not establish a physical
+power-source transition or its cause. Earlier cross-context snapshots likewise
+must not be read as proof of hardware switching. This trial's own before/after
+snapshots report Battery Power, 77% to 74%, with unchanged settings. A request to
+confirm external supply for further long matrices remains unanswered; short
+background work can continue. No power settings or user processes are modified.
+
+The source/runner/phase/oracle/transfer audit is retained as
+`.cache/alpha/c10-rss-phases-audit.json`, with the complete runner, final raw
+report, incomplete checkpoint, progress journal and screenshot under the same
+`c10-rss-phases` prefix. `power-context-comparison.json` preserves the paired
+environment evidence. Immediate free storage after cleanup is about 111 GiB;
+the earlier request to clear 21 GiB remains withdrawn. No unrelated data,
+previews, visible browser windows, physical input or clipboard are touched.
+
+Valid sort observations advance from 36/108 to **37/108**. This is one valid
+C10 chooser three-key run, not its required three-run group or all C10 sorting.
+Continue bounded repeat groups with all phase evidence and failed runs retained;
+do not change sampling behavior without evidence. Remaining selectivities,
+first pages/windows/reuse, precise resources, natural cancellation, five cycles/
+restart, legacy performance and authorized desktop acceptance remain required.
+Phase 2 remains active; no complete LQ/LQP acceptance gate is closed.
+
+```sh
+OPENCSV_TEST_MODE=background ALPHA_RUN=c10-rss-phases npx playwright test --project=large-workflows-perf --grep 'C10 chooser sort-three-key first use run 1$' --max-failures=1
+node .cache/alpha/audit-c10-rss-phases.mjs
 ```
