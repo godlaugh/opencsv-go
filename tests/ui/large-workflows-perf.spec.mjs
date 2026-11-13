@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { mkdtemp, readFile, readdir, rmdir, stat } from 'node:fs/promises';
+import { appendFile, mkdtemp, readFile, readdir, rmdir, stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { test as base, expect, binary, fixture, openFile, cell, snapshot, populatedPixels, editCell, command, clickControl } from './helpers.mjs';
 import { pageRenderer, startMemorySampling, recordPerformance, closeTestDocuments, captureBenchmarkEnvironment } from './large-read-perf-helpers.mjs';
@@ -57,10 +57,15 @@ async function measurePreparedWindows(page, server, spec, plan) {
     allSourceRowsAndCells: true, timing: 'Node monotonic fetch through JSON decode; correctness outside each clock; before full-result oracle scan' };
 }
 
-async function verifyView(page, server, spec, plan) {
+async function verifyView(page, server, spec, plan, progress) {
   const state = await snapshot(page);
   assert.equal(state.sourceRowCount, plan.count);
   const digest = createHash('sha256'), sources = createHash('sha256'), size = Buffer.alloc(8);
+  const began = performance.now();
+  let nextCheckpoint = 1_000_000;
+  const checkpoint = async (rows, exactEOF) => progress?.({ verifiedRows: rows, verifiedCells: rows * spec.columns,
+    expectedRows: plan.count, exactEOF, elapsedMs: performance.now() - began });
+  await checkpoint(0, false);
   for (let start = 0; ; start = Math.min(plan.count, start + 1024)) {
     const { result, expected } = await readVerifiedViewWindow(server, spec, state.largeView, plan, start, 1024);
     for (let index = 0; index < expected.length; index++) {
@@ -72,7 +77,14 @@ async function verifyView(page, server, spec, plan) {
         digest.update(size).update(value);
       }
     }
-    if (start === plan.count) break;
+    if (start === plan.count) {
+      await checkpoint(plan.count, true);
+      break;
+    }
+    if (start + expected.length >= nextCheckpoint) {
+      await checkpoint(start + expected.length, false);
+      nextCheckpoint += 1_000_000;
+    }
   }
   return { rows: plan.count, cells: plan.count * spec.columns, allRowsAndCells: true, exactEOF: true,
     sourceRowsSHA256: sources.digest('hex'), sourceAndValuesSHA256: digest.digest('hex') };
@@ -325,6 +337,8 @@ for (const spec of performanceFixtures) for (const method of ['path', 'chooser']
       const plan = action.startsWith('search-') ? searchWorkload(spec, action) : null;
       const filterPlan = action.startsWith('filter-') ? filterWorkload(spec, action) : null;
       const sortPlan = action.startsWith('sort-') ? sortWorkload(spec, action) : null;
+      // Full C10 order/value verification can exceed 15 minutes; the query gate stays 180 seconds.
+      if (spec.name === 'C10' && sortPlan) test.setTimeout(1_800_000);
       const firstFilterPage = filterPlan ? Array.from({ length: filterPlan.firstPageSize }, (_, ordinal) => {
         const source = filterPlan.sourceAt(ordinal);
         return { source, values: performanceRow(spec, source) };
@@ -347,7 +361,7 @@ for (const spec of performanceFixtures) for (const method of ['path', 'chooser']
           firstPageLimitMs: filterPlan.firstPageLimitMs, firstPageScope: filterPlan.firstPageScope } : null,
         sort: sortPlan ? { keys: sortPlan.keys, expectedRows: sortPlan.count, limitMs: sortPlan.limitMs,
           submission: 'one normal saved-sort Apply after first screen; semantic keys imported before opening the timed source' } : null,
-        queryStarts: [],
+        queryStarts: [], testTimeoutMs: info.timeout,
         hostEnvironment: {}, cleanupErrors: [] };
       for (const path of ['tests/ui/large-workflows-perf.spec.mjs', 'tests/ui/large-read-perf-helpers.mjs',
         'tests/ui/helpers.mjs', 'tests/large-workflows/composition-oracle.mjs', 'tests/large-workflows/performance-oracle.mjs',
@@ -428,6 +442,7 @@ for (const spec of performanceFixtures) for (const method of ['path', 'chooser']
       }
       const renderer = await pageRenderer(browser, page, info.outputPath('renderer-before.json'));
       report.renderer = renderer;
+      report.processes = { workerPid: process.pid, serverPid: server.pid, rendererPid: renderer.pid };
       let memory, scratch;
       try {
         report.hostEnvironment.before = captureBenchmarkEnvironment();
@@ -580,8 +595,14 @@ for (const spec of performanceFixtures) for (const method of ['path', 'chooser']
           });
           report.sort.firstPageVerified = true;
           report.preparedWindows = await measurePreparedWindows(page, server, spec, oracle);
+          await recordPerformance(info, `${spec.label}-${method}-${action}-${run}-before-oracle`, browser,
+            { ...report, checkpointOnly: true, completion: 'incomplete; full oracle, reuse and resources pending' });
           const fullOracleStarted = performance.now();
-          report.oracle = await verifyView(page, server, spec, oracle);
+          report.oracle = await verifyView(page, server, spec, oracle, async progress => {
+            report.oracleProgress = progress;
+            await appendFile(info.outputPath('oracle-progress.jsonl'), JSON.stringify(progress) + '\n');
+            console.log(`${spec.label}/${method}/${action}/${run}: oracle ${progress.verifiedRows}/${progress.expectedRows}, EOF=${progress.exactEOF}`);
+          });
           if (spec.format === 'xlsx') {
             const frozen = workbookManifests[spec.name].actions[action === 'sort-one-key' ? 'sort1' : 'sort3'];
             expect(report.oracle.rows).toBe(frozen.rows);
