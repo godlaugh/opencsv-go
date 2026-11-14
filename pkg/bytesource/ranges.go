@@ -82,7 +82,23 @@ type bitmapPage struct {
 	data   []byte
 }
 
-func NewRanges(root string, size int64) (_ *Ranges, err error) {
+// Construction-only operations let tests exercise cleanup after partial setup.
+type rangeCacheIO struct {
+	mkdirTemp func(string, string) (string, error)
+	openFile  func(string, int, os.FileMode) (*os.File, error)
+	truncate  func(*os.File, int64) error
+	writeFile func(string, []byte, os.FileMode) error
+}
+
+func systemRangeCacheIO() rangeCacheIO {
+	return rangeCacheIO{os.MkdirTemp, os.OpenFile, (*os.File).Truncate, os.WriteFile}
+}
+
+func NewRanges(root string, size int64) (*Ranges, error) {
+	return newRanges(root, size, systemRangeCacheIO())
+}
+
+func newRanges(root string, size int64, files rangeCacheIO) (_ *Ranges, err error) {
 	if size < 0 {
 		return nil, errors.New("negative source size")
 	}
@@ -90,7 +106,7 @@ func NewRanges(root string, size int64) (_ *Ranges, err error) {
 	if _, err := rand.Read(token[:]); err != nil {
 		return nil, err
 	}
-	dir, err := os.MkdirTemp(root, "opencsv-source-*")
+	dir, err := files.mkdirTemp(root, "opencsv-source-*")
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrStorage, err)
 	}
@@ -110,11 +126,11 @@ func NewRanges(root string, size int64) (_ *Ranges, err error) {
 		length int64
 		file   **os.File
 	}{{"data", size, &source.data}, {"available", source.blocks, &source.bitmap}} {
-		*target.file, err = os.OpenFile(filepath.Join(dir, target.name), os.O_CREATE|os.O_EXCL|os.O_RDWR, 0600)
+		*target.file, err = files.openFile(filepath.Join(dir, target.name), os.O_CREATE|os.O_EXCL|os.O_RDWR, 0600)
 		if err != nil {
 			return nil, fmt.Errorf("%w: %w", ErrStorage, err)
 		}
-		if err = (*target.file).Truncate(target.length); err != nil {
+		if err = files.truncate(*target.file, target.length); err != nil {
 			return nil, fmt.Errorf("%w: %w", ErrStorage, err)
 		}
 	}
@@ -127,7 +143,7 @@ func NewRanges(root string, size int64) (_ *Ranges, err error) {
 	if err != nil {
 		return nil, err
 	}
-	if err = os.WriteFile(filepath.Join(dir, "owner.json"), manifest, 0600); err != nil {
+	if err = files.writeFile(filepath.Join(dir, "owner.json"), manifest, 0600); err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrStorage, err)
 	}
 	return source, nil

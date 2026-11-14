@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { compositionRow, workbookID } from '../large-workflows/composition-oracle.mjs';
 import { readDescriptors, descriptorsWithin } from '../large-workflows/owned-descriptors.mjs';
-import { lateSourceFaultWorkloads, sourceOffsetFaultWorkloads } from '../large-workflows/preparation-fault-workload.mjs';
+import { lateSourceFaultWorkloads, sourceOffsetFaultWorkloads, sourceCreationFaultWorkloads } from '../large-workflows/preparation-fault-workload.mjs';
 
 const test = base.extend({
   serverLaunch: [async ({}, use) => {
@@ -919,6 +919,114 @@ storageTest(`xlsx ${kind} faults preserve open documents and recover complete qu
   expect(reads.every(item => item.closed)).toBe(true);
   await info.attach('shared-storage-probes', { body: JSON.stringify(results, null, 2), contentType: 'application/json' });
   await info.attach('shared-storage-source-probes', { body: JSON.stringify(reads, null, 2), contentType: 'application/json' });
+});
+}
+
+for (const { format, kind, title } of sourceCreationFaultWorkloads) {
+storageTest(title, async ({ page, request, storageReport }, info) => {
+  const total = 12000;
+  const record = source => [String(source), `group-${source % 3}`, `\u4e2d\u6587,"quoted"\n${'x'.repeat(1000)}-needle-${source}`];
+  const encode = values => values.map(value => /[",\r\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value).join(',');
+  let path = await fixture(info, 'source-create.csv',
+    [encode(['id', 'category', 'note']), ...Array.from({ length: total }, (_, i) => encode(record(i + 1)))].join('\n'));
+  if (format === 'xlsx') {
+    await mkdir(info.outputDir, { recursive: true });
+    const workbook = info.outputPath('source-create.xlsx');
+    execFileSync('go', ['run', './tests/large-workflows', '-generate-workbook-ui', workbook, '-workbook-ui-csv', path], {
+      env: { ...process.env, GOCACHE: resolve('.cache/go-build') },
+    });
+    path = workbook;
+  }
+  const small = await fixture(info, 'creation-fault-retained.csv', 'id,value\n1,retained\n');
+  await recordSource(storageReport, path); await recordSource(storageReport, small);
+  expect(storageReport.sources[0].bytes).toBeGreaterThan(10_000_000);
+  await page.addInitScript(() => {
+    const original = Blob.prototype.arrayBuffer;
+    Blob.prototype.arrayBuffer = function () {
+      if (this.size > 4 * 1024 * 1024) throw new Error('whole-file array buffer is forbidden');
+      return original.call(this);
+    };
+  });
+  for (const failure of ['disk-full', 'permission']) {
+    const chinese = failure === 'permission';
+    await page.emulateMedia({ colorScheme: chinese ? 'dark' : 'light' });
+    await locale(page, chinese ? 'zh-cn' : 'en');
+    const previous = await openFile(page, small);
+    const stages = chinese ? ['data-create', 'directory'] : ['manifest', 'available-size'];
+    const attempt = { kind, failure, chooser: true, stages, creations: [], sourceRequests: [] };
+    const onRequest = request => {
+      if (new URL(request.url()).pathname.startsWith('/api/sources'))
+        attempt.sourceRequests.push({ method: request.method(), path: new URL(request.url()).pathname });
+    };
+    page.on('request', onRequest);
+    for (const [index, stage] of stages.entries()) {
+      attempt[index ? 'retryFault' : 'fault'] = await storagePlan(request, basename(path), kind, 0, failure, { stage });
+      const creation = page.waitForResponse(response => new URL(response.url()).pathname === '/api/sources' && response.request().method() === 'POST');
+      if (index === 0) {
+        await page.keyboard.press('ControlOrMeta+o');
+        await page.locator('#fileInput').setInputFiles(path);
+      } else await page.locator('#pathInput').press('Enter');
+      const response = await creation;
+      expect(response.status()).toBe(400);
+      const body = await response.json();
+      expect(body.code).toBe('cache-storage'); expect(body.id).toBeUndefined();
+      storageReport.expectedResponses.push(responseRecord(response));
+      attempt.creations.push({ ...responseRecord(response), body });
+      await expect(page.locator('#openFileError')).toContainText(chinese ? '\u53ef\u7528\u7a7a\u95f4\u548c\u5199\u5165\u6743\u9650' : 'free space and permissions');
+      expect((await snapshot(page, [0])).documentId).toBe(previous.documentId);
+      expect((await snapshot(page, [0])).records[0].values).toEqual(['1', 'retained']);
+      expect(await page.locator('.file-tab-row').count()).toBe(1);
+      const probe = await offsetProbe(request, attempt[index ? 'retryFault' : 'fault']);
+      expect(probe).toMatchObject({ started: true, failed: true, closed: true, removed: true, stage,
+        bytes: stage === 'manifest' ? 3 : 0, writes: 0 });
+      expect(probe.creationFiles ?? 0).toBe(chinese ? 0 : 2);
+      expect(await readdir(storageReport.scratch)).toEqual([]);
+    }
+    page.off('request', onRequest);
+    expect(attempt.sourceRequests).toEqual(stages.map(() => ({ method: 'POST', path: '/api/sources' })));
+    for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(viewport);
+      expect(await page.locator('#openFileError').evaluate(element => {
+        const rect = element.getBoundingClientRect();
+        return rect.left >= 0 && rect.right <= innerWidth && element.scrollWidth <= element.clientWidth;
+      })).toBe(true);
+      await page.screenshot({ path: info.outputPath(`${failure}-${viewport.width}.png`) });
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const opening = page.waitForResponse(response => /\/api\/sources\/[^/]+\/open$/.test(new URL(response.url()).pathname));
+    await page.locator('#pathInput').press('Enter');
+    const response = await opening;
+    expect(response.ok()).toBe(true);
+    const opened = await response.json();
+    expect(opened.sourceKind).toBe('upload'); attempt.recoveredSource = opened.sourceId;
+    storageReport.failures.push(attempt);
+    await expect(page.locator('#openFileDialog')).toBeHidden();
+    await expect.poll(async () => (await snapshot(page)).largeRead?.state).toBe('ready');
+    await verifyPreparationRows(request, storageReport, opened.documentId, 1, total, record, `${failure}-recovered`);
+    await page.keyboard.press('ControlOrMeta+f');
+    await page.locator('#findScopeSelect').selectOption('source');
+    await page.locator('#commandInput').fill(`needle-${total}`);
+    await page.locator('#commandInput').press('Enter');
+    await expect(page.locator('body')).toHaveAttribute('data-large-find-final', 'true');
+    await expect(page.locator('body')).toHaveAttribute('data-large-find-matches', '1');
+    await expect.poll(async () => (await snapshot(page)).selected).toEqual({ row: total - 1, col: 2 });
+    await page.locator('#commandInput').fill(`where id >= ${total - 2}`);
+    await page.locator('#filterButton').click();
+    await expect.poll(async () => (await snapshot(page)).largeView?.totalFinal).toBe(true);
+    expect((await snapshot(page)).sourceRowCount).toBe(3);
+    await cell(page, 0, 0);
+    await command(page, 'column.sortDescending');
+    await expect(page.locator('body')).toHaveAttribute('data-large-sort-state', 'ready');
+    await expect.poll(async () => (await snapshot(page, [0, 1, 2])).records.map(row => row.values)).toEqual([total, total - 1, total - 2].map(record));
+    await command(page, 'view.clear');
+    await expect.poll(async () => (await snapshot(page)).sourceRowCount).toBe(total);
+    await expect.poll(async () => (await snapshot(page, [0])).records[0].values).toEqual(record(1));
+    await tabs(page, opened.documentId).locator('.file-tab-close').click();
+    await expect.poll(async () => (await request.get(`/api/sources/${opened.sourceId}`)).status()).toBe(404);
+    await expect.poll(async () => (await snapshot(page)).documentId).toBe(previous.documentId);
+    expect((await snapshot(page, [0])).records[0].values).toEqual(['1', 'retained']);
+    await tabs(page, previous.documentId).locator('.file-tab-close').click();
+  }
 });
 }
 

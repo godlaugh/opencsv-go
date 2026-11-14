@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { preparationFaultWorkloads, sourceFaultWorkloads, sourceOffsetFaultWorkloads, lateSourceFaultWorkloads, preparationFaultWorkload, preparationFaultBudget } from './preparation-fault-workload.mjs';
+import { preparationFaultWorkloads, sourceFaultWorkloads, sourceOffsetFaultWorkloads, sourceCreationFaultWorkloads, lateSourceFaultWorkloads, preparationFaultWorkload, preparationFaultBudget } from './preparation-fault-workload.mjs';
 
 test('preparation fault routes select all six existing complete tests exactly', () => {
   assert.equal(preparationFaultWorkloads.length, 6);
@@ -52,6 +52,17 @@ test('CSV source-offset faults have an exact selector separate from source stagi
   const all = [...preparationFaultWorkloads, ...sourceFaultWorkloads, ...sourceOffsetFaultWorkloads, ...lateSourceFaultWorkloads];
   assert.equal(new Set(all.map(item => item.id)).size, 23);
   for (const item of sourceOffsetFaultWorkloads) {
+    const pattern = new RegExp(preparationFaultWorkload(item.id).grep);
+    assert.deepEqual(all.filter(candidate => pattern.test(candidate.title)), [item]);
+    assert.equal(pattern.test(item.title + ' extra'), false);
+  }
+});
+
+test('source creation selectors cover CSV and XLSX without matching later writer failures', () => {
+  assert.equal(sourceCreationFaultWorkloads.length, 2);
+  const all = [...preparationFaultWorkloads, ...sourceFaultWorkloads, ...sourceOffsetFaultWorkloads, ...sourceCreationFaultWorkloads, ...lateSourceFaultWorkloads];
+  assert.equal(new Set(all.map(item => item.id)).size, 25);
+  for (const item of sourceCreationFaultWorkloads) {
     const pattern = new RegExp(preparationFaultWorkload(item.id).grep);
     assert.deepEqual(all.filter(candidate => pattern.test(candidate.title)), [item]);
     assert.equal(pattern.test(item.title + ' extra'), false);

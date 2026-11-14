@@ -32,6 +32,7 @@ type browserOffsetPlan struct {
 	AfterBytes int64  `json:"afterBytes"`
 	Failure    string `json:"failure"`
 	Block      *int64 `json:"block,omitempty"`
+	Stage      string `json:"stage,omitempty"`
 }
 
 type browserOffsetProbe struct {
@@ -47,6 +48,7 @@ type browserOffsetProbe struct {
 	ScratchBytes   int64 `json:"scratchBytes,omitempty"`
 	Resolved       bool  `json:"resolved,omitempty"`
 	RecoveryWrites int   `json:"recoveryWrites,omitempty"`
+	CreationFiles  int   `json:"creationFiles,omitempty"`
 }
 
 type browserOffsetFault struct {
@@ -54,6 +56,7 @@ type browserOffsetFault struct {
 	probe browserOffsetProbe
 	file  *os.File
 	dir   string
+	files []*os.File
 }
 
 func (fault *browserOffsetFault) Write(p []byte) (int, error) {
@@ -115,6 +118,16 @@ func (fault *browserOffsetFault) snapshot() browserOffsetProbe {
 		_, err := os.Stat(fault.dir)
 		probe.Removed = errors.Is(err, os.ErrNotExist)
 	}
+	if probe.Kind == "source-create" && probe.Started {
+		probe.Closed = true
+		for _, file := range fault.files {
+			_, err := file.Stat()
+			probe.Closed = probe.Closed && errors.Is(err, os.ErrClosed)
+		}
+		if fault.dir == "" {
+			probe.Removed = true
+		}
+	}
 	return probe
 }
 
@@ -170,6 +183,22 @@ func (faults *browserOffsetFaults) rows(path string) (*csvcore.RowStore, error) 
 }
 
 func (faults *browserOffsetFaults) ranges(name string, size int64) (*bytesource.Ranges, error) {
+	if selected := faults.take(name, "source-create"); selected != nil {
+		failure := syscall.ENOSPC
+		if selected.probe.Failure == "permission" {
+			failure = syscall.EACCES
+		}
+		return bytesource.NewBrowserTestRangeCreationFault("", size, selected.probe.Stage, failure, func(state bytesource.BrowserTestRangeCreationState) {
+			selected.mu.Lock()
+			defer selected.mu.Unlock()
+			selected.dir, selected.files = state.Dir, state.Files
+			selected.probe.Started, selected.probe.Failed = true, true
+			selected.probe.CreationFiles = len(state.Files)
+			if state.Stage == "manifest" {
+				selected.probe.Bytes = 3
+			}
+		})
+	}
 	return bytesource.NewBrowserTestRanges("", size, func(kind string, file *os.File) io.WriterAt {
 		if selected := faults.take(name, kind); selected != nil {
 			selected.attach(file)
@@ -216,6 +245,13 @@ func (faults *browserOffsetFaults) routes(mux *http.ServeMux) {
 			(plan.Failure == "disk-full" || plan.Failure == "permission")
 		if plan.Kind == "sort-spill" {
 			valid = plan.AfterBytes == 0 && (plan.Failure == "quota" || plan.Failure == "permission")
+		}
+		if plan.Kind == "source-create" {
+			valid = plan.AfterBytes == 0 && (plan.Failure == "disk-full" || plan.Failure == "permission") &&
+				(plan.Stage == "directory" || plan.Stage == "data-create" || plan.Stage == "data-size" ||
+					plan.Stage == "available-create" || plan.Stage == "available-size" || plan.Stage == "manifest")
+		} else {
+			valid = valid && plan.Stage == ""
 		}
 		if plan.Block != nil {
 			valid = valid && *plan.Block >= 0 && (plan.Kind == "source-data" || plan.Kind == "source-bitmap")
