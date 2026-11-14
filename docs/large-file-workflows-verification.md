@@ -146,6 +146,10 @@ The [packed core three-key checkpoint](#packed-core-three-key-revalidation)
 revalidates 18/54 affected three-key cases on clean `01b552e`, with all C100/C1/X250
 routes/repetitions and complete output checks. The remaining 30 X1/XS/XM cases,
 six C10 cases and affected storage evidence still need current-candidate coverage.
+The subsequent [packed workbook checkpoint](#packed-workbook-three-key-revalidation)
+qualifies 27 more observations, bringing current-key-packing coverage to **45/54**.
+XM North path retains a new native-sampling failure; that group's three and C10's
+six cases, affected storage and the previously retained filter failures remain.
 
 The user-approved three-phase sequence governs execution. Later dated sections
 record completed functional slices and measured performance; earlier pending
@@ -160,7 +164,7 @@ real system clipboard and resource acceptance remain distinct requirements.
 | 1. Contracts, fixtures, feasibility | Functional closure | Carry frozen source/result oracles and runtime identities into formal acceptance |
 | 2. Unified fast opening | Functional closure | Complete remaining workflow/resource measurements and applicable legacy gates |
 | 3. Search/filter | Performance stabilization | Original-view search/1%-filter repetition complete; additional selectivities have 156/162 complete-group observations. Retained X250 path-50% (3) and X1 chooser-empty (3) failures remain |
-| 4. Global sort/composition | Performance stabilization | Functional composition closed; historical pre-key-packing sort coverage is 103/108. Current packed-key three-key revalidation is 18/54 (C100/C1/X250); 30 X1/XS/XM and six C10 cases plus affected storage remain. C10 complete-oracle timeout and chooser sampling gaps remain |
+| 4. Global sort/composition | Performance stabilization | Functional composition closed; historical pre-key-packing sort coverage is 103/108. Current packed-key three-key revalidation is 45/54; XM North path (three), C10 both routes (six), single-key evidence reconciliation and affected storage remain. C10 complete-oracle timeout and native sampling failures remain |
 | 5. Reliability/regression | Performance stabilization | All 72 natural cancellation repetitions, 14 scoped lifecycle groups and 8/8 required headless resource cases have evidence. Scoped logical/allocated storage coverage includes all 18 full-source sort routes and cancellation/lifecycle/source/native recovery, now including actual permission denial. C10 constrained-volume timing failures, whole LQP-08 and applicable legacy/frozen acceptance remain |
 | 6. Formal acceptance/handoff | Not started | Every LQ/LQP gate, approved desktop interval, final trial guide and cleanup |
 
@@ -11039,3 +11043,86 @@ space alone exceeds the planned 60-GiB reserve. The earlier request to clear
 21 GiB stays withdrawn; no unrelated files, snapshots or caches are deleted.
 No visible browser, desktop input, clipboard or power/display changes occur.
 Phase 2 and the goal remain active; no entire LQ/LQP gate is closed.
+
+## Packed Workbook Three-Key Revalidation
+
+Clean `6d248e5` revalidates the remaining X1/XS/XM three-key workflows without
+changing product sources, fixtures, harness, sampling, runtime settings or gates.
+The first 30-case runner stops after six X1 passes and one XM North path failure;
+23 cases are unrun. A separate runner executes 21 previously unrun cases and
+passes all 21 in 705.636 s. It excludes the failed North path group entirely,
+including its two unrun repetitions. There are no retries or flaky passes.
+
+| Qualified fixture / route | First use run 1 (ms) | Run 2 (ms) | Run 3 (ms) | Limit (ms) |
+| --- | --- | --- | --- | --- |
+| X1 / path | 50368.4 | 49565.6 | 49752.2 | <90000 |
+| X1 / chooser | 49935.4 | 49935.8 | 49935.2 | <90000 |
+| XM North / chooser | 25184.7 | 25168.4 | 25368.2 | <45000 |
+| XM Central / path | 25152.6 | 25168.8 | 25171.0 | <45000 |
+| XM Central / chooser | 25353.0 | 25369.5 | 25570.4 | <45000 |
+| XM South / path | 25183.3 | 25169.7 | 25368.9 | <45000 |
+| XM South / chooser | 25370.5 | 25569.0 | 26003.5 | <45000 |
+| XS / path | 10219.7 | 10220.0 | 10203.2 | <90000 |
+| XS / chooser | 10420.3 | 10202.9 | 10420.0 | <90000 |
+
+All 27 qualified cases verify complete source order, cell values and exact EOF,
+totaling 15000000 rows / 468000000 cells. Their source-order and source/value
+digests match the retained independent per-sheet references, with frozen
+worksheet manifests checked separately. Old timings are not credited to this
+implementation. Attached and standalone reports, progress checkpoints, binary,
+clean commit, build/harness/web identities and power settings are reconciled.
+
+Maximum interactive first screen is 1.175 s for X1, 3.412 s for XM and 2.400 s
+for XS, below their unchanged 5/5/10-second limits. Every case verifies 200
+nonadjacent prepared windows and exact-identity reuse: maximum P95 3.025 ms,
+reuse 66.4 ms. All 37559 native RSS samples in the qualified cases validate;
+maximum interval is 46.227 ms, read duration 10.655 ms and sampled server/page
+increase 237.844/46.532 MiB. Final clean row cache is at most 160 rows. The
+separate heap poller's largest gap is 354.210 ms, not a native RSS interval.
+Sampled scratch/cache observations do not prove exact continuous high-water.
+
+The failed XM North path trial still verifies all 500000 rows / 16000000 cells
+and exact EOF, reaches its first sorted page in 26904.3 ms, has prepared-window
+P95 2.165 ms and reuse 64.7 ms. It is **not a qualified performance/RSS case**:
+samples 711/713/716/719 have intervals 110.101/131.798/175.304/192.453 ms during
+first use, between 05:12:49.537 and 05:12:50.287 UTC. The corresponding native
+wait spans are 110.068/131.705/175.280/189.996 ms; reads take 0.011-0.016 ms.
+The largest interval also includes 2.446 ms of previous output. No sample is
+removed, peak is inferred across a gap, or underlying OS cause is asserted.
+The initial cross-auditor incorrectly expected only one over-limit interval;
+it rejected the record before writing output. Its corrected audit retains all
+four gaps, not just the maximum. Three classification controls reject treating
+the failed runner as all-passed, its failed group as complete, or unrun cases as
+passed. Later valid runs do not establish a sampler repair.
+
+Independent `archive/zip` payload auditing covers all nine XM chooser trials.
+North/South transfer 165602887 bytes and Central 169797191 bytes per trial,
+versus the 446621255-byte source. Selected-sheet and shared-string compressed
+payloads are fully covered; neither unselected worksheet is fully transferred.
+Boundary blocks and the initial default-sheet preview may include unselected
+bytes. X1/XS chooser sources are fully staged and sealed. This is transfer
+coverage, not an independent XML-inflation/syscall proof.
+
+All source hashes/stats, small-tab edits and document/scratch cleanup checks pass,
+including the failed case. There are zero console/non-abort transport errors;
+15 intentional source-poll aborts during sheet opening or document closure are
+retained. Live ownership trees were captured during each runner, not at its
+start or end. Post-exit checks confirm all 94 recorded PIDs and both owned roots
+are gone. Inspected X1, Central and XS screenshots have populated grids, correct
+counts and sort conditions; Central shows its own sheet selector and values.
+
+Evidence prefixes are `.cache/alpha/keypack-workbooks-three-key-6d248e5` and
+`keypack-workbooks-unrun-6d248e5`. The first preserves the failed runner and
+X1 `-selected-audit`; the second has four selected-passed-runner fixture audits,
+`-xm-transfer-coverage.json` and `-crosscheck.json`. Audit entry points are
+`audit-packed-sort-groups.mjs`, `audit-packed-workbook-matrix.mjs`,
+`audit-packed-xm-transfers.go`, `check-packed-audit-controls.mjs` and
+`capture-sort-exit.mjs`. No data or valid prior artifact is overwritten.
+
+Affected three-key coverage advances **18 -> 45 / 54**, leaving North path's
+three-case group and C10's six. Additional filters stay **156/162**. Affected
+storage, single-key evidence reconciliation, existing sampling/latency failures,
+legacy/frozen checks and fresh authorized desktop acceptance remain. The C10
+whole-test-budget decision and native XLSX prototype proposal remain pending;
+neither is adopted. No display/input/clipboard, power or scheduler setting is
+changed. This checkpoint does not close a whole LQ/LQP gate or phase 2.

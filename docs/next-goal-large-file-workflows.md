@@ -50,9 +50,16 @@ Maximum first use is 1.523 / 11.255 / 9.640 s respectively, within the original
 5 / 20 / 15 s limits. Current-key-packing three-key coverage is **18/54**, not
 new credit for the entire historical 108-case matrix. See the
 [core three-key checkpoint](large-file-workflows-verification.md#packed-core-three-key-revalidation).
-While the C10 budget decision is pending, proceed with the remaining 30 X1/XS/XM
-three-key cases and affected storage revalidation; six C10 three-key cases remain.
-Do not duplicate the completed filter groups or change the pending test budget.
+The subsequent clean `6d248e5` checkpoint qualifies another 27 XLSX three-key
+cases: X1/XS and XM Central/South both routes, plus XM North chooser. Coverage
+is now **45/54** affected three-key cases. XM North path run 1 has correct full
+output but four native sampling gaps (maximum 192.453 ms); its group remains
+unqualified and is not retried unchanged. See the
+[workbook checkpoint](large-file-workflows-verification.md#packed-workbook-three-key-revalidation).
+While the C10 budget decision is pending, continue affected storage revalidation
+and evidence-backed sampling diagnosis. The remaining three-key groups are XM
+North path (three) and C10 both routes (six). Do not duplicate qualified groups,
+change the pending test budget or claim that later valid sampling fixes old gaps.
 
 FC-01 through FC-05 have functional checkpoint coverage. One clean candidate
 passes all eight C1/C10/X1/every-XM path/chooser compositions, including 72 complete
