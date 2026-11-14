@@ -10335,3 +10335,98 @@ and actual OS-permission spill bounds remain open. Ordinary-host timing/sampling
 failures, filters **144/162**, sorts **103/108**, legacy/frozen checks, authorized
 desktop gates and final report/trial delivery remain open. Phase 2 and the goal
 stay active; do not rerun these passing slices without a relevant change.
+
+## Late Source Staging Recovery
+
+On 2026-11-14, repair `449a843` preserves admitted immutable range sources after
+cache write failures. Complete blocks remain readable; missing-block readers and
+active search/filter/sort jobs fail explicitly instead of waiting indefinitely.
+An admitted-document-only source retry joins active writes before clearing the
+fault. The uploader joins its previous pump, keeps the original File/source ID,
+and restarts missing ranges only on explicit retry. Close and pause also join an
+in-flight retry. Index-generation controls recheck activation after this step.
+No file-size limit, engine dependency or framework change is introduced.
+
+The new 12-case matrix is CSV/XLSX x source-data/source-bitmap x active
+search/filter/sort, with ENOSPC and EACCES in every case. A held second block
+proves that a populated preview and the intended query exist before failure.
+The XLSX-only auxiliary fixture stores real worksheet ZIP data uncompressed so
+the blocked range contains selected-sheet data, not merely unused padding.
+Each case checks a readable uncached prefix, nonfinal failed results, a second
+failed retry while the writer fault remains, and recovery on generation 3 with
+the same source identity. Every recovered row/value/source ordinal and exact EOF
+is verified, followed by tail search, filtering and descending sort. The original
+companion document survives; closing the recovered document releases its source.
+
+The host candidate matrix passes **24 injections, 288000 rows / 864000 cells**,
+228 corrupted-report controls and cleanup of all 96 recorded PIDs. This host
+matrix precedes a display-only correction: a failed sort of an original view
+retired its candidate correctly, but the message bar still said `Filter / Waiting`.
+The corrected bar says `Query / Failed`; English/light and Chinese/dark errors
+are inspected at desktop and narrow widths. The completed bounded runs below
+include that correction. These are race-enabled correctness tests, not throughput
+measurements or the frozen main performance fixtures.
+
+Nine complete bounded routes pass on clean `449a843`. The first XLSX bitmap/search
+attempt stops at the test framework's default 10-second readiness assertion;
+its second recovery is still indexing at 9639 data rows in the retained screenshot.
+That whole attempt remains failed, although its first branch completed. Its nine
+PIDs exit, storage returns to baseline and its volume detaches. No operating-system
+cause or product performance repair is claimed. Test-only commit `8a0db12` records
+monotonic generation/row/byte progress and gives this recovery assertion a
+30-second functional budget within the unchanged 120-second case timeout.
+The three remaining XLSX bitmap routes then pass, including exact final counts
+and full-result oracles. Product sources are identical between the two commits;
+none of the LQP timing thresholds, sampler rules or resource budgets changes.
+
+Across those **12 successful bounded routes**, all 24 injections and the same
+288000 rows / 864000 cells pass; host and bounded full-result digests agree.
+Each separate hidden ExFAT volume has logical and allocated upper bounds of
+**1073545216 bytes**, below the **1073741824-byte** ceiling, which is no greater
+than `3 * D + 1 GiB` for any nonnegative D. Both scratch environments are contained.
+All volumes return to **262144 bytes** of filesystem use, detach and remove their
+owned roots. All **108 recorded successful-run PIDs** exit, with no source/scratch
+descriptors retained. All **303 negative controls** pass. The backend race-harness
+SHA-256 is `99583ff82dc18bcb845e930bc49d5b17e6a6d5367cd7109e3ef421fcefbaebe4`.
+
+Related verification passes all 17 Go packages, focused race tests in bytesource
+and appserver, and 23 Node uploader/workload/storage/descriptor tests. A real
+backend API test covers both writers and both errors, two failed generations,
+complete staged-source SHA-256 after recovery and joined close. All 32 affected
+encoding/worksheet/region/search/close UI regressions pass. The six existing
+preparation regressions pass 32 injections, 256000 rows / 2208000 cells, 66
+negative controls and 17 released PIDs. Four early-source host regressions on
+clean `449a843` pass 8 injections, 96000 rows / 288000 cells, 60 negative controls
+and 32 released PIDs. Early open can now report `cache-storage` before the block
+error response reaches the browser, causing the uploader to be aborted during
+cleanup. Its test checks either that exact aborted PUT or a classified 400,
+always requires the classified open error and actual failed-writer probe, and
+still compares the exact observed HTTP error-response multiset.
+
+Initial test failures remain recorded: sandbox listener denial, capturing the
+search panel's seeded query instead of the requested query, reading a companion
+tab before activation completes, expecting a retired sort candidate to persist,
+and waiting for an early block response that open cleanup aborted. Cleanup for
+those pilots and two successful pilots verifies 50 released PIDs. The earlier
+unit reproduction also confirmed premature source DELETE on a cache failure.
+No visible browser, desktop input, system clipboard or power-setting change was
+used. The pre-existing native linker warning is unchanged.
+
+Evidence is under `.cache/alpha/`: `late-staging-verified-ee0b1ce-host-ID`,
+`late-staging-449a843-envelope-ID`, `late-progress-8a0db12-envelope-ID`,
+`late-staging-control-regression-ee0b1ce`,
+`late-staging-preparation-regression-ee0b1ce`, and `staging-host-ID-449a843`.
+Late IDs are `late-FORMAT-KIND-QUERY` from `preparation-fault-workload.mjs`.
+Aggregated evidence is `late-source-matrices-449a843-audit.json`; original failed
+volume cleanup is `late-source-timeout-449a843-cleanup.json`; pilot cleanup is
+`late-source-pilots-ee0b1ce-cleanup.json`. Each run retains its actual commit,
+dirty-tree state, source/build hashes, fault probes and response records.
+
+The independent preview is **http://127.0.0.1:51937**, PID **67146**, recorded in
+`.cache/alpha/preview-449a843.json`. Health and served app/range-upload/workbench
+modules match the product commit; existing previews are untouched. Source-offset
+bounds, source-creation UI/storage failures, actual OS-permission spill bounds,
+ordinary-host timing/sampling failures, filters **144/162**, sorts **103/108**,
+legacy/frozen checks, authorized desktop gates and final report/trial delivery
+remain open. This checkpoint is not natural latency/RSS credit, actual permission
+enforcement or complete LQP-08. Phase 2 and the goal remain active.

@@ -636,11 +636,19 @@ All four CSV/XLSX source-data/source-bitmap early-failure envelopes pass on clea
 coordinate/EOF checks and query recovery. All four 1 GiB test volumes return to
 baseline and detach; all 36 recorded PIDs exit. The six preparation regressions
 and 12 related UI cases pass after retaining and repairing an observed search
-cancellation race. The current preview is **http://127.0.0.1:58245**. See the
+cancellation race. The preview at that checkpoint was **http://127.0.0.1:58245**. See the
 [early staging checkpoint](large-file-workflows-verification.md#early-source-staging-fault-recovery).
-Remaining storage work includes source-offset bounds, later source-staging
-failures after preview admission, source-creation UI/storage failures, and
-OS-permission spill total/logical bounds. These early injected failures are not
+Repair `449a843` now retains admitted range sources after storage failures and
+retries the same immutable source. All 12 late CSV/XLSX writer/query combinations
+pass full recovery oracles: 24 injections and 288000 rows / 864000 cells per
+matrix. Nine bounded routes pass on clean `449a843`; three pass with unchanged
+product code on `8a0db12`, which adds progress diagnostics and a separate
+functional wait budget after retaining an initial 10-second assertion timeout.
+All 12 test volumes return to baseline and detach; 108 successful-run PIDs exit.
+The current preview is **http://127.0.0.1:51937**. See the
+[late staging checkpoint](large-file-workflows-verification.md#late-source-staging-recovery).
+Remaining storage work includes source-offset bounds, source-creation UI/storage
+failures, and OS-permission spill total/logical bounds. These injected failures are not
 natural performance/RSS credit, actual OS-permission enforcement or complete LQP-08.
 Ordinary-host timing failures and phase exits are unchanged;
 do not repeat the completed lifecycle/cancellation/native-recovery slices or promote
