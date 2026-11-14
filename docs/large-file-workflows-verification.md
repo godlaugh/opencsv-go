@@ -171,6 +171,12 @@ passes all 14 affected filtered-query lifecycle storage routes on clean
 engine closures. All owned volumes and processes are reclaimed. This closes
 the affected lifecycle slice, not full-source first-use sorting or RSS; the six
 affected C10/X1/XS resource routes and other phase-exit gaps remain.
+The [packed query-resource checkpoint](#packed-query-resource-revalidation)
+qualifies five of those six routes on clean `48edb8f`: C10 path and X1/XS both
+routes. C10 chooser completes the workflow but has a 126.303-ms native sampling
+gap, so its peak-memory evidence remains invalid. The stopped run and four
+subsequently executed, previously unrun XLSX cases are retained separately;
+there is no unchanged retry or whole-LQP-07 completion claim.
 
 The user-approved three-phase sequence governs execution. Later dated sections
 record completed functional slices and measured performance; earlier pending
@@ -186,7 +192,7 @@ real system clipboard and resource acceptance remain distinct requirements.
 | 2. Unified fast opening | Functional closure | Complete remaining workflow/resource measurements and applicable legacy gates |
 | 3. Search/filter | Performance stabilization | Original-view search/1%-filter repetition complete; additional selectivities have 156/162 complete-group observations. Retained X250 path-50% (3) and X1 chooser-empty (3) failures remain |
 | 4. Global sort/composition | Performance stabilization | Functional composition closed; historical pre-key-packing sort coverage is 103/108. Current packed-key three-key revalidation is 45/54; XM North path (three), C10 both routes (six) and single-key evidence reconciliation remain. All 16 non-C10 three-key storage routes are revalidated; C10 complete-oracle timeout, storage and native sampling failures remain |
-| 5. Reliability/regression | Performance stabilization | Historical coverage includes 72 natural cancellation repetitions, 14 scoped lifecycle groups, 8/8 headless resource cases and scoped storage/recovery matrices. Packed-key revalidation completes 16 non-C10 sort storage routes, eight affected cancellation storage routes, all 24 affected ordinary-host cancellation repetitions and all 14 filtered-query lifecycle storage routes (84 cycles, 14 restarts). C10 full-sort storage, six affected C10/X1/XS resource routes, whole LQP-08 and legacy/frozen acceptance remain |
+| 5. Reliability/regression | Performance stabilization | Historical coverage includes 72 natural cancellation repetitions, 14 scoped lifecycle groups, 8/8 headless resource cases and scoped storage/recovery matrices. Packed-key revalidation completes 16 non-C10 sort storage routes, eight affected cancellation storage routes, all 24 affected ordinary-host cancellation repetitions, all 14 lifecycle storage routes (84 cycles, 14 restarts), and 5/6 affected query-resource routes. C10 chooser has invalid RSS sampling (126.303-ms gap). C10 full-sort storage, remaining resource/sampling reconciliation, whole LQP-08 and legacy/frozen acceptance remain |
 | 6. Formal acceptance/handoff | Not started | Every LQ/LQP gate, approved desktop interval, final trial guide and cleanup |
 
 The [contract](large-file-workflows-contract.md) freezes source/view ownership,
@@ -11437,3 +11443,82 @@ native XLSX proposals are not adopted. The latest read-only `df` sample shows
 about 95 GiB directly free, above the 60-GiB reserve; the earlier 21-GiB cleanup
 request stays withdrawn. No desktop input, clipboard, power or scheduler
 settings are used or changed. Phase 2 and the goal remain active.
+
+## Packed Query Resource Revalidation
+
+Clean `48edb8f` qualifies **5/6** query-resource routes affected by typed-key
+packing: C10 path and X1/XS both opening routes. The first serial run passes
+C10 path, fails C10 chooser's native sampling-validity assertion, then stops
+with four cases unrun. A separate serial run executes only those four XLSX cases;
+all pass. There are no retries, skipped-result substitutions or changed gates.
+The original six-case run and its nonzero exit remain recorded.
+
+Each case has a fresh server/context, native RSS sampling without forced GC,
+full search, a 100% filter and three-key global sort. Original/filter/sort views
+each receive 100 actual UI window jumps with independent target-row values and
+source-coordinate checks; a companion small tab remains editable. This is
+resource evidence, not first-use timing or a complete sorted-result oracle.
+Product and tracked harness code are unchanged. C1's unrelated reading-only
+preservation cases are not rerun or granted new-candidate credit here.
+
+RSS figures are MiB increments above the case's idle baseline. The failed
+chooser's figures are observed lower bounds, not validated peaks.
+
+| Fixture / route | Server | Page renderer | Largest native gap (ms) | Resource result |
+| --- | ---: | ---: | ---: | --- |
+| C10 / path | 736.750 | 118.328 | 46.156 | Pass |
+| C10 / chooser | 715.344 | 141.859 | **126.303** | Invalid sampling |
+| X1 / path | 219.375 | 206.234 | 48.978 | Pass |
+| X1 / chooser | 217.625 | 230.672 | 72.388 | Pass |
+| XS / path | 127.359 | 198.313 | 31.115 | Pass |
+| XS / chooser | 130.641 | 201.484 | 39.771 | Pass |
+
+The five qualified cases provide **19216** valid native samples, maximum gap
+72.388 ms and maximum RSS-read duration 0.923 ms. They meet the unchanged
+1-GiB server and 256-MiB renderer budgets. They include 1500 UI window jumps
+and 38400 checked target-row cells. Across all six completed functional flows,
+1800 jumps check 43200 cells; this does not mean every row of each window was
+checked. Clean row/mapping caches stay at 4096 entries; the transient pre-trim
+4256-entry observation is recorded separately. All 3353 observed metadata
+replies pass their byte/forbidden-array checks, with maximum session/progress
+sizes 214497/768 bytes. There are no console, transport or cleanup errors.
+
+C10 chooser has one invalid interval among 9944 samples, ending at
+`2026-11-14T07:46:20.014Z` during filtering. Its 126.303 ms comprise 125.966 ms
+of native waiting, 0.030 ms of prior output and 0.307 ms of RSS reads
+(server 0.299, renderer 0.008). This is about 128 seconds after the opening
+ownership capture, not that capture's immediate interval. The underlying cause
+is unproven. The recorded 715.344/141.859-MiB increments cannot rule out an
+unobserved peak during the gap; this route remains failed and is not rerun
+unchanged. Later valid XLSX sampling does not repair it or earlier failures.
+
+The aggregate audit recomputes native sequences, phase sums, peaks, gaps and
+baseline increments, reconciles standalone/attached reports, exact case outcomes,
+common binary/tracked-source hashes, metadata budgets, window schedules and
+source hashes. Eighteen negative controls pass, including an otherwise valid
+native interval exceeding 100 ms and consistent over-budget RSS samples. The
+auditor's first invocation assumed an unavailable `errors[].stack` field; its
+reader was corrected to use Playwright's structured error location. No raw
+report, product test or failed result was changed or rerun for that correction.
+
+Live ownership trees identify every measured server/renderer/sampler. All 32
+recorded observer/runner/worker/server/browser/sampler PIDs are absent after
+completion, as are both owned scratch roots and browser profiles. All sources
+retain their hashes/mtimes; both sessions close in every case. All 12 power
+snapshots report AC/100% charged with unchanged settings. Inspected C10 path,
+X1 chooser and XS chooser screenshots show populated sorted grids and selection.
+No visible browser, physical input, clipboard, power or scheduler change occurs.
+
+Artifacts use `.cache/alpha/packed-query-resources-48edb8f-*` and
+`.cache/alpha/packed-query-resources-unrun-48edb8f-*`. Entry points are
+`run-packed-query-resources.mjs`, `run-packed-query-resources-unrun.mjs` and
+`audit-packed-query-resources.mjs`. The aggregate `-audit.json` explicitly has
+`complete: false`, five qualified routes and one failed route; it retains all
+29160 native samples through its referenced original reports.
+
+This closes five affected resource routes, not all LQP-07 or phase 2. C10 chooser
+sampling, the other retained sampling/latency failures, C10 complete-sort/storage
+validation, single-key reconciliation and applicable legacy/authorized desktop
+gates remain. Current three-key first-use/additional-filter coverage stays
+**45/54** and **156/162**. Pending C10 validation-budget and native XLSX proposals
+remain unadopted. No whole LQ/LQP item or goal completion is claimed.

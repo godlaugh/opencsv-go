@@ -94,6 +94,18 @@ full-source first-use sort or RSS trials. Three-key first-use coverage stays
 **45/54**, additional filters **156/162**. The six affected C10/X1/XS resource
 routes, C10 complete-sort/storage validation, retained failures and the remaining
 phase-exit gates still need closure; no full LQ/LQP item is accepted.
+Clean `48edb8f` now qualifies **5/6 affected query-resource routes**: C10 path
+and X1/XS both routes. Valid native samples give maximum server/page increments
+of 736.750/230.672 MiB, below the unchanged 1-GiB/256-MiB budgets. C10 chooser
+completes its functional/cache/transport/cleanup checks but fails native sampling
+validity with a 126.303-ms gap (>100 ms); its peak-memory gate stays unproven.
+Only the four previously unrun XLSX cases are subsequently executed, all passing;
+the failed C10 route is not retried. See the
+[packed resource checkpoint](large-file-workflows-verification.md#packed-query-resource-revalidation).
+The gap is dominated by 125.966 ms of native waiting, not its 0.307-ms RSS reads;
+the cause is not established. Preserve this failure alongside the older sampling
+gaps. C10 chooser resource evidence, full-sort validation, retained latency
+failures, single-key reconciliation and formal acceptance remain open.
 
 FC-01 through FC-05 have functional checkpoint coverage. One clean candidate
 passes all eight C1/C10/X1/every-XM path/chooser compositions, including 72 complete
