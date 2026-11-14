@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { compositionRow, workbookID } from '../large-workflows/composition-oracle.mjs';
 import { readDescriptors, descriptorsWithin } from '../large-workflows/owned-descriptors.mjs';
-import { lateSourceFaultWorkloads } from '../large-workflows/preparation-fault-workload.mjs';
+import { lateSourceFaultWorkloads, sourceOffsetFaultWorkloads } from '../large-workflows/preparation-fault-workload.mjs';
 
 const test = base.extend({
   serverLaunch: [async ({}, use) => {
@@ -497,6 +497,119 @@ for (const language of ['en', 'zh-cn']) {
     expect(hash(await readFile(normalized))).toBe(before);
     await info.attach('offset-write-probes', { body: JSON.stringify(await offsetProbes(request), null, 2), contentType: 'application/json' });
   });
+}
+
+for (const { kind, title } of sourceOffsetFaultWorkloads) {
+storageTest(title, async ({ page, request, storageReport }, info) => {
+  const total = 12000, limit = (64 << 10) + 5;
+  const record = source => [String(source), `group-${source % 3}`, `\u4e2d\u6587,"quoted"\n${'x'.repeat(1000)}-needle-${source}`];
+  const encode = values => values.map(value => /[",\r\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value).join(',');
+  const path = await fixture(info, 'source-offsets.csv',
+    [encode(['id', 'category', 'note']), ...Array.from({ length: total }, (_, i) => encode(record(i + 1)))].join('\n'));
+  const small = await fixture(info, 'offset-fault-retained.csv', 'id,value\n1,retained\n');
+  await recordSource(storageReport, path); await recordSource(storageReport, small);
+  expect(storageReport.sources[0].bytes).toBeGreaterThan(10_000_000);
+  await page.addInitScript(() => {
+    const original = Blob.prototype.arrayBuffer;
+    Blob.prototype.arrayBuffer = function () {
+      if (this.size > 4 * 1024 * 1024) throw new Error('whole-file array buffer is forbidden');
+      return original.call(this);
+    };
+  });
+  for (const failure of ['disk-full', 'permission']) {
+    const chooser = failure === 'permission', name = chooser ? '' : path;
+    await page.emulateMedia({ colorScheme: chooser ? 'dark' : 'light' });
+    await locale(page, chooser ? 'zh-cn' : 'en');
+    const previous = await openFile(page, small);
+    const fault = await storagePlan(request, name, kind, limit, failure);
+    let opened;
+    if (!chooser) opened = await openFile(page, path);
+    else {
+      const opening = page.waitForResponse(response => /\/api\/sources\/[^/]+\/open$/.test(new URL(response.url()).pathname));
+      await page.keyboard.press('ControlOrMeta+o');
+      await page.locator('#fileInput').setInputFiles(path);
+      const response = await opening;
+      expect(response.ok()).toBe(true); opened = await response.json();
+      expect(opened.sourceKind).toBe('upload');
+    }
+    await expect.poll(async () => (await snapshot(page)).documentId).toBe(opened.documentId);
+    await expect.poll(async () => (await snapshot(page)).largeRead?.state).toBe('failed');
+    const failed = (await snapshot(page)).largeRead;
+    expect(failed.errorCode).toBe('index_storage'); expect(failed.totalRowsFinal).toBe(false);
+    expect(failed.availableRows).toBeGreaterThan(160); expect(failed.availableRows).toBeLessThanOrEqual(8192);
+    expect(await offsetProbe(request, fault)).toMatchObject({ started: true, failed: true, closed: true, removed: false, bytes: limit });
+    const prefix = await windowRows(request, opened.documentId, 1, failed.availableRows - 2, 3);
+    expect(prefix.rows).toEqual([record(failed.availableRows - 2), record(failed.availableRows - 1)]);
+    expect(prefix.pending).toBe(true); expect(prefix.totalRowsFinal).toBe(false);
+    await expect(page.locator('#largeReadMessage')).toContainText(chooser ? '\u53ef\u7528\u7a7a\u95f4\u548c\u5199\u5165\u6743\u9650' : 'free space and permissions');
+    await expect(page.locator('#retryIndexButton')).toBeEnabled();
+    await expect(page.locator('#sortButton')).toBeDisabled();
+    for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(viewport);
+      expect(await populatedPixels(page)).toBeGreaterThan(10);
+      expect(await page.locator('#largeReadMessage').evaluate(element => {
+        const rect = element.getBoundingClientRect();
+        return rect.left >= 0 && rect.right <= innerWidth && element.scrollWidth <= element.clientWidth;
+      })).toBe(true);
+      await page.screenshot({ path: info.outputPath(`${failure}-${viewport.width}.png`) });
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.keyboard.press('ControlOrMeta+f');
+    await page.locator('#findScopeSelect').selectOption('source');
+    await page.locator('#commandInput').fill(`needle-${total}`);
+    await page.locator('#commandInput').press('Enter');
+    await expect(page.locator('body')).toHaveAttribute('data-large-find-state', 'failed');
+    await expect(page.locator('body')).toHaveAttribute('data-large-find-final', 'false');
+    await page.locator('#commandInput').fill(`where id >= ${total - 2}`);
+    await page.locator('#filterButton').click();
+    await expect.poll(async () => (await snapshot(page)).largeView?.state).toBe('failed');
+    expect((await snapshot(page)).largeView.totalFinal).toBe(false);
+    await command(page, 'view.clear');
+
+    // CSV offsets are built asynchronously, so a failed retry is a new failed generation.
+    const failedRetry = await storagePlan(request, name, kind, limit, failure);
+    await page.locator('#retryIndexButton').click();
+    await expect.poll(async () => (await snapshot(page)).largeRead?.generation).toBe(2);
+    await expect.poll(async () => (await snapshot(page)).largeRead?.state).toBe('failed');
+    const retryFailed = (await snapshot(page)).largeRead;
+    expect(retryFailed.errorCode).toBe('index_storage'); expect(retryFailed.totalRowsFinal).toBe(false);
+    expect(await offsetProbe(request, failedRetry)).toMatchObject({ failed: true, closed: true, removed: false, bytes: limit });
+    expect((await offsetProbe(request, fault)).removed).toBe(true);
+    expect((await windowRows(request, opened.documentId, 2, 200, 1)).rows).toEqual([record(200)]);
+    expect((await request.get(`/api/window?id=${opened.documentId}&generation=1&start=200&count=1`)).status()).toBe(400);
+    await page.locator('#retryIndexButton').click();
+    await expect.poll(async () => (await snapshot(page)).largeRead?.generation).toBe(3);
+    await expect.poll(async () => (await snapshot(page)).largeRead?.state).toBe('ready');
+    expect((await snapshot(page)).sourceRowCount).toBe(total);
+    expect((await offsetProbe(request, failedRetry)).removed).toBe(true);
+    storageReport.failures.push({ kind, failure, chooser, fault, failedRetry, prefixRows: failed.availableRows,
+      failed, retryFailed, retriedGeneration: 3, sourceId: opened.sourceId });
+    await verifyPreparationRows(request, storageReport, opened.documentId, 3, total, record, `${failure}-recovered`);
+    await page.locator('#commandInput').fill(`where id >= ${total - 2}`);
+    await page.locator('#filterButton').click();
+    await expect.poll(async () => (await snapshot(page)).largeView?.totalFinal).toBe(true);
+    expect((await snapshot(page)).sourceRowCount).toBe(3);
+    await cell(page, 0, 0);
+    await command(page, 'column.sortDescending');
+    await expect(page.locator('body')).toHaveAttribute('data-large-sort-state', 'ready');
+    await expect.poll(async () => (await snapshot(page, [0, 1, 2])).records.map(row => row.values)).toEqual([total, total - 1, total - 2].map(record));
+    await page.locator('#findScopeSelect').selectOption('view');
+    await page.locator('#commandInput').fill(`needle-${total - 2}`);
+    await page.locator('#commandInput').press('Enter');
+    await expect(page.locator('body')).toHaveAttribute('data-large-find-state', 'ready');
+    await expect(page.locator('body')).toHaveAttribute('data-large-find-final', 'true');
+    await expect(page.locator('body')).toHaveAttribute('data-large-find-matches', '1');
+    await expect.poll(async () => (await snapshot(page)).selected).toEqual({ row: 2, col: 2 });
+    await command(page, 'view.clear');
+    await expect.poll(async () => (await snapshot(page)).sourceRowCount).toBe(total);
+    await expect.poll(async () => (await snapshot(page, [0])).records[0].values).toEqual(record(1));
+    await tabs(page, opened.documentId).locator('.file-tab-close').click();
+    if (chooser) await expect.poll(async () => (await request.get(`/api/sources/${opened.sourceId}`)).status()).toBe(404);
+    await expect.poll(async () => (await snapshot(page)).documentId).toBe(previous.documentId);
+    expect((await snapshot(page, [0])).records[0].values).toEqual(['1', 'retained']);
+    await tabs(page, previous.documentId).locator('.file-tab-close').click();
+  }
+});
 }
 
 for (const format of ['utf16', 'xlsx']) {

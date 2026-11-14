@@ -16,6 +16,11 @@ export const sourceFaultWorkloads = ['csv', 'xlsx'].flatMap(format => ['source-d
   title: `${format} ${kind} faults preserve prior documents and retry complete queries`,
 })));
 
+export const sourceOffsetFaultWorkloads = [{
+  id: 'csv-source-offsets', format: 'csv', kind: 'source-offsets',
+  title: 'csv source-offsets faults preserve published rows and retry complete queries',
+}];
+
 export const lateSourceFaultWorkloads = ['csv', 'xlsx'].flatMap(format => ['source-data', 'source-bitmap'].flatMap(kind =>
   ['search', 'filter', 'sort'].map(query => ({
     id: `late-${format}-${kind}-${query}`, format, kind, query,
@@ -23,7 +28,7 @@ export const lateSourceFaultWorkloads = ['csv', 'xlsx'].flatMap(format => ['sour
   }))));
 
 export function preparationFaultWorkload(id) {
-  const selected = [...preparationFaultWorkloads, ...sourceFaultWorkloads, ...lateSourceFaultWorkloads].find(item => item.id === id);
+  const selected = [...preparationFaultWorkloads, ...sourceFaultWorkloads, ...sourceOffsetFaultWorkloads, ...lateSourceFaultWorkloads].find(item => item.id === id);
   assert.ok(selected, 'unknown preparation fault workload');
   return { ...selected, project: 'large-read-lifecycle',
     grep: selected.title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$' };

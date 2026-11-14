@@ -150,7 +150,10 @@ func (fault *browserOffsetFault) attach(file *os.File) io.Writer {
 }
 
 func (faults *browserOffsetFaults) source(path string) (*csvcore.PagedOffsets, error) {
-	selected := faults.take(path, "")
+	selected := faults.take(path, "source-offsets")
+	if selected == nil {
+		selected = faults.take(path, "")
+	}
 	if selected == nil {
 		return csvcore.NewPagedOffsets("")
 	}
@@ -209,7 +212,7 @@ func (faults *browserOffsetFaults) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /__test/offset-plan", func(w http.ResponseWriter, r *http.Request) {
 		var plan browserOffsetPlan
 		err := json.NewDecoder(r.Body).Decode(&plan)
-		valid := (plan.Kind == "" || plan.Kind == "row-data" || plan.Kind == "row-offsets" || plan.Kind == "shared-data" || plan.Kind == "shared-offsets" || plan.Kind == "sort-rows" || plan.Kind == "source-data" || plan.Kind == "source-bitmap") &&
+		valid := (plan.Kind == "" || plan.Kind == "source-offsets" || plan.Kind == "row-data" || plan.Kind == "row-offsets" || plan.Kind == "shared-data" || plan.Kind == "shared-offsets" || plan.Kind == "sort-rows" || plan.Kind == "source-data" || plan.Kind == "source-bitmap") &&
 			(plan.Failure == "disk-full" || plan.Failure == "permission")
 		if plan.Kind == "sort-spill" {
 			valid = plan.AfterBytes == 0 && (plan.Failure == "quota" || plan.Failure == "permission")
@@ -217,7 +220,7 @@ func (faults *browserOffsetFaults) routes(mux *http.ServeMux) {
 		if plan.Block != nil {
 			valid = valid && *plan.Block >= 0 && (plan.Kind == "source-data" || plan.Kind == "source-bitmap")
 		}
-		if err != nil || plan.Path == "" || plan.AfterBytes < 0 || !valid {
+		if err != nil || plan.Path == "" && plan.Kind != "source-offsets" || plan.AfterBytes < 0 || !valid {
 			http.Error(w, "invalid offset plan", http.StatusBadRequest)
 			return
 		}
@@ -259,6 +262,55 @@ func (faults *browserOffsetFaults) routes(mux *http.ServeMux) {
 		faults.mu.Unlock()
 		writeJSON(w, http.StatusOK, probes)
 	})
+}
+
+func TestBrowserSourceOffsetPlanConsumedOnce(t *testing.T) {
+	for _, scenario := range []struct{ name, path, kind string }{
+		{"legacy", "source", ""}, {"named", "source", "source-offsets"}, {"range", "", "source-offsets"},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			fault := &browserOffsetFault{probe: browserOffsetProbe{browserOffsetPlan: browserOffsetPlan{
+				Path: scenario.path, Kind: scenario.kind, AfterBytes: 5, Failure: "permission"}}}
+			faults := &browserOffsetFaults{all: []*browserOffsetFault{fault}, pending: []*browserOffsetFault{fault}}
+			other, err := faults.source("other")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := other.Close(); err != nil {
+				t.Fatal(err)
+			}
+			if fault.snapshot().Started || len(faults.pending) != 1 {
+				t.Fatal("unrelated source consumed plan")
+			}
+			store, err := faults.source(scenario.path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer store.Close()
+			if len(faults.pending) != 0 || !fault.snapshot().Started {
+				t.Fatal("source plan not attached")
+			}
+			if n, err := fault.Write([]byte("123456")); n != 5 || !errors.Is(err, syscall.EACCES) {
+				t.Fatal(n, err)
+			}
+			if err := store.CloseWriter(); err != nil || !fault.snapshot().Closed || fault.snapshot().Removed {
+				t.Fatal(err, fault.snapshot())
+			}
+			if err := store.Close(); err != nil || !fault.snapshot().Removed {
+				t.Fatal(err, fault.snapshot())
+			}
+			retry, err := faults.source(scenario.path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := retry.Close(); err != nil {
+				t.Fatal(err)
+			}
+			if fault.snapshot().Writes != 1 {
+				t.Fatal("consumed source plan was reused")
+			}
+		})
+	}
 }
 
 func TestBrowserSortPlanConsumedOnce(t *testing.T) {
