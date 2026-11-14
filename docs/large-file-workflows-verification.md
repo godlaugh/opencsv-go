@@ -12317,3 +12317,22 @@ The companion `*-audit.json` checks the runner results, errors, full native
 oracles and cleanup. This is functional regression evidence on the working
 candidate, not additional performance-group credit. The failed first invocation
 remains recorded separately; no heap limit or product gate was raised.
+
+The first post-change diagnostic on clean `d308708` (`x250-publication-wait-*`)
+has three already-in-flight terminal status requests. Backend completion to
+headers falls to **0.373 / 0.396 / 0.578 ms**, subject to the same approximately
+1-ms clock alignment uncertainty; observed-ready delivery adds 15.5/8.1/8.6 ms.
+All 9000000 result cells, cleanup and five audit controls pass; 16 observed PIDs
+exit, maximum RSS gap is 35.131 ms. First-use durations are 9439.3/9486.6/9503.2 ms.
+However, first-page publication grows to **306.9/337.6/353.6 ms**, versus
+121.0/135.9/155.2 ms before the change: the first status query unnecessarily waits
+200 ms too. Preserve this diagnostic and correct that startup behavior before
+qualifying performance groups. The UI now makes its first status request with
+zero wait to seed the prefix, then enters bounded waits. Backend, sort, parser,
+sampler and timing boundaries stay unchanged. Recheck the focused frontend suite
+and repeat the same diagnostic on a clean follow-up candidate. No counts change.
+
+The immediate-prefix follow-up passes all 26 state-controller Node tests and all
+10 race-enabled filter UI cases (`filter-status-prefix-regression`, zero retries
+or skips). The prior 61-case regression covers the unchanged backend, sorting and
+lifecycle implementation; only the initial frontend poll policy changed here.

@@ -233,6 +233,12 @@ parser, sampler, fixtures and acceptance clocks stay unchanged. Unit/lifecycle
 coverage accompanies the change. Post-change diagnostics, affected clean-run
 performance groups and regressions remain necessary; no coverage count changes
 yet. See [publication evidence](large-file-workflows-verification.md#filter-completion-publication-diagnostic).
+The first post-change diagnostic on `d308708` confirms sub-millisecond observed
+completion-to-headers delivery, but exposes an extra 200-ms first-prefix wait.
+Restore the immediate initial query, retaining bounded subsequent waits; 26
+controller tests and 10 filter browser cases pass for that frontend-only follow-up.
+The earlier 61-case regression passes after removing duplicated full oracle
+values from Playwright's step metadata; its initial runner OOM stays recorded.
 
 FC-01 through FC-05 have functional checkpoint coverage. One clean candidate
 passes all eight C1/C10/X1/every-XM path/chooser compositions, including 72 complete

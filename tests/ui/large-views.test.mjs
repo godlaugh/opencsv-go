@@ -49,7 +49,7 @@ const sorted = () => sorting({ state: 'ready', result: state(2, { jobId: 99, sor
 const startSort = views => views.change({ documentId: 'a', generation: 1, sortKeys });
 const flush = () => new Promise(setImmediate);
 
-test('filter status waits on the server without a second client progress interval', async t => {
+test('filter status seeds the prefix immediately, then waits without a second client interval', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const first = deferred(), second = deferred();
   let requests = 0;
@@ -57,13 +57,14 @@ test('filter status waits on the server without a second client progress interva
   const h = harness(async url => url === '/api/view/status' ? (++requests === 1 ? first.promise : second.promise) : running, 200);
   try {
     await change(h.views);
-    assert.deepEqual(h.calls[1], { url: '/api/view/status', body: { ...queryIdentity(running), waitForMs: 200 } });
+    assert.deepEqual(h.calls[1], { url: '/api/view/status', body: { ...queryIdentity(running), waitForMs: 0 } });
     t.mock.timers.tick(2000);
     assert.equal(requests, 1, 'overlapping status requests');
     first.resolve(running);
     await flush();
     t.mock.timers.tick(0);
     assert.equal(requests, 2, 'an extra client interval delayed the next wait');
+    assert.deepEqual(h.calls[2], { url: '/api/view/status', body: { ...queryIdentity(running), waitForMs: 200 } });
     second.resolve(state(2));
     await flush();
     assert.equal(h.events.at(-1).state, 'ready');

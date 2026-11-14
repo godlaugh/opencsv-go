@@ -521,8 +521,9 @@ For an active running filter, the server waits at most that interval, waking on
 worker completion, view retirement or request cancellation, then revalidates the
 source and complete identity. Ordinary prefix updates do not end the wait.
 Terminal/inactive views return immediately; aborting a status request does not
-cancel the filter. The UI uses 200 ms server waits without an additional 200 ms
-client delay. Sort polling and the first-use timing boundary are unchanged.
+cancel the filter. The UI queries the first prefix immediately, then uses 200 ms
+server waits without an additional 200 ms client delay. Sort polling and the
+first-use timing boundary are unchanged.
 `GET /api/view` and session snapshots expose the current compact identity/status,
 without transporting row maps. View window ordinals exclude the header and carry
 the original source rows beside cell values. Clearing the view retires its readers

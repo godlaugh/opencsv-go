@@ -64,8 +64,10 @@ export function createLargeViews({ onChange, onPending, onError, request = fetch
     const id = job.status.documentId;
     if (jobs.get(id) !== job || job.polling || job.status.state !== "running" || !job.status.active) return;
     job.polling = true;
+    const waitForMs = job.statusObserved ? statusWaitMs : 0;
+    job.statusObserved = true;
     try {
-      const next = await post("/api/view/status", { ...queryIdentity(job.status), waitForMs: statusWaitMs }, job.controller.signal);
+      const next = await post("/api/view/status", { ...queryIdentity(job.status), waitForMs }, job.controller.signal);
       if (jobs.get(id) === job) publish(job, next);
     } catch (error) {
       if (jobs.get(id) === job && error.name !== "AbortError") {
@@ -75,7 +77,7 @@ export function createLargeViews({ onChange, onPending, onError, request = fetch
     } finally {
       job.polling = false;
       if (jobs.get(id) === job && job.status.state === "running" && !job.cancelRequested) {
-        // The server already waited for the progress interval, or woke on completion.
+        // Seed the first prefix immediately, then spend the progress interval server-side.
         job.timer = setTimeout(() => void poll(job), pollDelay - statusWaitMs);
       }
     }
