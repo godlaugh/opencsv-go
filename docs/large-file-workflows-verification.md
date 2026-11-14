@@ -11522,3 +11522,81 @@ validation, single-key reconciliation and applicable legacy/authorized desktop
 gates remain. Current three-key first-use/additional-filter coverage stays
 **45/54** and **156/162**. Pending C10 validation-budget and native XLSX proposals
 remain unadopted. No whole LQ/LQP item or goal completion is claimed.
+
+## Packed Single-Key Checkpoint
+
+On 2026-11-14, clean `a5a0b05399d143d76b926c383fd440b58613e769` begins
+single-key revalidation after typed-key packing. In `pkg/document/large_sort.go`,
+`b62bbd7` changes even the one-key dispatch from a slice/range loop to direct
+key construction and append. Source staging, cleanup and frontend changes also
+postdate the historical single-key matrix. Identical key encoding alone is not
+sufficient to grant that historical performance credit to the current candidate.
+No product or tracked harness code changes during this checkpoint.
+
+The first headless runner selects 48 non-C10 cases: C100/C1/X250/X1/XS and all
+three XM worksheets, both opening routes, three fresh sessions each. It passes
+the six C100 cases, then stops on C1 path run 1's native sampling failure, leaving
+41 unrun. A second runner selects only the 39 previously unrun cases outside
+the failed C1-path group. It passes C1 chooser run 1, then stops on run 2's
+sampling failure, leaving 37 unrun. No retries or reruns of either failed group
+occur. Overall there are nine unique executed observations: seven individual
+passes, two failures and 39 unique unrun cases. Only C100's six observations
+complete the required route-level three-run groups; the isolated C1 pass does not.
+
+| C100 Route | First Use Runs 1/2/3 (ms) | Maximum Window P95 (ms) | Maximum Reuse (ms) |
+| --- | --- | --- | --- |
+| Path | 1113.3 / 1119.6 / 1104.2 | 1.987 | 48.8 |
+| Chooser | 1104.2 / 1119.6 / 1119.2 | 2.670 | 48.7 |
+
+Each C100 run checks all 720000 rows, all 8640000 cell values and exact EOF,
+plus 200 nonadjacent prepared windows and same-generation query reuse. Both
+complete result digests match the historical independently checked oracle.
+Maximum first screen is 110.2 ms; first use remains below the original 5 s
+limit. All 2081 native samples validate, with maximum interval 60.720 ms and
+maximum read duration 17.689 ms. Server/page RSS increases are at most
+165.609/27.250 MiB. These are six qualified observations, not full LQP-07 credit.
+
+All three executed C1 trials complete their full 5000000-row/80000000-cell
+oracles and EOF. First use is 7802.9 ms for path run 1 and 8202.1/7985.4 ms for
+chooser runs 1/2. Natural native spill is observed in every trial. The retained
+sampling failures are:
+
+| Observation | Native Gap (ms) | Previous Wait (ms) | RSS Reads (ms) | Phase |
+| --- | --- | --- | --- | --- |
+| C1 path run 1, sequence 1212 | 143.788 | 134.710 | 9.064 | Full-result oracle |
+| C1 chooser run 2, sequence 138 | 111.139 | 111.099 | 0.012 | First use |
+
+The gap endpoints are `2026-11-14T08:10:01.168Z` and
+`2026-11-14T08:15:09.444Z`. Prior output takes 0.013/0.027 ms, and before-read
+overhead 0.001 ms each. Actual native timestamps, not Node delivery timestamps,
+exceed the unchanged 100 ms interval requirement. Their dominant waiting phases
+do not establish the underlying OS cause. Invalid intervals cannot certify peak
+RSS; correct full results and acceptable first-use times do not turn these into
+passed performance trials. C1 chooser run 1 has a valid 38.912 ms maximum interval
+but remains an isolated pass, not a completed repeated route.
+
+The selected C100 auditor and checkpoint crosscheck reconcile raw reports with
+Playwright attachments, both failed runner summaries, exact case membership,
+full-row/value digests, live ownership trees, source hashes, browser transfers,
+common binary/harness/web hashes and cleanup. The nine full outputs total
+19320000 verified rows and 291840000 verified cells, including failed performance
+observations; this total must not be described as nine qualified trials.
+All 41 recorded owned PIDs have exited. Both browser profiles and both scratch
+roots are absent. All before/after power snapshots show AC power with unchanged
+settings. C100 path and C1 chooser screenshots show populated descending grids
+with 720000 and 5000000 rows respectively. No desktop input, clipboard, display,
+power or scheduling setting is used or changed.
+
+Artifacts are `.cache/alpha/packed-single-key-a5a0b05-*` and
+`.cache/alpha/packed-single-key-unrun-a5a0b05-*`; entry points are
+`run-packed-single-key.mjs`, `run-packed-single-key-unrun.mjs`, the existing
+`audit-packed-sort-groups.mjs`, and `audit-packed-single-key-checkpoint.mjs`.
+The checkpoint audit explicitly records `complete: false`, six qualified repeated
+cases, seven individual passes and both failures. Current single-key repeated
+coverage is **6/54**; three-key coverage remains **45/54**, additional filters
+**156/162**. The 36 XLSX single-key cases are still unrun on this candidate, and
+both C1 route groups plus both C10 route groups remain unqualified. Further
+sampling diagnosis must preserve these failures; do not retry them unchanged or
+infer a repair from a separate valid run. C10 whole-test budget and native XLSX
+proposals remain pending, with original product gates unchanged. Phase 2 and the
+goal remain active; no formal LQ/LQP item is accepted here.

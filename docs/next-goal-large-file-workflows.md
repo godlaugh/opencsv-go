@@ -107,6 +107,22 @@ the cause is not established. Preserve this failure alongside the older sampling
 gaps. C10 chooser resource evidence, full-sort validation, retained latency
 failures, single-key reconciliation and formal acceptance remain open.
 
+Clean `a5a0b05` begins current-candidate single-key revalidation. C100 path and
+chooser each pass three fresh sessions, with first use at most 1.1196 s and
+complete 720000-row/8640000-cell results per run. Current single-key repeated
+coverage is **6/54**, separate from the **45/54** three-key cases. C1 path run 1
+and chooser run 2 retain native sampling gaps of 143.788 and 111.139 ms; both
+full outputs are correct but neither route has a qualifying three-run group.
+Chooser run 1 is only an isolated pass. The second runner selects only previously
+unrun cases and stops at its first failure; neither failed case is retried.
+Across the non-C10 selection, 39 unique cases remain unrun (36 XLSX and three
+remaining C1 repetitions). See the
+[single-key checkpoint](large-file-workflows-verification.md#packed-single-key-checkpoint).
+Both new gaps are dominated by native waiting, in different workflow phases;
+the underlying cause remains unproven. No sampler, timing budget, scheduler or
+power setting is changed. Do not use isolated successes or prior-candidate
+single-key results to fill these groups. This checkpoint does not close phase 2.
+
 FC-01 through FC-05 have functional checkpoint coverage. One clean candidate
 passes all eight C1/C10/X1/every-XM path/chooser compositions, including 72 complete
 result sets. Reconciled regression covers 156 unique background cases, all 17 Go
