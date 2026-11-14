@@ -26,6 +26,7 @@ const (
 var decimalSyntax = regexp.MustCompile(`^([+-]?)(?:(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d*))?|\.(\d+))(?:[eE]([+-]?\d+))?$`)
 
 // Key encodes the declared type/category policy once; byte comparison is total.
+// For a fixed mode and direction, distinct encodings are prefix-free.
 func Key(value string, mode Mode, descending bool) []byte {
 	if value == "" {
 		return []byte{255}

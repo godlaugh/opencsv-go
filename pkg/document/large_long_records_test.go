@@ -177,6 +177,14 @@ func TestLongCSVCompleteQueryValuesBeyondTransportBudget(t *testing.T) {
 			}
 			sorted := waitSort(t, manager, job.QueryIdentity)
 			assertSortedMap(t, manager, *sorted.Result, []int64{202, 203, 201})
+			job, err = manager.StartLargeSort(ctx, session.ID, 1, LargeSortOptions{Keys: []SortKey{
+				{Column: 2, Mode: SortText, Descending: true}, {Column: 1, Mode: SortText}, {Column: 0, Mode: SortNumber, Descending: true},
+			}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			sorted = waitSort(t, manager, job.QueryIdentity)
+			assertSortedMap(t, manager, *sorted.Result, []int64{202, 203, 201})
 			viewRow := 2
 			checkSearch(&viewRow)
 			copy, err := manager.ReadLargeCopyWindow(ctx, sorted.Result.QueryIdentity, 0, 3, []int{2, 0}, 21)

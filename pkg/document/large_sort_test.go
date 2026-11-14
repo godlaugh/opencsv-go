@@ -546,6 +546,7 @@ func TestLargeSortTypedModesFullOracle(t *testing.T) {
 		"9007199254740993", "9007199254740992", "001", "1.0", "-2", "bad", "", "  ", "2024-01-01", "2023/01/01", "z", "ä", "zz",
 		"1.0000000000000000001", "1.0000000000000000002", "-0", "0e9", "1,234.50", "12,34", "NaN", "Inf", "1e9223372036854775808", "\uff11\uff0e\uff10",
 		"2024-01-01T08:00:00+08:00", "01/02/2024 03:04", "2024/01/02 03:04:00", "2024-01-02 03:04", "2024-01-02T03:04:00.000000001Z",
+		"a", "aa", "a\x00", "a\x00b", "\x00",
 	}
 	var data strings.Builder
 	var smallData strings.Builder
@@ -661,6 +662,18 @@ func TestLargeSortTypedModesFullOracle(t *testing.T) {
 				}
 				ready := waitSort(t, manager, job.QueryIdentity)
 				assertSortedMap(t, manager, *ready.Result, want)
+				packedKeys := []SortKey{{Column: 2, Mode: SortLength, Descending: !descending},
+					{Column: 1, Mode: mode, Descending: descending}, {Column: 2, Mode: SortText, Descending: descending}}
+				packed, err := manager.StartLargeSort(context.Background(), session.ID, 1,
+					LargeSortOptions{Keys: packedKeys, Filter: &LargeFilterOptions{}})
+				if err != nil {
+					t.Fatal(err)
+				}
+				ready = waitSort(t, manager, packed.QueryIdentity)
+				assertSortedMap(t, manager, *ready.Result, want)
+				if !slices.Equal(ready.Result.SortKeys, packedKeys) || !slices.Equal(ready.Result.ReplayKeys, packedKeys) {
+					t.Fatal("physical key packing changed logical sort metadata", ready.Result)
+				}
 				if _, err := manager.ClearView(smallSession.ID); err != nil {
 					t.Fatal(err)
 				}

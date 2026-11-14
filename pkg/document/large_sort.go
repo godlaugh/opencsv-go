@@ -201,12 +201,12 @@ func (manager *Manager) runLargeSort(epoch *windowEpoch, job *largeSort, header 
 			if manager.nativeStorage != nil {
 				err = errors.New("native storage diagnostics require the production sort factory")
 			} else {
-				job.store, err = manager.newSort(job.ctx, job.status.DocumentID, len(job.keys))
+				job.store, err = manager.newSort(job.ctx, job.status.DocumentID, 1)
 			}
 		} else if manager.nativeStorage != nil {
-			job.store, err = manager.nativeStorage.NewStore(job.ctx, "", len(job.keys))
+			job.store, err = manager.nativeStorage.NewStore(job.ctx, "", 1)
 		} else {
-			job.store, err = queryview.New(job.ctx, "", len(job.keys))
+			job.store, err = queryview.New(job.ctx, "", 1)
 		}
 	case <-job.ctx.Done():
 		err = job.ctx.Err()
@@ -224,7 +224,7 @@ func (manager *Manager) runLargeSort(epoch *windowEpoch, job *largeSort, header 
 	manager.mu.Lock()
 	job.status.Phase = "scanning"
 	manager.mu.Unlock()
-	encoded := make([][]byte, len(job.keys))
+	var combined []byte
 	handle := func(_ int, source int, record []string) error {
 		if header && source == 0 {
 			return nil
@@ -235,10 +235,22 @@ func (manager *Manager) runLargeSort(epoch *windowEpoch, job *largeSort, header 
 				return err
 			}
 		}
-		for index, key := range job.keys {
-			encoded[index] = queryview.Key(cellValue(record, key.Column), queryview.Mode(key.Mode), key.Descending)
+		if len(job.keys) == 1 {
+			key := job.keys[0]
+			return job.store.Append(job.ctx, int64(source), queryview.Key(cellValue(record, key.Column), queryview.Mode(key.Mode), key.Descending))
 		}
-		return job.store.Append(job.ctx, int64(source), encoded...)
+		// Typed keys are prefix-free, so concatenation preserves tuple order.
+		// Store.Append copies the bytes; reuse this buffer without retaining rows.
+		combined = combined[:0]
+		for _, key := range job.keys {
+			combined = append(combined, queryview.Key(cellValue(record, key.Column), queryview.Mode(key.Mode), key.Descending)...)
+		}
+		err := job.store.Append(job.ctx, int64(source), combined)
+		// A single very wide row must not pin its buffer for the remaining scan.
+		if cap(combined) > 64<<10 {
+			combined = nil
+		}
+		return err
 	}
 	progress := func(rows int) error {
 		manager.mu.Lock()
