@@ -13,6 +13,11 @@ additional-filter coverage to **159/162**. Single-key coverage remains **42/54**
 three-key **45/54**, resource routes **7/8**, and complete bounded workflows
 **17/18**. Historical failures remain; phase 2 and the goal are still active.
 
+A subsequent [kernel RSS high-water diagnostic](#kernel-rss-high-water-diagnostic)
+passes transient-allocation controls and one actual C1/Chromium workflow. It is
+an independent candidate evidence source, not an adopted sampling-method change
+or additional acceptance credit. The proposed method decision awaits the user.
+
 The earlier [C10 chooser bounded workflow](#c10-chooser-complete-result-and-retained-sampling-failure)
 finishes all 50 million rows / 800 million cells within the approved total budget.
 Its first sorted screen is 167.9749 s (<180 s), and logical/allocated storage and
@@ -12429,3 +12434,76 @@ valid observations after the retained sampling failure is addressed. Single-key
 workflows **17/18** remain unchanged. This does not repair unrelated RSS gaps or
 complete an LQ/LQP gate. Phase 2 and the goal stay active; remaining sampling/sort
 groups and authorized desktop acceptance still precede final delivery.
+
+## Kernel RSS High-Water Diagnostic
+
+On base `1fccc90`, an isolated diagnostic investigates a bounded alternative to
+repeatedly diagnosing the same intermittent native waiting gaps. It does not
+modify application code, the accepted sampler, its 25-ms cadence, timing budgets,
+memory limits or historical failures. The user has been asked whether future
+macOS peak-memory qualification may use the kernel lifetime RSS high water while
+retaining all continuous samples/gaps; **that method change is not yet adopted**.
+
+The local SDK exposes `MACH_TASK_BASIC_INFO.resident_size_max`. Apple's public
+[task implementation](https://github.com/apple-oss-distributions/xnu/blob/main/osfmk/kern/task.c)
+reads the `phys_mem` ledger lifetime maximum; its
+[BSD statistics implementation](https://github.com/apple-oss-distributions/xnu/blob/main/osfmk/kern/bsd_kern.c)
+reads the same ledger's current balance for `PROC_PIDTASKINFO` RSS. These sources
+explain the semantics, not the exact revision of the installed kernel. The probe
+uses a read-only task-name right, validates the PID/start-time identity, brackets
+current-RSS reads with the kernel counter and rejects missing/decreasing/invalid
+values. It does not request a task-control/read right or inspect memory contents.
+Initial cross-process access fails inside the execution sandbox; the same own-
+process probe succeeds with normal host execution. No host security, priority,
+display, power, clipboard or user-process setting is changed.
+
+The standalone control suite passes **19 checks**. Two owned native targets
+touch and release 64/128 MiB while only their two diagnostic observers are
+suspended. Actual original/new-observer gaps are **258.188 / 285.257 ms** and are
+retained, not interpolated or removed. Both targets return to 1392640 current
+bytes, yet kernel high waters retain **68501504 / 135610368 bytes**, matching
+their independent self-read counters. The original current-RSS samples miss both
+spikes. Later 16-MiB allocations do not reset either peak. Missing/wrong fields,
+wrong lifetime/observer, dropped sequences, invalid arguments and dead targets
+are rejected; no permission/error path substitutes a zero sample. Three separate
+Node schema tests also pass, including a decreasing peak and preservation of a
+long interval as diagnostic data rather than pretending it meets the old gate.
+
+One actual headless **C1 chooser single-key** diagnostic then runs the unchanged
+product with both observers. The build is explicitly a dirty diagnostic working
+tree containing only the new isolated tools, not a clean qualifying candidate.
+First screen is 106.6 ms and first sorted screen 7987.0 ms. The full independent
+oracle verifies **5000000 rows / 80000000 cells**, all source positions/values and
+exact EOF. Prepared windows, reuse, small-tab editing, sealed source transfer and
+cleanup pass. No repeat or qualified-group credit is assigned to this single run.
+
+The extra observer collects **1637** snapshots with maximum native read time
+0.087 ms and interval 35.148 ms. The unchanged original sampler collects 1663
+samples with maximum interval 35.093 ms; this experiment does not reproduce or
+explain an old delay. Kernel lifetime peaks through the complete-result EOF are
+343.015625 MiB for the Go server and 261.9375 MiB for the actual page renderer.
+Subtracting the original idle *current* RSS gives conservative increments of
+**321.328125 / 42.968750 MiB**. Startup is included, not subtracted away. These
+are not whole-workflow memory claims: the independent observer stops after EOF,
+before query reuse, companion-tab work and cleanup. A formal integration would
+need a validated final read covering those later phases before either PID exits.
+
+An independent audit rehashes the original 1090774595-byte CSV, reconstructs all
+five million descending source IDs and reconciles the full value digest with the
+retained independent oracle, runner attachment, process identities and both raw
+streams. It rejects eight corrupted-report controls, including a missing terminal
+observation, false upper bound, changed lifetime, lost sample and false acceptance
+claim. Its first invocation incorrectly required the endpoint to reach query-reuse
+start, 0.643 ms after the actual EOF endpoint. That assertion is corrected to the
+explicit EOF stop boundary; no workload, raw record or product gate is rerun or
+changed. All **14** captured control/workflow child PIDs exit; the private browser
+profile and owned scratch root are absent. The outer observers also return.
+
+Reproducible control sources and their scope are in
+[`tests/large-workflows/rss-highwater.md`](../tests/large-workflows/rss-highwater.md).
+Artifacts are `.cache/alpha/rss-highwater-controls-1fccc90.json`,
+`rss-highwater-live-1fccc90-*` and `rss-highwater-1fccc90-audit.json`; live entry
+points are `run-rss-highwater-live.mjs` and `audit-rss-highwater.mjs`. No existing
+failure is retrospectively accepted, and coverage remains single-key **42/54**,
+three-key **45/54**, additional filters **159/162**, resource routes **7/8** and
+complete bounded workflows **17/18**. Phase 2 and the full goal remain active.

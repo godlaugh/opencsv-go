@@ -26,6 +26,16 @@ background testing, original product thresholds and the desktop-consent boundary
 remain unchanged. The libxml2 experiment is still independent prototype evidence,
 not a production dependency.
 
+A subsequent isolated kernel-RSS diagnostic on base `1fccc90` passes 19 native
+controls, three schema tests and one full C1 chooser workflow. It captures
+64/128-MiB transient allocations missed by deliberately paused current-RSS
+sampling, and reads the same kernel high-water counter for the actual Go server
+and Chromium renderer. This is evidence for a proposed measurement-method change,
+not adoption or formal acceptance credit. The existing <=100-ms interval gate
+remains in force until the user approves a different peak-memory evidence rule;
+all raw samples, old failures and original numerical budgets remain. See
+[kernel RSS diagnostic](large-file-workflows-verification.md#kernel-rss-high-water-diagnostic).
+
 Earlier Phase 2 checkpoint (`b62bbd7`): typed multi-column keys now share one
 physical sort key while logical keys/replay and the generic byte-key store remain
 unchanged. A complete C1 Manager diagnostic improves from 14.696 to 10.742 s;
