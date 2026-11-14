@@ -11600,3 +11600,90 @@ sampling diagnosis must preserve these failures; do not retry them unchanged or
 infer a repair from a separate valid run. C10 whole-test budget and native XLSX
 proposals remain pending, with original product gates unchanged. Phase 2 and the
 goal remain active; no formal LQ/LQP item is accepted here.
+
+## Packed XLSX Single-Key Revalidation
+
+On 2026-11-14, clean `011c0e4da32279fe2e9a5ee1783c230a9cb13948` passes all
+36 previously unrun XLSX single-key trials in one serial headless runner:
+X250/X1/XS and North/Central/South, both opening routes, three fresh server/context
+sessions per group. Both prior observer journals prove every selected case was
+unrun with no attempts. The runner takes 1365.875205 s, with 36 passes, zero
+failures/skips/flakes/retries and no global error. No C1 failure is retried and
+no C10 test is selected. Product, web and tracked test sources are identical to
+`a5a0b05`; no application or harness edit is made during this checkpoint.
+
+The binary SHA-256 is
+`da790b11915dfa0cd5fd75abebb6230af3777dd80fa45370b0b84854d62d7d05`, built with the
+existing default PGO and `GOGC=400`. There is no forced GC, full-source pre-hash,
+prepared-query substitution, OS-cache flush, additional timing workload or
+visible browser. Each action follows its own ordinary first screen. Historical
+digests are independent result references, not borrowed timing credit.
+
+| Fixture / Route | First Use Runs 1/2/3 (ms) | Maximum First Screen (ms) | Sort Limit (ms) |
+| --- | --- | --- | --- |
+| X250 / path | 9632.7 / 9835.9 / 9634.9 | 386.0 | <15000 |
+| X250 / chooser | 9836.9 / 9836.7 / 9837.6 | 403.2 | <15000 |
+| X1 / path | 51018.0 / 50985.9 / 50783.0 | 1189.7 | <90000 |
+| X1 / chooser | 51417.8 / 51400.9 / 50983.4 | 1205.0 | <90000 |
+| North / path | 25468.2 / 25434.8 / 25434.0 | 1728.0 | <45000 |
+| North / chooser | 26050.4 / 25800.8 / 25802.2 | 1781.7 | <45000 |
+| Central / path | 25786.0 / 25601.0 / 25649.9 | 3450.0 | <45000 |
+| Central / chooser | 25803.9 / 25586.7 / 25353.0 | 3446.0 | <45000 |
+| South / path | 25169.5 / 25370.2 / 25580.8 | 3328.5 | <45000 |
+| South / chooser | 25368.9 / 25402.1 / 25353.4 | 3369.3 | <45000 |
+| XS / path | 9604.0 / 9803.5 / 9619.5 | 2236.5 | <90000 |
+| XS / chooser | 9803.8 / 9804.3 / 9605.1 | 2283.7 | <90000 |
+
+Every run validates the entire global order, source coordinates, all values and
+exact EOF, totaling **18000000 rows / 552000000 cells**. Frozen worksheet/source
+order digests and historical full-value digests agree across both routes and all
+repetitions. All 7200 prepared windows are checked; maximum per-trial window P95
+is 2.851167 ms (<100 ms), and identical-query reuse is at most 66.8 ms (<200 ms).
+All 44489 native RSS samples validate; maximum interval is 95.646 ms, maximum
+read duration 4.227 ms, and server/page increases are at most 233.234/49.438 MiB.
+Separate heap-loop observations are not substituted for the native interval gate.
+The final observed row-cache size is at most 160. Natural scratch observations
+are not exact high-water proof and do not replace the bounded-storage matrix.
+
+Nine independent ZIP payload checks cover each XM chooser repetition. North and
+South transfer 165602887 bytes each; Central transfers 169797191 bytes. Each map
+covers the full selected worksheet and shared-string payload, but not either
+unselected worksheet in full. Boundary blocks/default preview can touch those
+other parts; this is not a claim of zero incidental bytes. Upload blocks remain
+bounded and unique, path routes have no browser source upload, and source hashes
+and modification times remain unchanged. The fifteen `net::ERR_ABORTED` events
+are source-request polling GETs during worksheet opening (six) or document
+cleanup (nine); no other transport/console error occurs.
+
+All 115 observed owned PIDs have exited, and the one owned browser profile and
+scratch root are absent. Every before/after power setting snapshot is unchanged.
+X250, X1 and North path run 1 use AC power; North path run 2 starts on AC and ends
+on battery. Subsequent cases use battery, ending at 97%. These actual conditions
+are retained rather than described as all-AC or a controlled power comparison.
+The original protocol records power changes; every absolute gate still passes.
+No power, scheduler, display, clipboard or physical-input setting is changed.
+
+X1 chooser, Central and XS chooser screenshots show populated descending grids
+and correct worksheet/row-count state. An apparent XS first-column truncation in
+the displayed preview is checked against the original PNG: all 26 visible cells
+have six separated dark glyph spans, including the last four positions. This
+pixel check excludes the suspected two-character clipping; it is not OCR or a
+replacement for the value oracle. No image modification or browser rerun occurs.
+
+Artifacts use `.cache/alpha/packed-xlsx-single-key-011c0e4-*`. The driver is
+`run-packed-xlsx-single-key.mjs`; `audit-packed-xlsx-single-key.mjs` invokes the
+existing group auditor for all six fixtures, then reconciles complete attachments,
+case membership, legacy digests, native phases, build/web/harness hashes, actual
+ownership and independent ZIP coverage. The six group audits retain all power
+snapshots. `check-xs-single-key-screenshot.mjs` records the original image hash
+and pixel spans separately. The aggregate's `complete: true` refers only to this
+36-case selection, while `acceptance: false` remains explicit.
+
+Current-key-packing single-key repeated coverage advances from **6/54 to 42/54**;
+the unchanged-source C100 six-case checkpoint is retained. C1 path/chooser and
+C10 path/chooser still need qualifying single-key groups. Three-key coverage
+remains **45/54**, additional filters **156/162**, and affected resource routes
+**5/6**. No prior sampling gap is repaired by this passing matrix. No timer or
+priority workaround is adopted from source inspection alone. Pending C10
+validation-budget/native XLSX decisions, retained failures, applicable legacy
+and authorized desktop gates remain open. Phase 2 and the goal stay active.

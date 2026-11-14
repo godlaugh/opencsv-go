@@ -123,6 +123,20 @@ the underlying cause remains unproven. No sampler, timing budget, scheduler or
 power setting is changed. Do not use isolated successes or prior-candidate
 single-key results to fill these groups. This checkpoint does not close phase 2.
 
+Clean `011c0e4` now passes all **36 previously unrun XLSX single-key cases**:
+X250/X1/XS and all three XM worksheets, both routes, three fresh sessions each.
+All 18 million result rows / 552 million cells and exact EOF are verified;
+44489 native samples remain within 100 ms (maximum 95.646 ms), and nine independent
+ZIP checks confirm selected-sheet transfer coverage. Current implementation's
+single-key repeated coverage is now **42/54**, retaining C100's six prior cases;
+product/harness sources are unchanged between these two documentation commits.
+Both C1 and both C10 single-key route groups remain unqualified. Three-key
+coverage stays **45/54** and additional filters **156/162**. See the
+[XLSX single-key checkpoint](large-file-workflows-verification.md#packed-xlsx-single-key-revalidation).
+Power switches from AC to battery during North path run 2, with unchanged
+settings; all actual before/after states are retained. These passing observations
+do not repair prior sampling failures or authorize a timer/priority change.
+
 FC-01 through FC-05 have functional checkpoint coverage. One clean candidate
 passes all eight C1/C10/X1/every-XM path/chooser compositions, including 72 complete
 result sets. Reconciled regression covers 156 unique background cases, all 17 Go
