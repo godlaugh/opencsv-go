@@ -57,7 +57,7 @@ func (server *Server) handleCreateSource(w http.ResponseWriter, r *http.Request)
 		writeError(w, http.StatusTooManyRequests, errors.New("file-source slots unavailable"))
 		return
 	}
-	source, err := bytesource.NewRanges("", request.Size)
+	source, err := server.sourceStorage(request.Name, request.Size)
 	if err != nil {
 		server.sourceMu.Unlock()
 		writeError(w, http.StatusBadRequest, err)

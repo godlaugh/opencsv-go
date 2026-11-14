@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { preparationFaultWorkloads, preparationFaultWorkload, preparationFaultBudget } from './preparation-fault-workload.mjs';
+import { preparationFaultWorkloads, sourceFaultWorkloads, preparationFaultWorkload, preparationFaultBudget } from './preparation-fault-workload.mjs';
 
 test('preparation fault routes select all six existing complete tests exactly', () => {
   assert.equal(preparationFaultWorkloads.length, 6);
@@ -13,6 +13,17 @@ test('preparation fault routes select all six existing complete tests exactly', 
   }
   for (const id of ['', 'csv-shared-data', 'xlsx-sort-spill', undefined])
     assert.throws(() => preparationFaultWorkload(id));
+});
+
+test('source staging fault selectors are distinct from preparation cache routes', () => {
+  assert.equal(sourceFaultWorkloads.length, 4);
+  const all = [...preparationFaultWorkloads, ...sourceFaultWorkloads];
+  assert.equal(new Set(all.map(item => item.id)).size, 10);
+  for (const item of sourceFaultWorkloads) {
+    const selected = preparationFaultWorkload(item.id), pattern = new RegExp(selected.grep);
+    assert.deepEqual(all.filter(candidate => pattern.test(candidate.title)), [item]);
+    assert.equal(pattern.test(item.title + ' extra'), false);
+  }
 });
 
 test('preparation failure envelope uses the universal budget floor without claiming D', () => {

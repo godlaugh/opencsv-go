@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/opencsv/opencsv/pkg/bytesource"
 	"github.com/opencsv/opencsv/pkg/csvcore"
 	docstore "github.com/opencsv/opencsv/pkg/document"
 	"github.com/opencsv/opencsv/pkg/xlsx"
@@ -249,7 +250,7 @@ func (server *Server) handleLargeWindow(w http.ResponseWriter, r *http.Request, 
 
 func largeReadErrorCode(err error) string {
 	switch {
-	case errors.Is(err, csvcore.ErrIndexStorage), errors.Is(err, xlsx.ErrCacheStorage):
+	case errors.Is(err, csvcore.ErrIndexStorage), errors.Is(err, xlsx.ErrCacheStorage), errors.Is(err, bytesource.ErrStorage):
 		return "cache-storage"
 	case errors.Is(err, docstore.ErrLargeReadOnly):
 		return "large-file-read-only"

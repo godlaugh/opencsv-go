@@ -16,6 +16,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/opencsv/opencsv/pkg/bytesource"
 	"github.com/opencsv/opencsv/pkg/commands"
 	"github.com/opencsv/opencsv/pkg/csvcore"
 	"github.com/opencsv/opencsv/pkg/csvdiff"
@@ -34,6 +35,7 @@ type Server struct {
 	uploads       map[string]string
 	sourcesClosed bool
 	sourceWorkers sync.WaitGroup
+	sourceStorage func(string, int64) (*bytesource.Ranges, error)
 }
 
 const (
@@ -53,6 +55,9 @@ func newServer(webDir string, documents *docstore.Manager) *Server {
 		documents: documents,
 		sources:   make(map[string]*browserSource),
 		uploads:   make(map[string]string),
+		sourceStorage: func(_ string, size int64) (*bytesource.Ranges, error) {
+			return bytesource.NewRanges("", size)
+		},
 	}
 	server.routes()
 	return server

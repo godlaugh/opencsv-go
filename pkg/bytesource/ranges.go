@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -23,6 +24,20 @@ const (
 
 var ErrClosed = errors.New("file source is closed")
 var ErrAvailable = errors.New("source range is already available")
+var ErrStorage = errors.New("source cache storage failed")
+
+type cacheWriterAt struct{ target io.WriterAt }
+
+func (writer cacheWriterAt) WriteAt(data []byte, offset int64) (int, error) {
+	n, err := writer.target.WriteAt(data, offset)
+	if err == nil && n != len(data) {
+		err = io.ErrShortWrite
+	}
+	if err != nil {
+		err = fmt.Errorf("%w: %w", ErrStorage, err)
+	}
+	return n, err
+}
 
 type Request struct {
 	Block  int64 `json:"block"`
@@ -43,6 +58,8 @@ type Ranges struct {
 	id, dir      string
 	size, blocks int64
 	data, bitmap *os.File
+	dataWriter   io.WriterAt
+	bitmapWriter io.WriterAt
 	ctx          context.Context
 	cancel       context.CancelFunc
 	mu           sync.Mutex
@@ -74,7 +91,7 @@ func NewRanges(root string, size int64) (_ *Ranges, err error) {
 	}
 	dir, err := os.MkdirTemp(root, "opencsv-source-*")
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w: %w", ErrStorage, err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	source := &Ranges{id: hex.EncodeToString(token[:]), dir: dir, size: size, blocks: size / BlockBytes, ctx: ctx, cancel: cancel,
@@ -94,12 +111,13 @@ func NewRanges(root string, size int64) (_ *Ranges, err error) {
 	}{{"data", size, &source.data}, {"available", source.blocks, &source.bitmap}} {
 		*target.file, err = os.OpenFile(filepath.Join(dir, target.name), os.O_CREATE|os.O_EXCL|os.O_RDWR, 0600)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("%w: %w", ErrStorage, err)
 		}
 		if err = (*target.file).Truncate(target.length); err != nil {
-			return nil, err
+			return nil, fmt.Errorf("%w: %w", ErrStorage, err)
 		}
 	}
+	source.dataWriter, source.bitmapWriter = source.data, source.bitmap
 	manifest, err := json.Marshal(struct {
 		Version int    `json:"version"`
 		ID      string `json:"id"`
@@ -109,7 +127,7 @@ func NewRanges(root string, size int64) (_ *Ranges, err error) {
 		return nil, err
 	}
 	if err = os.WriteFile(filepath.Join(dir, "owner.json"), manifest, 0600); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w: %w", ErrStorage, err)
 	}
 	return source, nil
 }
@@ -259,7 +277,7 @@ func (source *Ranges) Write(ctx context.Context, block int64, body io.ReadCloser
 		if err == nil && !source.closing && ctx.Err() == nil {
 			page, pageErr := source.pageLocked(block)
 			if pageErr == nil {
-				_, pageErr = source.bitmap.WriteAt([]byte{1}, block)
+				_, pageErr = (cacheWriterAt{source.bitmapWriter}).WriteAt([]byte{1}, block)
 			}
 			if pageErr == nil {
 				page.data[block%bitmapPageBytes] = 1
@@ -277,7 +295,7 @@ func (source *Ranges) Write(ctx context.Context, block int64, body io.ReadCloser
 		source.wakeLocked()
 	}()
 	buffer := make([]byte, 64<<10)
-	n, err := io.CopyBuffer(io.NewOffsetWriter(source.data, request.Offset), io.LimitReader(body, request.Length), buffer)
+	n, err := io.CopyBuffer(io.NewOffsetWriter(cacheWriterAt{source.dataWriter}, request.Offset), io.LimitReader(body, request.Length), buffer)
 	if err != nil {
 		return err
 	}

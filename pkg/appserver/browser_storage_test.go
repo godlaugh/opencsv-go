@@ -3,17 +3,20 @@
 package appserver
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"sync"
 	"syscall"
 	"testing"
 
+	"github.com/opencsv/opencsv/pkg/bytesource"
 	"github.com/opencsv/opencsv/pkg/csvcore"
 	"github.com/opencsv/opencsv/pkg/queryview"
 	"github.com/opencsv/opencsv/pkg/xlsx"
@@ -52,6 +55,24 @@ func (fault *browserOffsetFault) Write(p []byte) (int, error) {
 	fault.probe.Writes++
 	size := min(int64(len(p)), max(0, fault.probe.AfterBytes-fault.probe.Bytes))
 	n, err := fault.file.Write(p[:size])
+	fault.probe.Bytes += int64(n)
+	if err != nil || n == len(p) {
+		return n, err
+	}
+	fault.probe.Failed = true
+	err = syscall.ENOSPC
+	if fault.probe.Failure == "permission" {
+		err = syscall.EACCES
+	}
+	return n, &os.PathError{Op: "write", Path: fault.file.Name(), Err: err}
+}
+
+func (fault *browserOffsetFault) WriteAt(p []byte, offset int64) (int, error) {
+	fault.mu.Lock()
+	defer fault.mu.Unlock()
+	fault.probe.Writes++
+	size := min(int64(len(p)), max(0, fault.probe.AfterBytes-fault.probe.Bytes))
+	n, err := fault.file.WriteAt(p[:size], offset)
 	fault.probe.Bytes += int64(n)
 	if err != nil || n == len(p) {
 		return n, err
@@ -127,6 +148,16 @@ func (faults *browserOffsetFaults) rows(path string) (*csvcore.RowStore, error) 
 	})
 }
 
+func (faults *browserOffsetFaults) ranges(name string, size int64) (*bytesource.Ranges, error) {
+	return bytesource.NewBrowserTestRanges("", size, func(kind string, file *os.File) io.WriterAt {
+		if selected := faults.take(name, kind); selected != nil {
+			selected.attach(file)
+			return selected
+		}
+		return file
+	})
+}
+
 func (faults *browserOffsetFaults) workbook(ctx context.Context, path string, source io.ReaderAt, size int64) (*xlsx.StreamWorkbook, error) {
 	return xlsx.OpenBrowserTestStream(ctx, source, size, "", func(kind string, file *os.File) io.Writer {
 		if selected := faults.take(path, kind); selected != nil {
@@ -160,7 +191,7 @@ func (faults *browserOffsetFaults) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /__test/offset-plan", func(w http.ResponseWriter, r *http.Request) {
 		var plan browserOffsetPlan
 		err := json.NewDecoder(r.Body).Decode(&plan)
-		valid := (plan.Kind == "" || plan.Kind == "row-data" || plan.Kind == "row-offsets" || plan.Kind == "shared-data" || plan.Kind == "shared-offsets" || plan.Kind == "sort-rows") &&
+		valid := (plan.Kind == "" || plan.Kind == "row-data" || plan.Kind == "row-offsets" || plan.Kind == "shared-data" || plan.Kind == "shared-offsets" || plan.Kind == "sort-rows" || plan.Kind == "source-data" || plan.Kind == "source-bitmap") &&
 			(plan.Failure == "disk-full" || plan.Failure == "permission")
 		if plan.Kind == "sort-spill" {
 			valid = plan.AfterBytes == 0 && (plan.Failure == "quota" || plan.Failure == "permission")
@@ -223,6 +254,65 @@ func TestBrowserSortPlanConsumedOnce(t *testing.T) {
 		probe := fault.snapshot()
 		if !probe.Failed || probe.Bytes != 5 || !probe.Closed || !probe.Removed || !probe.NativeClosed {
 			t.Fatal(probe)
+		}
+	}
+}
+
+func TestBrowserSourceStorageFaultCodesAndConsumedPlans(t *testing.T) {
+	for _, kind := range []string{"source-data", "source-bitmap"} {
+		for _, failure := range []string{"disk-full", "permission"} {
+			t.Run(kind+"/"+failure, func(t *testing.T) {
+				limit := int64(5)
+				if kind == "source-bitmap" {
+					limit = 0
+				}
+				fault := &browserOffsetFault{probe: browserOffsetProbe{browserOffsetPlan: browserOffsetPlan{
+					Path: "source.csv", Kind: kind, AfterBytes: limit, Failure: failure}}}
+				faults := &browserOffsetFaults{all: []*browserOffsetFault{fault}, pending: []*browserOffsetFault{fault}}
+				other, err := faults.ranges("other.csv", 10)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := other.Close(); err != nil || fault.snapshot().Started || len(faults.pending) != 1 {
+					t.Fatal("unrelated source consumed plan", err)
+				}
+				server := New("../../web")
+				defer server.Close()
+				server.sourceStorage = faults.ranges
+				for attempt := 0; attempt < 2; attempt++ {
+					created := postJSON(t, server.Handler(), "/api/sources", map[string]any{"name": "source.csv", "size": 12000000})
+					id := created["id"].(string)
+					server.sourceMu.Lock()
+					source := server.sources[id].data
+					server.sourceMu.Unlock()
+					if len(faults.pending) != 0 {
+						t.Fatal("source plan not consumed")
+					}
+					if err := source.RequestBlock(0); err != nil {
+						t.Fatal(err)
+					}
+					response := httptest.NewRecorder()
+					server.Handler().ServeHTTP(response, httptest.NewRequest(http.MethodPut, "/api/sources/"+id+"/blocks/0",
+						bytes.NewReader(bytes.Repeat([]byte{'x'}, int(bytesource.BlockBytes)))))
+					if attempt == 0 {
+						var payload struct{ Code string }
+						if err := json.Unmarshal(response.Body.Bytes(), &payload); err != nil || response.Code != http.StatusBadRequest || payload.Code != "cache-storage" {
+							t.Fatal("lost storage classification", response.Code, response.Body.String(), err)
+						}
+						if source.Status().Received != 0 || source.Status().Sealed {
+							t.Fatal("failed block published")
+						}
+					} else if response.Code != http.StatusOK || source.Status().Received != bytesource.BlockBytes {
+						t.Fatal("fresh source reused consumed fault", response.Code, response.Body.String())
+					}
+					closed := httptest.NewRecorder()
+					server.Handler().ServeHTTP(closed, httptest.NewRequest(http.MethodDelete, "/api/sources/"+id, nil))
+					probe := fault.snapshot()
+					if closed.Code != http.StatusNoContent || !probe.Started || !probe.Failed || !probe.Closed || !probe.Removed || probe.Bytes != limit {
+						t.Fatal("failed source not reclaimed", closed.Code, probe)
+					}
+				}
+			})
 		}
 	}
 }

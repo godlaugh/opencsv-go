@@ -1,3 +1,9 @@
+function sourceError(payload, fallback) {
+  const error = new Error(payload.error || fallback);
+  if (typeof payload.code === "string") error.code = payload.code;
+  return error;
+}
+
 export async function createRangeUpload(file, onError) {
   if (!Number.isSafeInteger(file.size) || file.size < 0) throw new Error("invalid browser file size");
   const created = await fetch("/api/sources", {
@@ -6,7 +12,7 @@ export async function createRangeUpload(file, onError) {
     body: JSON.stringify({ name: file.name, size: file.size }),
   });
   const source = await created.json();
-  if (!created.ok) throw new Error(source.error || "file source creation failed");
+  if (!created.ok) throw sourceError(source, "file source creation failed");
   const url = `/api/sources/${encodeURIComponent(source.id)}`;
   let controller = new AbortController();
   let closed = false;
@@ -28,7 +34,7 @@ export async function createRangeUpload(file, onError) {
         const response = await fetch(`${url}/requests`, { signal });
         const pending = await response.json();
         signal.throwIfAborted();
-        if (!response.ok) throw new Error(pending.error || "file range request failed");
+        if (!response.ok) throw sourceError(pending, "file range request failed");
         if (pending.source.id !== source.id || pending.source.size !== file.size) throw new Error("file source identity changed");
         if (pending.source.sealed) { sealed = true; return; }
         const requests = pending.requests || [];
@@ -47,7 +53,7 @@ export async function createRangeUpload(file, onError) {
           signal.throwIfAborted();
           if (!result.ok) {
             const error = await result.json();
-            throw new Error(error.error || "file range upload failed");
+            throw sourceError(error, "file range upload failed");
           }
         });
         try {

@@ -48,6 +48,7 @@ const storageTest = test.extend({
     for (const path of ['tests/ui/large-read-lifecycle.spec.mjs', 'tests/ui/helpers.mjs',
       'pkg/appserver/browser_storage_test.go', 'pkg/appserver/browser_harness_test.go',
       'pkg/csvcore/browser_test_storage.go', 'pkg/xlsx/browser_test_storage.go',
+      'pkg/bytesource/browser_test_storage.go',
       'tests/large-workflows/composition-oracle.mjs', 'tests/large-workflows/owned-descriptors.mjs'])
       report.harnessSHA256[path] = await digest(path);
     for (const path of execFileSync('git', ['ls-files', '-z', 'web'], { encoding: 'utf8' }).split('\0').filter(Boolean))
@@ -89,7 +90,8 @@ const storageTest = test.extend({
         const nonterminal = report.errorResponses.filter(response => !report.retiredSourcePolls.some(poll =>
           poll.url === response.url && poll.method === response.method && poll.status === response.status));
         expect(report.errorResponses.length).toBe(report.expectedResponses.length + report.retiredSourcePolls.length);
-        expect(nonterminal).toEqual(report.expectedResponses);
+        const ordered = responses => responses.map(response => JSON.stringify(response)).sort();
+        expect(ordered(nonterminal)).toEqual(ordered(report.expectedResponses));
         for (const source of report.sources) {
           const after = await stat(source.path);
           source.sha256After = await digest(source.path);
@@ -785,6 +787,100 @@ storageTest(`xlsx ${kind} faults preserve open documents and recover complete qu
   expect(reads.every(item => item.closed)).toBe(true);
   await info.attach('shared-storage-probes', { body: JSON.stringify(results, null, 2), contentType: 'application/json' });
   await info.attach('shared-storage-source-probes', { body: JSON.stringify(reads, null, 2), contentType: 'application/json' });
+});
+}
+
+for (const format of ['csv', 'xlsx']) for (const kind of ['source-data', 'source-bitmap']) {
+storageTest(`${format} ${kind} faults preserve prior documents and retry complete queries`, async ({ page, request, storageReport }, info) => {
+  const total = 12000;
+  const record = source => [String(source), `group-${source % 3}`, `\u4e2d\u6587,"quoted"\n${'x'.repeat(1000)}-needle-${source}`];
+  const encode = values => values.map(value => /[",\r\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value).join(',');
+  const csv = [encode(['id', 'category', 'note']), ...Array.from({ length: total }, (_, i) => encode(record(i + 1)))].join('\n');
+  let path = await fixture(info, `${kind}.csv`, csv);
+  if (format === 'xlsx') {
+    await mkdir(info.outputDir, { recursive: true });
+    const workbook = info.outputPath(`${kind}.xlsx`);
+    execFileSync('go', ['run', './tests/large-workflows', '-generate-workbook-ui', workbook, '-workbook-ui-csv', path], {
+      env: { ...process.env, GOCACHE: resolve('.cache/go-build') },
+    });
+    path = workbook;
+  }
+  await recordSource(storageReport, path);
+  expect(storageReport.sources[0].bytes).toBeGreaterThan(10_000_000);
+  const small = await fixture(info, 'source-fault-retained.csv', 'id,value\n1,retained\n');
+  await recordSource(storageReport, small);
+  await page.addInitScript(() => {
+    const original = Blob.prototype.arrayBuffer;
+    Blob.prototype.arrayBuffer = function () {
+      if (this.size > 4 * 1024 * 1024) throw new Error('whole-file array buffer is forbidden');
+      return original.call(this);
+    };
+  });
+  for (const failure of ['disk-full', 'permission']) {
+    const chinese = failure === 'permission';
+    await page.emulateMedia({ colorScheme: chinese ? 'dark' : 'light' });
+    await locale(page, chinese ? 'zh-cn' : 'en');
+    const previous = await openFile(page, small);
+    const limit = kind === 'source-data' ? (512 << 10) + 3 : 0;
+    const fault = await storagePlan(request, basename(path), kind, limit, failure);
+    const created = page.waitForResponse(response => new URL(response.url()).pathname === '/api/sources' && response.request().method() === 'POST');
+    const badBlock = page.waitForResponse(response => /\/api\/sources\/[^/]+\/blocks\/\d+$/.test(new URL(response.url()).pathname) && response.status() >= 400);
+    const opening = page.waitForResponse(response => /\/api\/sources\/[^/]+\/open$/.test(new URL(response.url()).pathname));
+    await page.keyboard.press('ControlOrMeta+o');
+    await page.locator('#fileInput').setInputFiles(path);
+    const creation = await created;
+    expect(creation.ok()).toBe(true);
+    const failedSource = (await creation.json()).id;
+    storageReport.failedSourceIds.push(failedSource);
+    const rejectedBlock = await badBlock, rejectedOpen = await opening;
+    expect(rejectedBlock.status()).toBe(400); expect(rejectedOpen.ok()).toBe(false);
+    storageReport.expectedResponses.push(responseRecord(rejectedBlock), responseRecord(rejectedOpen));
+    const blockError = await rejectedBlock.json();
+    const openError = await rejectedOpen.json();
+    storageReport.failures.push({ kind, failure, chooser: true, fault, failedSource,
+      block: { ...responseRecord(rejectedBlock), body: blockError }, open: { ...responseRecord(rejectedOpen), body: openError } });
+    expect(await offsetProbe(request, fault)).toMatchObject({ started: true, failed: true, closed: true, removed: true, bytes: limit });
+    await expect.poll(async () => (await request.get(`/api/sources/${failedSource}`)).status()).toBe(404);
+    expect((await snapshot(page, [0])).documentId).toBe(previous.documentId);
+    expect((await snapshot(page, [0])).records[0].values).toEqual(['1', 'retained']);
+    await expect(page.locator('#openFileError')).toContainText(chinese ? '\u53ef\u7528\u7a7a\u95f4\u548c\u5199\u5165\u6743\u9650' : 'free space and permissions');
+    expect(blockError.code).toBe('cache-storage');
+    for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(viewport);
+      expect(await page.locator('#openFileError').evaluate(element => {
+        const rect = element.getBoundingClientRect();
+        return rect.left >= 0 && rect.right <= innerWidth && element.scrollWidth <= element.clientWidth;
+      })).toBe(true);
+      await page.screenshot({ path: info.outputPath(`${failure}-${viewport.width}.png`) });
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const retry = page.waitForResponse(response => /\/api\/sources\/[^/]+\/open$/.test(new URL(response.url()).pathname));
+    await page.locator('#pathInput').press('Enter');
+    const response = await retry;
+    expect(response.ok()).toBe(true);
+    const opened = await response.json();
+    expect(opened.sourceKind).toBe('upload'); expect(opened.sourceId).not.toBe(failedSource);
+    storageReport.failures.at(-1).recoveredSource = opened.sourceId;
+    await expect(page.locator('#openFileDialog')).toBeHidden();
+    await expect.poll(async () => (await snapshot(page)).largeRead?.state).toBe('ready');
+    await verifyPreparationRows(request, storageReport, opened.documentId, 1, total, record, `${failure}-recovered`);
+    await page.keyboard.press('ControlOrMeta+f');
+    await page.locator('#findScopeSelect').selectOption('source');
+    await page.locator('#commandInput').fill(`needle-${total}`);
+    await page.locator('#commandInput').press('Enter');
+    await expect(page.locator('body')).toHaveAttribute('data-large-find-final', 'true');
+    await expect.poll(async () => (await snapshot(page)).selected).toEqual({ row: total - 1, col: 2 });
+    await page.locator('#commandInput').fill(`where id >= ${total - 2}`);
+    await page.locator('#filterButton').click();
+    await expect.poll(async () => (await snapshot(page)).largeView?.totalFinal).toBe(true);
+    await cell(page, 0, 0);
+    await command(page, 'column.sortDescending');
+    await expect(page.locator('body')).toHaveAttribute('data-large-sort-state', 'ready');
+    await expect.poll(async () => (await snapshot(page, [0, 1, 2])).records.map(row => row.values)).toEqual([total, total - 1, total - 2].map(record));
+    await tabs(page, opened.documentId).locator('.file-tab-close').click();
+    await expect.poll(async () => (await request.get(`/api/sources/${opened.sourceId}`)).status()).toBe(404);
+    await tabs(page, previous.documentId).locator('.file-tab-close').click();
+  }
 });
 }
 

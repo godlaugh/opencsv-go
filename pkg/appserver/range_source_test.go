@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -155,6 +156,26 @@ func TestRangeUploadFirstScreenBeforeFullTransfer(t *testing.T) {
 				t.Fatal("test source removed", err)
 			}
 		})
+	}
+}
+
+func TestRangeSourceCreationStorageErrorCode(t *testing.T) {
+	server := New("../../web")
+	defer server.Close()
+	server.sourceStorage = func(string, int64) (*bytesource.Ranges, error) {
+		return nil, fmt.Errorf("%w: %w", bytesource.ErrStorage, os.ErrPermission)
+	}
+	response := httptest.NewRecorder()
+	server.Handler().ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/api/sources", strings.NewReader(`{"name":"file.csv","size":12000000}`)))
+	var payload struct{ Code string }
+	if err := json.Unmarshal(response.Body.Bytes(), &payload); err != nil || response.Code != http.StatusBadRequest || payload.Code != "cache-storage" {
+		t.Fatal("source creation lost storage error", response.Code, response.Body.String(), err)
+	}
+	if len(server.sources) != 0 {
+		t.Fatal("failed creation retained a source")
+	}
+	if code := largeReadErrorCode(errors.New("upload failed")); code != "" {
+		t.Fatal("unrelated error classified as storage", code)
 	}
 }
 

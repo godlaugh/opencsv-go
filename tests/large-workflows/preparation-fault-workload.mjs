@@ -11,8 +11,13 @@ export const preparationFaultWorkloads = [
   })),
 ];
 
+export const sourceFaultWorkloads = ['csv', 'xlsx'].flatMap(format => ['source-data', 'source-bitmap'].map(kind => ({
+  id: `${format}-${kind}`, format, kind,
+  title: `${format} ${kind} faults preserve prior documents and retry complete queries`,
+})));
+
 export function preparationFaultWorkload(id) {
-  const selected = preparationFaultWorkloads.find(item => item.id === id);
+  const selected = [...preparationFaultWorkloads, ...sourceFaultWorkloads].find(item => item.id === id);
   assert.ok(selected, 'unknown preparation fault workload');
   return { ...selected, project: 'large-read-lifecycle',
     grep: selected.title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$' };

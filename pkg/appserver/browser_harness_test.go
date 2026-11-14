@@ -268,6 +268,7 @@ func TestLargeReadBrowserHarness(t *testing.T) {
 	)
 	gates.routes(server.mux)
 	faults := &browserOffsetFaults{}
+	server.sourceStorage = faults.ranges
 	server.documents.SetBrowserTestOffsets(faults.source)
 	server.documents.SetBrowserTestRows(faults.rows)
 	server.documents.SetBrowserTestWorkbooks(faults.workbook)

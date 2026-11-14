@@ -16484,7 +16484,7 @@ async function uploadAndOpen(file, encodingName = "auto", numberFormatRegion = "
   try {
     if (file.size > 10_000_000) {
       transfer = await createRangeUpload(file, error => {
-        if (fileTransfers.get(documentId)?.id === transfer?.id) status.textContent = error.message;
+        if (fileTransfers.get(documentId)?.id === transfer?.id) status.textContent = largeOpenError({ code: error.code, error: error.message }, error.message);
       });
       if (activation !== documentActivationVersion) { await transfer.close(); return; }
       pendingFileTransfers.set(activation, transfer);
@@ -16506,6 +16506,10 @@ async function uploadAndOpen(file, encodingName = "auto", numberFormatRegion = "
         body: JSON.stringify({ documentId: payload.documentId, force: true }) }).catch(() => {});
     }
     await transfer?.close();
+    // Preserve a failed cache write when retiring its source also rejects open.
+    const storageFailure = error.code === "cache-storage" ? error
+      : transfer?.failure?.code === "cache-storage" ? transfer.failure : null;
+    if (storageFailure) throw new Error(largeOpenError({ code: storageFailure.code, error: storageFailure.message }, storageFailure.message));
     throw error.name === "AbortError" ? transfer?.failure || error : error;
   } finally {
     pendingFileTransfers.delete(activation);

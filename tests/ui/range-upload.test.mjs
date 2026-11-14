@@ -135,3 +135,26 @@ test('source identity failures still surface, while sealed sources do not restar
     t.mock.restoreAll();
   }
 });
+
+test('source creation preserves structured storage errors', async t => {
+  t.mock.method(globalThis, 'fetch', async url => {
+    assert.equal(url, '/api/sources');
+    return Response.json({ error: 'disk full', code: 'cache-storage' }, { status: 400 });
+  });
+  await assert.rejects(() => createRangeUpload(file), error => error.message === 'disk full' && error.code === 'cache-storage');
+});
+
+test('poll and block failures preserve storage classification through joined cleanup', async t => {
+  for (const phase of ['poll', 'block']) {
+    const fake = server(t, url => url.endsWith('/requests') && phase === 'block'
+      ? pending([block(0)]) : Response.json({ error: 'permission denied', code: 'cache-storage' }, { status: 400 }));
+    const transfer = await fake.start();
+    await transfer.done;
+    assert.equal(transfer.failure.code, 'cache-storage');
+    assert.equal(transfer.failure.message, 'permission denied');
+    assert.deepEqual(fake.errors, [transfer.failure]);
+    await transfer.close();
+    assert.equal(fake.calls.filter(call => call.method === 'DELETE').length, 1);
+    t.mock.restoreAll();
+  }
+});
