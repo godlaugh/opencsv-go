@@ -91,6 +91,7 @@ func (server *Server) routes() {
 	server.mux.HandleFunc("GET /api/sources/{source}/requests", server.handleSourceRequests)
 	server.mux.HandleFunc("PUT /api/sources/{source}/blocks/{block}", server.handleSourceBlock)
 	server.mux.HandleFunc("POST /api/sources/{source}/open", server.handleOpenSource)
+	server.mux.HandleFunc("POST /api/sources/{source}/retry", server.handleRetrySource)
 	server.mux.HandleFunc("DELETE /api/sources/{source}", server.handleDeleteSource)
 	server.mux.HandleFunc("GET /api/session", server.handleSession)
 	server.mux.HandleFunc("POST /api/close", server.handleClose)

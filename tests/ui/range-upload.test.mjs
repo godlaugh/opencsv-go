@@ -144,6 +144,22 @@ test('source creation preserves structured storage errors', async t => {
   await assert.rejects(() => createRangeUpload(file), error => error.message === 'disk full' && error.code === 'cache-storage');
 });
 
+test('a cache write failure retains staged source bytes until explicit document close', async t => {
+  const fake = server(t, url => url.endsWith('/requests') ? pending([block(1)])
+    : Response.json({ error: 'disk full', code: 'cache-storage' }, { status: 400 }));
+  const transfer = await fake.start();
+  await transfer.done;
+  try {
+    assert.equal(transfer.failure.code, 'cache-storage');
+    assert.equal(fake.calls.some(call => call.method === 'DELETE'), false);
+    const before = fake.calls.length;
+    const resume = await transfer.pause();
+    resume();
+    assert.equal(fake.calls.length, before, 'a failed transfer needs explicit retry, not an automatic loop');
+  } finally { await transfer.close(); }
+  assert.equal(fake.calls.filter(call => call.method === 'DELETE').length, 1);
+});
+
 test('poll and block failures preserve storage classification through joined cleanup', async t => {
   for (const phase of ['poll', 'block']) {
     const fake = server(t, url => url.endsWith('/requests') && phase === 'block'
@@ -155,6 +171,83 @@ test('poll and block failures preserve storage classification through joined cle
     assert.deepEqual(fake.errors, [transfer.failure]);
     await transfer.close();
     assert.equal(fake.calls.filter(call => call.method === 'DELETE').length, 1);
+    t.mock.restoreAll();
+  }
+});
+
+test('explicit cache retry preserves identity, joins demand and restarts missing uploads once', async t => {
+  let failed = true, retried = 0, requests = 0;
+  const restarted = deferred();
+  const fake = server(t, async (url, { signal }) => {
+    if (url.endsWith('/retry')) {
+      retried++; failed = false;
+      return Response.json({ id: 'owned', size: file.size, sealed: false });
+    }
+    if (url.endsWith('/requests')) {
+      if (++requests <= 2) return pending([block(1)]);
+      restarted.resolve(); return untilAborted(signal);
+    }
+    return failed ? Response.json({ error: 'disk full', code: 'cache-storage' }, { status: 400 }) : Response.json({});
+  });
+  const transfer = await fake.start();
+  await transfer.done;
+  await Promise.all([transfer.retry(), transfer.retry()]);
+  await restarted.promise;
+  assert.equal(retried, 1); assert.equal(transfer.failure, null);
+  assert.equal(fake.calls.filter(call => call.url === '/api/sources').length, 1);
+  assert.equal(fake.calls.filter(call => call.method === 'PUT').length, 2);
+  assert.equal(fake.calls.some(call => call.method === 'DELETE'), false);
+  await transfer.close();
+  assert.equal(fake.calls.filter(call => call.method === 'DELETE').length, 1);
+});
+
+for (const action of ['pause', 'close']) test(`${action} aborts and joins an in-flight source retry without restarting it`, async t => {
+  const entered = deferred(), joined = deferred(), finish = deferred();
+  const fake = server(t, async (url, { signal }) => {
+    if (!url.endsWith('/retry')) return Response.json({ error: 'disk full', code: 'cache-storage' }, { status: 400 });
+    entered.resolve();
+    try { await untilAborted(signal); }
+    finally { joined.resolve(); await finish.promise; }
+  });
+  const transfer = await fake.start();
+  await transfer.done;
+  const retry = transfer.retry();
+  const rejected = assert.rejects(retry, { name: 'AbortError' });
+  await entered.promise;
+  let complete = false;
+  const stopping = transfer[action]().then(resume => { complete = true; return resume; });
+  await joined.promise;
+  await new Promise(done => setImmediate(done));
+  assert.equal(complete, false);
+  finish.resolve();
+  const resume = await stopping;
+  await rejected;
+  resume?.();
+  assert.equal(fake.calls.filter(call => call.url.endsWith('/requests')).length, 1);
+  assert.equal(transfer.failure.code, 'cache-storage');
+  await transfer.close();
+  assert.equal(fake.calls.filter(call => call.method === 'DELETE').length, 1);
+});
+
+test('rejected or mismatched source retry stays stopped and can be retried explicitly', async t => {
+  for (const mismatch of [false, true]) {
+    let attempts = 0;
+    const fake = server(t, url => {
+      if (!url.endsWith('/retry')) return Response.json({ error: 'disk full', code: 'cache-storage' }, { status: 400 });
+      if (++attempts === 1) return mismatch ? Response.json({ id: 'other', size: file.size, sealed: true })
+        : Response.json({ error: 'still unavailable', code: 'cache-storage' }, { status: 400 });
+      return Response.json({ id: 'owned', size: file.size, sealed: true });
+    });
+    const transfer = await fake.start();
+    await transfer.done;
+    await assert.rejects(transfer.retry(), mismatch ? /identity changed/ : /still unavailable/);
+    const resume = await transfer.pause(); resume();
+    assert.equal(fake.calls.filter(call => call.url.endsWith('/requests')).length, 1);
+    await transfer.retry();
+    assert.equal(attempts, 2); assert.equal(transfer.failure, null);
+    await transfer.close();
+    await assert.rejects(transfer.retry(), { name: 'AbortError' });
+    assert.equal(attempts, 2);
     t.mock.restoreAll();
   }
 });

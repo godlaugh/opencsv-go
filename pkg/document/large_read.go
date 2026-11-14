@@ -442,7 +442,7 @@ func (manager *Manager) finishIndex(id string, large *largeReadSession, job *ind
 			status.ErrorCode = "resource_limit"
 		} else if errors.Is(err, csvcore.ErrProgressiveFormat) {
 			status.ErrorCode = "format_unsupported"
-		} else if errors.Is(err, csvcore.ErrIndexStorage) {
+		} else if errors.Is(err, csvcore.ErrIndexStorage) || errors.Is(err, bytesource.ErrStorage) {
 			status.ErrorCode = "index_storage"
 		}
 		if err != nil {

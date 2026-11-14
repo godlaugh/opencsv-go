@@ -314,20 +314,35 @@ func TestRangesCacheFailureNeverPublishesPartialBlock(t *testing.T) {
 				if _, err := reader.ReadAt(first, 0); err != nil || string(first) != strings.Repeat("a", 32) {
 					t.Fatal("old published block changed", err)
 				}
-				waiting, cancel := context.WithTimeout(ctx, 20*time.Millisecond)
-				defer cancel()
-				blocked, err := source.Open(waiting)
+				blocked, err := source.Open(ctx)
 				if err != nil {
 					t.Fatal(err)
 				}
 				defer blocked.Close()
-				if n, err := blocked.ReadAt(make([]byte, 1), BlockBytes); n != 0 || !errors.Is(err, context.DeadlineExceeded) {
+				if n, err := blocked.ReadAt(make([]byte, 1), BlockBytes); n != 0 || !errors.Is(err, ErrStorage) || !errors.Is(err, cause) {
 					t.Fatalf("unpublished data became visible: n=%d err=%v", n, err)
 				}
 				if err := blocked.Close(); err != nil {
 					t.Fatal(err)
 				}
 				source.dataWriter, source.bitmapWriter = source.data, source.bitmap
+				if _, err := source.Next(ctx); !errors.Is(err, ErrStorage) {
+					t.Fatal("failed source kept requesting bytes", err)
+				}
+				if err := source.Write(ctx, 1, io.NopCloser(strings.NewReader(strings.Repeat("c", 100)))); !errors.Is(err, ErrStorage) {
+					t.Fatal("failure cleared without explicit retry", err)
+				}
+				cancelled, cancel := context.WithCancel(ctx)
+				cancel()
+				if err := source.Retry(cancelled); !errors.Is(err, context.Canceled) {
+					t.Fatal("cancelled retry admitted", err)
+				}
+				if _, err := source.Next(ctx); !errors.Is(err, ErrStorage) {
+					t.Fatal("cancelled retry cleared failure", err)
+				}
+				if err := source.Retry(ctx); err != nil {
+					t.Fatal(err)
+				}
 				if err := source.Write(ctx, 1, io.NopCloser(strings.NewReader(strings.Repeat("c", 100)))); err != nil {
 					t.Fatal("retry failed", err)
 				}
@@ -338,12 +353,68 @@ func TestRangesCacheFailureNeverPublishesPartialBlock(t *testing.T) {
 				if status := source.Status(); !status.Sealed || status.Received != source.Size() {
 					t.Fatal("retry not fully published", status)
 				}
+				_ = reader.Close()
+				if err := source.Close(); err != nil {
+					t.Fatal(err)
+				}
+				if err := source.Retry(ctx); !errors.Is(err, ErrClosed) {
+					t.Fatal("closed source retried", err)
+				}
 			})
 		}
 	}
 }
 
 type failingBody struct{ err error }
+
+func TestRangesRetryJoinsActiveWritesAndHonorsCancellation(t *testing.T) {
+	ctx := rangeContext(t)
+	source, err := NewRanges(t.TempDir(), 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer source.Close()
+	if err := source.RequestBlock(0); err != nil {
+		t.Fatal(err)
+	}
+	input, output := io.Pipe()
+	defer output.Close()
+	finished := make(chan error, 1)
+	go func() { finished <- source.Write(ctx, 0, input) }()
+	deadline := time.Now().Add(time.Second)
+	for {
+		source.mu.Lock()
+		writing := source.writing[0]
+		source.mu.Unlock()
+		if writing {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("writer not admitted")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	waiting, cancel := context.WithTimeout(ctx, 20*time.Millisecond)
+	defer cancel()
+	if err := source.Retry(waiting); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatal("retry did not wait for writer", err)
+	}
+	retried := make(chan error, 1)
+	go func() { retried <- source.Retry(ctx) }()
+	if _, err := output.Write(bytes.Repeat([]byte{'a'}, 100)); err != nil {
+		t.Fatal(err)
+	}
+	_ = output.Close()
+	if err := <-finished; err != nil {
+		t.Fatal(err)
+	}
+	if err := <-retried; err != nil {
+		t.Fatal(err)
+	}
+	if !source.Status().Sealed {
+		t.Fatal("retry discarded publication")
+	}
+}
 
 func (body failingBody) Read([]byte) (int, error) { return 0, body.err }
 

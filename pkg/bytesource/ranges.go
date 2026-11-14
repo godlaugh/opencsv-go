@@ -70,6 +70,7 @@ type Ranges struct {
 	pages        map[int64]*list.Element
 	lru          list.List
 	closing      bool
+	failure      error
 	running      sync.WaitGroup
 	closeOnce    sync.Once
 	closeErr     error
@@ -144,6 +145,35 @@ func (source *Ranges) Status() Status {
 
 func (source *Ranges) wakeLocked() { close(source.changed); source.changed = make(chan struct{}) }
 
+// Retry preserves immutable published blocks and joins writes from the failed
+// upload before making missing ranges requestable again.
+func (source *Ranges) Retry(ctx context.Context) error {
+	for {
+		source.mu.Lock()
+		if source.closing {
+			source.mu.Unlock()
+			return ErrClosed
+		}
+		if err := ctx.Err(); err != nil {
+			source.mu.Unlock()
+			return err
+		}
+		if len(source.writing) == 0 {
+			source.failure = nil
+			source.wakeLocked()
+			source.mu.Unlock()
+			return nil
+		}
+		changed := source.changed
+		source.mu.Unlock()
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-changed:
+		}
+	}
+}
+
 func (source *Ranges) pageLocked(block int64) (*bitmapPage, error) {
 	number := block / bitmapPageBytes
 	if entry := source.pages[number]; entry != nil {
@@ -207,6 +237,11 @@ func (source *Ranges) Next(ctx context.Context) ([]Request, error) {
 			source.mu.Unlock()
 			return nil, ErrClosed
 		}
+		if source.failure != nil {
+			err := source.failure
+			source.mu.Unlock()
+			return nil, err
+		}
 		requests := make([]Request, 0, min(4, len(source.pending)))
 		for block := range source.pending {
 			if !source.writing[block] {
@@ -248,6 +283,11 @@ func (source *Ranges) Write(ctx context.Context, block int64, body io.ReadCloser
 	if block < 0 || block >= source.blocks {
 		source.mu.Unlock()
 		return errors.New("invalid source block")
+	}
+	if source.failure != nil {
+		err := source.failure
+		source.mu.Unlock()
+		return err
 	}
 	available, err := source.availableLocked(block)
 	if err != nil || available {
@@ -291,6 +331,9 @@ func (source *Ranges) Write(ctx context.Context, block int64, body io.ReadCloser
 		}
 		if source.closing {
 			err = ErrClosed
+		}
+		if source.failure == nil && errors.Is(err, ErrStorage) {
+			source.failure = err
 		}
 		source.wakeLocked()
 	}()
@@ -409,6 +452,11 @@ func (reader *Reader) waitBlock(block int64) error {
 		}
 		available, err := source.availableLocked(block)
 		if err != nil || available {
+			source.mu.Unlock()
+			return err
+		}
+		if source.failure != nil {
+			err := source.failure
 			source.mu.Unlock()
 			return err
 		}

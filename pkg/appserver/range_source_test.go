@@ -101,6 +101,10 @@ func TestRangeUploadFirstScreenBeforeFullTransfer(t *testing.T) {
 			if cell["value"] != "xxxxxxx" || cell["nextOffset"] != float64(10) || cell["more"] != true || source.data.Status().Received != bytesource.BlockBytes {
 				t.Fatal("cell page required whole transfer or changed coordinates", cell, source.data.Status())
 			}
+			retriedSource := postJSON(t, handler, base+"/retry", nil)
+			if retriedSource["id"] != id || retriedSource["received"] != float64(bytesource.BlockBytes) {
+				t.Fatal("source retry lost published data", retriedSource)
+			}
 			snapshot, ok := server.documents.Snapshot(session.DocumentID)
 			if !ok || snapshot.OriginalPath != "" || snapshot.WorkingPath != "" {
 				t.Fatal("browser source acquired a guessed path")
@@ -176,6 +180,19 @@ func TestRangeSourceCreationStorageErrorCode(t *testing.T) {
 	}
 	if code := largeReadErrorCode(errors.New("upload failed")); code != "" {
 		t.Fatal("unrelated error classified as storage", code)
+	}
+}
+
+func TestRangeSourceRetryRequiresAdmittedDocument(t *testing.T) {
+	server := New("../../web")
+	defer server.Close()
+	created := postJSON(t, server.Handler(), "/api/sources", map[string]any{"name": "file.csv", "size": 12000000})
+	for id, status := range map[string]int{created["id"].(string): http.StatusConflict, "missing": http.StatusNotFound} {
+		response := httptest.NewRecorder()
+		server.Handler().ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/api/sources/"+id+"/retry", nil))
+		if response.Code != status {
+			t.Fatal(response.Code, response.Body.String())
+		}
 	}
 }
 

@@ -1354,6 +1354,8 @@ const localeCatalog = {
     "largeView.ready": "Filter complete",
     "largeView.cancelled": "Filter cancelled",
     "largeView.failed": "Filter failed",
+    "largeView.errorTitle": "Query",
+    "largeView.requestFailed": "Failed",
     "largeView.stale": "Source changed",
     "largeView.cancel": "Cancel filter",
     "largeView.counts": "{{matches}} matching rows / {{scanned}} scanned",
@@ -3098,6 +3100,8 @@ const localeCatalog = {
     "largeView.ready": "过滤完成",
     "largeView.cancelled": "过滤已取消",
     "largeView.failed": "过滤失败",
+    "largeView.errorTitle": "查询",
+    "largeView.requestFailed": "失败",
     "largeView.stale": "源文件已更改",
     "largeView.cancel": "取消过滤",
     "largeView.counts": "已匹配 {{matches}} 行 / 已扫描 {{scanned}} 行",
@@ -15933,6 +15937,7 @@ function syncLargeViewUI() {
   const candidate = largeViews.sorting(documentId);
   const sorted = Boolean(largeView?.sortKeys?.length);
   const sorting = Boolean(candidate || pending?.kind === "sort" || (sorted && pending?.kind === "filter"));
+  const failedRequest = !largeView?.active && !pending && !candidate && Boolean(largeViewError);
   largeViewBar.hidden = !largeRead || (!largeView?.active && !pending && !candidate && !largeViewError);
   document.body.dataset.largeViewState = sorting ? "sorting" : pending ? "starting" : largeView?.active ? largeView.state : "";
   document.body.dataset.largeSortState = candidate?.status.state || (sorting ? "starting" : sorted ? largeView.state : "");
@@ -15940,10 +15945,10 @@ function syncLargeViewUI() {
   document.body.dataset.largeViewRows = String(largeView?.rows ?? "");
   document.body.dataset.largeViewFinal = String(Boolean(largeView?.totalFinal));
   document.body.dataset.largeViewVersion = String(largeView?.viewVersion ?? "");
-  largeViewTitle.textContent = t(sorting || sorted ? "view.sort" : "view.filter");
+  largeViewTitle.textContent = t(failedRequest ? "largeView.errorTitle" : sorting || sorted ? "view.sort" : "view.filter");
   largeViewBar.setAttribute("aria-label", largeViewTitle.textContent);
   const state = pending ? "starting" : largeView?.state;
-  largeViewState.textContent = sorting ? t(`largeSort.${pending ? "starting" : candidate?.status.phase || "queued"}`)
+  largeViewState.textContent = failedRequest ? t("largeView.requestFailed") : sorting ? t(`largeSort.${pending ? "starting" : candidate?.status.phase || "queued"}`)
     : sorted && state === "ready" ? t("largeSort.ready") : state ? t(`largeView.${state}`) : "";
   largeViewCounts.textContent = candidate ? tf("largeSort.counts", {
     rows: formatCount(candidate.status.rows), scanned: formatCount(candidate.status.processedRows),
@@ -16214,6 +16219,8 @@ async function controlLargeRead(action, parameters = {}) {
     // Generation changes retire the old search; finish its cancellation first.
     await stoppedFind;
     if (target !== largeReadControl || target.id !== documentId || target.version !== documentActivationVersion) return;
+    if (action !== "cancel") await fileTransfers.get(target.id)?.retry();
+    if (target !== largeReadControl || target.id !== documentId || target.version !== documentActivationVersion) return;
     const endpoint = action === "worksheet" ? "/api/worksheet" : `/api/index-${action}`;
     const response = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ documentId: target.id, generation: target.generation, ...parameters }) });
@@ -16242,7 +16249,7 @@ async function controlLargeRead(action, parameters = {}) {
     return true;
   } catch (error) {
     if (target.id === documentId && target.version === documentActivationVersion) {
-      largeReadNote = tf("large.requestFailed", { message: error.message });
+      largeReadNote = tf("large.requestFailed", { message: largeOpenError({ code: error.code, error: error.message }, error.message) });
     }
     return false;
   } finally {

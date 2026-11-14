@@ -187,6 +187,26 @@ func (server *Server) handleOpenSource(w http.ResponseWriter, r *http.Request) {
 	server.deliverOpen(w, r, session)
 }
 
+func (server *Server) handleRetrySource(w http.ResponseWriter, r *http.Request) {
+	source, err := server.rangeSource(r)
+	if err != nil {
+		writeError(w, http.StatusNotFound, err)
+		return
+	}
+	source.mu.Lock()
+	opened := source.opened && !source.opening && source.purpose == ""
+	source.mu.Unlock()
+	if !opened {
+		writeError(w, http.StatusConflict, errors.New("source retry requires an open document"))
+		return
+	}
+	if err := source.data.Retry(r.Context()); err != nil {
+		writeError(w, requestContextStatus(err, http.StatusBadRequest), err)
+		return
+	}
+	writeJSON(w, http.StatusOK, source.data.Status())
+}
+
 func (server *Server) handleDeleteSource(w http.ResponseWriter, r *http.Request) {
 	source, err := server.rangeSource(r)
 	if err != nil {

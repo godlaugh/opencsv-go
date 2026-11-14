@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { compositionRow, workbookID } from '../large-workflows/composition-oracle.mjs';
 import { readDescriptors, descriptorsWithin } from '../large-workflows/owned-descriptors.mjs';
+import { lateSourceFaultWorkloads } from '../large-workflows/preparation-fault-workload.mjs';
 
 const test = base.extend({
   serverLaunch: [async ({}, use) => {
@@ -49,6 +50,8 @@ const storageTest = test.extend({
       'pkg/appserver/browser_storage_test.go', 'pkg/appserver/browser_harness_test.go',
       'pkg/csvcore/browser_test_storage.go', 'pkg/xlsx/browser_test_storage.go',
       'pkg/bytesource/browser_test_storage.go',
+      'tests/large-workflows/preparation-fault-workload.mjs', 'tests/large-workflows/worksheet-fixture.go',
+      'tests/large-workflows/probe.go',
       'tests/large-workflows/composition-oracle.mjs', 'tests/large-workflows/owned-descriptors.mjs'])
       report.harnessSHA256[path] = await digest(path);
     for (const path of execFileSync('git', ['ls-files', '-z', 'web'], { encoding: 'utf8' }).split('\0').filter(Boolean))
@@ -117,6 +120,22 @@ async function digest(path) {
   return hash.digest('hex');
 }
 const responseRecord = response => ({ url: response.url(), status: response.status(), method: response.request().method() });
+function sourceBlockFailure(page) {
+  return new Promise(resolve => {
+    const matches = request => request.method() === 'PUT' && /\/api\/sources\/[^/]+\/blocks\/\d+$/.test(new URL(request.url()).pathname);
+    const finish = result => {
+      page.off('response', response); page.off('requestfailed', failed);
+      resolve(result);
+    };
+    const response = response => {
+      if (response.status() >= 400 && matches(response.request())) finish({ response });
+    };
+    const failed = request => {
+      if (matches(request)) finish({ url: request.url(), method: request.method(), transportError: request.failure()?.errorText });
+    };
+    page.on('response', response); page.on('requestfailed', failed);
+  });
+}
 async function recordSource(report, path) {
   const source = await stat(path);
   report.sources.push({ path, bytes: source.size, mtimeMs: source.mtimeMs, sha256: await digest(path) });
@@ -156,8 +175,8 @@ const probes = async request => (await request.get('/__test/reads')).json();
 const probe = async (request, id) => (await probes(request)).find(item => item.id === id);
 const offsetProbes = async request => (await request.get('/__test/offsets')).json();
 const offsetProbe = async (request, id) => (await offsetProbes(request)).find(item => item.id === id);
-async function storagePlan(request, path, kind, afterBytes, failure) {
-  const response = await request.post('/__test/offset-plan', { data: { path, kind, afterBytes, failure } });
+async function storagePlan(request, path, kind, afterBytes, failure, options = {}) {
+  const response = await request.post('/__test/offset-plan', { data: { path, kind, afterBytes, failure, ...options } });
   expect(response.ok()).toBe(true);
   return (await response.json()).id;
 }
@@ -824,7 +843,7 @@ storageTest(`${format} ${kind} faults preserve prior documents and retry complet
     const limit = kind === 'source-data' ? (512 << 10) + 3 : 0;
     const fault = await storagePlan(request, basename(path), kind, limit, failure);
     const created = page.waitForResponse(response => new URL(response.url()).pathname === '/api/sources' && response.request().method() === 'POST');
-    const badBlock = page.waitForResponse(response => /\/api\/sources\/[^/]+\/blocks\/\d+$/.test(new URL(response.url()).pathname) && response.status() >= 400);
+    const badBlock = sourceBlockFailure(page);
     const opening = page.waitForResponse(response => /\/api\/sources\/[^/]+\/open$/.test(new URL(response.url()).pathname));
     await page.keyboard.press('ControlOrMeta+o');
     await page.locator('#fileInput').setInputFiles(path);
@@ -833,18 +852,28 @@ storageTest(`${format} ${kind} faults preserve prior documents and retry complet
     const failedSource = (await creation.json()).id;
     storageReport.failedSourceIds.push(failedSource);
     const rejectedBlock = await badBlock, rejectedOpen = await opening;
-    expect(rejectedBlock.status()).toBe(400); expect(rejectedOpen.ok()).toBe(false);
-    storageReport.expectedResponses.push(responseRecord(rejectedBlock), responseRecord(rejectedOpen));
-    const blockError = await rejectedBlock.json();
+    expect(rejectedOpen.status()).toBe(400);
+    storageReport.expectedResponses.push(responseRecord(rejectedOpen));
+    let block;
+    if (rejectedBlock.response) {
+      expect(rejectedBlock.response.status()).toBe(400);
+      storageReport.expectedResponses.push(responseRecord(rejectedBlock.response));
+      block = { ...responseRecord(rejectedBlock.response), body: await rejectedBlock.response.json() };
+      expect(block.body.code).toBe('cache-storage');
+    } else {
+      expect(rejectedBlock.transportError).toBe('net::ERR_ABORTED');
+      block = rejectedBlock;
+    }
+    expect(new URL(block.url).pathname.split('/')[3]).toBe(failedSource);
     const openError = await rejectedOpen.json();
+    expect(openError.code).toBe('cache-storage');
     storageReport.failures.push({ kind, failure, chooser: true, fault, failedSource,
-      block: { ...responseRecord(rejectedBlock), body: blockError }, open: { ...responseRecord(rejectedOpen), body: openError } });
+      block, open: { ...responseRecord(rejectedOpen), body: openError } });
     expect(await offsetProbe(request, fault)).toMatchObject({ started: true, failed: true, closed: true, removed: true, bytes: limit });
     await expect.poll(async () => (await request.get(`/api/sources/${failedSource}`)).status()).toBe(404);
     expect((await snapshot(page, [0])).documentId).toBe(previous.documentId);
     expect((await snapshot(page, [0])).records[0].values).toEqual(['1', 'retained']);
     await expect(page.locator('#openFileError')).toContainText(chinese ? '\u53ef\u7528\u7a7a\u95f4\u548c\u5199\u5165\u6743\u9650' : 'free space and permissions');
-    expect(blockError.code).toBe('cache-storage');
     for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
       await page.setViewportSize(viewport);
       expect(await page.locator('#openFileError').evaluate(element => {
@@ -880,6 +909,174 @@ storageTest(`${format} ${kind} faults preserve prior documents and retry complet
     await tabs(page, opened.documentId).locator('.file-tab-close').click();
     await expect.poll(async () => (await request.get(`/api/sources/${opened.sourceId}`)).status()).toBe(404);
     await tabs(page, previous.documentId).locator('.file-tab-close').click();
+  }
+});
+}
+
+for (const { format, kind, query, title } of lateSourceFaultWorkloads) {
+storageTest(title, async ({ page, request, storageReport }, info) => {
+  const total = 12000;
+  const record = source => [String(source), `group-${source % 3}`, `\u4e2d\u6587,"quoted"\n${'x'.repeat(1000)}-needle-${source}`];
+  const encode = values => values.map(value => /[",\r\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value).join(',');
+  const csv = [encode(['id', 'category', 'note']), ...Array.from({ length: total }, (_, i) => encode(record(i + 1)))].join('\n');
+  let path = await fixture(info, 'late-source.csv', csv);
+  if (format === 'xlsx') {
+    const workbook = info.outputPath('late-source.xlsx');
+    execFileSync('go', ['run', './tests/large-workflows', '-generate-workbook-ui', workbook, '-workbook-ui-csv', path, '-workbook-ui-stored'], {
+      env: { ...process.env, GOCACHE: resolve('.cache/go-build') },
+    });
+    path = workbook;
+  }
+  await recordSource(storageReport, path);
+  expect(storageReport.sources[0].bytes).toBeGreaterThan(10_000_000);
+  const small = await fixture(info, 'late-source-retained.csv', 'id,value\n1,retained\n');
+  await recordSource(storageReport, small);
+  await page.addInitScript(() => {
+    const original = Blob.prototype.arrayBuffer;
+    Blob.prototype.arrayBuffer = function () {
+      if (this.size > 4 * 1024 * 1024) throw new Error('whole-file array buffer is forbidden');
+      return original.call(this);
+    };
+  });
+  const identity = status => Object.fromEntries(['documentId', 'generation', 'worksheet', 'viewVersion', 'jobId'].map(key => [key, status[key]]));
+  for (const failure of ['disk-full', 'permission']) {
+    const chinese = failure === 'permission';
+    await page.emulateMedia({ colorScheme: chinese ? 'dark' : 'light' });
+    await locale(page, chinese ? 'zh-cn' : 'en');
+    const previous = await openFile(page, small);
+    const limit = kind === 'source-data' ? (512 << 10) + 3 : 0;
+    const fault = await storagePlan(request, basename(path), kind, limit, failure, { block: 1 });
+    let release, held = false;
+    const gate = new Promise(resolve => { release = resolve; });
+    const pattern = '**/api/sources/*/blocks/1';
+    await page.route(pattern, async route => {
+      if (!held) { held = true; await gate; }
+      await route.continue();
+    });
+    try {
+      const opening = page.waitForResponse(response => /\/api\/sources\/[^/]+\/open$/.test(new URL(response.url()).pathname));
+      await page.keyboard.press('ControlOrMeta+o');
+      await page.locator('#fileInput').setInputFiles(path);
+      const response = await opening;
+      expect(response.ok()).toBe(true);
+      const opened = await response.json();
+      expect(opened.sourceKind).toBe('upload');
+      await expect.poll(() => held).toBe(true);
+      await expect.poll(async () => (await snapshot(page)).largeRead?.availableRows).toBeGreaterThan(201);
+      const before = (await snapshot(page)).largeRead;
+      expect(before.state).toBe('indexing'); expect(before.totalRowsFinal).toBe(false);
+      expect(before.availableRows).toBeLessThan(total);
+      expect(await offsetProbe(request, fault)).toMatchObject({ started: true, failed: false, writes: 0 });
+      const starting = page.waitForResponse(response => new URL(response.url()).pathname === `/api/${query}/start`
+        && (query !== 'search' || response.request().postDataJSON()?.options?.query === `needle-${total}`));
+      if (query === 'sort') {
+        await cell(page, 0, 0);
+        await command(page, 'column.sortDescending');
+      } else {
+        await page.keyboard.press('ControlOrMeta+f');
+        await page.locator('#findScopeSelect').selectOption('source');
+        await page.locator('#commandInput').fill(query === 'search' ? `needle-${total}` : `where id >= ${total - 2}`);
+        if (query === 'search') await page.locator('#commandInput').press('Enter');
+        else await page.locator('#filterButton').click();
+      }
+      const startResponse = await starting;
+      expect(startResponse.ok()).toBe(true);
+      const started = await startResponse.json();
+      expect(started.state).toBe('running');
+      if (query === 'search') {
+        await expect.poll(async () => (await snapshot(page)).pendingLargeFindStarts).toBe(0);
+        expect((await snapshot(page)).largeFind?.identity).toEqual(identity(started));
+      }
+      storageReport.activeQuery = { kind, failure, query, sourceId: opened.sourceId, started };
+      const badBlock = page.waitForResponse(response => /\/api\/sources\/[^/]+\/blocks\/1$/.test(new URL(response.url()).pathname) && response.status() === 400);
+      release();
+      const rejected = await badBlock;
+      storageReport.expectedResponses.push(responseRecord(rejected));
+      const blockErrors = [{ ...responseRecord(rejected), body: await rejected.json() }];
+      expect(blockErrors[0].body.code).toBe('cache-storage');
+      await expect.poll(async () => (await snapshot(page)).largeRead?.state).toBe('failed');
+      const failed = (await snapshot(page)).largeRead;
+      expect(failed.errorCode).toBe('index_storage'); expect(failed.totalRowsFinal).toBe(false);
+      const statusURL = `/api/${query === 'filter' ? 'view' : query}/status`;
+      let queryFailed;
+      await expect.poll(async () => {
+        const status = await request.post(statusURL, { data: identity(started) });
+        expect(status.ok(), await status.text()).toBe(true);
+        queryFailed = await status.json();
+        return queryFailed.state;
+      }).toBe('failed');
+      expect(queryFailed.totalFinal ?? false).toBe(false); expect(queryFailed.result).toBeUndefined();
+      if (query === 'filter') {
+        await expect.poll(async () => (await snapshot(page)).largeView?.state).toBe('failed');
+        expect((await snapshot(page)).largeView.totalFinal).toBe(false);
+      } else if (query === 'search') {
+        await expect(page.locator('body')).toHaveAttribute('data-large-find-state', 'failed');
+        await expect(page.locator('body')).toHaveAttribute('data-large-find-final', 'false');
+      } else {
+        await expect(page.locator('body')).toHaveAttribute('data-large-sort-state', '');
+        await expect(page.locator('#largeViewMessage')).toContainText(chinese ? '\u539f\u89c6\u56fe\u4fdd\u6301\u4e0d\u53d8' : 'previous view is unchanged');
+        await expect(page.locator('#largeViewState')).toHaveText(chinese ? '\u5931\u8d25' : 'Failed');
+        expect((await snapshot(page)).largeView?.active).toBe(false);
+      }
+      const prefix = await windowRows(request, opened.documentId, 1, 200, 1);
+      expect(prefix.rows).toEqual([record(200)]); expect(prefix.totalRowsFinal).toBe(false);
+      const source = await (await request.get(`/api/sources/${opened.sourceId}`)).json();
+      expect(source.id).toBe(opened.sourceId); expect(source.sealed).toBe(false);
+      expect(await offsetProbe(request, fault)).toMatchObject({ failed: true, closed: false, removed: false, bytes: limit });
+      await expect(page.locator('#largeReadMessage')).toContainText(chinese ? '\u53ef\u7528\u7a7a\u95f4\u548c\u5199\u5165\u6743\u9650' : 'free space and permissions');
+      for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+        await page.setViewportSize(viewport);
+        expect(await page.locator('#largeReadMessage').evaluate(element => {
+          const rect = element.getBoundingClientRect();
+          return rect.left >= 0 && rect.right <= innerWidth && element.scrollWidth <= element.clientWidth;
+        })).toBe(true);
+        await page.screenshot({ path: info.outputPath(`${failure}-${viewport.width}.png`) });
+      }
+      await page.setViewportSize({ width: 1440, height: 900 });
+      const repeatedBlock = page.waitForResponse(response => /\/api\/sources\/[^/]+\/blocks\/1$/.test(new URL(response.url()).pathname) && response.status() === 400);
+      await page.locator('#retryIndexButton').click();
+      const repeated = await repeatedBlock;
+      storageReport.expectedResponses.push(responseRecord(repeated));
+      blockErrors.push({ ...responseRecord(repeated), body: await repeated.json() });
+      expect(blockErrors[1].body.code).toBe('cache-storage');
+      await expect.poll(async () => (await snapshot(page)).largeRead?.generation).toBe(2);
+      await expect.poll(async () => (await snapshot(page)).largeRead?.state).toBe('failed');
+      const retryFailed = (await snapshot(page)).largeRead;
+      expect(retryFailed.errorCode).toBe('index_storage'); expect(retryFailed.totalRowsFinal).toBe(false);
+      expect((await windowRows(request, opened.documentId, 2, 200, 1)).rows).toEqual([record(200)]);
+      expect((await request.post('/__test/offset-resolve', { data: { id: fault } })).ok()).toBe(true);
+      await page.locator('#retryIndexButton').click();
+      await expect.poll(async () => (await snapshot(page)).largeRead?.generation).toBe(3);
+      await expect.poll(async () => (await snapshot(page)).largeRead?.state).toBe('ready');
+      expect((await snapshot(page)).sourceRowCount).toBe(total);
+      const recoveredSource = await (await request.get(`/api/sources/${opened.sourceId}`)).json();
+      expect(recoveredSource.id).toBe(opened.sourceId); expect(recoveredSource.size).toBe(source.size);
+      expect(recoveredSource.received).toBeGreaterThan(source.received);
+      await verifyPreparationRows(request, storageReport, opened.documentId, 3, total, record, `${failure}-recovered`);
+      await page.keyboard.press('ControlOrMeta+f');
+      await page.locator('#findScopeSelect').selectOption('source');
+      await page.locator('#commandInput').fill(`needle-${total}`);
+      await page.locator('#commandInput').press('Enter');
+      await expect(page.locator('body')).toHaveAttribute('data-large-find-final', 'true');
+      await expect.poll(async () => (await snapshot(page)).selected).toEqual({ row: total - 1, col: 2 });
+      await page.locator('#commandInput').fill(`where id >= ${total - 2}`);
+      await page.locator('#filterButton').click();
+      await expect.poll(async () => (await snapshot(page)).largeView?.totalFinal).toBe(true);
+      await cell(page, 0, 0);
+      await command(page, 'column.sortDescending');
+      await expect(page.locator('body')).toHaveAttribute('data-large-sort-state', 'ready');
+      await expect.poll(async () => (await snapshot(page, [0, 1, 2])).records.map(row => row.values)).toEqual([total, total - 1, total - 2].map(record));
+      storageReport.failures.push({ phase: 'late', kind, failure, query, chooser: true, fault, sourceId: opened.sourceId,
+        before, failed, retryFailed, source, recoveredSource, blockErrors,
+        queryStarted: started, queryFailed, retriedGeneration: 3 });
+      await tabs(page, opened.documentId).locator('.file-tab-close').click();
+      await expect.poll(async () => (await request.get(`/api/sources/${opened.sourceId}`)).status()).toBe(404);
+      expect(await offsetProbe(request, fault)).toMatchObject({ resolved: true, closed: true, removed: true });
+      expect((await offsetProbe(request, fault)).recoveryWrites).toBeGreaterThan(0);
+      await expect.poll(async () => (await snapshot(page)).documentId).toBe(previous.documentId);
+      await expect.poll(async () => (await snapshot(page, [0])).records[0].values).toEqual(['1', 'retained']);
+      await tabs(page, previous.documentId).locator('.file-tab-close').click();
+    } finally { release(); await page.unroute(pattern); }
   }
 });
 }

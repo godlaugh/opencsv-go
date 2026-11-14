@@ -1,6 +1,7 @@
 package main
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
 	"crypto/sha256"
@@ -66,8 +67,9 @@ func TestSharedWorksheetUIFixtureValuesAndOwnership(t *testing.T) {
 }
 
 func TestCSVWorksheetUIFixtureValuesAndOwnership(t *testing.T) {
-	for _, padded := range []bool{false, true} {
-		t.Run(fmt.Sprint("padded-", padded), func(t *testing.T) {
+	for _, variant := range []struct{ padded, stored bool }{{false, false}, {true, false}, {true, true}} {
+		padded, stored := variant.padded, variant.stored
+		t.Run(fmt.Sprint("padded-", padded, "-stored-", stored), func(t *testing.T) {
 			rows := [][]string{{"id", "value", "group", "payload"}, {"1", "001", "keep", ""},
 				{"2", "9007199254740993", "drop", "comma,quote\"\n\u4e2d\U0001f600"}, {"3", " ", "keep", "tail"}}
 			var input strings.Builder
@@ -81,7 +83,7 @@ func TestCSVWorksheetUIFixtureValuesAndOwnership(t *testing.T) {
 			if err := os.WriteFile(source, []byte(input.String()), 0600); err != nil {
 				t.Fatal(err)
 			}
-			result, err := generateCSVSheetUIFixture(source, path, padded)
+			result, err := generateCSVSheetUIFixture(source, path, padded, stored)
 			if err != nil || result["rows"] != len(rows) || result["sheets"] != 2 || result["acceptance"] != false {
 				t.Fatal(result, err)
 			}
@@ -91,6 +93,17 @@ func TestCSVWorksheetUIFixtureValuesAndOwnership(t *testing.T) {
 			}
 			if (len(raw) > 10<<20) != padded {
 				t.Fatal("incorrect route size", padded, len(raw))
+			}
+			if stored {
+				archive, err := zip.NewReader(bytes.NewReader(raw), int64(len(raw)))
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, part := range archive.File {
+					if part.Method != zip.Store {
+						t.Fatal("compressed part in stored fixture", part.Name)
+					}
+				}
 			}
 			book, err := xlsx.OpenStream(context.Background(), bytes.NewReader(raw), int64(len(raw)), t.TempDir())
 			if err != nil {
@@ -108,7 +121,7 @@ func TestCSVWorksheetUIFixtureValuesAndOwnership(t *testing.T) {
 			if err != nil || count != len(rows) {
 				t.Fatal(count, err)
 			}
-			if _, err := generateCSVSheetUIFixture(source, path, padded); err == nil {
+			if _, err := generateCSVSheetUIFixture(source, path, padded, stored); err == nil {
 				t.Fatal("existing workbook overwritten")
 			}
 			if after, err := os.ReadFile(path); err != nil || !bytes.Equal(after, raw) {

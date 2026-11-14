@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { preparationFaultWorkloads, sourceFaultWorkloads, preparationFaultWorkload, preparationFaultBudget } from './preparation-fault-workload.mjs';
+import { preparationFaultWorkloads, sourceFaultWorkloads, lateSourceFaultWorkloads, preparationFaultWorkload, preparationFaultBudget } from './preparation-fault-workload.mjs';
 
 test('preparation fault routes select all six existing complete tests exactly', () => {
   assert.equal(preparationFaultWorkloads.length, 6);
@@ -34,4 +34,15 @@ test('preparation failure envelope uses the universal budget floor without claim
   assert.equal(Object.hasOwn(budget, 'dataBytes'), false);
   for (const dataBytes of [0, 1, 1024, 1024 ** 3, 20 * 1024 ** 3])
     assert.ok(budget.limitBytes <= 3 * dataBytes + 1024 ** 3);
+});
+
+test('late source routes cover both formats and writers during every active query', () => {
+  assert.equal(lateSourceFaultWorkloads.length, 12);
+  const all = [...preparationFaultWorkloads, ...sourceFaultWorkloads, ...lateSourceFaultWorkloads];
+  assert.equal(new Set(all.map(item => item.id)).size, 22);
+  for (const item of lateSourceFaultWorkloads) {
+    const selected = preparationFaultWorkload(item.id), pattern = new RegExp(selected.grep);
+    assert.deepEqual(all.filter(candidate => pattern.test(candidate.title)), [item]);
+    assert.equal(pattern.test(item.title + ' extra'), false);
+  }
 });

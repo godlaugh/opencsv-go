@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/csv"
 	"fmt"
+	"io"
 	"os"
 
 	"github.com/opencsv/opencsv/pkg/xlsx"
@@ -26,7 +27,10 @@ func generateSheetUIFixture(path string) (_ map[string]any, err error) {
 	})
 }
 
-func generateCSVSheetUIFixture(source, path string, padded bool) (map[string]any, error) {
+func generateCSVSheetUIFixture(source, path string, padded, stored bool) (map[string]any, error) {
+	if stored && !padded {
+		return nil, fmt.Errorf("stored UI fixture requires padding")
+	}
 	file, err := os.Open(source)
 	if err != nil {
 		return nil, err
@@ -43,6 +47,13 @@ func generateCSVSheetUIFixture(source, path string, padded bool) (map[string]any
 		{Name: "Other", Records: [][]string{{"id", "value", "group", "payload"}, {"1", "2", "other", ""}, {"2", "10", "other", ""}}},
 	}
 	if padded {
+		if stored {
+			data, err := xlsx.EncodeWorkbookSheets(sheets)
+			if err != nil {
+				return nil, err
+			}
+			return writePaddedUIWorkbookStorage(path, data, len(rows), len(sheets), true)
+		}
 		return writeSheetUIFixture(path, sheets)
 	}
 	data, err := xlsx.EncodeWorkbookSheets(sheets)
@@ -82,7 +93,11 @@ func generateSharedSheetUIFixture(path string) (map[string]any, error) {
 	return writePaddedUIWorkbook(path, data.Bytes(), shape.Rows+1, len(shape.Sheets))
 }
 
-func writePaddedUIWorkbook(path string, data []byte, rows, sheets int) (_ map[string]any, err error) {
+func writePaddedUIWorkbook(path string, data []byte, rows, sheets int) (map[string]any, error) {
+	return writePaddedUIWorkbookStorage(path, data, rows, sheets, false)
+}
+
+func writePaddedUIWorkbookStorage(path string, data []byte, rows, sheets int, stored bool) (_ map[string]any, err error) {
 	file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if err != nil {
 		return nil, err
@@ -99,7 +114,23 @@ func writePaddedUIWorkbook(path string, data []byte, rows, sheets int) (_ map[st
 	}
 	archive := zip.NewWriter(file)
 	for _, part := range original.File {
-		if err := archive.Copy(part); err != nil {
+		if !stored {
+			err = archive.Copy(part)
+		} else {
+			header := part.FileHeader
+			header.Method = zip.Store
+			var input io.ReadCloser
+			input, err = part.Open()
+			if err == nil {
+				var output io.Writer
+				output, err = archive.CreateHeader(&header)
+				if err == nil {
+					_, err = io.Copy(output, input)
+				}
+				_ = input.Close()
+			}
+		}
+		if err != nil {
 			return nil, err
 		}
 	}

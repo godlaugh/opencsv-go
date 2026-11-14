@@ -22,11 +22,12 @@ export async function createRangeUpload(file, onError) {
   let done;
   let deleting;
   let closing;
+  let retrying;
   const releaseSource = () => deleting ??= fetch(url, { method: "DELETE", keepalive: true }).catch(() => {});
   const close = () => {
     closed = true;
     controller.abort();
-    return closing ??= Promise.all([done, releaseSource()]).then(() => {});
+    return closing ??= Promise.all([done, retrying?.catch(() => {}), releaseSource()]).then(() => {});
   };
   const pump = async signal => {
     try {
@@ -69,30 +70,58 @@ export async function createRangeUpload(file, onError) {
     } catch (error) {
       if (!closed && pauses === 0) {
         failure = error;
-        closed = true;
         controller.abort();
-        await releaseSource();
+        if (error.code !== "cache-storage") {
+          closed = true;
+          await releaseSource();
+        }
         onError?.(error);
       }
     }
   };
   // A rejected document close must leave its immutable source usable. Each
   // caller holds a pause until it either closes the transfer or releases it.
-  const pause = async () => {
+  const hold = () => {
     pauses++;
     controller.abort();
-    await done;
     let released = false;
     return () => {
       if (released) return;
       released = true;
-      if (--pauses === 0 && !closed && !sealed) {
+      if (--pauses === 0 && !closed && !sealed && !failure) {
         controller = new AbortController();
         done = pump(controller.signal);
       }
     };
   };
+  const pause = async () => {
+    const resume = hold();
+    await Promise.all([done, retrying?.catch(() => {})]);
+    return resume;
+  };
+  const retry = () => {
+    if (retrying) return retrying;
+    const resume = hold();
+    retrying = (async () => {
+      try {
+        await done;
+        if (closed || pauses !== 1) throw new DOMException("Source retry interrupted", "AbortError");
+        controller = new AbortController();
+        const response = await fetch(`${url}/retry`, { method: "POST", signal: controller.signal });
+        const next = await response.json();
+        controller.signal.throwIfAborted();
+        if (!response.ok) throw sourceError(next, "file source retry failed");
+        if (next.id !== source.id || next.size !== file.size) throw new Error("file source identity changed");
+        failure = null;
+        sealed = Boolean(next.sealed);
+      } catch (error) {
+        if (error.name !== "AbortError") failure = error;
+        throw error;
+      } finally { resume(); }
+    })().finally(() => { retrying = null; });
+    return retrying;
+  };
   done = pump(controller.signal);
-  return { id: source.id, openURL: `${url}/open`, close, pause,
+  return { id: source.id, openURL: `${url}/open`, close, pause, retry,
     get signal() { return controller.signal; }, get done() { return done; }, get failure() { return failure; } };
 }
