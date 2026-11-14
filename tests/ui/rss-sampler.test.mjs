@@ -27,7 +27,7 @@ function nativeProbe(t, intervalMs) {
     }
     const [code, signal] = await closed;
     assert.equal(code, 0, stderr); assert.equal(signal, null, stderr);
-    samples.forEach((sample, index) => validateRSSSample(sample, samples[index - 1], process.pid, process.pid));
+    samples.forEach((sample, index) => validateRSSSample(sample, samples[index - 1], process.pid, process.pid, true));
     assert.throws(() => process.kill(child.pid, 0), { code: 'ESRCH' });
     return samples;
   };
@@ -73,6 +73,23 @@ test('RSS phase validation rejects missing, discontinuous or inconsistent measur
     { previousWaitMs: -1 }, { beforeReadMs: NaN }, { serverReadMs: 1 }, { rendererReadMs: 2 },
     { durationMs: 0.3 }, { previousWaitMs: 31 }]) {
     assert.throws(() => validateRSSSample({ ...next, ...mutation }, first, 1, 2), /Invalid native RSS sample/);
+  }
+});
+
+test('requested scheduling observations are validated without inventing policy for old reports', () => {
+  const first = { serverPid: 1, rendererPid: 2, serverRSSKiB: 10, rendererRSSKiB: 20, wallTimeMs: 1000,
+    sequence: 0, timeMs: 1, durationMs: 0.2, previousOutputMs: 0, previousWaitMs: 0,
+    beforeReadMs: 0.8, serverReadMs: 0.1, rendererReadMs: 0.1 };
+  validateRSSSample(first, undefined, 1, 2);
+  assert.throws(() => validateRSSSample(first, undefined, 1, 2, true), /scheduling observation/);
+  for (const requestedQos of [0, 9, 17, 21, 25, 33]) {
+    validateRSSSample({ ...first, scheduling: { requestedQos, relativePriority: -15, nice: -20 } }, undefined, 1, 2, true);
+    validateRSSSample({ ...first, scheduling: { requestedQos, relativePriority: 0, nice: 20 } }, undefined, 1, 2, true);
+  }
+  for (const mutation of [{ requestedQos: 99 }, { requestedQos: '33' }, { relativePriority: -16 },
+    { relativePriority: 1 }, { relativePriority: 0.1 }, { nice: -21 }, { nice: 21 }, { nice: NaN }]) {
+    const scheduling = { requestedQos: 33, relativePriority: 0, nice: 0, ...mutation };
+    assert.throws(() => validateRSSSample({ ...first, scheduling }, undefined, 1, 2), /scheduling observation/);
   }
 });
 

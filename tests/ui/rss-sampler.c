@@ -2,9 +2,12 @@
 #include <inttypes.h>
 #include <limits.h>
 #include <libproc.h>
+#include <pthread.h>
+#include <pthread/qos.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <sys/resource.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -70,15 +73,31 @@ int main(int argc, char **argv) {
         double server_completed = milliseconds(CLOCK_MONOTONIC);
         uint64_t renderer_rss = resident_bytes(renderer);
         double completed = milliseconds(CLOCK_MONOTONIC);
+        // Read requested policy only; QoS overrides/effective priority are not exposed here.
+        qos_class_t requested_qos;
+        int relative_priority;
+        int qos_error = pthread_get_qos_class_np(pthread_self(), &requested_qos, &relative_priority);
+        if (qos_error) {
+            fprintf(stderr, "cannot read sampler requested QoS: %d\n", qos_error);
+            return 1;
+        }
+        errno = 0;
+        int nice = getpriority(PRIO_PROCESS, 0);
+        if (errno) {
+            perror("cannot read sampler nice value");
+            return 1;
+        }
         printf("{\"serverPid\":%d,\"rendererPid\":%d,\"timeMs\":%.6f,"
                "\"wallTimeMs\":%.3f,\"durationMs\":%.6f,"
                "\"sequence\":%" PRIu64 ",\"previousOutputMs\":%.6f,\"previousWaitMs\":%.6f,"
                "\"beforeReadMs\":%.6f,\"serverReadMs\":%.6f,\"rendererReadMs\":%.6f,"
-               "\"serverRSSKiB\":%.3f,\"rendererRSSKiB\":%.3f}\n",
+               "\"serverRSSKiB\":%.3f,\"rendererRSSKiB\":%.3f,"
+               "\"scheduling\":{\"requestedQos\":%u,\"relativePriority\":%d,\"nice\":%d}}\n",
                server, renderer, completed - began, milliseconds(CLOCK_REALTIME),
                completed - started, sequence++, previous_output, previous_wait,
                started - woke, server_completed - started, completed - server_completed,
-               server_rss / 1024.0, renderer_rss / 1024.0);
+               server_rss / 1024.0, renderer_rss / 1024.0,
+               requested_qos, relative_priority, nice);
         if (fflush(stdout) != 0) return 1;
         double emitted = milliseconds(CLOCK_MONOTONIC);
         previous_output = emitted - completed;

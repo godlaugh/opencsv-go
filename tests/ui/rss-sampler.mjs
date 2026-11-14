@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 
 let executable;
-export function validateRSSSample(sample, previous, serverPid, rendererPid) {
+export function validateRSSSample(sample, previous, serverPid, rendererPid, requireScheduling = false) {
   const phases = ['previousOutputMs', 'previousWaitMs', 'beforeReadMs', 'serverReadMs', 'rendererReadMs'];
   if (sample.serverPid !== serverPid || sample.rendererPid !== rendererPid ||
       ![sample.serverRSSKiB, sample.rendererRSSKiB, sample.wallTimeMs].every(value => Number.isFinite(value) && value > 0) ||
@@ -14,6 +14,15 @@ export function validateRSSSample(sample, previous, serverPid, rendererPid) {
       Math.abs(sample.serverReadMs + sample.rendererReadMs - sample.durationMs) > 0.01 ||
       Math.abs(phases.reduce((sum, key) => sum + sample[key], 0) - (sample.timeMs - (previous?.timeMs ?? 0))) > 0.01) {
     throw new Error('Invalid native RSS sample');
+  }
+  // Historical raw reports predate this diagnostic and retain their original validity.
+  if (requireScheduling || sample.scheduling !== undefined) {
+    const state = sample.scheduling;
+    if (!state || ![0, 9, 17, 21, 25, 33].includes(state.requestedQos) ||
+        !Number.isInteger(state.relativePriority) || state.relativePriority < -15 || state.relativePriority > 0 ||
+        !Number.isInteger(state.nice) || state.nice < -20 || state.nice > 20) {
+      throw new Error('Invalid native RSS scheduling observation');
+    }
   }
 }
 
@@ -42,7 +51,7 @@ export async function startRSSSampler(serverPid, rendererPid, intervalMs) {
   createInterface({ input: child.stdout }).on('line', line => {
     try {
       const sample = JSON.parse(line);
-      validateRSSSample(sample, samples.at(-1), serverPid, rendererPid);
+      validateRSSSample(sample, samples.at(-1), serverPid, rendererPid, true);
       sample.receivedWallTimeMs = Date.now();
       samples.push(sample);
       resolveFirst();

@@ -149,6 +149,16 @@ desktop LP-04 acceptance. See the
 No failed workload is retried or repaired by these two passes. Repeated sort and
 filter coverage stays unchanged; phase 2 remains active.
 
+The sampler now records its own requested QoS, relative priority and nice value
+without setting them. One instrumented C1 chooser single-key diagnostic records
+1811 samples at requested QoS 33 / relative priority 0 / nice 0; its maximum
+gap is 38.719 ms and the complete result is correct. This is not a reproduction
+of the old gap, an effective-priority measurement or a qualifying repeated group.
+Do not infer a priority repair or retry failures unchanged from it. See the
+[live sampler diagnostic](large-file-workflows-verification.md#live-sampler-requested-policy-diagnostic).
+The pending C10 whole-test-budget and independent native XLSX prototype decisions
+are refreshed with the user; neither proposal is adopted without an answer.
+
 FC-01 through FC-05 have functional checkpoint coverage. One clean candidate
 passes all eight C1/C10/X1/every-XM path/chooser compositions, including 72 complete
 result sets. Reconciled regression covers 156 unique background cases, all 17 Go

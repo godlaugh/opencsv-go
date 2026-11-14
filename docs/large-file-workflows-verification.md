@@ -11741,3 +11741,68 @@ failure is not repaired. Single-key repeated coverage remains **42/54**, three-k
 XLSX decisions, retained failures and authorized desktop gates remain open.
 No visible browser, physical input, clipboard, power or scheduling change occurs.
 Phase 2 and the goal remain active; no whole LQ/LQP item is accepted.
+
+## Live Sampler Requested-Policy Diagnostic
+
+On 2026-11-14, test-only changes on base `9177ebb` add each native sampler
+thread's requested QoS, relative priority and process nice value. The prior
+standalone probe did not establish the failed workload's actual thread policy.
+These read-only observations address that evidence gap without changing the
+25-ms sleep, native RSS API, monotonic clock, thresholds, priority or power.
+Their overhead remains inside the existing output/flush phase, not subtracted
+from the measured interval. Query-time policy failures reject the sample stream.
+New live samples require valid fields; historical raw samples remain readable
+without fabricated scheduling values or altered sampling-gap classifications.
+
+Apple's [pthread QoS declaration](https://github.com/apple-oss-distributions/libpthread/blob/main/include/pthread/qos.h)
+and the local SDK specify requested policy, not the effects of QoS overrides.
+These snapshots do not measure effective kernel priority, continuous scheduling
+during a wait or the cause of a delayed wakeup. A higher-priority workaround is
+not justified by this instrumentation alone.
+
+All **11** focused sampler/environment/cleanup tests pass. Missing new fields,
+invalid QoS/relative-priority/nice values and the existing inconsistent phase
+records are rejected. Intentional consumer blocking still exposes a 1047.549-ms
+gap, with 1046.268 ms in output; intentional suspension exposes a 181.473-ms
+gap, with 181.441 ms in waiting. Only owned diagnostic processes are suspended.
+No observation is discarded or smoothed to meet the 100-ms requirement.
+
+One headless C1 chooser single-key observation runs with the three sampler files
+modified and product/web sources unchanged. It is explicitly diagnostic-only,
+not an unchanged retry to select a passing repeated group. The sole attempt takes
+63.220126 s including runner setup; there are no retries, skips or failures.
+All **1811** native samples record requested QoS **33 (user-interactive)**,
+relative priority **0**, nice **0**. Maximum interval/read/output durations are
+38.719 / 0.085 / 0.096 ms. No >100-ms gap is reproduced. This confirms the
+actual sampler's high requested class in this observation, not its policy in an
+older failed run or a repair of the intermittent waiting problem.
+
+The unchanged workflow reaches its first screen in 133.7 ms and first sorted
+result in 8409.2 ms. All 5000000 rows / 80000000 cells, descending source order
+and EOF match the independent oracle and prior full-result digests. All 200
+prepared windows verify (P95 1.083292 ms), and identical-query reuse is 64.6 ms.
+Server/page RSS increments are 262.750/41.797 MiB. These are diagnostic values,
+not new three-run acceptance credit. The source transfers once in 261 bounded
+blocks, with 1090774595 exact bytes; sampled native spill is 395051008 bytes.
+
+The audit reconciles attachments, input/build/harness hashes, native intervals,
+complete oracles, transfer/reuse/windows and live process ownership. Its first
+invocation used the transfer helper's arguments in the wrong order; the audit
+call is corrected without changing or rerunning the workflow. It also re-reads
+the prior C1 path/chooser failures with the updated validator: their 143.788 and
+111.139-ms gaps remain failed and have no retrospective scheduling fields.
+All ten observed owned PIDs exit and the owned profile/scratch root are absent.
+Source hash/mtime are unchanged; both sessions close and no console/network or
+cleanup error occurs. The screenshot shows the populated five-million-row
+descending view. Before/after power is AC/91% charging, with unchanged settings.
+
+Artifacts are `.cache/alpha/live-sampler-policy-9177ebb-*`; entry points are
+`run-live-sampler-policy.mjs` and `audit-live-sampler-policy.mjs`. The observer
+preserves the exact dirty diagnostic diff. `complete: true` describes only this
+observation/audit, while `diagnosticOnly: true` and `acceptance: false` prevent
+it from filling a repeated group. Single-key coverage stays **42/54**, three-key
+**45/54**, additional filters **156/162**, background resource routes **7/8**.
+The user is asked again to decide the C10 whole-test-budget and independent
+native XLSX prototype proposals; neither is silently adopted. Old failures,
+phase-2 exit and final desktop/delivery requirements remain open. No desktop,
+clipboard, product dependency, timer, priority or power change is made.
