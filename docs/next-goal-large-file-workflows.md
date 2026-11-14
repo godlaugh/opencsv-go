@@ -44,8 +44,15 @@ maximum first use is 9.5226 s against <10 s. Additional-selectivity coverage is
 now **156/162**, leaving the retained X250 path-50% and X1 chooser-empty failures
 (three observations each). This is not a parser optimization or closure of those
 failures. See [remaining X250 groups](large-file-workflows-verification.md#previously-unrun-x250-filter-groups).
-While the C10 budget decision is pending, proceed with affected multi-key
-C100/C1/X250 revalidation; do not duplicate the completed filter groups.
+Clean `01b552e` now passes all 18 C100/C1/X250 three-key revalidation cases:
+both routes, three fresh sessions each, with complete row/value/EOF checks.
+Maximum first use is 1.523 / 11.255 / 9.640 s respectively, within the original
+5 / 20 / 15 s limits. Current-key-packing three-key coverage is **18/54**, not
+new credit for the entire historical 108-case matrix. See the
+[core three-key checkpoint](large-file-workflows-verification.md#packed-core-three-key-revalidation).
+While the C10 budget decision is pending, proceed with the remaining 30 X1/XS/XM
+three-key cases and affected storage revalidation; six C10 three-key cases remain.
+Do not duplicate the completed filter groups or change the pending test budget.
 
 FC-01 through FC-05 have functional checkpoint coverage. One clean candidate
 passes all eight C1/C10/X1/every-XM path/chooser compositions, including 72 complete

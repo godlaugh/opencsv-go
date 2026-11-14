@@ -142,6 +142,10 @@ coverage to **156/162**. The X250 path-50% latency/sampling failure and X1
 chooser-empty sampling failure remain open (three observations each). The current
 multi-key sort implementation also needs affected-group revalidation; older
 103/108 sort coverage is historical baseline, not automatic key-packing credit.
+The [packed core three-key checkpoint](#packed-core-three-key-revalidation)
+revalidates 18/54 affected three-key cases on clean `01b552e`, with all C100/C1/X250
+routes/repetitions and complete output checks. The remaining 30 X1/XS/XM cases,
+six C10 cases and affected storage evidence still need current-candidate coverage.
 
 The user-approved three-phase sequence governs execution. Later dated sections
 record completed functional slices and measured performance; earlier pending
@@ -156,7 +160,7 @@ real system clipboard and resource acceptance remain distinct requirements.
 | 1. Contracts, fixtures, feasibility | Functional closure | Carry frozen source/result oracles and runtime identities into formal acceptance |
 | 2. Unified fast opening | Functional closure | Complete remaining workflow/resource measurements and applicable legacy gates |
 | 3. Search/filter | Performance stabilization | Original-view search/1%-filter repetition complete; additional selectivities have 156/162 complete-group observations. Retained X250 path-50% (3) and X1 chooser-empty (3) failures remain |
-| 4. Global sort/composition | Performance stabilization | Functional composition closed; historical pre-key-packing sort coverage is 103/108. Revalidate affected multi-key CSV/XLSX and storage groups on the current implementation; C10 complete-oracle timeout and chooser sampling gaps remain |
+| 4. Global sort/composition | Performance stabilization | Functional composition closed; historical pre-key-packing sort coverage is 103/108. Current packed-key three-key revalidation is 18/54 (C100/C1/X250); 30 X1/XS/XM and six C10 cases plus affected storage remain. C10 complete-oracle timeout and chooser sampling gaps remain |
 | 5. Reliability/regression | Performance stabilization | All 72 natural cancellation repetitions, 14 scoped lifecycle groups and 8/8 required headless resource cases have evidence. Scoped logical/allocated storage coverage includes all 18 full-source sort routes and cancellation/lifecycle/source/native recovery, now including actual permission denial. C10 constrained-volume timing failures, whole LQP-08 and applicable legacy/frozen acceptance remain |
 | 6. Formal acceptance/handoff | Not started | Every LQ/LQP gate, approved desktop interval, final trial guide and cleanup |
 
@@ -10974,3 +10978,64 @@ groups do not prove a parser optimization or repair intermittent RSS sampling.
 Current-candidate multi-key sort revalidation, C10 complete output/resources,
 legacy/frozen acceptance and fresh authorized desktop gates remain. No complete
 LQ/LQP gate or phase exit is claimed; the goal stays active.
+
+## Packed Core Three-Key Revalidation
+
+Clean `01b552e` revalidates all 18 C100/C1/X250 three-key cases after the `b62bbd7`
+typed-key packing change: path and chooser routes, three fresh server/context
+sessions each, serial background execution. The runner passes without retries,
+skips, unexpected results or runner errors in 523.604 s. Product, fixture,
+harness, runtime policy and gate values are unchanged in this checkpoint.
+
+| Fixture / route | First use run 1 (ms) | Run 2 (ms) | Run 3 (ms) | Limit (ms) |
+| --- | --- | --- | --- | --- |
+| C100 / path | 1519.5 | 1505.4 | 1506.8 | <5000 |
+| C100 / chooser | 1522.8 | 1521.9 | 1504.1 | <5000 |
+| C1 / path | 11255.4 | 11054.2 | 11054.4 | <20000 |
+| C1 / chooser | 11052.9 | 11236.5 | 11038.6 | <20000 |
+| X250 / path | 9619.7 | 9639.2 | 9605.0 | <15000 |
+| X250 / chooser | 9603.8 | 9604.9 | 9622.6 | <15000 |
+
+Every result row, source coordinate and cell is verified through exact EOF:
+35820000 rows / 567840000 cells across the 18 cases. Complete source-order and
+source/value digests equal the independently retained pre-packing oracle for
+each fixture; those old digests supply correctness references, not new timing
+credit. Runner progress checkpoints, attached and standalone reports, clean
+revision, binary/build identity and tracked harness/web hashes are reconciled.
+
+First screens take at most 107.7 ms for CSV and 371.9 ms for X250. Each case
+checks 200 prepared nonadjacent windows and identical-sort reuse with the exact
+completed identity: maximum P95 is 3.958 ms and reuse 66.4 ms. All 16283 native
+RSS samples validate, with maximum interval 46.608 ms and read duration 0.793 ms.
+Sampled server/page increases are at most 333.766/48.032 MiB, within the unchanged
+1 GiB/256 MiB bounds; final clean row cache is at most 160 rows. All C1 cases
+observe real native spill (sampled maximum 651460608 bytes). These sampled values
+are not exact storage-high-water or continuous-cache certificates.
+
+Chooser source transfer and sealing, small-tab editing, original source hash/stat,
+two-document closure and eventual scratch cleanup pass. No console, transport or
+aborted-request events are recorded. Three C1 chooser cases initially retain one
+offset file immediately after close; the existing wait-for-cleanup checks pass,
+and the final owned scratch root is absent. The ownership tree was captured
+during the runner, not before its first case. Post-exit checks cover all 59
+recorded worker/browser/server/sampler PIDs; each is absent. No live end-tree or
+claim about unrelated applications is made.
+
+Artifacts under `.cache/alpha/` use prefix `keypack-core-three-key-01b552e`:
+runner/case reports, before-oracle records, ownership inventories, three fixture
+audits and the independent `-crosscheck.json`. Audit entry points are
+`audit-packed-sort-groups.mjs` (explicit `selected-passed-runner` mode),
+`audit-packed-core-matrix.mjs` and `capture-sort-exit.mjs`. The scope is **18/54**
+current-key-packing three-key cases. The remaining 30 X1/XS/XM and six C10 cases,
+affected storage, single-key evidence reconciliation, retained filter failures,
+legacy/frozen checks and authorized desktop acceptance are not inferred passed.
+The C10 whole-test budget decision remains pending; no timeout is changed.
+
+A fresh read-only capacity check on 2026-11-14 returns 95910584320 bytes directly
+available (95.9 GB / 89.3 GiB), 100867430386 bytes for important usage and
+85124685497 bytes for opportunistic usage. The earlier 183.3-GB important-usage
+reading remains historical, not a fresh reproduction of Finder. Directly free
+space alone exceeds the planned 60-GiB reserve. The earlier request to clear
+21 GiB stays withdrawn; no unrelated files, snapshots or caches are deleted.
+No visible browser, desktop input, clipboard or power/display changes occur.
+Phase 2 and the goal remain active; no entire LQ/LQP gate is closed.
