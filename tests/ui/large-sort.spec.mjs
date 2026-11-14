@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { mkdir, mkdtemp, readdir, realpath, rmdir, stat, readFile, writeFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { nativeFaultScenarios } from '../large-workflows/native-fault-scenarios.mjs';
 import { nativeStorageManifests, nativeStorageRow } from '../large-workflows/native-storage-oracle.mjs';
 import { readDescriptors, descriptorsWithin } from '../large-workflows/owned-descriptors.mjs';
@@ -24,11 +24,21 @@ const faultTest = test.extend({
     const parent = process.env.OPENCSV_WORKFLOW_SCRATCH_PARENT
       ? await realpath(process.env.OPENCSV_WORKFLOW_SCRATCH_PARENT) : resolve('.cache/large-workflows');
     const scratch = await mkdtemp(join(parent, 'native-fault-scratch-'));
+    let permissionRoot;
     try {
-      await use({ ...serverLaunch, env: { ...serverLaunch.env, TMPDIR: scratch, SQLITE_TMPDIR: scratch } });
+      permissionRoot = await mkdtemp(join(resolve('.cache/large-workflows'), 'native-permission-gates-'));
+      await use({ ...serverLaunch, env: { ...serverLaunch.env, TMPDIR: scratch, SQLITE_TMPDIR: scratch,
+        OPENCSV_BROWSER_PERMISSION_GATE_ROOT: permissionRoot } });
     } finally {
-      expect(await readdir(scratch), 'owned fault scratch after server shutdown').toEqual([]);
-      await rmdir(scratch);
+      try {
+        expect(await readdir(scratch), 'owned fault scratch after server shutdown').toEqual([]);
+        await rmdir(scratch);
+      } finally {
+        if (permissionRoot) {
+          expect(await readdir(permissionRoot), 'owned permission gates after server shutdown').toEqual([]);
+          await rmdir(permissionRoot);
+        }
+      }
     }
   }, { scope: 'worker' }],
 });
@@ -294,7 +304,7 @@ faultTest(`${format} ${scenario.title}`, async ({ page, request, server, serverL
   await server.restart();
   await mkdir(info.outputDir, { recursive: true });
   const envelope = Boolean(process.env.OPENCSV_WORKFLOW_SCRATCH_PARENT);
-  if (envelope) expect(scenario.name, 'OS permission faults must run on a permission-enforcing filesystem').toBe('bounded-writes');
+  if (envelope) expect(['bounded-writes', 'bounded-permissions'], 'native directory permissions need the explicit path-search gate').toContain(scenario.name);
   const path = envelope ? resolve(nativeStorageManifests[format].path) : info.outputPath(`native-storage.${format}`);
   if (!envelope) {
     execFileSync('go', ['run', './tests/large-workflows', '-generate-native-storage-ui', path], {
@@ -312,6 +322,8 @@ faultTest(`${format} ${scenario.title}`, async ({ page, request, server, serverL
     format, scenario, baseCommit: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
     trackedChanges: execFileSync('git', ['status', '--porcelain'], { encoding: 'utf8' }),
     serverPid: server.pid, workerPid: process.pid, scratch: serverLaunch.env.TMPDIR,
+    permissionGateRoot: serverLaunch.env.OPENCSV_BROWSER_PERMISSION_GATE_ROOT,
+    permissionGateFilesystemDevice: (await stat(serverLaunch.env.OPENCSV_BROWSER_PERMISSION_GATE_ROOT)).dev,
     serverScratchEnvironment: { TMPDIR: serverLaunch.env.TMPDIR, SQLITE_TMPDIR: serverLaunch.env.SQLITE_TMPDIR },
     scratchFilesystemDevice: (await stat(serverLaunch.env.TMPDIR)).dev,
     sourcePath: path, sourceBytes: sourceBefore.size, sourceSHA256: before, sourceMtimeMs: sourceBefore.mtimeMs,
@@ -338,10 +350,14 @@ faultTest(`${format} ${scenario.title}`, async ({ page, request, server, serverL
   const released = async () => {
     const observation = await readDescriptors(server.pid);
     const owned = { ...observation, scratchEntries: descriptorsWithin(observation.entries, report.scratch),
-      sourceEntries: descriptorsWithin(observation.entries, path), directories: (await readdir(report.scratch)).sort() };
+      sourceEntries: descriptorsWithin(observation.entries, path), directories: (await readdir(report.scratch)).sort(),
+      permissionDescriptors: descriptorsWithin(observation.entries, report.permissionGateRoot),
+      permissionDirectories: (await readdir(report.permissionGateRoot)).sort() };
     expect(owned.scratchEntries).toEqual([]);
     expect(owned.sourceEntries).toEqual([]);
     expect(owned.directories).toEqual([]);
+    expect(owned.permissionDescriptors).toEqual([]);
+    expect(owned.permissionDirectories).toEqual([]);
     return owned;
   };
   const total = 20000;
@@ -430,6 +446,19 @@ faultTest(`${format} ${scenario.title}`, async ({ page, request, server, serverL
       expect(fault).toMatchObject({ started: true, closed: true, removed: true, nativeClosed: true });
       if (failure === 'quota') expect(fault.scratchBytes).toBeGreaterThan(0);
       if (kind === 'sort-rows') expect(fault).toMatchObject({ failed: true, bytes: afterBytes });
+      if (failure === 'permission-path') {
+        expect(fault.permission).toMatchObject({ deniedMode: 0o600, denied: true, restored: true, removed: true });
+        expect(fault.permission.cleanupError).toBeUndefined();
+        expect(dirname(fault.permission.gate)).toBe(report.permissionGateRoot);
+        expect(fault.permission.link).toBe(join(fault.permission.gate, 'scratch'));
+        const target = relative(report.scratch, fault.permission.target);
+        expect(isAbsolute(target) || target.startsWith('..')).toBe(false);
+        expect(fault.permission.alias).toBe(join(fault.permission.link, target));
+        expect(failed.error).toContain(fault.permission.alias);
+        expect(failed.error).not.toContain('disabled by configuration');
+        expect(await readdir(report.permissionGateRoot)).toEqual([]);
+        if (envelope) expect(report.permissionGateFilesystemDevice).not.toBe(report.scratchFilesystemDevice);
+      }
       report.failures.push({ plan: [kind, failure, afterBytes], status: failed, probe: fault });
       for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
         await page.setViewportSize(viewport);

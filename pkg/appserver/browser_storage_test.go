@@ -37,18 +37,19 @@ type browserOffsetPlan struct {
 
 type browserOffsetProbe struct {
 	browserOffsetPlan
-	ID             int   `json:"id"`
-	Started        bool  `json:"started"`
-	Failed         bool  `json:"failed"`
-	Closed         bool  `json:"closed"`
-	Removed        bool  `json:"removed"`
-	Bytes          int64 `json:"bytes"`
-	Writes         int   `json:"writes"`
-	NativeClosed   bool  `json:"nativeClosed,omitempty"`
-	ScratchBytes   int64 `json:"scratchBytes,omitempty"`
-	Resolved       bool  `json:"resolved,omitempty"`
-	RecoveryWrites int   `json:"recoveryWrites,omitempty"`
-	CreationFiles  int   `json:"creationFiles,omitempty"`
+	ID             int                                   `json:"id"`
+	Started        bool                                  `json:"started"`
+	Failed         bool                                  `json:"failed"`
+	Closed         bool                                  `json:"closed"`
+	Removed        bool                                  `json:"removed"`
+	Bytes          int64                                 `json:"bytes"`
+	Writes         int                                   `json:"writes"`
+	NativeClosed   bool                                  `json:"nativeClosed,omitempty"`
+	ScratchBytes   int64                                 `json:"scratchBytes,omitempty"`
+	Resolved       bool                                  `json:"resolved,omitempty"`
+	RecoveryWrites int                                   `json:"recoveryWrites,omitempty"`
+	CreationFiles  int                                   `json:"creationFiles,omitempty"`
+	Permission     *queryview.BrowserTestPermissionState `json:"permission,omitempty"`
 }
 
 type browserOffsetFault struct {
@@ -228,12 +229,13 @@ func (faults *browserOffsetFaults) sort(ctx context.Context, id string, keys int
 	} else {
 		return queryview.New(ctx, "", keys)
 	}
-	return queryview.NewBrowserTestStore(ctx, "", keys, failure, wrap, func(state queryview.BrowserTestStoreState) {
+	return queryview.NewBrowserTestStore(ctx, "", keys, failure, os.Getenv("OPENCSV_BROWSER_PERMISSION_GATE_ROOT"), wrap, func(state queryview.BrowserTestStoreState) {
 		selected.mu.Lock()
 		defer selected.mu.Unlock()
 		selected.dir, selected.probe.Started = state.Dir, true
 		selected.probe.Closed, selected.probe.NativeClosed = state.Closed, state.NativeClosed
 		selected.probe.ScratchBytes = max(selected.probe.ScratchBytes, state.DiskBytes)
+		selected.probe.Permission = state.Permission
 	})
 }
 
@@ -244,7 +246,7 @@ func (faults *browserOffsetFaults) routes(mux *http.ServeMux) {
 		valid := (plan.Kind == "" || plan.Kind == "source-offsets" || plan.Kind == "row-data" || plan.Kind == "row-offsets" || plan.Kind == "shared-data" || plan.Kind == "shared-offsets" || plan.Kind == "sort-rows" || plan.Kind == "source-data" || plan.Kind == "source-bitmap") &&
 			(plan.Failure == "disk-full" || plan.Failure == "permission")
 		if plan.Kind == "sort-spill" {
-			valid = plan.AfterBytes == 0 && (plan.Failure == "quota" || plan.Failure == "permission")
+			valid = plan.AfterBytes == 0 && (plan.Failure == "quota" || plan.Failure == "permission" || plan.Failure == "permission-path")
 		}
 		if plan.Kind == "source-create" {
 			valid = plan.AfterBytes == 0 && (plan.Failure == "disk-full" || plan.Failure == "permission") &&

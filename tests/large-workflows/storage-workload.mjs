@@ -6,15 +6,16 @@ import { nativeStorageFixtures } from './native-storage-oracle.mjs';
 import { nativeFaultScenarios } from './native-fault-scenarios.mjs';
 
 export function storageWorkload(label, method, action, repetition = '1') {
-  const native = ['native-recovery', 'native-faults'].includes(action);
+  const native = ['native-recovery', 'native-faults', 'native-permission-faults'].includes(action);
   const spec = (native ? nativeStorageFixtures : performanceFixtures).find(item => item.label === label);
   assert.ok(spec && ['path', 'chooser'].includes(method), 'unknown fixture or opening route');
   let project, title, kind;
-  if (action === 'native-faults') {
+  if (action === 'native-faults' || action === 'native-permission-faults') {
     assert.equal(method, spec.format === 'csv' ? 'path' : 'chooser', 'use the existing native fault route');
     assert.equal(repetition, '1', 'one fault case includes all bounded-write failures and a fresh restart');
     project = 'large-sort';
-    title = `${spec.format} ${nativeFaultScenarios.find(item => item.name === 'bounded-writes').title}`;
+    const scenario = action === 'native-permission-faults' ? 'bounded-permissions' : 'bounded-writes';
+    title = `${spec.format} ${nativeFaultScenarios.find(item => item.name === scenario).title}`;
     kind = 'native-faults';
   } else if (action === 'native-recovery') {
     assert.equal(method, spec.format === 'csv' ? 'path' : 'chooser', 'use the existing native recovery route');

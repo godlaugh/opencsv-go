@@ -26,7 +26,7 @@ test('storage selectors preserve every existing performance workload and repetit
 });
 
 test('bounded native faults are explicit additions, not replacement of OS permission coverage', () => {
-  assert.deepEqual(nativeFaultScenarios.map(item => item.name), ['host-permissions', 'bounded-writes']);
+  assert.deepEqual(nativeFaultScenarios.map(item => item.name), ['host-permissions', 'bounded-writes', 'bounded-permissions']);
   assert.deepEqual(nativeFaultScenarios[0].faults, [['sort-spill', 'permission', 0], ['sort-spill', 'quota', 0],
     ['sort-rows', 'disk-full', 515], ['sort-rows', 'permission', 515]]);
   assert.deepEqual(nativeFaultScenarios[1].faults, nativeFaultScenarios[0].faults.slice(1));
@@ -44,6 +44,22 @@ test('bounded native faults are explicit additions, not replacement of OS permis
     assert.throws(() => storageWorkload(spec.label, method, 'native-faults', '2'));
   }
   assert.throws(() => storageWorkload('X1', 'chooser', 'native-faults'));
+});
+
+test('bounded OS permission faults select a separate complete workflow without changing existing fault cases', () => {
+  const scenario = nativeFaultScenarios.find(item => item.name === 'bounded-permissions');
+  assert.deepEqual(scenario.faults, [['sort-spill', 'permission-path', 0]]);
+  for (const spec of nativeStorageFixtures) {
+    const method = spec.format === 'csv' ? 'path' : 'chooser';
+    const selected = storageWorkload(spec.label, method, 'native-permission-faults');
+    assert.equal(selected.kind, 'native-faults');
+    assert.equal(selected.project, 'large-sort');
+    assert.equal(selected.title, `${spec.format} ${scenario.title}`);
+    assert.deepEqual(nativeFaultScenarios.filter(item => new RegExp(selected.grep).test(`${spec.format} ${item.title}`)), [scenario]);
+    assert.throws(() => storageWorkload(spec.label, method, 'native-permission-faults', '2'));
+    assert.throws(() => storageWorkload(spec.label, method === 'path' ? 'chooser' : 'path', 'native-permission-faults'));
+  }
+  assert.throws(() => storageWorkload('X1', 'chooser', 'native-permission-faults'));
 });
 
 test('storage selectors cover exactly the fourteen existing lifecycle routes and selected-sheet budgets', () => {

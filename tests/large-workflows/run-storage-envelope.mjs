@@ -119,7 +119,8 @@ try {
     assert.equal(fault.scratchFilesystemDevice, report.observations[0].filesystemDevice);
     assert.deepEqual(fault.serverScratchEnvironment, { TMPDIR: fault.scratch, SQLITE_TMPDIR: fault.scratch });
     assert.deepEqual(fault.fixture, spec);
-    assert.deepEqual(fault.scenario, nativeFaultScenarios.find(item => item.name === 'bounded-writes'));
+    const scenario = action === 'native-permission-faults' ? 'bounded-permissions' : 'bounded-writes';
+    assert.deepEqual(fault.scenario, nativeFaultScenarios.find(item => item.name === scenario));
     assert.equal(fault.completed, true);
     assert.equal(fault.sourceUnchanged, true);
     assert.equal(fault.error, undefined);
