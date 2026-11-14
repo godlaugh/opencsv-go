@@ -10,7 +10,19 @@ Acceptance and Delivery. The phase exit criteria below govern advancement.
 Original scope, fixtures, LQ/LQP thresholds and applicable legacy gates are
 unchanged; local optimization is not an independent workstream.
 
-Latest Phase 2 checkpoint (`52e92bb`): completed filters now wake a bounded
+Latest Phase 2 checkpoint (`eae59c0`): the previously unrun current-key-packing
+C10 path single-key group passes all three fresh-session repetitions. First
+sorted screens take 85.6317 / 85.2508 / 84.4166 s against <180 s; every run
+verifies all 50000000 rows / 800000000 cells and exact EOF. All original native
+RSS interval/read/budget gates pass. Single-key coverage advances to **45/54**;
+three-key **45/54**, additional filters **159/162**, resource routes **7/8** and
+complete bounded workflows **17/18** are unchanged. This uses neither the
+proposed kernel-peak method nor retrospective credit for old failures. See the
+[C10 single-key revalidation](large-file-workflows-verification.md#packed-c10-path-single-key-revalidation).
+The [trial guide](large-file-workflows-trial.md) is now a Phase 2 working draft,
+not final delivery or permission to enter Phase 3. The goal remains active.
+
+Earlier Phase 2 checkpoint (`52e92bb`): completed filters now wake a bounded
 status request immediately, while the first prefix status remains nonblocking.
 The backend/sort/lifecycle regression passes 61/61 cases; the final first-prefix
 follow-up passes 26 controller tests and 10/10 filter UI cases. A normal clean

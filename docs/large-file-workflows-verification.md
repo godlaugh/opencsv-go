@@ -6,7 +6,16 @@ has not started. No complete LQ/LQP acceptance item has passed under this goal.
 Scope: [next-goal-large-file-workflows.md](next-goal-large-file-workflows.md).
 Baseline: `bbac755`. The user authorized this goal and progressive commits.
 
-Latest checkpoint: clean `52e92bb` passes all 18 affected/cross-format filter
+Latest checkpoint: clean `eae59c0` passes three fresh-session C10 path single-key
+sorts at **85.6317 / 85.2508 / 84.4166 s**, including all 50000000 rows and
+800000000 cells per run, exact EOF and the original RSS gates. Current single-key
+coverage is **45/54**; three-key **45/54**, additional filters **159/162**,
+resource routes **7/8** and complete bounded workflows **17/18** are unchanged.
+See [C10 single-key revalidation](#packed-c10-path-single-key-revalidation).
+The [trial guide](large-file-workflows-trial.md) is a Phase 2 working draft,
+not final delivery; no complete LQ/LQP item or phase exit is claimed.
+
+Earlier checkpoint: clean `52e92bb` passes all 18 affected/cross-format filter
 trials after the [completion notification fix](#completed-filter-publication-checkpoint).
 X250 path 50% now passes three natural runs at 9.420-9.537 s (<10 s), bringing
 additional-filter coverage to **159/162**. Single-key coverage remains **42/54**,
@@ -209,10 +218,10 @@ real system clipboard and resource acceptance remain distinct requirements.
 | --- | --- | --- |
 | 1. Contracts, fixtures, feasibility | Functional closure | Carry frozen source/result oracles and runtime identities into formal acceptance |
 | 2. Unified fast opening | Functional closure | Complete remaining workflow/resource measurements and applicable legacy gates |
-| 3. Search/filter | Performance stabilization | Original-view search/1%-filter repetition complete; additional selectivities have 156/162 complete-group observations. Retained X250 path-50% (3) and X1 chooser-empty (3) failures remain |
-| 4. Global sort/composition | Performance stabilization | Functional composition closed; historical pre-key-packing sort coverage is 103/108. Current repeated coverage is single-key 42/54 and three-key 45/54. Both C1 and C10 single-key groups, XM North path and C10 three-key groups remain unqualified. All 18 three-key storage routes have full-result/bounded-storage evidence; 17/18 complete workflows pass. C10 chooser retains 106.763/101.693-ms RSS gaps; old timeout/failure evidence is preserved |
+| 3. Search/filter | Performance stabilization | Original-view search/1%-filter repetition complete; additional selectivities have 159/162 complete-group observations. X250 path-50% now has three valid observations after the publication fix; its old failures remain recorded. X1 chooser-empty (3) remains unqualified |
+| 4. Global sort/composition | Performance stabilization | Functional composition closed; historical pre-key-packing sort coverage is 103/108. Current repeated coverage is single-key 45/54 and three-key 45/54. C1 both routes and C10 chooser single-key, XM North path and C10 both-route three-key groups remain unqualified. All 18 three-key storage routes have full-result/bounded-storage evidence; 17/18 complete workflows pass. C10 chooser retains 106.763/101.693-ms RSS gaps; old timeout/failure evidence is preserved |
 | 5. Reliability/regression | Performance stabilization | Historical coverage includes 72 natural cancellation repetitions, 14 scoped lifecycle groups, 8/8 headless resource cases and scoped storage/recovery matrices. Packed-key revalidation completes eight affected cancellation storage routes, all 24 affected ordinary-host cancellation repetitions, all 14 lifecycle storage routes (84 cycles, 14 restarts), and 5/6 affected query-resource routes. Current combined resource coverage is 7/8: C10 chooser retains its separate 126.303-ms sampling failure. Full-sort sampling, whole LQP-08 and legacy/frozen acceptance remain |
-| 6. Formal acceptance/handoff | Not started | Every LQ/LQP gate, approved desktop interval, final trial guide and cleanup |
+| 6. Formal acceptance/handoff | Not started | Every LQ/LQP gate, approved desktop interval, final launch and cleanup; trial guide exists only as a Phase 2 working draft |
 
 The [contract](large-file-workflows-contract.md) freezes source/view ownership,
 query states and typed/stable ordering. Path sessions use disk-paged offsets, and
@@ -12507,3 +12516,75 @@ points are `run-rss-highwater-live.mjs` and `audit-rss-highwater.mjs`. No existi
 failure is retrospectively accepted, and coverage remains single-key **42/54**,
 three-key **45/54**, additional filters **159/162**, resource routes **7/8** and
 complete bounded workflows **17/18**. Phase 2 and the full goal remain active.
+
+## Packed C10 Path Single-Key Revalidation
+
+Clean `eae59c020b675a0b3a8f1957672d15f43120ca51` completes the previously unrun
+current-key-packing C10 direct-path single-key group. All four earlier reports
+for this route/order predate `b62bbd7`; this is affected-implementation
+revalidation, not an unchanged retry of a retained failure. One headless worker
+runs three fresh sessions serially, with zero retries and stop-on-first-failure.
+The product, fixture, original RSS sampler and thresholds are unchanged. No
+kernel high-water observer is used, no settings are changed, and no physical
+display, input or clipboard is accessed.
+
+| Run | Interactive preview | First sorted screen | Prepared-window P95 | Reuse | Maximum native RSS gap |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | 97.6 ms | 85.6317 s | 1.0413 ms | 63.5 ms | 46.084 ms |
+| 2 | 97.8 ms | 85.2508 s | 1.1312 ms | 48.7 ms | 42.215 ms |
+| 3 | 89.8 ms | 84.4166 s | 1.1255 ms | 48.7 ms | 35.234 ms |
+
+All three first-use observations include scan/preparation/order/publication and
+remain below **180 s**. The complete tests take 516.883 / 514.911 / 512.658 s;
+their independent full-result traversals take 421.416 / 420.805 / 419.481 s.
+Each traversal checks **50000000 source positions and 800000000 cell values**,
+stable expected order and exact EOF, with 52 monotonic progress records. Thus
+the three runs verify 2400000000 cells, not just a first page or sample. These
+validation durations are not user-visible sort latency. The approved total
+test budget remains 60 minutes, independently of the 180-second product gate.
+
+All **50924** native RSS samples validate, including their recorded scheduling
+fields and uninterrupted sequences. Maximum native read time is 0.509 ms;
+maximum server/renderer increments are **707.843750 / 33.281250 MiB**, below
+1 GiB / 256 MiB. The <=100-ms interval gate passes without discarding gaps.
+All 200 prepared windows per run, exact-query identity reuse, companion-tab
+editing, bounded cache (maximum 160 rows), zero non-abort transport errors and
+document cleanup pass. Actual native spill is observed. Sampled scratch maxima
+are 6544819208 logical / 6596075520 allocated bytes; these samples do **not**
+replace the separate exact bounded-storage evidence.
+
+The independent audit reconciles runner attachments, commit/binary/web/harness
+hashes, all output/progress digests, native samples and ownership records. It
+rehashes the original 11307744299-byte source only after all trials finish and
+confirms it is unchanged. All **16** captured observer/runner/worker/server/
+browser/sampler PIDs have exited; the private browser profile and owned scratch
+root are absent. The ordinary-host environment is Apple M2 Max / 64 GiB,
+macOS 26.6.2, Chromium 158.0.8127.18, 1440x900 headless. Each run records AC
+power at 100% before/after and unchanged power settings. Preview screenshots
+retain populated 50000000-row descending grids, not formal display acceptance.
+
+Artifacts use `.cache/alpha/packed-c10-path-one-eae59c0-*`: observer/process
+trees, three raw/attached results and progress journals, screenshots,
+`-C10-audit.json` and `-checkpoint-audit.json`. Entry points are
+`run-packed-c10-path-one.mjs` and `audit-packed-c10-path-one.mjs`. A separate
+`audit-packed-sort-groups-60m.mjs` retains the original auditor byte-for-byte
+except its C10 total-budget assertion, 1800000 to the user-approved 3600000 ms;
+the checkpoint audit asserts that exact diff and records both hashes. The
+original hashed auditor is preserved, all other assertions remain, and no raw
+record or workload is modified to fit the audit.
+
+Current single-key repeated coverage advances from **42/54 to 45/54**. The nine
+remaining cases are C1 path/chooser and C10 chooser, three each; retained C1
+sampling failures are not repaired by this separate group. Three-key **45/54**,
+additional filters **159/162**, resource routes **7/8** and complete bounded
+workflows **17/18** stay unchanged. The kernel-peak proposal still awaits user
+approval, and all earlier failures remain in the ledger. No complete LQ/LQP
+gate, phase exit or whole-goal completion is claimed.
+
+The new [trial guide](large-file-workflows-trial.md) documents normal CSV/XLSX
+opening, full-data search/filter/sort, saved combinations, worksheet boundaries,
+cancel/recovery and source safety. Its sample counts/conditions are checked
+against the existing independent oracles and source file sizes, without reading
+or warming fixture contents during the performance runs. It is explicitly a
+Phase 2 draft: final candidate launch, remaining non-display gates and freshly
+authorized Yomado/60 Hz/system-clipboard checks remain pending.
