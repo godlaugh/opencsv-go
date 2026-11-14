@@ -137,6 +137,18 @@ Power switches from AC to battery during North path run 2, with unchanged
 settings; all actual before/after states are retained. These passing observations
 do not repair prior sampling failures or authorize a timer/priority change.
 
+Clean `6ddf7cb` now revalidates both **C1 reading-only resource routes** after
+source staging/retry/cleanup changes since their historical `f633cdf` evidence.
+Each performs 100 actual grid jumps plus small-tab editing and cleanup; all 1045
+native samples validate, with at most 28.500/136.906 MiB server/page increments
+under the unchanged 512/256-MiB legacy budgets. This brings current background
+resource coverage to **7/8 routes**, retaining the five qualified query routes;
+C10 chooser remains failed. This is neither first-use/query timing nor formal
+desktop LP-04 acceptance. See the
+[reading resource checkpoint](large-file-workflows-verification.md#current-reading-resource-revalidation).
+No failed workload is retried or repaired by these two passes. Repeated sort and
+filter coverage stays unchanged; phase 2 remains active.
+
 FC-01 through FC-05 have functional checkpoint coverage. One clean candidate
 passes all eight C1/C10/X1/every-XM path/chooser compositions, including 72 complete
 result sets. Reconciled regression covers 156 unique background cases, all 17 Go

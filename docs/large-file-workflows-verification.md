@@ -11687,3 +11687,57 @@ remains **45/54**, additional filters **156/162**, and affected resource routes
 priority workaround is adopted from source inspection alone. Pending C10
 validation-budget/native XLSX decisions, retained failures, applicable legacy
 and authorized desktop gates remain open. Phase 2 and the goal stay active.
+
+## Current Reading Resource Revalidation
+
+On 2026-11-14, clean `6ddf7cbee9ccafa1060be0939982df8fedc61b9b` passes both
+C1 reading-only resource routes, path and chooser, in 43.463993 s. Each runs
+once in a fresh server/context, with zero retries, failures, skips or flakes.
+Their previous evidence was on `f633cdf`; subsequent source write-error handling,
+retry/retirement and index-error changes justify this focused revalidation.
+No product or tracked harness source changes occur in this checkpoint, and no
+failed query/timing workload is replayed.
+
+| Route | Native Samples | Server Increase (MiB) | Page Increase (MiB) | Maximum Gap (ms) | Maximum RSS Read (ms) |
+| --- | --- | --- | --- | --- | --- |
+| Path | 496 | 28.500 | 114.578 | 35.348 | 0.115 |
+| Chooser | 549 | 24.500 | 136.906 | 35.148 | 0.387 |
+
+The original reading-only budgets remain 512 MiB server and 256 MiB page, with
+native sample gaps at most 100 ms. All 1045 samples validate using actual native
+timestamps and phase accounting; there is no forced GC or sampler/timer change.
+Both routes perform 100 actual nonadjacent grid jumps. Each target row's 16 values
+are independently checked, totaling 200 rows / 3200 cells, not all five million
+rows or every row in each window. Clean row/mapping caches peak at 4096 entries;
+the transient pre-trim value is 4256. The small tab remains editable and both
+sessions close in each case. All 54 observed metadata replies pass byte and
+forbidden-array checks, with maximum session/progress sizes 71305/208 bytes.
+
+The auditor reconciles standalone reports with Playwright attachments, exact case
+membership, clean build/source hashes, window schedules, cache/transport records,
+native samples and independently recomputed peaks. Seven negative controls are
+rejected, including a self-consistent sample just over the 512-MiB server budget.
+The source retains its SHA-256 and mtime. All 13 observed owned PIDs have exited;
+the owned browser profile and scratch root are absent. The two final screenshots
+are byte-identical; inspection shows a populated grid at row 1539392, with both
+tabs and the five-million-row index state. There are no console or cleanup errors.
+All four power snapshots show battery/94%, with unchanged settings. The fresh
+host-space check remains about 95 GiB immediately free, above the 60-GiB reserve;
+the earlier request to clear user files remains withdrawn.
+
+Artifacts use `.cache/alpha/reading-resource-current-6ddf7cb-*`; entry points are
+`run-current-reading-resources.mjs` and `audit-current-reading-resources.mjs`.
+Their `complete: true` covers only this two-case selection; `acceptance: false`
+remains explicit. The binary SHA-256 is
+`1d9e34c2ef920c82bdc1221f017b379fa019c37313ed39a97b0fb35b0ef82d01`.
+This resource harness hashes the source before measurement and does not perform
+search/filter/sort for C1. It therefore provides neither first-use timing nor
+complete query-result evidence or formal desktop LP-04 credit.
+
+Together with the unchanged-product five qualified query routes on `48edb8f`,
+current background resource coverage is **7/8**. C10 chooser's retained sampling
+failure is not repaired. Single-key repeated coverage remains **42/54**, three-key
+**45/54**, additional filters **156/162**. Pending C10 validation-budget/native
+XLSX decisions, retained failures and authorized desktop gates remain open.
+No visible browser, physical input, clipboard, power or scheduling change occurs.
+Phase 2 and the goal remain active; no whole LQ/LQP item is accepted.
