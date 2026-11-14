@@ -11925,3 +11925,46 @@ maintained-version/security/licensing and platform-build decisions remain open.
 Explicit C buffer capacity is not total native memory. The probe's macOS process
 RSS high water is not the formal continuous incremental memory gate. Do not
 replace or expand LQ/LQP credit with these isolated tests.
+
+## Native XLSX Full-Fixture Comparison
+
+Clean prototype candidate `ca44338` now runs one fresh standalone process per
+engine/fixture, eight observations total. Both paths share the same optimized
+binary, existing application PGO profile, Go 1.24.5 and `GOGC=400`; native C flags
+are `-O2 -g` plus the local SDK include path. Engine order alternates between
+fixtures. No workload runs concurrently. Source prehashing warms the OS cache;
+these are not cold-open or statistically qualified three-run observations.
+
+| Fixture | Go Decode + Digest | Native Decode + Digest | Observed Reduction |
+| --- | ---: | ---: | ---: |
+| X250 | 9.190 s | 8.036 s | 12.55% |
+| X1 | 47.673 s | 42.636 s | 10.57% |
+| XS | 11.007 s | 9.885 s | 10.20% |
+| XM, all three sheets | 72.277 s | 64.467 s | 10.81% |
+
+Timings include ZIP decompression, dictionary construction, native/Go decoding,
+cell interpretation and identical SHA-256 work. They exclude document row
+storage/indexing, query execution and browser UI. The modest improvement does
+not establish a product speedup or justify extrapolating the older token-only
+parser results. Every worksheet's complete length-prefixed value digest,
+row/cell/value-byte counts and exact EOF agree with the independently verified
+frozen Python oracle. Both engines together check **184000352 cells** across
+the six worksheets. Native transport counts also match the stored cell totals.
+
+Native process RSS high water ranges from 28.813 to **29.594 MiB**, versus
+28.625-30.547 MiB for Go. This macOS whole-process counter includes source
+hashing and is not the formal continuously sampled incremental memory gate.
+Explicit bridge buffers peak at 128-192 bytes on these fixtures, not total native
+memory; separate unit tests exercise the one-MiB value boundary. All dictionary
+counts/disk sizes match frozen manifests, and cached dictionaries remain <=4 MiB.
+The system library reports `20913` (2.9.13), not a recommended production version.
+
+All eight owned processes exit and all eight private scratch roots are absent.
+Source hashes/size/mtime remain unchanged; output, observer, binary, build,
+manifest and independent-oracle identities reconcile. Before/after power is
+AC/100% charged. Artifacts use `.cache/alpha/xlsx-native-full-ca44338-*`, with
+`run-xlsx-native-full-probe.mjs` and `audit-xlsx-native-full-probe.mjs` entry points.
+No desktop or keyboard is used. Repeated timing, realistic cancellation and
+lifecycle/resource validation, dependency review and separate adoption approval
+remain open. The application still uses its existing Go XLSX decoder, and all
+LQ/LQP coverage counts are unchanged by this experiment.

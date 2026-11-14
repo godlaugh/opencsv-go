@@ -177,6 +177,18 @@ single-key coverage remains **42/54**, three-key **45/54**, additional filters
 **156/162**, and resource routes **7/8**. Old failures stay in the ledger, no full
 LQ/LQP item is accepted, and the isolated XLSX prototype is the next active work.
 
+The isolated native XLSX foundation is now committed as `ca44338`; tagged unit
+and focused race tests pass, and normal builds exclude it. One full-decoder
+Go/native pair for each X250/X1/XS/XM verifies all six worksheets, totaling
+184000352 cell checks across both engines. Observed decode-time reductions are
+10.2-12.6%, with native process RSS high water at most 29.594 MiB. These are
+single, OS-cache-warm diagnostic observations, not three-run groups, product
+latencies or formal incremental-memory evidence. See the
+[full prototype comparison](large-file-workflows-verification.md#native-xlsx-full-fixture-comparison).
+Next, complete repeated performance and realistic cancellation/lifecycle/resource
+validation before an integration proposal; do not adopt the native dependency
+or reuse old application acceptance credit on its behalf.
+
 FC-01 through FC-05 have functional checkpoint coverage. One clean candidate
 passes all eight C1/C10/X1/every-XM path/chooser compositions, including 72 complete
 result sets. Reconciled regression covers 156 unique background cases, all 17 Go

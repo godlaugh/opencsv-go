@@ -23,7 +23,8 @@ env CGO_CFLAGS="-O2 -g -I$(xcrun --show-sdk-path)/usr/include/libxml2" \
 
 env CGO_CFLAGS="-O2 -g -I$(xcrun --show-sdk-path)/usr/include/libxml2" \
   GOCACHE="$PWD/.cache/go-build" \
-  go build -tags xlsxnativebench -o .cache/alpha/xlsx-native-probe \
+  go build -pgo="$PWD/cmd/opencsv/default.pgo" -tags xlsxnativebench \
+  -o .cache/alpha/xlsx-native-probe \
   ./experiments/xlsxnative/cmd/probe
 ```
 
@@ -44,6 +45,8 @@ while scanning. It verifies every selected sheet's full row/cell/value counts,
 length-prefixed decoded-value digest and EOF, then checks source hash/mtime and
 owned scratch cleanup. Source prehashing warms the OS cache. These numbers are
 not cold-open, document preparation, query or browser timings.
+Both engines use the same binary and existing application PGO profile; the
+retained comparison sets `GOGC=400` for both and records build/runtime identity.
 
 `peakBridgeBufferBytes` counts only the five explicit C transport buffers, not
 all libxml2 or Go allocations. `processMaxRSSBytes` is the macOS whole-process
