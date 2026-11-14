@@ -19,8 +19,16 @@ the full-result oracle times out at the unchanged 30-minute deadline after
 32 million of 50 million rows. This is **not** a completed C10 acceptance case:
 the final report/RSS evidence is missing. Cleanup is independently verified.
 See [typed key packing](large-file-workflows-verification.md#typed-multi-key-packing).
-Next: diagnose the slow complete mapped-window traversal with bounded wall-time
-measurements before another C10 run; do not rerun unchanged or relax a gate.
+Bounded wall-time diagnostics on clean `caf39ba` localize a slow C10 segment to
+source `ReadAt` calls (76.205 ms of 86.233 ms per 1,024-row window), not the offset
+index or test oracle. Four source reads and four validator requests give only
+limited improvements; neither experimental change is retained. This does not
+establish the cause of the earlier complete-run slowdown or pass its missing gates.
+See [traversal attribution](large-file-workflows-verification.md#bounded-mapped-traversal-attribution).
+Next: compare initial and immediate repeated reads of the same bounded source
+regions before considering a different physical-read strategy. Keep the exact
+selected-byte, cancellation and memory contracts; do not keep tuning concurrency,
+flush OS caches, rerun the full failure unchanged or relax a gate.
 Revalidate affected multi-key CSV/XLSX and storage groups on this implementation;
 historical sort coverage is baseline evidence, not automatic new-candidate credit.
 

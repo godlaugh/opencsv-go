@@ -10757,3 +10757,104 @@ Affected multi-key CSV/XLSX and storage groups need new-candidate revalidation.
 The earlier 103/108 sort count is historical evidence, not full coverage of this
 changed materialization. Other open XLSX/sampling/desktop gates remain open;
 Phase 2 and the complete goal stay active.
+
+## Bounded Mapped Traversal Attribution
+
+Clean product candidate `caf39ba` is unchanged. An ignored Go overlay adds
+request-local wall-time counters around mapped planning, offset lookup and source
+`ReadAt`, plus an outer HTTP-handler timer. It does not replace the parser,
+change selected byte ranges or install diagnostics in the product. Alternating
+instrumented/uninstrumented windows expose recorder overhead. Nested spans are
+not additive: offset time is inside planning, and source time is inside mapped
+reading. Backend timing excludes JSON encoding. These are local HTTP diagnostics,
+not browser, cold-filesystem, complete-result or formal resource acceptance.
+
+The C1 control verifies 196608 rows / 3145728 cells at the beginning, middle and
+end of its sorted view. Uninstrumented windows average 9.703 ms end to end,
+including 1.877 ms in the backend; instrumented windows average 10.087 ms.
+The C10 ExFAT control verifies 393216 rows / 6291456 cells at the same three
+relative regions (128 windows per region, 1024 rows per window). Its measured
+serial, instrumented region means are:
+
+| Sorted-view region | Total window (ms) | Backend (ms) | Offset lookup (ms) | Source reads (ms) |
+| --- | --- | --- | --- | --- |
+| Beginning | 10.571 | 3.098 | 0.989 | 1.083 |
+| Middle | 9.405 | 2.188 | 0.189 | 0.956 |
+| End | 86.233 | 78.895 | 1.512 | 76.205 |
+
+Each window makes 1024 exact source reads. In the slow region they return only
+about 225208 selected bytes; test-side cell comparison and hashing take about
+2.047 and 3.359 ms respectively. This localizes this observed slow segment to
+source reads. It does **not** prove that key packing, ExFAT, cache eviction or any
+specific kernel mechanism caused the earlier 30-minute full-oracle failure.
+The source itself stays on the host filesystem; ExFAT contains the owned query
+scratch. No OS cache flush or power/display/memory-pressure change was made.
+
+### Rejected Concurrency Diagnostics
+
+The first isolated alternative stages exactly the selected spans with at most
+four source reads, then uses the original parser and ordering. It retains the
+4-MiB selected-byte bound, joins all reads before returning, and does not read
+gaps. Race controls cover duplicate BOM rows, quotes/newlines/Unicode, no final
+newline, sparse selected-byte accounting, four-reader bounds, blocked cancellation,
+truncation, source errors and normalized row-store results. The original serial
+controls also pass. None of this experimental code enters the production reader.
+
+Serial/four-read windows alternate within one C10 sorted view, with balanced
+instrumentation. Means below combine instrumented and uninstrumented windows:
+
+| Region | Serial total (ms) | Four-read total (ms) |
+| --- | --- | --- |
+| Beginning | 10.070 | 10.896 |
+| Middle | 9.290 | 10.072 |
+| End | 39.421 | 32.700 |
+
+The slow-region improvement is about 17%; both faster regions regress. Parallel
+source counters sum overlapping calls and must not be mistaken for elapsed time:
+the end-region four-read prefetch wall span averages 23.773 ms, while its summed
+source-call spans average 91.561 ms. This is not a sufficient justification to
+restore the four-read strategy previously rejected for C1 sorted search.
+
+A second isolated script leaves the serial product reader unchanged and compares
+one versus four concurrent HTTP windows in eight-window batches. Every returned
+source ID/cell is still compared and hashed in logical order; all started requests
+settle before any error is returned. End-to-end batch wall time per window is:
+
+| Region | One request (ms) | Four requests (ms) |
+| --- | --- | --- |
+| Beginning | 10.257 | 8.677 |
+| Middle | 9.352 | 8.026 |
+| End | 10.061 | 9.103 |
+
+Only about 10-15% improves, and this run does not reproduce a slow source region.
+The production reader **and formal verification harness remain unchanged**.
+Cross-run tail means of 86/39/10 ms are not a valid before/after optimization
+comparison: regions, prior access and machine/cache state differ. Each diagnostic
+hashes the original source after measurement, potentially warming later runs.
+No cold-cache or throughput guarantee is inferred.
+
+### Evidence and Follow-up
+
+The four diagnostics collectively check 1376256 sampled rows / 22020096 cells,
+not complete C10 output. The independent audit reconstructs the exact selected
+coordinates and value digests from the fixture oracle; all three C10 sample
+digests match. It also verifies code/binary/source identities, successful server
+and sampler exits, empty owned scratch, detached/removed images and restored
+volume usage baselines. Both instrumented race-control runs pass (1.770/1.874 s).
+
+Artifacts in `.cache/alpha/`:
+
+- `traversal-c1-host-caf39ba.json`, `traversal-c10-exfat-caf39ba.json`.
+- `traversal-c10-four-read-caf39ba.json`, `traversal-c10-window-pipeline-caf39ba.json`.
+- `traversal-caf39ba-complete-audit.json`, `audit-traversal-probes.mjs`.
+- `run-traversal{,-parallel,-pipeline}-probe.mjs`, the `traversal-*` Go overlays
+  and their control tests; exact hashes/build arguments are in the raw reports.
+
+Do not continue concurrency tuning or unchanged-rerun the full timed-out case.
+The next bounded alternative is a same-region initial/immediate-repeat read
+comparison with source-latency and exact-range observations. It must distinguish
+repeat-access effects before proposing a different physical-read strategy, while
+preserving cancellation, selected-byte and memory bounds. No product/dependency,
+formal timeout, fixture or oracle was changed in this checkpoint. The prior C10
+full-oracle timeout, affected multi-key revalidation, XLSX/sampling gaps and all
+remaining goal gates stay open. Phase 2 remains active.
