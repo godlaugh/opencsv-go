@@ -150,6 +150,11 @@ The subsequent [packed workbook checkpoint](#packed-workbook-three-key-revalidat
 qualifies 27 more observations, bringing current-key-packing coverage to **45/54**.
 XM North path retains a new native-sampling failure; that group's three and C10's
 six cases, affected storage and the previously retained filter failures remain.
+The [packed storage checkpoint](#packed-three-key-storage-revalidation) then
+revalidates all 16 non-C10 full-source three-key storage routes on clean
+`09195f9`. Each completes within its enforced logical/allocated budget, with
+independent full-value checks and verified reclamation. These are bounded-volume
+observations, not new ordinary-host repeat credit; C10 storage remains pending.
 
 The user-approved three-phase sequence governs execution. Later dated sections
 record completed functional slices and measured performance; earlier pending
@@ -164,8 +169,8 @@ real system clipboard and resource acceptance remain distinct requirements.
 | 1. Contracts, fixtures, feasibility | Functional closure | Carry frozen source/result oracles and runtime identities into formal acceptance |
 | 2. Unified fast opening | Functional closure | Complete remaining workflow/resource measurements and applicable legacy gates |
 | 3. Search/filter | Performance stabilization | Original-view search/1%-filter repetition complete; additional selectivities have 156/162 complete-group observations. Retained X250 path-50% (3) and X1 chooser-empty (3) failures remain |
-| 4. Global sort/composition | Performance stabilization | Functional composition closed; historical pre-key-packing sort coverage is 103/108. Current packed-key three-key revalidation is 45/54; XM North path (three), C10 both routes (six), single-key evidence reconciliation and affected storage remain. C10 complete-oracle timeout and native sampling failures remain |
-| 5. Reliability/regression | Performance stabilization | All 72 natural cancellation repetitions, 14 scoped lifecycle groups and 8/8 required headless resource cases have evidence. Scoped logical/allocated storage coverage includes all 18 full-source sort routes and cancellation/lifecycle/source/native recovery, now including actual permission denial. C10 constrained-volume timing failures, whole LQP-08 and applicable legacy/frozen acceptance remain |
+| 4. Global sort/composition | Performance stabilization | Functional composition closed; historical pre-key-packing sort coverage is 103/108. Current packed-key three-key revalidation is 45/54; XM North path (three), C10 both routes (six) and single-key evidence reconciliation remain. All 16 non-C10 three-key storage routes are revalidated; C10 complete-oracle timeout, storage and native sampling failures remain |
+| 5. Reliability/regression | Performance stabilization | All 72 natural cancellation repetitions, 14 scoped lifecycle groups and 8/8 required headless resource cases have evidence. Historical scoped storage coverage includes 18 full-source sort routes and cancellation/lifecycle/source/native recovery, including actual permission denial. Packed-key storage revalidation completes 16 non-C10 sort routes; C10, other affected resource groups, whole LQP-08 and applicable legacy/frozen acceptance remain |
 | 6. Formal acceptance/handoff | Not started | Every LQ/LQP gate, approved desktop interval, final trial guide and cleanup |
 
 The [contract](large-file-workflows-contract.md) freezes source/view ownership,
@@ -11126,3 +11131,80 @@ legacy/frozen checks and fresh authorized desktop acceptance remain. The C10
 whole-test-budget decision and native XLSX prototype proposal remain pending;
 neither is adopted. No display/input/clipboard, power or scheduler setting is
 changed. This checkpoint does not close a whole LQ/LQP gate or phase 2.
+
+## Packed Three-Key Storage Revalidation
+
+Clean `09195f9` completes all 16 non-C10 full-source three-key storage cases:
+C100/C1/X250/X1/XS and each XM worksheet, both path and chooser routes. Each
+runs once in a separate verified ExFAT disk image, serially in the background,
+with the original `3 * D + 1 GiB` budget. Product, harness, fixture, runtime
+settings and gates are unchanged. No case is retried or skipped; each runner
+and independent audit finishes before the next case starts.
+
+| Fixture | Logical = allocated upper bound (bytes) | Original budget (bytes) | Path first use (ms) | Chooser first use (ms) |
+| --- | --- | --- | --- | --- |
+| C100 | 1410105344 | 1412314354 | 1731.3 | 1516.2 |
+| C1 | 4342185984 | 4346065609 | 14484.1 | 15867.4 |
+| X250 | 1352433664 | 1354104310 | 9818.8 | 10017.3 |
+| X1 | 2607448064 | 2609594641 | 52749.9 | 51932.3 |
+| XM North | 1837858816 | 1839974020 | 25601.5 | 26417.3 |
+| XM Central | 1837858816 | 1839974020 | 25800.6 | 26200.4 |
+| XM South | 1837858816 | 1839974020 | 25784.3 | 26034.0 |
+| XS | 1659600896 | 1661341420 | 10251.6 | 10217.2 |
+
+Every case verifies full source coordinates, values and exact EOF, totaling
+17440000 rows / 361280000 cells. Independent source/order/value regeneration
+and post-run source hashes agree for both routes. Each case checks 200
+nonadjacent prepared windows and exact-identity reuse: maximum P95 is 5.301 ms
+and reuse 66.1 ms. All original first-screen/sort gates pass, including X250's
+15000-ms sort limit (distinct from its 10000-ms search/filter limit).
+
+All 20743 native RSS samples validate; maximum interval is 90.742 ms and read
+duration 17.003 ms. Sampled server/page increases are at most 322.969/49.016 MiB,
+within the unchanged 1 GiB/256 MiB limits. Final clean row cache is at most 160
+rows. Both C1 routes observe actual native spill, with sampled maxima
+652857344/656891904 bytes. Sampled peaks are not exact storage-high-water
+measurements; the enforced volume bounds separately constrain transient and
+unlinked-open storage. They are not claims about the host filesystem's peak use.
+
+Volume identity, disk-image ownership, capacity and capability masks are checked
+before and after each workflow. The contained filesystem cannot use sparse
+files, compression, clones or hardlinks; all scratch roots, `TMPDIR` and
+`SQLITE_TMPDIR` remain inside it. Each volume's final used bytes equal its
+initial baseline, and all 16 distinct images are detached and their owned roots
+removed. Ordinary-host timing is not inferred from this constrained environment.
+
+Path routes upload zero source bytes. CSV/single-sheet XLSX chooser sources are
+fully staged and sealed; XM chooser independently verifies ZIP payload coverage
+for the selected sheet and shared strings, without fully uploading either
+unselected worksheet. North/South transfer 165602887 bytes and Central
+169797191 bytes of the 446621255-byte source. Source hash/stat, small-tab edits,
+two-document close and final scratch cleanup pass. Console/non-abort transport
+errors are absent; five intentional aborted requests remain recorded.
+
+The aggregate reconciles report/observer/envelope/screenshot hashes, exact clean
+commit, common binary and the matrix driver's recorded tool hashes. Fourteen
+negative controls per case and seven matrix controls reject altered outputs,
+missing routes, invalid resource evidence, unreclaimed volumes and incomplete
+transfer coverage. Live ownership trees are captured at each case's opening;
+post-exit checks confirm all 193 recorded processes and all owned temporary
+paths are gone. Inspected C1/XS screenshots show populated sorted grids with
+the correct 5000000/250000 row counts.
+
+Artifacts use `.cache/alpha/packed-storage-09195f9-*`, including the serial
+`-runner.json`, per-route reports/audits and `-matrix-audit.json`. Entry points
+are `run-packed-storage-matrix.mjs`, `run-observed-packed-sort-envelope.mjs`,
+`audit-packed-sort-envelope.mjs` and `audit-packed-storage-matrix.mjs`, with
+`full-sort-zip-coverage.py` for independent XM payload coverage. Existing tracked
+storage/performance harnesses are unchanged.
+
+This closes the affected **16 non-C10 sort storage routes**, not all LQP-08.
+C10's two storage routes, other affected cancellation/lifecycle/resource groups,
+single-key reconciliation, retained timing/sampling failures and formal legacy/
+desktop acceptance remain. Ordinary-host three-key coverage stays **45/54** and
+additional filters **156/162**; North's storage pass does not repair its earlier
+ordinary-host sampling failure. Pending C10 budget and native XLSX decisions
+are not adopted. Host directly free space remains about 89 GiB, so the earlier
+21-GiB cleanup request remains withdrawn. No unrelated files are deleted and no
+desktop, clipboard, power or scheduler settings are changed. The goal and phase
+2 remain active; no entire LQ/LQP gate is marked complete.

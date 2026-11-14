@@ -60,6 +60,14 @@ While the C10 budget decision is pending, continue affected storage revalidation
 and evidence-backed sampling diagnosis. The remaining three-key groups are XM
 North path (three) and C10 both routes (six). Do not duplicate qualified groups,
 change the pending test budget or claim that later valid sampling fixes old gaps.
+Clean `09195f9` now revalidates all **16 non-C10 three-key storage routes** after
+key packing, with complete independent row/value/EOF checks inside enforced
+logical/allocated budgets. All owned volumes return to baseline and are removed.
+This adds storage evidence, not ordinary-host repetitions: three-key coverage
+stays **45/54**, filters **156/162**, and C10's two storage routes remain pending.
+See [packed storage revalidation](large-file-workflows-verification.md#packed-three-key-storage-revalidation).
+Directly available host space remains about 89 GiB, above the 60-GiB reserve;
+the earlier request to clear 21 GiB remains withdrawn.
 
 FC-01 through FC-05 have functional checkpoint coverage. One clean candidate
 passes all eight C1/C10/X1/every-XM path/chooser compositions, including 72 complete
