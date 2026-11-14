@@ -25,12 +25,27 @@ index or test oracle. Four source reads and four validator requests give only
 limited improvements; neither experimental change is retained. This does not
 establish the cause of the earlier complete-run slowdown or pass its missing gates.
 See [traversal attribution](large-file-workflows-verification.md#bounded-mapped-traversal-attribution).
-Next: compare initial and immediate repeated reads of the same bounded source
-regions before considering a different physical-read strategy. Keep the exact
-selected-byte, cancellation and memory contracts; do not keep tuning concurrency,
-flush OS caches, rerun the full failure unchanged or relax a gate.
+The subsequent same-window replay localizes strong repeat-access sensitivity:
+one region's source reads take 78.827 ms initially and 0.747 ms immediately
+afterward, with the same requests, coordinates and byte-range summaries. This
+does not identify a specific kernel/cache mechanism or repair the prior timeout.
+A user decision is pending on extending only the C10 whole-test validation budget
+from 30 to 60 minutes; the 180-second sort and all other product gates would stay
+unchanged. No timeout has been changed. See [replay evidence](large-file-workflows-verification.md#same-window-source-read-replay).
+Do not keep tuning concurrency, flush OS caches, rerun the full failure unchanged
+or relax a gate without the required approval.
 Revalidate affected multi-key CSV/XLSX and storage groups on this implementation;
 historical sort coverage is baseline evidence, not automatic new-candidate credit.
+
+Four previously unrun X250 additional-filter groups pass on clean `2869c83`:
+path 100% and chooser 0%/50%/100%, three fresh sessions each. Every full output,
+EOF, transport, prepared window/reuse and valid native RSS record is reconciled;
+maximum first use is 9.5226 s against <10 s. Additional-selectivity coverage is
+now **156/162**, leaving the retained X250 path-50% and X1 chooser-empty failures
+(three observations each). This is not a parser optimization or closure of those
+failures. See [remaining X250 groups](large-file-workflows-verification.md#previously-unrun-x250-filter-groups).
+While the C10 budget decision is pending, proceed with affected multi-key
+C100/C1/X250 revalidation; do not duplicate the completed filter groups.
 
 FC-01 through FC-05 have functional checkpoint coverage. One clean candidate
 passes all eight C1/C10/X1/every-XM path/chooser compositions, including 72 complete

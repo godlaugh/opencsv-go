@@ -136,6 +136,13 @@ values and identifies XML token allocation volume. It is not browser acceptance
 or a product optimization; the earlier parser-only native comparison is not rerun,
 and a full independent XLSX decoder prototype remains proposed, not adopted.
 
+The [previously unrun X250 filter groups](#previously-unrun-x250-filter-groups)
+subsequently pass 12 natural trials on clean `2869c83`, bringing additional-filter
+coverage to **156/162**. The X250 path-50% latency/sampling failure and X1
+chooser-empty sampling failure remain open (three observations each). The current
+multi-key sort implementation also needs affected-group revalidation; older
+103/108 sort coverage is historical baseline, not automatic key-packing credit.
+
 The user-approved three-phase sequence governs execution. Later dated sections
 record completed functional slices and measured performance; earlier pending
 statements describe their historical checkpoints. No new features are added in
@@ -148,8 +155,8 @@ real system clipboard and resource acceptance remain distinct requirements.
 | --- | --- | --- |
 | 1. Contracts, fixtures, feasibility | Functional closure | Carry frozen source/result oracles and runtime identities into formal acceptance |
 | 2. Unified fast opening | Functional closure | Complete remaining workflow/resource measurements and applicable legacy gates |
-| 3. Search/filter | Performance stabilization | Original-view search/1%-filter repetition complete; additional selectivities have 144/162 complete-group observations, including both C10 100% routes. X250 (15) and X1 chooser-empty (3) remain |
-| 4. Global sort/composition | Performance stabilization | Functional composition closed; C100/C1/all XLSX matrices, both C10 path groups and one chooser three-key observation cover 103/108 cases with windows/reuse; five observations and both complete C10 chooser groups remain, with a new sampler-gap failure retained |
+| 3. Search/filter | Performance stabilization | Original-view search/1%-filter repetition complete; additional selectivities have 156/162 complete-group observations. Retained X250 path-50% (3) and X1 chooser-empty (3) failures remain |
+| 4. Global sort/composition | Performance stabilization | Functional composition closed; historical pre-key-packing sort coverage is 103/108. Revalidate affected multi-key CSV/XLSX and storage groups on the current implementation; C10 complete-oracle timeout and chooser sampling gaps remain |
 | 5. Reliability/regression | Performance stabilization | All 72 natural cancellation repetitions, 14 scoped lifecycle groups and 8/8 required headless resource cases have evidence. Scoped logical/allocated storage coverage includes all 18 full-source sort routes and cancellation/lifecycle/source/native recovery, now including actual permission denial. C10 constrained-volume timing failures, whole LQP-08 and applicable legacy/frozen acceptance remain |
 | 6. Formal acceptance/handoff | Not started | Every LQ/LQP gate, approved desktop interval, final trial guide and cleanup |
 
@@ -10858,3 +10865,112 @@ preserving cancellation, selected-byte and memory bounds. No product/dependency,
 formal timeout, fixture or oracle was changed in this checkpoint. The prior C10
 full-oracle timeout, affected multi-key revalidation, XLSX/sampling gaps and all
 remaining goal gates stay open. Phase 2 remains active.
+
+## Same-Window Source Read Replay
+
+Clean `2869c83` retains the same production implementation. A new isolated
+overlay adds per-request source-latency buckets and first/last read offsets to
+the earlier timing counters. Existing exact-byte/cancellation/mapped-row controls
+and the new histogram controls pass under the race detector (final 1.552 s).
+No production reader, parser, runtime, formal harness or dependency changes.
+
+The bounded C10 ExFAT diagnostic selects six sorted-view regions, with 64 windows
+of 1024 rows each. It immediately repeats each window before moving on. All
+786432 returned rows / 12582912 cells, including repeats, match the independent
+oracle. This is sampled replay evidence, not complete C10 output. Every pair has
+the same request/source coordinates, source-call count, total returned bytes and
+first/last offsets. Individual `ReadAt` ranges were not retained as a full trace.
+
+| Region (sorted ordinal base) | Initial total (ms) | Repeated total (ms) | Initial source reads (ms) | Repeated source reads (ms) |
+| --- | --- | --- | --- | --- |
+| 0 | 9.882 | 9.302 | 0.944 | 0.751 |
+| 10000000 | 10.714 | 9.066 | 0.964 | 0.740 |
+| 20000000 | 10.087 | 8.929 | 0.899 | 0.734 |
+| 30000000 | 87.706 | 9.272 | 78.827 | 0.747 |
+| 40000000 | 15.519 | 9.497 | 1.012 | 0.852 |
+| 49934464 | 11.616 | 8.988 | 2.074 | 0.713 |
+
+The slow fourth region accesses source offsets 5497790164 through 6751081731
+across its 64 windows. Each window reads 232448 selected bytes in 1024 calls.
+Initially about 511 calls/window take at least 50 microseconds, accounting for
+74.010 ms of the 78.827-ms source span. Immediate repeats have about 0.031 such
+calls/window. Offset lookup stays about 0.227/0.229 ms. A separate fifth-region
+outer-handler delay is not attributed to source reads: backend mean 7.914 ms,
+mapped-read mean 2.543 ms. Do not hide that residual in a source-only conclusion.
+
+This proves strong repeat-access sensitivity for a measured source region, not a
+specific filesystem cache/kernel mechanism or the exact historical timeout cause.
+No cache flush, forced memory pressure, power/display adjustment or input rewrite
+was used. Replayed windows are explicitly not fresh first-use trials.
+The raw report, source/binary identities and cleanup are in
+`.cache/alpha/traversal-c10-replay-2869c83.json`; independent reconstruction is
+`traversal-c10-replay-2869c83-audit-v2.json` and `audit-traversal-replay.mjs`.
+The earlier audit's `exactReplayRanges` label was too broad; v2 accurately labels
+the checked range summaries without changing measurements or digest checks.
+All owned server/sampler PIDs and scratch/image roots are gone; volume usage
+returns to its original baseline and the frozen source hash is unchanged.
+
+The 30-minute whole-test deadline is separate from the fixed <180-second sort
+first-use gate. A user decision has been requested on changing only C10's total
+test budget to 60 minutes, retaining complete output verification and every
+product latency, memory, storage and cancellation gate. No change or approval is
+assumed; the prior failed case remains failed. Pending that decision, continue
+other required groups instead of speculative concurrency or reader rewrites.
+
+## Previously Unrun X250 Filter Groups
+
+Clean `2869c83` completes four previously unexecuted groups with no product,
+fixture, runtime-policy or test-gate changes: direct-path 100% filtering and
+chooser 0%/50%/100%, three fresh server/context trials each. The earlier X250
+path-50% failure is not repeated, replaced or relabelled. The first path selector
+had an erroneous leading anchor and selected zero tests; its separate runner
+report is retained, and no performance observation is claimed for it.
+
+| Route / selectivity | First use run 1 (ms) | Run 2 (ms) | Run 3 (ms) |
+| --- | --- | --- | --- |
+| Path / 100% | 9268.9 | 9304.7 | 9522.6 |
+| Chooser / 0% | 9483.2 | 9487.2 | 9470.3 |
+| Chooser / 50% | 9521.4 | 9506.1 | 9509.5 |
+| Chooser / 100% | 9502.9 | 9504.8 | 9503.1 |
+
+All remain below the unchanged 10000-ms first-use gate. Across these 12 cases,
+first screen is at most 422.7 ms, first matching page 155.5 ms, prepared-window
+P95 1.853 ms and identical-filter reuse 92.4 ms. Every nonempty result cell/source
+coordinate and exact EOF is checked, totaling 1875000 rows / 45000000 cells;
+empty results prove full scan and exact empty EOF. Independent digest generation
+reconciles all repeated outputs and the path/chooser 100% results. The new
+chooser-50% digest also matches the earlier failed path group's correct output,
+without overriding that group's timing/sampling failures.
+
+All 4751 native RSS samples validate; maximum interval is 39.750 ms and read
+duration 0.172 ms. Sampled server/page increases stay within 52.954/78.110 MiB;
+final clean row cache is at most 160 rows. Full browser-upload/sealing checks,
+small-tab editing, unchanged source hash/stat and close cleanup pass. There are
+zero console/non-abort transport errors; four intentional request aborts remain
+recorded with phase/URL. Sampled scratch/cache values are observations, not an
+exact high-water or continuous-cache certificate. Twenty-one negative audit
+controls reject invalid source order, missing windows, stale reuse, dropped RSS
+samples, invalid upload sealing/duplicate blocks and hidden transport failures.
+
+The two live ownership trees were captured during their respective runners, not
+at the first test's start. Post-exit inventories and report PIDs verify all 46
+recorded processes are gone and both owned roots are absent. No live end-tree is
+claimed. Inspected 1440x900 screenshots show the expected empty-grid label and
+correct 125000/250000 result counts with populated, readable grids.
+
+Artifacts under `.cache/alpha/` have prefixes
+`x250-path-all-first-2869c83-v2` and `x250-chooser-first-2869c83`, including runner,
+case, ownership and audit files. The invalid selector uses the separate prefix
+`x250-path-all-first-2869c83`. Reconciliation is
+`x250-new-groups-2869c83-crosscheck.json` / `audit-x250-new-groups.mjs`.
+The unchanged `audit-workbook-filter-selectivities.mjs` audits whole runners with
+the explicit `post-exit-inventory` mode; `capture-filter-exit.mjs` records only
+owned/report PIDs and makes no claim about unrelated processes.
+
+Additional-selectivity coverage advances **144 -> 156 / 162**. The remaining two
+groups are X250 path 50% (retained 10121.2-ms latency and 107.912-ms sampling gap)
+and X1 chooser empty (retained 136.116-ms gap), three observations each. These new
+groups do not prove a parser optimization or repair intermittent RSS sampling.
+Current-candidate multi-key sort revalidation, C10 complete output/resources,
+legacy/frozen acceptance and fresh authorized desktop gates remain. No complete
+LQ/LQP gate or phase exit is claimed; the goal stays active.
