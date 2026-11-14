@@ -1,9 +1,13 @@
 # Next Goal: Fast Large-File CSV and Excel Workflows
 
-Status: active, started by the user on 2026-11-11. Phase 1 (Functional Completion)
-exited on 2026-11-13 against frozen product candidate `419bb2c`; Phase 2
-(Performance Stabilization) is active. Phase 3 has not started. No formal LQ/LQP
-acceptance item has passed under this goal.
+Status: blocked on 2026-11-15, awaiting the user's RSS acceptance-method decision.
+Started by the user on 2026-11-11. Phase 1 (Functional Completion) exited on
+2026-11-13 against frozen product candidate `419bb2c`; Phase 2 (Performance
+Stabilization) is incomplete. Phase 3 has not started. No formal LQ/LQP acceptance
+item has passed under this goal. The repeated blocker remains after the independent
+sort groups and evidence inventory are finished; no unchanged failed group is
+retried and no method change is inferred from automatic goal continuation.
+Resume after an explicit method choice, preserving the original scope and budgets.
 Execution update approved by the user on 2026-11-12: remaining work proceeds
 sequentially through Functional Completion, Performance Stabilization, then
 Acceptance and Delivery. The phase exit criteria below govern advancement.

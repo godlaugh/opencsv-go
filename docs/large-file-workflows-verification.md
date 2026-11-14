@@ -1,8 +1,15 @@
 # Large-File Workflow Verification
 
-Status: active, phase 2 (Performance Stabilization), 2026-11-15. Phase 1 exited
-against frozen functional candidate `419bb2c`; phase 3 (Acceptance and Delivery)
-has not started. No complete LQ/LQP acceptance item has passed under this goal.
+Status: blocked pending the user's RSS acceptance-method decision, 2026-11-15.
+Phase 2 (Performance Stabilization) is incomplete. Phase 1 exited against frozen
+functional candidate `419bb2c`; phase 3 (Acceptance and Delivery) has not started.
+No complete LQ/LQP acceptance item has passed under this goal. The same pending
+decision persisted through the C10 chooser checkpoint, evidence inventory and
+current-state recheck. Independent ordinary sort groups are exhausted; formal
+kernel-probe integration and phase advancement are not authorized by automatic
+continuation. No performance runner/sampler is found at the recheck; existing
+preview services are left untouched. Resume requires an explicit method choice,
+not reclassification of old failures or a claim that the goal is complete.
 Scope: [next-goal-large-file-workflows.md](next-goal-large-file-workflows.md).
 Baseline: `bbac755`. The user authorized this goal and progressive commits.
 
