@@ -202,6 +202,17 @@ storage route and evidence-backed Go-path latency/sampling diagnosis. Native
 integration remains unapproved and is not a new requirement of this goal.
 Do not reuse application acceptance credit on the experiment's behalf.
 
+Clean `7cf2be3` now completes all C10 chooser full-result/storage checks in
+41.6034 minutes under the approved total budget. First sorted screen is
+**167.9749 s**, still below 180 s; all 50 million rows / 800 million cells,
+bounded upload, enforced logical/allocated storage and cleanup pass. Two native
+RSS gaps (**106.763/101.693 ms**) retain a failed complete workflow. Full-result/
+storage evidence now covers 18/18 routes, while complete passes stay **17/18**.
+Repeated-sort, filter and resource counts are unchanged. Preserve the failure
+and investigate the measured wait-phase gaps without an unchanged retry; continue
+the original Go-path latency work. See the
+[C10 chooser checkpoint](large-file-workflows-verification.md#c10-chooser-complete-result-and-retained-sampling-failure).
+
 FC-01 through FC-05 have functional checkpoint coverage. One clean candidate
 passes all eight C1/C10/X1/every-XM path/chooser compositions, including 72 complete
 result sets. Reconciled regression covers 156 unique background cases, all 17 Go

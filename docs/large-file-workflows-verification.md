@@ -6,6 +6,13 @@ has not started. No complete LQ/LQP acceptance item has passed under this goal.
 Scope: [next-goal-large-file-workflows.md](next-goal-large-file-workflows.md).
 Baseline: `bbac755`. The user authorized this goal and progressive commits.
 
+Latest checkpoint: the [C10 chooser bounded workflow](#c10-chooser-complete-result-and-retained-sampling-failure)
+finishes all 50 million rows / 800 million cells within the approved total budget.
+Its first sorted screen is 167.9749 s (<180 s), and logical/allocated storage and
+cleanup pass. Two native RSS gaps, 106.763/101.693 ms, keep the complete case failed.
+All 18 routes now have full-result/storage evidence, but only **17/18** complete
+bounded workflows pass; ordinary-host repetition and resource counts do not change.
+
 The current [functional closure checklist](large-file-workflows-functional-checklist.md)
 maps LQ-01 through LQ-12 to executable coverage and concrete remaining work.
 It and the [phase-1 exit](#frozen-functional-candidate-and-phase-1-exit) supersede
@@ -191,8 +198,8 @@ real system clipboard and resource acceptance remain distinct requirements.
 | 1. Contracts, fixtures, feasibility | Functional closure | Carry frozen source/result oracles and runtime identities into formal acceptance |
 | 2. Unified fast opening | Functional closure | Complete remaining workflow/resource measurements and applicable legacy gates |
 | 3. Search/filter | Performance stabilization | Original-view search/1%-filter repetition complete; additional selectivities have 156/162 complete-group observations. Retained X250 path-50% (3) and X1 chooser-empty (3) failures remain |
-| 4. Global sort/composition | Performance stabilization | Functional composition closed; historical pre-key-packing sort coverage is 103/108. Current packed-key three-key revalidation is 45/54; XM North path (three), C10 both routes (six) and single-key evidence reconciliation remain. All 16 non-C10 three-key storage routes are revalidated; C10 complete-oracle timeout, storage and native sampling failures remain |
-| 5. Reliability/regression | Performance stabilization | Historical coverage includes 72 natural cancellation repetitions, 14 scoped lifecycle groups, 8/8 headless resource cases and scoped storage/recovery matrices. Packed-key revalidation completes 16 non-C10 sort storage routes, eight affected cancellation storage routes, all 24 affected ordinary-host cancellation repetitions, all 14 lifecycle storage routes (84 cycles, 14 restarts), and 5/6 affected query-resource routes. C10 chooser has invalid RSS sampling (126.303-ms gap). C10 full-sort storage, remaining resource/sampling reconciliation, whole LQP-08 and legacy/frozen acceptance remain |
+| 4. Global sort/composition | Performance stabilization | Functional composition closed; historical pre-key-packing sort coverage is 103/108. Current repeated coverage is single-key 42/54 and three-key 45/54. Both C1 and C10 single-key groups, XM North path and C10 three-key groups remain unqualified. All 18 three-key storage routes have full-result/bounded-storage evidence; 17/18 complete workflows pass. C10 chooser retains 106.763/101.693-ms RSS gaps; old timeout/failure evidence is preserved |
+| 5. Reliability/regression | Performance stabilization | Historical coverage includes 72 natural cancellation repetitions, 14 scoped lifecycle groups, 8/8 headless resource cases and scoped storage/recovery matrices. Packed-key revalidation completes eight affected cancellation storage routes, all 24 affected ordinary-host cancellation repetitions, all 14 lifecycle storage routes (84 cycles, 14 restarts), and 5/6 affected query-resource routes. Current combined resource coverage is 7/8: C10 chooser retains its separate 126.303-ms sampling failure. Full-sort sampling, whole LQP-08 and legacy/frozen acceptance remain |
 | 6. Formal acceptance/handoff | Not started | Every LQ/LQP gate, approved desktop interval, final trial guide and cleanup |
 
 The [contract](large-file-workflows-contract.md) freezes source/view ownership,
@@ -12068,3 +12075,68 @@ proof of the remaining latency's cause; do not tune it without measurement.
 Single-key **42/54**, three-key **45/54**, additional filters **156/162**,
 full-source three-key storage **17/18** and resource routes **7/8** remain
 unchanged. Phase 3 and final delivery are not complete.
+
+## C10 Chooser Complete Result And Retained Sampling Failure
+
+Clean `7cf2be30a83845ed84b0cd1959c298022ea5a831` executes the previously unrun
+current-candidate chooser/three-key route inside the bounded ExFAT volume.
+The headless workflow takes **2496204 ms (41.6034 minutes)**, below the approved
+3600000-ms whole-test budget. Product timing remains unchanged: interactive
+first screen **129.6 ms**, complete sorted first screen **167974.9 ms** against
+the strict 180000-ms limit. Source preparation, UI entry and publication remain
+inside the first-use clock. No other heavy test runs concurrently.
+
+All **50000000 rows / 800000000 cells**, source coordinates, stable global order
+and exact EOF pass. The 52 progress records reconcile; full oracle traversal
+takes 2313821.582 ms. All 200 prepared 160-row windows match, with P95
+**11.026792 ms**. Identical-query reuse is **84.6 ms** with preserved identity.
+The companion tab stays editable, both documents close, and no console,
+non-abort network or cleanup error occurs. The inspected screenshot shows the
+populated 50-million-row three-key view. No cold-cache claim is made.
+
+The actual browser-file route transfers **11307744299 bytes in 2696 unique
+blocks**, at most **4194304 bytes** each, without legacy upload. Request headers
+and the server's complete received/sealed source agree. The source SHA-256 is
+`2d4d79226edafc3888647d33e92c61017123ea023b76327b7e4ed0e1c7c2861a`;
+hash, size and mtime are unchanged. The clean binary SHA-256 is
+`81c8f67cbf77f462d881391cf3ba49a35b6c565c7d17c26a4662b0f201724bd0`.
+
+The **86337** native samples have contiguous sequences and consistent phase
+accounting, but two gaps exceed the unchanged 100-ms requirement:
+
+| Phase | Gap (ms) | Native wait (ms) | Combined reads (ms) |
+| --- | ---: | ---: | ---: |
+| First use | 106.763 | 106.736 | 0.010 |
+| Full-result oracle | 101.693 | 100.739 | 0.935 |
+
+Maximum read duration is 10.404 ms. Sampled server/page increases are
+778.344/39.266 MiB, below their numerical budgets, but the invalid intervals
+prevent peak-memory qualification. Requested QoS 33, relative priority 0 and
+nice 0 are observed throughout, not effective priority or a root-cause proof.
+AC/100% charged and unchanged power settings are recorded at both boundaries.
+The runner and observer correctly exit 1; the only failed gate is RSS intervals.
+No unchanged retry, timer/priority change or threshold relaxation follows.
+
+Logical and allocated bounds are both **34992160768 bytes**, below the unchanged
+**34996974721-byte** budget. Sampled logical/allocated/spill peaks are
+23068064515/23030267904/11360284672 bytes, not exact high-water claims. The volume
+returns to its 1048576-byte baseline; all 11 recorded owned PIDs exit, the browser
+profile and scratch/image roots are absent, and the image is detached. The host
+again reports approximately 102 GiB immediately free after cleanup.
+
+The independent auditor reconstructs the full source-order digest and reconciles
+the retained independent value digest, complete attachment, source/build/harness
+hashes, transfer and cleanup. It rejects 19 negative controls. The supplement
+checks both time budgets, every progress record, required scheduling fields,
+phase-localized gaps and unchanged power settings; missing scheduling is rejected.
+Artifacts use `.cache/alpha/c10-chooser-complete-7cf2be3-*`; entry points are
+`run-observed-c10-chooser-sort-envelope.mjs`, `audit-c10-chooser-sort-envelope.mjs`
+and `audit-c10-chooser-supplement.mjs`. Existing scripts/evidence are untouched.
+
+All **18/18** full-source routes now have correct results and logical/allocated
+storage evidence. Complete bounded-workflow passes remain **17/18**, because
+this chooser case fails sampling. This does not repair the separate C10 chooser
+resource failure or fill any ordinary-host three-run group. Single-key **42/54**,
+three-key **45/54**, additional filters **156/162** and resource routes **7/8**
+remain unchanged. Next address the retained sampling/Go-path latency evidence;
+phase 2 stays active, with no complete LQ/LQP item or final delivery claimed.
