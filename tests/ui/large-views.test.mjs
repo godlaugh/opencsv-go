@@ -35,7 +35,7 @@ function harness(handler, pollDelay = 60_000, sortFailureMessage) {
     request: async (url, init) => {
       const body = JSON.parse(init.body);
       calls.push({ url, body });
-      const value = await handler(url, body);
+      const value = await handler(url, body, init);
       const status = value.status || (value.error && !value.state ? 400 : 200);
       return { ok: status < 400, status, json: async () => value };
     },
@@ -48,6 +48,81 @@ const sorting = (extra = {}) => ({ ...queryIdentity(state(1)), jobId: 99, state:
 const sorted = () => sorting({ state: 'ready', result: state(2, { jobId: 99, sortKeys }) });
 const startSort = views => views.change({ documentId: 'a', generation: 1, sortKeys });
 const flush = () => new Promise(setImmediate);
+
+test('filter status waits on the server without a second client progress interval', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const first = deferred(), second = deferred();
+  let requests = 0;
+  const running = state(2, { state: 'running', totalFinal: false });
+  const h = harness(async url => url === '/api/view/status' ? (++requests === 1 ? first.promise : second.promise) : running, 200);
+  try {
+    await change(h.views);
+    assert.deepEqual(h.calls[1], { url: '/api/view/status', body: { ...queryIdentity(running), waitForMs: 200 } });
+    t.mock.timers.tick(2000);
+    assert.equal(requests, 1, 'overlapping status requests');
+    first.resolve(running);
+    await flush();
+    t.mock.timers.tick(0);
+    assert.equal(requests, 2, 'an extra client interval delayed the next wait');
+    second.resolve(state(2));
+    await flush();
+    assert.equal(h.events.at(-1).state, 'ready');
+    t.mock.timers.tick(2000);
+    assert.equal(requests, 2, 'terminal status kept polling');
+  } finally { first.resolve(running); second.resolve(state(2)); h.views.close(); }
+});
+
+test('a closed tab aborts its status wait and ignores the late completion', async () => {
+  const gate = deferred();
+  let signal;
+  const h = harness(async (url, _body, init) => {
+    if (url === '/api/view/status') { signal = init.signal; return gate.promise; }
+    return state(2, { state: 'running', totalFinal: false });
+  }, 200);
+  await change(h.views);
+  const published = h.events.length;
+  h.views.forget('a');
+  assert.equal(signal.aborted, true);
+  gate.resolve(state(2));
+  await flush();
+  assert.equal(h.events.length, published);
+  assert.equal(h.views.get('a'), undefined);
+});
+
+test('cancelled filter prefix cannot be regressed by an outstanding status wait', async () => {
+  const gate = deferred();
+  const h = harness(async url => url === '/api/view/status' ? gate.promise
+    : state(2, { state: url === '/api/filter/cancel' ? 'cancelled' : 'running', totalFinal: false }), 200);
+  try {
+    await change(h.views);
+    await h.views.cancel('a');
+    gate.resolve(state(2, { state: 'running', totalFinal: false }));
+    await flush();
+    assert.equal(h.views.get('a').status.state, 'cancelled');
+    assert.equal(h.views.get('a').status.totalFinal, false);
+    assert.deepEqual(h.errors, []);
+  } finally { gate.resolve(state(2)); h.views.close(); }
+});
+
+test('replacement aborts the old filter wait and rejects its late result', async () => {
+  const gate = deferred();
+  let oldSignal;
+  const h = harness(async (url, body, init) => {
+    if (url === '/api/view/status') { oldSignal = init.signal; return gate.promise; }
+    return body.options.query === 'first' ? state(2, { state: 'running', totalFinal: false }) : state(3);
+  }, 200);
+  try {
+    await change(h.views, 'first');
+    await change(h.views, 'second');
+    assert.equal(oldSignal.aborted, true);
+    const published = h.events.length;
+    gate.resolve(state(2));
+    await flush();
+    assert.equal(h.events.length, published);
+    assert.equal(h.views.get('a').status.viewVersion, 3);
+    assert.equal(h.views.get('a').descriptor.query, 'second');
+  } finally { gate.resolve(state(2)); h.views.close(); }
+});
 
 test('literal capture failure retains the accepted view and a retryable descriptor', async () => {
   const h = harness(async () => state(2));

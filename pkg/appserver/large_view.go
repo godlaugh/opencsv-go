@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"reflect"
 	"strconv"
+	"time"
 
 	docstore "github.com/opencsv/opencsv/pkg/document"
 )
@@ -59,12 +60,20 @@ func (server *Server) handleCurrentLargeView(w http.ResponseWriter, r *http.Requ
 }
 
 func (server *Server) handleLargeViewStatus(w http.ResponseWriter, r *http.Request) {
-	identity, err := readQueryIdentity(w, r)
-	if err != nil {
+	r.Body = http.MaxBytesReader(w, r.Body, 4096)
+	var request struct {
+		docstore.QueryIdentity
+		WaitForMs int `json:"waitForMs"`
+	}
+	if err := readJSON(r, &request); err != nil {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	status, err := server.documents.LargeViewStatus(identity)
+	if request.WaitForMs < 0 || request.WaitForMs > int(docstore.MaxLargeViewStatusWait/time.Millisecond) {
+		writeError(w, http.StatusBadRequest, errors.New("view status wait must be between 0 and 1000 ms"))
+		return
+	}
+	status, err := server.documents.WaitLargeViewStatus(r.Context(), request.QueryIdentity, time.Duration(request.WaitForMs)*time.Millisecond)
 	if err != nil {
 		writeError(w, requestContextStatus(err, http.StatusBadRequest), err)
 		return

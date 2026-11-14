@@ -224,6 +224,16 @@ and [byte-input decision](large-file-workflows-verification.md#rejected-go-byte-
 Next measure X250 backend completion versus status/grid publication before
 changing the polling path. No acceptance count or gate changes.
 
+The `3e712a2` three-run X250 path-50% diagnostic now attributes 153/182 ms
+of two completion delays to the next client poll, with approximately 1 ms HTTP
+delivery. Full identities are correlated with disjoint run clock windows because
+restarted servers reuse IDs. The bounded fix moves the existing 200-ms progress
+interval into a cancellable status wait that wakes on filter termination; sort,
+parser, sampler, fixtures and acceptance clocks stay unchanged. Unit/lifecycle
+coverage accompanies the change. Post-change diagnostics, affected clean-run
+performance groups and regressions remain necessary; no coverage count changes
+yet. See [publication evidence](large-file-workflows-verification.md#filter-completion-publication-diagnostic).
+
 FC-01 through FC-05 have functional checkpoint coverage. One clean candidate
 passes all eight C1/C10/X1/every-XM path/chooser compositions, including 72 complete
 result sets. Reconciled regression covers 156 unique background cases, all 17 Go

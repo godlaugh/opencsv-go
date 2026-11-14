@@ -27,6 +27,7 @@ export function createLargeViews({ onChange, onPending, onError, request = fetch
   const changes = new Map();
   const tails = new Map();
   const lifetimes = new Map();
+  const statusWaitMs = Math.min(pollDelay, 1000);
 
   async function post(path, body, signal) {
     const response = await request(path, { method: "POST", headers: { "Content-Type": "application/json" },
@@ -64,7 +65,7 @@ export function createLargeViews({ onChange, onPending, onError, request = fetch
     if (jobs.get(id) !== job || job.polling || job.status.state !== "running" || !job.status.active) return;
     job.polling = true;
     try {
-      const next = await post("/api/view/status", queryIdentity(job.status), job.controller.signal);
+      const next = await post("/api/view/status", { ...queryIdentity(job.status), waitForMs: statusWaitMs }, job.controller.signal);
       if (jobs.get(id) === job) publish(job, next);
     } catch (error) {
       if (jobs.get(id) === job && error.name !== "AbortError") {
@@ -74,7 +75,8 @@ export function createLargeViews({ onChange, onPending, onError, request = fetch
     } finally {
       job.polling = false;
       if (jobs.get(id) === job && job.status.state === "running" && !job.cancelRequested) {
-        job.timer = setTimeout(() => void poll(job), pollDelay);
+        // The server already waited for the progress interval, or woke on completion.
+        job.timer = setTimeout(() => void poll(job), pollDelay - statusWaitMs);
       }
     }
   }

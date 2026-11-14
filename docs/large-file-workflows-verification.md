@@ -12238,3 +12238,82 @@ route before changing its polling/notification behavior; the existing 200-ms
 poll interval alone remains insufficient attribution. No second idle timer run,
 byte-reader variation, unchanged failing-case retry or complete acceptance claim
 is justified by this checkpoint. Phase 2 and the goal stay active.
+
+## Filter Completion Publication Diagnostic
+
+Three fresh-process, serial X250 path 50% runs on clean `3e712a2` measure the
+remaining publication hypothesis. A build overlay adds one timestamp after the
+backend terminal status update; a copied performance spec observes status fetch
+start/headers/decoded bodies without delaying the original response. All timing
+boundaries, gates, default PGO, GOGC 400, fixtures and 200-ms client polling are
+unchanged. Instrumentation overhead is included. These are diagnostic-only runs,
+not a qualifying rerun of the retained failure or acceptance credit.
+
+| Run | First use (ms) | Backend from interactive screen (ms) | Backend to next status request (ms) | Backend to headers (ms) | Headers to observed ready (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | 9703.500 | 9537.745 | 152.955 | 154.155 | 11.600 |
+| 2 | 9519.100 | 9499.542 | 2.858 | 3.758 | 15.800 |
+| 3 | 9737.700 | 9543.442 | 182.358 | 183.858 | 10.400 |
+
+The backend stage varies by 43.900 ms. In runs 1/3 the terminal state falls just
+after a running-status response and waits 153/182 ms **before** the next request;
+request-to-headers is only 0.9-1.5 ms. This directly supports removing the idle
+client interval after completion. It does not establish that every slow X250 run
+is caused by polling, or that decoder time and RSS sampling failures are repaired.
+The existing ready-state observation endpoint is unchanged; it is not relabeled
+as a new final-paint measurement. The independently checked first matching page
+still uses the existing painted-page observation.
+
+The audit matches full identities **and disjoint epoch windows**, never job ID
+alone (server restarts reuse IDs). Exactly one backend record belongs to each
+run, with no record reuse. Browser wall/performance clock offsets are within
+1.1 ms. All three complete result sets, **9000000 cells**, exact EOF, unchanged
+source hashes/stat, 200x160 prepared windows per run and exact-query reuse pass.
+RSS has 449/438/443 samples, maximum gaps 30.070/30.071/30.297 ms. All 16 observed
+owned PIDs exit; private profiles and scratch roots are absent. Five corrupt
+correlation/error controls are rejected. Power settings are unchanged.
+
+Artifacts use `.cache/alpha/x250-publication-3e712a2-v2-*`; entry points are
+`run-view-publication-probe-v2.mjs`, `audit-view-publication-probe.mjs`,
+`view-publication-overlay.json` and `view-publication.config.mjs`. The earlier
+`x250-publication-3e712a2` observer selected zero tests due to an over-anchored
+grep expression; its setup failure remains, with no workload/timing credit.
+
+The narrow implementation adds optional 0..1000-ms bounded status waits. The
+200-ms UI interval is spent server-side and wakes on terminal completion or
+retirement; prefix updates keep their prior cadence. Request cancellation does
+not cancel the filter, no manager lock is held while waiting, and source/full
+identity are checked again before replying. Default/zero-wait callers remain
+compatible. Sort polling, parser and sampler are untouched. Focused tests cover
+completion, cancellation, failure, source staleness, clear/close, stale identities,
+timeouts, request cancellation, API bounds/body size, no overlapping browser
+polls and ignored late responses. Post-change timing and clean affected groups
+are pending. All prior failures/counts remain; Phase 2 and the goal stay active.
+
+All 17 Go packages pass (unchanged packages may use the test cache), as do focused
+race tests and 69 Node tests. The first 61-case headless regression invocation,
+`filter-status-wait-regression`, terminates with runner exit 134 after 20 console
+passes. PID 15909 reaches its default approximately 4-GiB JavaScript heap limit;
+the 21st case loses its request context while checking recovered native-sort
+values. There is no complete runner JSON, so this invocation is not a passed
+suite. Its case report, error context and `*-interruption.json` remain. Worker
+and test server exit through teardown, the private scratch/permission roots are
+absent, and unrelated preview servers are untouched.
+
+Local Playwright 1.65.0 source explains the retained data: matcher `args[0]`
+becomes `step.params.expected`, is fully JSON-serialized by `toReportedParams`,
+and is retained in the parent runner's result steps. The native failure oracle
+passed every approximately 1.3-MB page of expected values to `expect().toEqual()`.
+That oracle now uses `node:assert/strict` deep equality for the complete row data;
+all pages/cells, source positions, exact EOF and hashes remain checked. This
+removes duplicated expected data from step reports, not validation, application
+data, retries or resource gates. The default heap limit is unchanged. The same
+61 selected cases are rerun under `filter-status-wait-regression-bounded`:
+**61/61 pass in 24.3 minutes**, with zero retries, skips or flakes. All five
+race-enabled server logs exit cleanly. Six native-failure cases retain 28 full
+result oracles (**1680000 cells**) with unchanged sources and absent private
+scratch/permission roots; all 18 captured runner/worker/native-server PIDs exit.
+The companion `*-audit.json` checks the runner results, errors, full native
+oracles and cleanup. This is functional regression evidence on the working
+candidate, not additional performance-group credit. The failed first invocation
+remains recorded separately; no heap limit or product gate was raised.

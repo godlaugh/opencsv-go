@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/opencsv/opencsv/pkg/csvcore"
 	"github.com/opencsv/opencsv/pkg/queryview"
@@ -343,6 +344,52 @@ func (manager *Manager) LargeViewStatus(identity QueryIdentity) (LargeViewStatus
 		err = ErrQueryIdentity
 	}
 	return status, err
+}
+
+const MaxLargeViewStatusWait = time.Second
+
+// Wait only for termination, not every prefix update. This preserves the progress
+// polling cadence while delivering completion without another client-side delay.
+func (manager *Manager) WaitLargeViewStatus(ctx context.Context, identity QueryIdentity, wait time.Duration) (LargeViewStatus, error) {
+	if wait < 0 || wait > MaxLargeViewStatusWait {
+		return LargeViewStatus{}, errors.New("view status wait must be between 0 and 1000 ms")
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return LargeViewStatus{}, err
+	}
+	status, err := manager.LargeViewStatus(identity)
+	if err != nil || wait == 0 || !status.Active || status.State != "running" {
+		return status, err
+	}
+	manager.mu.Lock()
+	session := manager.sessions[identity.DocumentID]
+	if session == nil || session.large == nil || session.LargeRead.Generation != identity.Generation || session.large.closing || session.large.restarting {
+		manager.mu.Unlock()
+		return LargeViewStatus{}, ErrIndexGeneration
+	}
+	view := session.large.view
+	if view == nil || view.status.QueryIdentity != identity {
+		manager.mu.Unlock()
+		return LargeViewStatus{}, ErrQueryIdentity
+	}
+	done, retired := view.done, view.readContext.Done()
+	manager.mu.Unlock()
+
+	timer := time.NewTimer(wait)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+	case <-done:
+	case <-retired:
+	case <-timer.C:
+	}
+	if err := ctx.Err(); err != nil {
+		return LargeViewStatus{}, err
+	}
+	return manager.LargeViewStatus(identity)
 }
 
 func (manager *Manager) CancelLargeFilter(identity QueryIdentity) (LargeViewStatus, error) {

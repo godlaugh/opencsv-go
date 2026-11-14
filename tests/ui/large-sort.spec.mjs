@@ -1,4 +1,5 @@
 import { test as base, expect, fixture, openFile, cell, editCell, command, snapshot, populatedPixels, alphaDir, clickControl } from './helpers.mjs';
+import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
@@ -369,7 +370,8 @@ faultTest(`${format} ${scenario.title}`, async ({ page, request, server, serverL
       expect(response.ok()).toBe(true);
       const result = await response.json();
       const sources = Array.from({ length: Math.min(160, total - start) }, (_, i) => descending ? total - start - i : start + i + 1);
-      expect(result.rows).toEqual(sources.map(row));
+      // Playwright retains matcher parameters in the runner; keep full values local.
+      assert.deepEqual(result.rows, sources.map(row), `${label}: complete values at row ${start}`);
       expect(result.sourceRows ?? []).toEqual(sources);
       expect(result.totalRowsFinal).toBe(true);
       values.update(JSON.stringify(result.rows));
