@@ -10,7 +10,23 @@ Acceptance and Delivery. The phase exit criteria below govern advancement.
 Original scope, fixtures, LQ/LQP thresholds and applicable legacy gates are
 unchanged; local optimization is not an independent workstream.
 
-Latest Phase 2 checkpoint (`1bcabf7`): C10 path three-key sorting passes all
+Latest Phase 2 checkpoint (`a8a5071`, 2026-11-14/15): C10 chooser three-key
+sorting passes all three fresh-session repetitions at 140.2946 / 132.1981 /
+131.9148 s (<180 s), with complete source transfer, all 50000000 rows /
+800000000 cells per run and valid original RSS evidence. Three-key coverage
+advances to **51/54**, leaving XM North path's retained sampling failure.
+C10 chooser single-key run 1 publishes its first sorted screen in 92.1428 s but
+fails the unchanged RSS interval gate at 161.709 ms; its two remaining trials
+are not run. Single-key stays **45/54**, additional filters **159/162**, resource
+routes **7/8** and complete bounded workflows **17/18**. See the
+[C10 chooser checkpoint](large-file-workflows-verification.md#packed-c10-chooser-sort-checkpoint).
+The kernel-peak proposal has been presented again with this new failure and
+still awaits approval. No old failure is reclassified, no complete LQ/LQP item
+or phase exit is claimed, and no failed group is retried unchanged. Resolve
+remaining RSS evidence and verify any approved replacement through the whole
+workflow before affected repetitions and Phase 3.
+
+Earlier Phase 2 checkpoint (`1bcabf7`): C10 path three-key sorting passes all
 three ordinary-host fresh-session repetitions at 129.4811 / 130.5003 / 129.4511 s
 (<180 s). Each verifies all 50000000 rows / 800000000 cells and exact EOF; all
 original RSS, window, reuse and cleanup gates pass. Current three-key coverage
