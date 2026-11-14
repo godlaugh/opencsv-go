@@ -12140,3 +12140,101 @@ resource failure or fill any ordinary-host three-run group. Single-key **42/54**
 three-key **45/54**, additional filters **156/162** and resource routes **7/8**
 remain unchanged. Next address the retained sampling/Go-path latency evidence;
 phase 2 stays active, with no complete LQ/LQP item or final delivery claimed.
+
+## Bounded Timer Comparison
+
+On clean `426d12a`, a standalone C diagnostic compares the retained 25-ms
+`nanosleep` wait with periodic kqueue timers in ordinary and `NOTE_CRITICAL`
+modes. Apple's [public event declaration](https://github.com/apple-oss-distributions/xnu/blob/main/bsd/sys/event.h)
+describes the latter as minimal coalescing; the
+[kernel implementation](https://github.com/apple-oss-distributions/xnu/blob/main/bsd/kern/kern_event.c)
+maps it to a timer urgency flag. This motivates the comparison, not an inference
+that timer coalescing caused the retained workload gaps or that this source
+matches every detail of the running kernel. No real-time guarantee is assumed.
+
+The same diagnostic binary retains the original native RSS calls, monotonic
+clock, sequence/phase accounting, policy observations and actual output times.
+Three simultaneous low-overhead samplers observe the same two owned idle
+processes for a fixed ten minutes. This is a paired timer diagnostic, not a
+real application workload or a qualifying performance/resource run. All
+**69213** samples are retained; measured one-core CPU cost includes each
+sampler's startup/output. The normal and critical variants use periodic cadence,
+so comparison against relative nanosleep does not isolate the flag alone.
+
+| Mode | Samples | P50 / P95 / P99 interval (ms) | Maximum (ms) | One-core CPU |
+| --- | ---: | --- | ---: | ---: |
+| nanosleep | 21205 | 28.626 / 30.090 / 30.975 | 50.806 | 0.246% |
+| kqueue normal | 24003 | 25.011 / 26.765 / 27.597 | 43.443 | 0.216% |
+| kqueue critical | 24005 | 25.000 / 25.629 / 27.584 | 45.670 | 0.263% |
+
+All three avoid >100-ms gaps during this idle observation, including the original
+wait. Therefore it does **not** reproduce or repair the existing failure. Critical
+mode has essentially the same P99 and a higher observed maximum than ordinary
+kqueue. Do not adopt a timer/coalescing-policy change as a remedy on this evidence.
+The tracked sampler remains untouched, and the failed application cases are not
+retried unchanged.
+
+Before comparison, six controls separately stall the output consumer and suspend
+only the owned sampler in each mode. All preserve the resulting violations in
+the output/wait phases: blocked-consumer gaps are 386.059/1183.256/1181.581 ms,
+and suspension gaps are 181.430/181.560/181.381 ms. Periodic expiration counts
+are recorded but never expanded into fabricated samples. The independent audit
+recomputes intervals, quantiles, CPU summaries and policies, and rejects eight
+corrupted-report controls. All 13 owned processes across both experiments exit;
+all samples report requested QoS 33, relative priority 0 and nice 0. Actual
+effective scheduling remains unmeasured. AC/100% charged and identical system
+power settings are recorded at both boundaries; no priority or global power
+setting changes. Artifacts are `.cache/alpha/rss-timer-{controls,paired}-426d12a.json`
+and `rss-timer-comparison-426d12a-audit.json`, with the three
+`rss-timer-comparison.c`, `run-rss-timer-comparison.mjs` and
+`audit-rss-timer-comparison.mjs` entry points. No acceptance count changes.
+
+## Rejected Go Byte-Input Adapter
+
+A separate build-overlay experiment on `426d12a` tests a narrower Go-only
+worksheet-decoding hypothesis for the retained X250 50% filter latency failure:
+remove unused generic byte-reader state while retaining the standard-library
+XML tokenizer/validation and exactly the existing 4-KiB input buffer. Only the
+worksheet decoder's input is changed; shared-string preparation, formatting,
+row semantics, PGO, GOGC 400 and product sources remain unchanged. This is not a
+new XML parser, native adoption, larger-buffer trial or application improvement.
+
+The complete default XLSX unit suite passes with the overlay. New adapter
+controls cover mixed byte/block reads, partial reads with EOF/error, no-progress
+readers and cancellation. Standard XML token/error/offset parity holds across
+short chunks, entities, CDATA, namespaces, malformed closing tags, missing EOF,
+invalid entities and NUL input; focused race tests pass. The copied stream source
+is independently checked to differ from production by its one decoder-input line.
+
+Two fresh binaries reuse the existing full-decoder probe, always selecting its
+**Go** engine, with the same default PGO. Baseline/candidate ordering alternates
+across three fresh-process pairs. Source prehash warms the cache; measurements
+include the identical complete-value SHA-256 work and exclude Manager/filter/UI
+work. All six processes verify **36000144 cells**, complete coordinates and EOF
+against the frozen independent X250 oracle, with unchanged source hash/stat and
+reclaimed private dictionaries.
+
+| Variant | Runs 1 / 2 / 3 (ms) | Median (ms) | Maximum (ms) |
+| --- | --- | ---: | ---: |
+| Baseline | 9948.621 / 9971.549 / 10053.115 | 9971.549 | 10053.115 |
+| Adapter | 9829.297 / 10082.455 / 9798.659 | 9829.297 | 10082.455 |
+
+Median reduction is only **1.43%**, while the maximum is **0.29% slower**. This
+does not establish useful margin for the failed product gate. **Reject the
+adapter**, retain its diagnostic evidence, and do not tune its buffer size or
+promote a fastest sample. Whole-process RSS high water is at most 30.469 MiB
+baseline and 29.594 MiB candidate, not formal incremental-memory evidence.
+The auditor rejects six controls, rehashes the source, verifies all six PIDs
+exited and confirms all owned dictionary roots are absent. Power is AC/100%
+charged at both boundaries. Artifacts use
+`.cache/alpha/xlsx-byte-comparison-426d12a-*`, with
+`run-xlsx-byte-comparison.mjs`, `audit-xlsx-byte-comparison.mjs` and the explicit
+`xlsx-byte-input-overlay.json`; none is used by ordinary application builds.
+
+Both bounded investigations leave product, default PGO and formal sampler code
+unchanged. All prior failures and coverage counts remain. Next measure backend
+filter completion versus status delivery/grid publication for the failed X250
+route before changing its polling/notification behavior; the existing 200-ms
+poll interval alone remains insufficient attribution. No second idle timer run,
+byte-reader variation, unchanged failing-case retry or complete acceptance claim
+is justified by this checkpoint. Phase 2 and the goal stay active.

@@ -213,6 +213,17 @@ and investigate the measured wait-phase gaps without an unchanged retry; continu
 the original Go-path latency work. See the
 [C10 chooser checkpoint](large-file-workflows-verification.md#c10-chooser-complete-result-and-retained-sampling-failure).
 
+Two bounded diagnostics on `426d12a` leave the implementation unchanged. A fixed
+ten-minute comparison finds no >100-ms gap in any of the original/ordinary/
+critical timer modes, so it does not reproduce or repair the retained failures;
+no sampler change is adopted. A three-pair Go worksheet-byte-input experiment
+checks all 36000144 cells but improves the median only 1.43% and worsens the
+maximum 0.29%; reject that adapter. See the
+[timer comparison](large-file-workflows-verification.md#bounded-timer-comparison)
+and [byte-input decision](large-file-workflows-verification.md#rejected-go-byte-input-adapter).
+Next measure X250 backend completion versus status/grid publication before
+changing the polling path. No acceptance count or gate changes.
+
 FC-01 through FC-05 have functional checkpoint coverage. One clean candidate
 passes all eight C1/C10/X1/every-XM path/chooser compositions, including 72 complete
 result sets. Reconciled regression covers 156 unique background cases, all 17 Go
