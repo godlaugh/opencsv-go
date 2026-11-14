@@ -10,6 +10,20 @@ Acceptance and Delivery. The phase exit criteria below govern advancement.
 Original scope, fixtures, LQ/LQP thresholds and applicable legacy gates are
 unchanged; local optimization is not an independent workstream.
 
+Latest Phase 2 checkpoint (`b62bbd7`): typed multi-column keys now share one
+physical sort key while logical keys/replay and the generic byte-key store remain
+unchanged. A complete C1 Manager diagnostic improves from 14.696 to 10.742 s;
+the six-case engine comparison and eight background UI regressions also pass.
+The C10 bounded path reaches its first sorted page in 159.5301 s (<180 s), but
+the full-result oracle times out at the unchanged 30-minute deadline after
+32 million of 50 million rows. This is **not** a completed C10 acceptance case:
+the final report/RSS evidence is missing. Cleanup is independently verified.
+See [typed key packing](large-file-workflows-verification.md#typed-multi-key-packing).
+Next: diagnose the slow complete mapped-window traversal with bounded wall-time
+measurements before another C10 run; do not rerun unchanged or relax a gate.
+Revalidate affected multi-key CSV/XLSX and storage groups on this implementation;
+historical sort coverage is baseline evidence, not automatic new-candidate credit.
+
 FC-01 through FC-05 have functional checkpoint coverage. One clean candidate
 passes all eight C1/C10/X1/every-XM path/chooser compositions, including 72 complete
 result sets. Reconciled regression covers 156 unique background cases, all 17 Go

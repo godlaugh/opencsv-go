@@ -10667,3 +10667,93 @@ timing credit, result from this diagnostic. Filters remain **144/162**, sorts
 **103/108**. The full native XLSX decoder prototype still requires the pending
 approval. C10 timing, native RSS gaps and final acceptance remain separate open
 items; phase 2 and the goal stay active. Testing remains entirely in the background.
+
+## Typed Multi-Key Packing
+
+Production checkpoint: `b62bbd7`. The failing C10 bounded first-use cases motivated
+a comparison of three physical native BLOB columns with one concatenated typed
+key. `queryview.Key` is prefix-free for a fixed mode/direction, so the tuple's
+lexicographic order, blank/category policy and equal-key ordinals are preserved.
+Only the document sort layer packs keys. The generic store still accepts separate
+arbitrary byte keys; a raw-prefix counterexample regression protects that contract.
+Logical keys, replay metadata and the one-key path are retained. A combined
+buffer over 64 KiB is discarded after copying, not truncated or rejected: this is
+a reuse bound, not a file/cell size limit. No dependency, memory budget, PGO,
+runtime policy, display setting or acceptance threshold changes.
+
+On clean `57946bd`, six isolated C1 trials use the order separate/packed/packed/
+separate/separate/packed, Go 1.24.5 and the existing GOGC=400 application policy.
+All verify the frozen source and complete 5-million-row permutation against the
+independent generator oracle; all output digests match. These are diagnostics,
+not browser acceptance or cold-filesystem claims.
+
+| Three-key C1 engine trial | Separate columns (ms) | Packed key (ms) |
+| --- | --- | --- |
+| Total, three observations | 14996 / 15033 / 15055 | 11195 / 11255 / 11411 |
+| Preparation | 11501 / 11580 / 11566 | 7644 / 7695 / 7631 |
+| Native ordering/map write | 3495 / 3453 / 3488 | 3551 / 3560 / 3780 |
+
+Median total improves about 25.1%; the gain is in preparation, not faster native
+ordering. Sampled native spill peaks increase from 502333440-512491520 to
+635109376-653328384 bytes, so storage revalidation remains necessary. RSS peaks
+are 245.5-289.5 versus 233.7-250.6 MiB, with native sampler gaps below 37 ms.
+Sampled peaks are not exact high-water proofs. Every owned scratch root is removed.
+Raw scripts, source/binary hashes and six reports are
+`.cache/alpha/keypack-probe.go`, `run-keypack-probe.mjs` and
+`keypack-c1-57946bd-v2-{1..6,summary}.json` in that directory. The initial
+`keypack-c1-57946bd-1.json` remains an invalid harness run: a shadowed diagnostic
+pointer panicked while recording engine metadata after cleanup; it is not timing
+credit and was fixed before the six-case sequence.
+
+The actual Manager before/after probes submit sort immediately after preview,
+including pending indexing, native preparation, ordering and publication. Both
+check every source coordinate and cell (5 million rows / 80 million cells), 200
+seeded windows, reuse and unchanged source hashes. Time is 14696 -> 10742 ms
+(26.9%); preparation 10554 -> 6614 ms, ordering/publication 4142 -> 4128 ms.
+Backend peak RSS is 290.3 -> 259.9 MiB. Artifacts are
+`.cache/large-workflows/keypack-manager-{before-57946bd,after-b62bbd7}.json`.
+Reproduce with `WORKFLOW_ENGINE=native GOGC=400 WORKFLOW_RUN=<unique-name>
+node tests/large-workflows/run-probe.mjs -document-sort .cache/alpha/1gb.csv
+-keys 3 -document-sort-full-oracle`; these remain backend diagnostics.
+
+Validation passes: `go test ./...` and final `make test`; full queryview/document race suites before
+the wide-buffer retention guard, followed by final targeted race checks for that
+guard, UTF-8/UTF-16 5-MiB text, all five typed modes/directions, tuple-prefix
+properties and raw-key compatibility. The recovery regression additionally
+checks both separate and packed keys against independent ranks with reversed
+physical ordinals. Eight headless `large-sort` cases pass on clean `b62bbd7`,
+covering CSV/XLSX composition, saved multi-key replay, stale publication and native
+spill/row-map failure recovery. Their artifact prefix is `keypack-ui-core-v1`.
+The last permission-failure screenshots in both formats at 1440x900 and 390x844
+were inspected: nonblank grids and readable, wrapped error messages. No real
+desktop input or system clipboard was used.
+
+### C10 Partial Checkpoint, Not Acceptance
+
+`keypack-c10-path-b62bbd7` reruns the previously failing bounded ExFAT path with
+unchanged fixtures, limits and harness. First screen is 88.4 ms; first sorted
+page is 159530.1 ms, below 180000 ms (the earlier `f55a165` case was 204810.5 ms).
+The 200 prepared windows pass full cell/coordinate checks with P95 20.225 ms,
+versus 21.903 ms in that earlier case. However, the complete oracle reaches only
+32000000 rows / 512000000 cells at 1630033.647 ms, then the 1800000-ms test deadline
+expires. No mismatch was observed in that prefix; EOF, complete digests, reuse and
+final RSS checks are not available. The final workflow report is absent, and the
+runner/observer failures are retained. Do **not** count this as a passed workflow,
+complete storage acceptance or an ordinary-host repeated group.
+
+An independent partial audit verifies the timeout, monotonic oracle progress,
+source hash, binary identity, capacity bounds, and cleanup of all eleven captured
+PIDs, the browser profile and owned image/mount/cache roots. The volume's baseline
+1048576 bytes is restored; its 34992160768-byte logical/allocated capacity remains
+below the 34996974721-byte budget. See
+`.cache/alpha/keypack-c10-path-b62bbd7-partial-audit.json` and
+`.cache/alpha/audit-keypack-partial.mjs`; no RSS pass is inferred from cleanup.
+
+Next investigate the slow complete mapped-window traversal with bounded wall-time
+measurements. The earlier full oracle took 500044.323 ms; the cause of this
+slowdown is not established, and random-window P95 alone cannot explain it.
+Do not unchanged-rerun the failure or increase a threshold to select a pass.
+Affected multi-key CSV/XLSX and storage groups need new-candidate revalidation.
+The earlier 103/108 sort count is historical evidence, not full coverage of this
+changed materialization. Other open XLSX/sampling/desktop gates remain open;
+Phase 2 and the complete goal stay active.

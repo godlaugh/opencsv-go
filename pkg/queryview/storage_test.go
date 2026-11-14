@@ -1,6 +1,7 @@
 package queryview
 
 import (
+	"bytes"
 	"context"
 	"encoding/binary"
 	"errors"
@@ -97,9 +98,22 @@ func TestNativeWideCommonPrefixSort(t *testing.T) {
 }
 
 func TestNativeMemoryRecoveryPreservesStableMultikeyOrdinals(t *testing.T) {
+	for _, packed := range []bool{false, true} {
+		t.Run(fmt.Sprintf("packed=%t", packed), func(t *testing.T) {
+			testMemoryRecoveryStableMultikeyOrdinals(t, packed)
+		})
+	}
+}
+
+func testMemoryRecoveryStableMultikeyOrdinals(t *testing.T, packed bool) {
+	t.Helper()
 	ctx := context.Background()
 	root := t.TempDir()
-	store, err := New(ctx, root, 3)
+	physicalKeys := 3
+	if packed {
+		physicalKeys = 1
+	}
+	store, err := New(ctx, root, physicalKeys)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,7 +124,11 @@ func TestNativeMemoryRecoveryPreservesStableMultikeyOrdinals(t *testing.T) {
 			Key(fmt.Sprint(row%7), Number, true), Key(fmt.Sprint(row%3), Text, false)}
 	}
 	for row := 0; row < count; row++ {
-		if err := store.Append(ctx, int64(row*5+9), keys(row)...); err != nil {
+		values := keys(row)
+		if packed {
+			values = [][]byte{bytes.Join(values, nil)}
+		}
+		if err := store.Append(ctx, int64(row*5+9), values...); err != nil {
 			t.Fatal(err)
 		}
 	}
