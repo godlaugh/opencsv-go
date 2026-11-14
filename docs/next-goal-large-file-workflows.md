@@ -57,10 +57,10 @@ is now **45/54** affected three-key cases. XM North path run 1 has correct full
 output but four native sampling gaps (maximum 192.453 ms); its group remains
 unqualified and is not retried unchanged. See the
 [workbook checkpoint](large-file-workflows-verification.md#packed-workbook-three-key-revalidation).
-While the C10 budget decision is pending, continue affected storage revalidation
-and evidence-backed sampling diagnosis. The remaining three-key groups are XM
-North path (three) and C10 both routes (six). Do not duplicate qualified groups,
-change the pending test budget or claim that later valid sampling fixes old gaps.
+Continue affected storage revalidation and evidence-backed sampling diagnosis.
+The remaining ordinary-host three-key groups are XM North path (three) and C10
+both routes (six). Do not duplicate qualified groups, change unapproved gates or
+claim that later valid sampling fixes old gaps.
 Clean `09195f9` now revalidates all **16 non-C10 three-key storage routes** after
 key packing, with complete independent row/value/EOF checks inside enforced
 logical/allocated budgets. All owned volumes return to baseline and are removed.
@@ -162,6 +162,20 @@ libxml2 XLSX decoder prototype on 2026-11-14. Only the total C10 sort-test timeo
 changes now. The prototype must remain outside normal application builds until
 its complete semantics, bounded resources, cancellation and speed are measured
 and a separate production-integration decision is approved.
+
+Clean `653b5f6` now completes the previously timed-out **C10 path three-key
+bounded-storage workflow** under that approved 60-minute total budget. First
+sorted result takes **169.2386 s**, still below the unchanged 180-second gate.
+All 50000000 rows / 800000000 cells and exact EOF pass; the whole test takes
+36.149 minutes. All 68705 native samples validate (maximum interval 54.460 ms),
+memory remains within the original budgets, and the owned volume/processes
+are fully cleaned up. Current full-source three-key storage coverage is **17/18**;
+C10 chooser remains pending. See the
+[approved C10 completion](large-file-workflows-verification.md#approved-c10-full-validation-completion).
+This enforced-volume observation does not fill ordinary-host repeated groups:
+single-key coverage remains **42/54**, three-key **45/54**, additional filters
+**156/162**, and resource routes **7/8**. Old failures stay in the ledger, no full
+LQ/LQP item is accepted, and the isolated XLSX prototype is the next active work.
 
 FC-01 through FC-05 have functional checkpoint coverage. One clean candidate
 passes all eight C1/C10/X1/every-XM path/chooser compositions, including 72 complete

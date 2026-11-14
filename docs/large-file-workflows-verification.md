@@ -11830,3 +11830,54 @@ This approval checkpoint changes no product implementation and grants no new
 LQ/LQP pass. Phase 2 remains active; final display/clipboard acceptance still
 requires fresh coordination. C10 and prototype performance work runs serially
 so a second CPU-heavy experiment does not contaminate the active observation.
+
+## Approved C10 Full-Validation Completion
+
+On 2026-11-14 clean `653b5f6` completes the affected C10 path/three-key/run-1
+workflow inside the same bounded ExFAT storage envelope. This is the first
+revalidation after the user's approved whole-test timeout change, not an
+unchanged retry or a retroactive pass for the earlier 30-minute timeout.
+The whole test takes **2168923 ms (36.149 minutes)**, below 3600000 ms; full
+oracle traversal takes 1986761.980 ms. All **52** progress records reconcile,
+ending at **50000000 rows / 800000000 cells and exact EOF**.
+
+The first interactive screen appears in 104.3 ms. The first complete sorted
+result takes **169238.6 ms**, including normal UI entry/preparation/publication,
+below the unchanged **180000-ms** product limit. No product work is moved out
+of that clock. All 200 prepared 160-row windows match every source row/value;
+P95 is 18.280625 ms. Identical-query first-page reuse takes 64.7 ms, retaining
+the same identity. The small tab remains editable, both documents close, and
+no console/network/cleanup error occurs. The screenshot shows the populated
+50-million-row, three-key view. No cold-cache claim is made.
+
+All **68705** native RSS samples validate. Maximum interval/read durations are
+54.460/15.922 ms, below 100 ms; server/page increments are **729.109/31.047 MiB**,
+below 1 GiB/256 MiB. Every requested-policy observation is QoS 33, relative
+priority 0, nice 0. This does not establish effective priority or explain old
+sampling gaps. Power is AC/99% finishing charge before and AC/100% charged
+after, with unchanged settings. No priority, timer or power setting is altered.
+
+The non-sparse/non-compressing ExFAT logical and allocated upper bounds remain
+**34992160768 bytes**, below the unchanged **34996974721-byte** budget. Native
+spill is observed (sampled peak 11299438592 bytes); sampled total logical and
+allocated peaks are 11699454984/11680481280 bytes, not exact high-water claims.
+Volume use returns to its **1048576-byte** baseline. All 11 observed owned PIDs
+exit; profile/scratch/image are absent, and the image is detached. Source hash,
+size and mtime are unchanged; clean build/harness hashes reconcile.
+
+The independent audit reconstructs the full 50-million-row source-order hash,
+matches the retained independent full-value digest while the current harness
+checks every cell against fixture formulas, and rejects all 14 negative controls.
+A supplement verifies the approved/unchanged budgets, complete progress journal,
+required scheduling fields and actual power snapshots. The first audit invocation
+cannot query processes inside the sandbox (`pgrep` exits 3); a read-only elevated
+audit succeeds without rerunning or changing the workload. Missing scheduling
+fields are rejected by the supplemental negative control.
+
+Artifacts use `.cache/alpha/c10-approved60-653b5f6-*`; entry points are
+`run-observed-remaining-sort-envelope.mjs`, `audit-c10-path-sort-envelope.mjs`
+and `audit-c10-approved60-supplement.mjs`. Current full-source three-key storage
+coverage becomes **17/18**, leaving C10 chooser. This single enforced-volume
+observation grants no ordinary-host three-run timing credit: single-key **42/54**,
+three-key **45/54**, additional filters **156/162** and resource routes **7/8**
+remain unchanged. Phase 2 stays active; no whole LQ/LQP item is accepted.
