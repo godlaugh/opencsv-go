@@ -647,8 +647,15 @@ functional wait budget after retaining an initial 10-second assertion timeout.
 All 12 test volumes return to baseline and detach; 108 successful-run PIDs exit.
 The current preview is **http://127.0.0.1:51937**. See the
 [late staging checkpoint](large-file-workflows-verification.md#late-source-staging-recovery).
-Remaining storage work includes source-offset bounds, source-creation UI/storage
-failures, and OS-permission spill total/logical bounds. These injected failures are not
+Test checkpoint `2b9aad1` adds source-offset recovery and bounds for CSV direct-path
+and chooser opening. The host and clean 1 GiB envelope each pass four injected
+writes and 24000 recovered rows / 72000 cells; both failed generations retain
+readable published rows, and generation 3 restores complete queries. All owned
+storage returns to baseline and all nine bounded-run PIDs exit. The original two
+English/Chinese failure regressions also pass. See the
+[source-offset checkpoint](large-file-workflows-verification.md#csv-source-offset-storage-recovery).
+Remaining storage work includes source-creation UI/storage failures and
+OS-permission spill total/logical bounds. These injected failures are not
 natural performance/RSS credit, actual OS-permission enforcement or complete LQP-08.
 Ordinary-host timing failures and phase exits are unchanged;
 do not repeat the completed lifecycle/cancellation/native-recovery slices or promote

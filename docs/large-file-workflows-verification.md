@@ -10430,3 +10430,68 @@ ordinary-host timing/sampling failures, filters **144/162**, sorts **103/108**,
 legacy/frozen checks, authorized desktop gates and final report/trial delivery
 remain open. This checkpoint is not natural latency/RSS credit, actual permission
 enforcement or complete LQP-08. Phase 2 and the goal remain active.
+
+## CSV Source-Offset Storage Recovery
+
+On 2026-11-14, test-only checkpoint `2b9aad1` covers the remaining CSV
+source-row-offset failure workflow in a bounded scratch volume. Product code is
+unchanged. The auxiliary source is 12553804 bytes, with 12000 three-cell records,
+quoted multiline Chinese text and a distinct tail search value. This is not a
+frozen performance fixture or a natural throughput measurement.
+
+The real UI opens this source by direct path in English/light mode and by the
+file chooser in Chinese/dark mode. ENOSPC and EACCES are injected respectively
+after 65541 bytes of actual offset writes. Each branch verifies readable published
+rows beyond the initial preview, honest nonfinal counts, failed incomplete
+search/filter results, a second failed generation and successful generation-3
+recovery. Old-generation window requests are rejected. Every recovered value,
+source ordinal and exact EOF is checked before filtering the last three records,
+sorting them descending, finding the final view match and clearing back to source
+order. The small companion document survives, source hashes remain unchanged,
+and closing the chooser document releases its source. Desktop/narrow screenshots
+and error-message bounds are checked without using the system clipboard.
+
+Both host and bounded runs pass **4 injections and 24000 rows / 72000 cells**.
+Their complete oracle digests and backend race-harness binary hashes agree:
+`aeaac95c931941b186e02c4a1cb20a6d8bfa55f18c4faf039d1dc308cd40151a`.
+The host candidate is based on `19a1850`; the bounded run uses clean `2b9aad1`.
+The hidden ExFAT volume's logical and allocated upper bounds are **1073545216
+bytes**, below the **1073741824-byte** test ceiling. This ceiling is no greater
+than `3 * D + 1 GiB` for any nonnegative D; it is not a product file-size cap or
+an invented decoded-size measurement. TMPDIR and SQLITE_TMPDIR are contained.
+The volume returns to its **262144-byte** baseline, detaches and removes its
+owned root. The host's eight and bounded run's nine recorded PIDs exit; source
+and scratch descriptors, profiles and directories are released. Independent
+audits reject 16 and 21 corrupted-report controls respectively.
+
+An initial pilot remains failed: the direct-path branch passed, but the chooser
+fault selector used a display name while the CSV offset factory receives an
+empty WorkingPath for uploaded sources. The unconsumed probe explicitly proves
+the fault was not injected. The test-only route now accepts an empty path only
+for the named source-offset plan, retaining the legacy selector. No production
+change or retry-to-green performance claim is made. The pilot's eight PIDs,
+owned scratch and browser profile are verified released. Focused appserver race
+tests cover legacy/named/upload selectors, source storage and late recovery;
+eight Node workload/envelope tests and both existing English/Chinese LF-03/06
+UI regressions pass. Formatting, syntax and diff checks pass; the existing native
+linker warning is unchanged.
+
+Evidence under `.cache/alpha/` uses prefixes `source-offset-locator-19a1850`,
+`source-offset-envelope-clean-v1` and `source-offset-legacy-2b9aad1`.
+The failed run and cleanup retain prefix `source-offset-pilot-19a1850`.
+All successful scoped checks are headless. No desktop input, visible browser,
+power-setting change or system clipboard access was used.
+
+The earlier request for the user to free 21 GiB is no longer necessary. Current
+read-only APFS checks report about **97.6 GB / 91 GiB** immediately free, exceeding
+the planned 60 GiB reserve; macOS's important-usage capacity API reports about
+102.5 GB. The reported Finder figure of over 180 GB was not reproduced by these
+checks, so its difference is not attributed to a verified cause. No unrelated
+files were deleted.
+
+Source-creation UI/storage failures and actual OS-permission spill bounds remain
+open, along with the previously recorded ordinary-host timing/sampling failures,
+filters **144/162**, sorts **103/108**, legacy/frozen checks, authorized desktop
+gates and final report/trial delivery. This scoped offset test does not complete
+LQP-08 or any whole formal LQ/LQP gate. Phase 2 and the goal remain active; the
+unchanged product preview remains **http://127.0.0.1:51937**.
