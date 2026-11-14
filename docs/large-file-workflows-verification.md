@@ -10495,3 +10495,62 @@ filters **144/162**, sorts **103/108**, legacy/frozen checks, authorized desktop
 gates and final report/trial delivery. This scoped offset test does not complete
 LQP-08 or any whole formal LQ/LQP gate. Phase 2 and the goal remain active; the
 unchanged product preview remains **http://127.0.0.1:51937**.
+
+## Source Cache Creation Recovery
+
+On 2026-11-14, checkpoint `a3a07ce` adds reproducible source-cache construction
+failure coverage. `NewRanges` delegates construction-only operations to the same
+standard-library functions; the alternative I/O and observer are available only
+in the browser-test build. Six boundaries (directory, data open/size, bitmap
+open/size and manifest write) each pass ENOSPC and EACCES race tests. The manifest
+case creates a real partial three-byte file. The real constructor's cleanup closes
+all previously opened descriptors, removes its owned directory and allows a
+subsequent successful creation. No product file-size cap or dependency is added.
+
+CSV and XLSX UI cases each exercise two consecutive failures before recovery:
+manifest then bitmap-size failure in English/light mode, and data-create then
+directory failure in Chinese/dark mode. Both failed attempts return a structured
+`cache-storage` error without admitting a source, sending range requests or opening
+a replacement tab. The existing small tab and selected browser File survive.
+Retrying without selecting the file again succeeds. Every recovered value, source
+ordinal and EOF is checked, followed by tail search, filtering, descending sort,
+clearing to original order and source release. Whole-file browser array buffers
+remain forbidden. The dialog errors fit desktop and narrow screenshots.
+
+The two host candidates pass **8 injections and 48000 rows / 144000 cells**;
+the two clean bounded runs pass the same counts and complete oracle digests.
+Each hidden ExFAT volume bounds logical and allocated scratch to **1073545216
+bytes**, below the **1073741824-byte** ceiling and thus no greater than
+`3 * D + 1 GiB` for nonnegative D. The ceiling is a test constraint, not a product
+limit or decoded-size measurement. Both scratch environment variables are
+contained. Each volume returns to **262144 bytes**, detaches and removes its
+owned root. All **16 host and 18 bounded-run PIDs** exit; source/scratch descriptors,
+browser profiles and scratch directories are released. Independent audits reject
+**36 host and 46 bounded** corrupted-report controls.
+
+Host runs retain base `6b8eed6` and their dirty-tree evidence; bounded runs use
+clean `a3a07ce`. Their actual binary hashes are retained separately, not reported
+as identical: host `9d3b5f45287a99d608fc012d01903f835f2473cf753fdbbfddc0489e08a89ab0`,
+bounded `367b2d03ed79fed8c1eeba4bd83bc1be4a1d8e3b86f7baad4add7573911c3c9e`.
+After the host candidates, only a constructor comment and unit-test cleanup
+diagnostics/path handling changed. The final clean checkpoint passes focused race-enabled source creation,
+upload, retry and cleanup regressions. All 17 Go packages and 21 Node
+uploader/workload/envelope tests pass. The initial sandboxed full Go run failed
+at an `httptest` loopback listener with `operation not permitted`; after it exited,
+the allowed-listener run passed. That environment failure is not a product fault
+or a discarded performance trial. Existing native-linker and Node module-type
+warnings remain unchanged.
+
+Evidence prefixes under `.cache/alpha/` are `creation-FORMAT-host-6b8eed6` and
+`creation-FORMAT-envelope-clean-v1`, with their observer, UI, storage and audit
+reports. No visible browser, desktop input, system clipboard or power-setting
+change was used. The new production preview is **http://127.0.0.1:60215**, PID
+**89719**, recorded in `preview-a3a07ce.json`. After its launcher exited, health
+and served app/range-upload/workbench modules were verified. Earlier previews
+remain untouched.
+
+Actual OS-permission spill total/logical bounds remain open. This injected-error
+checkpoint is not actual OS-permission enforcement, natural latency/RSS credit
+or complete LQP-08. Previously recorded timing/sampling failures, filters
+**144/162**, sorts **103/108**, legacy/frozen checks, authorized desktop gates and
+final report/trial delivery remain pending. Phase 2 and the full goal stay active.

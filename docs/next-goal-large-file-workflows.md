@@ -654,8 +654,16 @@ readable published rows, and generation 3 restores complete queries. All owned
 storage returns to baseline and all nine bounded-run PIDs exit. The original two
 English/Chinese failure regressions also pass. See the
 [source-offset checkpoint](large-file-workflows-verification.md#csv-source-offset-storage-recovery).
-Remaining storage work includes source-creation UI/storage failures and
-OS-permission spill total/logical bounds. These injected failures are not
+Checkpoint `a3a07ce` adds constructor I/O-boundary failure coverage: CSV/XLSX
+chooser creation errors preserve the previous tab and selected File through two
+failed attempts, then recover complete queries. Both clean 1 GiB envelopes pass
+8 injections and 48000 rows / 144000 cells in total, reclaim their baseline and
+release all 18 recorded PIDs. Six constructor boundaries also pass both ENOSPC
+and EACCES under the race detector. The current production preview is
+**http://127.0.0.1:60215**. See the
+[source-creation checkpoint](large-file-workflows-verification.md#source-cache-creation-recovery).
+Remaining storage work includes OS-permission spill total/logical bounds.
+These injected failures are not
 natural performance/RSS credit, actual OS-permission enforcement or complete LQP-08.
 Ordinary-host timing failures and phase exits are unchanged;
 do not repeat the completed lifecycle/cancellation/native-recovery slices or promote
