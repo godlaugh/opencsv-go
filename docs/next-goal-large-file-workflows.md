@@ -627,10 +627,21 @@ without inventing a decoded size or adding a product file-size limit. This is
 injected ENOSPC/EACCES coverage, not actual OS-permission enforcement or performance
 credit. During this work, repair `8d748ca` prevents a queued old dialog-close event
 from discarding a newer selected file; deterministic red/green and 28 related UI
-regressions pass. The current preview is **http://127.0.0.1:64899**. See the
+regressions pass. The preview at that checkpoint was **http://127.0.0.1:64899**. See the
 [preparation recovery checkpoint](large-file-workflows-verification.md#bounded-preparation-fault-recovery).
-Remaining storage work is the uncovered source-offset/source-staging failure
-paths and OS-permission spill total/logical bounds.
+Repairs `4e58f8c` and `b595262` preserve source-staging errors through chooser retry
+and join existing search cancellation before worksheet/index generation changes.
+All four CSV/XLSX source-data/source-bitmap early-failure envelopes pass on clean
+`b595262`: 8 injections, 96000 recovered rows / 288000 cells, complete value/source
+coordinate/EOF checks and query recovery. All four 1 GiB test volumes return to
+baseline and detach; all 36 recorded PIDs exit. The six preparation regressions
+and 12 related UI cases pass after retaining and repairing an observed search
+cancellation race. The current preview is **http://127.0.0.1:58245**. See the
+[early staging checkpoint](large-file-workflows-verification.md#early-source-staging-fault-recovery).
+Remaining storage work includes source-offset bounds, later source-staging
+failures after preview admission, source-creation UI/storage failures, and
+OS-permission spill total/logical bounds. These early injected failures are not
+natural performance/RSS credit, actual OS-permission enforcement or complete LQP-08.
 Ordinary-host timing failures and phase exits are unchanged;
 do not repeat the completed lifecycle/cancellation/native-recovery slices or promote
 their scoped storage evidence to full LQP-08 or repeated ordinary-host performance

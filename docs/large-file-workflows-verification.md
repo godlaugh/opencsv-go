@@ -10254,3 +10254,84 @@ bounds, ordinary-host timing/sampling failures, filters **144/162**, sorts
 **103/108**, legacy/frozen checks, authorized desktop gates and final report/trial
 delivery remain open. Phase 2 and the goal stay active. Do not repeat this passing
 preparation matrix without a relevant change or promote it to complete LQP-08.
+
+## Early Source Staging Fault Recovery
+
+On 2026-11-14, `4e58f8c` preserves actual range-source cache write failures through
+HTTP upload, source retirement and the open dialog. Previously, retiring a failed
+source could replace ENOSPC/EACCES with `file source is closed`. Source creation
+and writer failures now carry `cache-storage`; invalid sizes and upload-body
+errors are not misclassified. Short data/availability-bitmap writes cannot publish
+an incomplete block. Unit tests also verify that an earlier complete block stays
+readable and a failed block can be rewritten with new bytes before exact EOF.
+The existing localized space/permission message is reused, with no file-size cap.
+
+Four new chooser routes cover CSV and XLSX, each with source-data/source-bitmap
+failure before the new document is admitted. Each injects ENOSPC and EACCES, preserves an
+already-open companion document, removes the failed source, and retries the same
+selected File with a new source identity. Every recovered value/source ordinal
+and EOF is checked, followed by tail search, filtering and descending sort. The
+host matrix passes **8 injections, 96000 rows / 288000 cells**, with 56 corrupted
+report controls and all 32 recorded test PIDs released. The original red case
+retains its `file source is closed` failure; its eight PIDs, and the eight from
+the first green pilot, are also released.
+
+Clean `b595262` repeats all four complete routes on separate hidden ExFAT volumes.
+Each has verified logical and allocated bounds of **1073545216 bytes**, below
+the **1073741824-byte (1 GiB)** test ceiling. This remains no larger than
+`3 * D + 1 GiB` for every nonnegative `D`, without inventing a decoded size.
+Both backend scratch paths are contained on the volume. All four return to their
+**262144-byte** initial filesystem use, detach and remove their roots; all
+**36 recorded PIDs** and source/scratch descriptors are released. All 76 negative
+controls pass. The host/envelope full-value and EOF oracles agree; input/build
+identities remain separately recorded. The race-enabled harness SHA-256 is
+`a448369715143aeccf7386ce56a65f446c6d2f1e66b412e1ef230054953f42f9`.
+
+The relevant six preparation-cache regressions initially pass five tests and
+fail one on an unexpected `/api/search/cancel` 400. Its data checks finish, but
+the whole test remains failed. Investigation finds a real ordering race: index
+controls sent an existing search cancellation without joining it, so a worksheet
+generation change could reach the server first. Repair `b595262` joins that
+cancellation acknowledgement and rechecks activation before sending the control.
+A deterministic delayed-request test is red before the repair; the final tests
+verify both normal switching and abandoning the old control after another file
+opens. An initial test gate also delayed earlier input-driven searches; the trace
+records two valid cancellations. The corrected gate arms only immediately before
+the worksheet action. Those initial test failures are retained, not relabelled.
+
+All **12 related UI regressions** now pass, including chooser close/rejection,
+initial upload retry, queued dialog close, cancellation acknowledgement, late
+filter/close retirement and the two new control cases. The full six preparation
+regressions then pass their original strict response checks: **32 injections,
+256000 rows / 2208000 cells**, 66 negative controls and 17 released PIDs. The
+17 PIDs from the original failing regression also exit. Go tests pass all
+17 packages; targeted range/source race tests pass both packages. All 17 Node
+upload/workload/storage/descriptor tests, syntax checks and `git diff --check`
+pass. The existing native linker warning is unchanged. Headless screenshots at
+desktop/narrow widths show readable English/light and Chinese/dark errors with
+the previous document retained. No desktop input or system clipboard was used.
+
+Evidence prefixes are `.cache/alpha/staging-csv-{red,green}-4eadcd4`,
+`staging-host-ID-4eadcd4`, `staging-envelope-ID-b595262`,
+`staging-preparation-regression-4eadcd4`, `staging-preparation-repaired-15`, and
+`staging-search-order-{red,redcase,green,scoped}-4e58f8c`. The `red` search selector
+matched no tests; only `redcase` is the product reproduction. `ID` is one of
+`csv-source-data`, `csv-source-bitmap`, `xlsx-source-data`, `xlsx-source-bitmap`.
+Matrix records are `staging-{host,envelope}-matrix-COMMIT.json`; pilot cleanup is
+`staging-pilots-4eadcd4-cleanup.json`. Reproduce a bounded route with
+`OPENCSV_TEST_MODE=background ALPHA_RUN=NEW node tests/large-workflows/run-preparation-fault-envelope.mjs ID`.
+Ignored ownership/audit tools are `run-source-fault-matrix.mjs`,
+`run-observed-preparation-fault.mjs`, `audit-preparation-fault.mjs` and
+`audit-staging-pilots.mjs` under `.cache/alpha/`.
+
+The independent preview is **http://127.0.0.1:58245**, PID **41537**, recorded in
+`.cache/alpha/preview-b595262.json`. Health and the served app, range-upload and
+workbench modules are verified after the launcher exits; existing previews are
+untouched. This is early
+source-staging correctness and bounded storage evidence, not natural performance,
+RSS acceptance, real OS-permission enforcement or complete LQP-08. Later failures
+after preview admission, source-creation UI/storage failures, source-offset bounds
+and actual OS-permission spill bounds remain open. Ordinary-host timing/sampling
+failures, filters **144/162**, sorts **103/108**, legacy/frozen checks, authorized
+desktop gates and final report/trial delivery remain open. Phase 2 and the goal
+stay active; do not rerun these passing slices without a relevant change.
