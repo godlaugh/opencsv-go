@@ -339,8 +339,8 @@ for (const spec of performanceFixtures) for (const method of ['path', 'chooser']
       const plan = action.startsWith('search-') ? searchWorkload(spec, action) : null;
       const filterPlan = action.startsWith('filter-') ? filterWorkload(spec, action) : null;
       const sortPlan = action.startsWith('sort-') ? sortWorkload(spec, action) : null;
-      // Full C10 order/value verification can exceed 15 minutes; the query gate stays 180 seconds.
-      if (spec.name === 'C10' && sortPlan) test.setTimeout(1_800_000);
+      // User-approved full C10 validation budget; the query gate stays 180 seconds.
+      if (spec.name === 'C10' && sortPlan) test.setTimeout(3_600_000);
       const firstFilterPage = filterPlan ? Array.from({ length: filterPlan.firstPageSize }, (_, ordinal) => {
         const source = filterPlan.sourceAt(ordinal);
         return { source, values: performanceRow(spec, source) };

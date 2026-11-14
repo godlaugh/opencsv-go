@@ -11806,3 +11806,27 @@ The user is asked again to decide the C10 whole-test-budget and independent
 native XLSX prototype proposals; neither is silently adopted. Old failures,
 phase-2 exit and final desktop/delivery requirements remain open. No desktop,
 clipboard, product dependency, timer, priority or power change is made.
+
+## Approved C10 Budget And XLSX Prototype
+
+On 2026-11-14 the user explicitly approves both pending proposals and resumes
+the active goal. C10 sort tests now have a 3600000-ms whole-test budget instead
+of 1800000 ms. The 180000-ms product sort gate, full 50000000-row/800000000-cell
+oracle, exact EOF, memory/sampling/storage/cleanup and all other limits remain
+unchanged. No source/action is moved out of the first-use clock. The earlier
+32-million-row timeout remains incomplete, not retroactively accepted. The next
+run targets that affected bounded C10 path/three-key workflow only.
+
+The separate approval permits a complete independent libxml2 XLSX decoder
+prototype, not production adoption. It must include ZIP/worksheet/shared-string
+handling, cell/date/formula semantics, bounded Go/native transport, cancellation,
+malformed-input/external-resource protection and independent full-value checks.
+It stays excluded from application builds and does not add MyGo or change the
+frontend. Its eventual speed/resource results must be measured before any
+integration proposal. The existing token-only experiment is baseline evidence,
+not a substitute for this prototype or a reason to rerun that comparison.
+
+This approval checkpoint changes no product implementation and grants no new
+LQ/LQP pass. Phase 2 remains active; final display/clipboard acceptance still
+requires fresh coordination. C10 and prototype performance work runs serially
+so a second CPU-heavy experiment does not contaminate the active observation.

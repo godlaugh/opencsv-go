@@ -29,9 +29,10 @@ The subsequent same-window replay localizes strong repeat-access sensitivity:
 one region's source reads take 78.827 ms initially and 0.747 ms immediately
 afterward, with the same requests, coordinates and byte-range summaries. This
 does not identify a specific kernel/cache mechanism or repair the prior timeout.
-A user decision is pending on extending only the C10 whole-test validation budget
-from 30 to 60 minutes; the 180-second sort and all other product gates would stay
-unchanged. No timeout has been changed. See [replay evidence](large-file-workflows-verification.md#same-window-source-read-replay).
+On 2026-11-14 the user approves extending only the C10 whole-test validation
+budget from 30 to 60 minutes; the 180-second sort and all other product gates stay
+unchanged. The prior timeout remains failed evidence. See [replay evidence](large-file-workflows-verification.md#same-window-source-read-replay)
+and [approved next steps](large-file-workflows-verification.md#approved-c10-budget-and-xlsx-prototype).
 Do not keep tuning concurrency, flush OS caches, rerun the full failure unchanged
 or relax a gate without the required approval.
 Revalidate affected multi-key CSV/XLSX and storage groups on this implementation;
@@ -156,8 +157,11 @@ gap is 38.719 ms and the complete result is correct. This is not a reproduction
 of the old gap, an effective-priority measurement or a qualifying repeated group.
 Do not infer a priority repair or retry failures unchanged from it. See the
 [live sampler diagnostic](large-file-workflows-verification.md#live-sampler-requested-policy-diagnostic).
-The pending C10 whole-test-budget and independent native XLSX prototype decisions
-are refreshed with the user; neither proposal is adopted without an answer.
+The user approves both the C10 whole-test-budget extension and an independent
+libxml2 XLSX decoder prototype on 2026-11-14. Only the total C10 sort-test timeout
+changes now. The prototype must remain outside normal application builds until
+its complete semantics, bounded resources, cancellation and speed are measured
+and a separate production-integration decision is approved.
 
 FC-01 through FC-05 have functional checkpoint coverage. One clean candidate
 passes all eight C1/C10/X1/every-XM path/chooser compositions, including 72 complete
