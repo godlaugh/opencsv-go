@@ -68,6 +68,14 @@ stays **45/54**, filters **156/162**, and C10's two storage routes remain pendin
 See [packed storage revalidation](large-file-workflows-verification.md#packed-three-key-storage-revalidation).
 Directly available host space remains about 89 GiB, above the 60-GiB reserve;
 the earlier request to clear 21 GiB remains withdrawn.
+Clean `27b5612` additionally revalidates all **eight affected cancellation storage
+routes**: C10/X1, scanning/ordering phases and path/chooser opening. Actual UI
+cancellation through worker/handle release takes at most 815.574 ms (<1 s),
+retained data remains readable, and all eight volumes return to baseline.
+See [packed cancellation storage](large-file-workflows-verification.md#packed-cancellation-storage-revalidation).
+These single bounded-volume observations do not replace the 24 affected
+ordinary-host cancellation repetitions or multi-key lifecycle revalidation.
+Search/filter/preparation cancellation is not rerun merely because sorting changed.
 
 FC-01 through FC-05 have functional checkpoint coverage. One clean candidate
 passes all eight C1/C10/X1/every-XM path/chooser compositions, including 72 complete

@@ -155,6 +155,11 @@ revalidates all 16 non-C10 full-source three-key storage routes on clean
 `09195f9`. Each completes within its enforced logical/allocated budget, with
 independent full-value checks and verified reclamation. These are bounded-volume
 observations, not new ordinary-host repeat credit; C10 storage remains pending.
+The subsequent [packed cancellation storage checkpoint](#packed-cancellation-storage-revalidation)
+passes all eight affected C10/X1 scanning/ordering cancellation routes on clean
+`27b5612`, with at most 815.574 ms to release owned worker resources. All volumes
+are reclaimed. The 24 affected ordinary-host repetitions and multi-key lifecycle
+groups still need revalidation; this is not a complete cancellation/RSS gate.
 
 The user-approved three-phase sequence governs execution. Later dated sections
 record completed functional slices and measured performance; earlier pending
@@ -170,7 +175,7 @@ real system clipboard and resource acceptance remain distinct requirements.
 | 2. Unified fast opening | Functional closure | Complete remaining workflow/resource measurements and applicable legacy gates |
 | 3. Search/filter | Performance stabilization | Original-view search/1%-filter repetition complete; additional selectivities have 156/162 complete-group observations. Retained X250 path-50% (3) and X1 chooser-empty (3) failures remain |
 | 4. Global sort/composition | Performance stabilization | Functional composition closed; historical pre-key-packing sort coverage is 103/108. Current packed-key three-key revalidation is 45/54; XM North path (three), C10 both routes (six) and single-key evidence reconciliation remain. All 16 non-C10 three-key storage routes are revalidated; C10 complete-oracle timeout, storage and native sampling failures remain |
-| 5. Reliability/regression | Performance stabilization | All 72 natural cancellation repetitions, 14 scoped lifecycle groups and 8/8 required headless resource cases have evidence. Historical scoped storage coverage includes 18 full-source sort routes and cancellation/lifecycle/source/native recovery, including actual permission denial. Packed-key storage revalidation completes 16 non-C10 sort routes; C10, other affected resource groups, whole LQP-08 and applicable legacy/frozen acceptance remain |
+| 5. Reliability/regression | Performance stabilization | Historical coverage includes 72 natural cancellation repetitions, 14 scoped lifecycle groups, 8/8 headless resource cases and scoped storage/recovery matrices. Packed-key storage revalidation completes 16 non-C10 sort routes and all eight affected sort-cancellation routes. The 24 affected ordinary-host cancellation repetitions, multi-key lifecycle groups, C10 full-sort storage, other applicable resource reconciliation, whole LQP-08 and legacy/frozen acceptance remain |
 | 6. Formal acceptance/handoff | Not started | Every LQ/LQP gate, approved desktop interval, final trial guide and cleanup |
 
 The [contract](large-file-workflows-contract.md) freezes source/view ownership,
@@ -11208,3 +11213,80 @@ are not adopted. Host directly free space remains about 89 GiB, so the earlier
 21-GiB cleanup request remains withdrawn. No unrelated files are deleted and no
 desktop, clipboard, power or scheduler settings are changed. The goal and phase
 2 remain active; no entire LQ/LQP gate is marked complete.
+
+## Packed Cancellation Storage Revalidation
+
+Clean `27b5612` passes all eight cancellation storage routes affected by typed
+multi-key packing: C10/X1, path/chooser, scanning/ordering. The existing natural
+cancellation test sends three logical keys, so this explicitly exercises the
+changed production path. Search/filter/preparation cancellation is not rerun.
+The serial matrix retains every result, with no retries, skips or failures.
+Product, tracked harness, timing boundaries and thresholds are unchanged.
+
+| Fixture / route | Phase | Processed rows before cancel | Cancel to release (ms) |
+| --- | --- | --- | --- |
+| C10 / path | scanning | 2113536 | 183.580 |
+| C10 / chooser | scanning | 2150400 | 190.055 |
+| C10 / path | ordering | 50000001 | 797.744 |
+| C10 / chooser | ordering | 50000001 | 815.574 |
+| X1 / path | scanning | 102973 | 112.027 |
+| X1 / chooser | scanning | 104612 | 115.656 |
+| X1 / path | ordering | 1000001 | 667.098 |
+| X1 / chooser | ordering | 1000001 | 676.388 |
+
+Processed counts include the source header; ordering cases have scanned all
+50000000/1000000 data rows. Cancellation occurs while the real production job
+is running in the required phase, without injected sleeps, blocked reads or
+reduced fixtures. Timing starts before the actual headless UI click and ends
+only after the joined response, UI state and owned descriptor/directory checks.
+The maximum 815.574 ms is below the unchanged strict 1000-ms bound. Joined API
+response alone is at most 736.365 ms; it is not substituted for release timing.
+
+All C10 cases observe real native spill handles before cancellation (4/4/7/6
+descriptors). X1 scanning owns a native-view directory without open spill
+descriptors; ordering observes 3/4 handles. Cancellation removes those owned
+sort directories and handles, with no ready partial sorted view published.
+Chooser source handles intentionally survive cancellation for retained reading,
+then disappear after closing the document. Original source hashes/stats stay
+unchanged. Source owners are verified; closed chooser sources return 404.
+
+Each case verifies 20 retained prefix rows and 20 uncached rows beyond the
+initial page, including all values/source coordinates: 7680 cells in total.
+The companion small-file tab remains editable. Document closure releases all
+owned source/scratch descriptors and directories; the observed close-to-release
+maximum is 612.633 ms, separate from cancellation timing. Four intentional
+request aborts during chooser closure remain recorded; there are no console or
+non-abort transport failures.
+
+Every case uses its own ExFAT volume with verified capabilities disallowing
+sparse files, compression, clones and hardlinks; all product temporary
+directories remain inside it. Logical and allocated upper
+bounds are both 34992160768 bytes for C10 (budget 34996974721) and 2607448064
+bytes for X1 (budget 2609594641), preserving `3 * D + 1 GiB`. Before/after used
+bytes are equal for every volume. All eight images detach and their owned roots
+are removed. These enforced upper bounds are not sampled peak measurements or
+claims about ordinary-host timing/RSS.
+
+Unchanged per-case auditors validate phase/identity, exact retained values,
+source hashes, joined cleanup, volume containment/capabilities and fourteen
+negative controls. The new aggregate reconciles all eight expected routes,
+common binary and clean revision, report/observer/envelope/tool hashes, and eight
+matrix negative controls. Live ownership trees are captured at opening; all
+81 recorded matrix/observer/auditor/worker/server/browser PIDs are absent after
+completion, as are the owned profiles, scratch roots and test images.
+
+Artifacts use `.cache/alpha/packed-cancel-storage-27b5612-*`, including
+`-runner.json`, per-route reports/audits and `-matrix-audit.json`. New entry points
+are `run-packed-cancel-storage.mjs` and `audit-packed-cancel-storage.mjs`; they
+reuse `run-observed-storage-cancellation.mjs`, `audit-cancel-storage.mjs` and
+`cancellation-record-validator.mjs` unchanged. No existing artifact is replaced.
+
+This completes **8/8 affected cancellation storage routes**, not three repeated
+ordinary-host observations, full-result sorting, RSS or all LQP-06/LQP-08.
+The 24 affected ordinary-host cancellation cases and multi-key filtered-view
+lifecycle groups remain to revalidate. C10 full-sort traversal/storage, retained
+sampling/latency failures, single-key/resource reconciliation and formal
+legacy/desktop acceptance remain open. Ordinary three-key and additional-filter
+coverage stays **45/54** and **156/162**. Pending C10 whole-test-budget and native
+XLSX proposals are not adopted. No visible browser, desktop input, clipboard,
+power or scheduler settings are used or changed. Phase 2 and the goal remain active.
