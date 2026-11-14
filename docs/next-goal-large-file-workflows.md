@@ -523,6 +523,19 @@ change or formal integration is approved.
 Continue other in-scope resource/sampling work while awaiting the decision. Do not
 rerun the now-complete C10 filter groups without a relevant change, or promote
 these diagnostic timings into the failed X250 browser gate.
+A later local attribution diagnostic on `0dd8d05` reproduces syscall sampling
+bias without XLSX: 3.928 ms of timed file reads receives 2020 ms of CPU-profile
+attribution, while an identical-computation memory control attributes its time
+to computation. An actual Manager overlay then measures 9203.957 ms across the
+preview/background worksheet walks, only 220.894 ms in row-store/publication
+callbacks, and 26.918 ms of backing reads including dictionary opening. The full
+3-million-cell filter oracle still passes. See the
+[attribution resolution](large-file-workflows-verification.md#local-cpu-attribution-and-worksheet-spans).
+This establishes that sampled syscall dominance is not a reliable bottleneck
+basis here, not the precise kernel mechanism or a repaired latency gate. Focus
+X250 work on the remaining worksheet-processing path; do not resume the rejected
+I/O-buffer trials. The independent native decoder proposal remains unapproved,
+and the separate native RSS wait-gap failures remain unresolved.
 Clean `bb1ff4f` now passes XS and C10 chooser five-cycle-plus-restart workflows
 inside the verified ExFAT logical/allocated envelope, checking 1.08 / 144 million
 cells and reclaiming all owned workload storage. Bounds remain 1659600896 /

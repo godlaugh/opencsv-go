@@ -10611,3 +10611,59 @@ desktop gates and final delivery remain open. The full native XLSX decoder
 prototype is still awaiting approval, not silently adopted. Phase 2 stays active.
 No screen, system clipboard or power settings were used or changed. The unchanged
 production preview remains **http://127.0.0.1:60215**.
+
+## Local CPU Attribution and Worksheet Spans
+
+On 2026-11-14, a diagnostic-only run against clean `0dd8d05` resolves the use of
+the earlier CPU profile as bottleneck evidence: its apparent syscall dominance
+is not a trustworthy time breakdown for this workload. Go's primary
+[issue #57722](https://github.com/golang/go/issues/57722) describes comparable
+macOS attribution bias for computation interleaved with short system calls.
+That report motivates a local counterexample, not an assumption that the same
+kernel mechanism is proven on this machine.
+
+The standalone probe performs 2000 identical fixed computation blocks and 4 KiB
+reads, once from an owned file and once from memory. Both compute the same exact
+64-bit checksum, and every read matches the expected page. Go 1.24.5 on macOS
+26.6.2 uses normal CPU profiling with no custom priority, timer, power or GC
+override other than the retained GOGC 400. Profile start/stop and fixture setup
+are outside the measured workload; profiling itself runs during it. These warm
+tiny reads are deliberately not product throughput or storage tests.
+
+| Probe | Measured computation | Measured reads | Profile computation (cumulative) | Profile reads (cumulative) |
+| --- | ---: | ---: | ---: | ---: |
+| File | 3693.308 ms | 3.928 ms | 1390 ms | 2020 ms |
+| Memory | 3688.127 ms | 0.216 ms | 3570 ms | 0 ms |
+
+This reproduces substantial local over-attribution to file reads without the
+workbook decoder, dictionary cache or query manager. It does not license changing
+sampling thresholds, subtracting reported samples or calling the native RSS
+sampler's independent wait-gap failures fixed.
+
+A separate build overlay wraps the existing `WalkSheet` and its row callback
+with monotonic timers; parsing, ZIP/shared-string reads, row storage and filtering
+are unchanged. No CPU profile runs during this measurement. Actual Manager open
+and immediate X250 50% filtering produce a 272.684 ms preview and a 9199.776 ms
+post-preview diagnostic query. The two worksheet walks (160 preview rows plus
+the complete 250001-row scan) total **9203.957 ms**, of which **220.894 ms (2.40%)**
+is in row-storage/progress callbacks. The remaining **8983.063 ms** includes
+decompression, XML/value decoding, dictionary lookup, GC and scheduling; it is
+not pure XML CPU time. Source/dictionary backing reads total **26.918 ms** but
+also include dictionary opening, so they are not an exact subtraction from that
+worksheet remainder. This supports focusing on that processing path, not further
+row-buffer/page-size trials or an assumed multi-second disk-read bottleneck.
+
+All 125000 result rows / 3000000 cells, source ordinals and EOF match the separate
+JS formula and existing full digests; source hash/stat are unchanged. Recorder
+race controls preserve callback errors/data, delayed read timing, concurrent
+snapshots and completed-walk counts. The independent audit rejects 11 corrupt
+report controls. All three diagnostic PIDs exit and their owned cache roots are
+absent. Reproduction commands, input/code/binary/profile hashes, raw reports and
+runtime identity are in `.cache/alpha/profile-attribution-0dd8d05-audit.json`,
+`profile-bias-{file,memory}-0dd8d05.*` and `x250-phase-*`.
+
+No product/dependency/PGO input or performance gate changes, and no new browser
+timing credit, result from this diagnostic. Filters remain **144/162**, sorts
+**103/108**. The full native XLSX decoder prototype still requires the pending
+approval. C10 timing, native RSS gaps and final acceptance remain separate open
+items; phase 2 and the goal stay active. Testing remains entirely in the background.
