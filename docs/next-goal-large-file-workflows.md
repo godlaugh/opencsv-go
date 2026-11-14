@@ -662,9 +662,17 @@ release all 18 recorded PIDs. Six constructor boundaries also pass both ENOSPC
 and EACCES under the race detector. The current production preview is
 **http://127.0.0.1:60215**. See the
 [source-creation checkpoint](large-file-workflows-verification.md#source-cache-creation-recovery).
-Remaining storage work includes OS-permission spill total/logical bounds.
-These injected failures are not
-natural performance/RSS credit, actual OS-permission enforcement or complete LQP-08.
+Test-only checkpoint `2d6a03e` closes the scoped OS-permission spill storage gap:
+CSV path and XLSX chooser each pass ordinary-host and bounded-volume recovery,
+including complete retained/recovered values and native-handle cleanup. The two
+bounded runs use real OS path-search denial while query payload stays on isolated
+ExFAT volumes. Host permission-control directories are separately tracked test
+apparatus, not payload claimed to reside on those volumes. All 38 recorded test
+PIDs exit and both volumes return to baseline and detach. See the
+[permission-spill checkpoint](large-file-workflows-verification.md#bounded-native-permission-recovery).
+These scoped storage/failure checks do not provide natural performance/RSS credit
+or complete LQP-08; the earlier injected-error cases are not themselves actual
+OS-permission enforcement.
 Ordinary-host timing failures and phase exits are unchanged;
 do not repeat the completed lifecycle/cancellation/native-recovery slices or promote
 their scoped storage evidence to full LQP-08 or repeated ordinary-host performance

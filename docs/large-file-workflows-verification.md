@@ -150,7 +150,7 @@ real system clipboard and resource acceptance remain distinct requirements.
 | 2. Unified fast opening | Functional closure | Complete remaining workflow/resource measurements and applicable legacy gates |
 | 3. Search/filter | Performance stabilization | Original-view search/1%-filter repetition complete; additional selectivities have 144/162 complete-group observations, including both C10 100% routes. X250 (15) and X1 chooser-empty (3) remain |
 | 4. Global sort/composition | Performance stabilization | Functional composition closed; C100/C1/all XLSX matrices, both C10 path groups and one chooser three-key observation cover 103/108 cases with windows/reuse; five observations and both complete C10 chooser groups remain, with a new sampler-gap failure retained |
-| 5. Reliability/regression | Performance stabilization | All 72 natural cancellation repetitions, 14 scoped lifecycle groups, selection/scroll/late-start repairs and 8/8 required headless resource cases have evidence; two APFS allocated-volume bounds and scoped XS/C10 logical/allocated evidence are verified. The C10 envelope run retains a first-use latency failure; broader storage coverage and applicable legacy/frozen acceptance remain |
+| 5. Reliability/regression | Performance stabilization | All 72 natural cancellation repetitions, 14 scoped lifecycle groups and 8/8 required headless resource cases have evidence. Scoped logical/allocated storage coverage includes all 18 full-source sort routes and cancellation/lifecycle/source/native recovery, now including actual permission denial. C10 constrained-volume timing failures, whole LQP-08 and applicable legacy/frozen acceptance remain |
 | 6. Formal acceptance/handoff | Not started | Every LQ/LQP gate, approved desktop interval, final trial guide and cleanup |
 
 The [contract](large-file-workflows-contract.md) freezes source/view ownership,
@@ -10554,3 +10554,60 @@ checkpoint is not actual OS-permission enforcement, natural latency/RSS credit
 or complete LQP-08. Previously recorded timing/sampling failures, filters
 **144/162**, sorts **103/108**, legacy/frozen checks, authorized desktop gates and
 final report/trial delivery remain pending. Phase 2 and the full goal stay active.
+
+## Bounded Native Permission Recovery
+
+On 2026-11-14, clean test-only checkpoint `2d6a03e` passes CSV direct-path and
+XLSX chooser native-spill permission recovery on both the ordinary host and
+isolated ExFAT volumes. Production code, dependency versions, engine security
+settings and timing/RSS gates are unchanged. The tagged helper constructs the
+native store through a test-owned host directory containing a symlink to owned
+scratch. Removing that directory's path-search permission with mode `0600`
+causes real OS EACCES and a native DuckDB permission error naming that spill path.
+The actual query/staging payload stays inside bounded scratch. Host gate/link
+metadata is separately inventoried test apparatus, not part of the claimed
+bounded payload. Permissions are restored before native close; both the real
+store and the gate are removed, with cleanup errors preserved.
+
+Each case checks all 20000 rows / 60000 cells of the prior sorted view before
+failure, the retained view after failure and the recovered SQLite view. All
+values, source ordinals and EOF match the independent oracle. Cached reuse,
+tail search, in-page copy, clear-to-source order, document close and service
+restart pass; input hashes/stat remain unchanged. Four cases therefore verify
+**12 complete result sets, 240000 rows and 720000 cells**. English/light CSV and
+Chinese/dark XLSX screenshots at 1440x900 and 390x844 show the retained data and
+readable wrapped error message. This is not OS clipboard or desktop acceptance.
+
+| Bounded route | Logical/allocated upper bound | `3 * D + 1 GiB` budget | Volume bytes before/after |
+| --- | ---: | ---: | ---: |
+| CSV path | 1565294592 | 1566728557 | 262144 / 262144 |
+| XLSX chooser | 1564246016 | 1566548548 | 262144 / 262144 |
+
+Both verified non-sparse/non-compressing/non-cloning volumes return to baseline,
+detach and remove their roots. All **18 host and 20 bounded-run PIDs** exit;
+source/scratch/gate descriptors, directories and browser profiles are released.
+Independent audits reject **42 host and 54 bounded** corrupt-report controls,
+including missing real denial, wrong permissions, a configuration-only rejection,
+escaped spill paths and retained gate resources. Every run uses the same binary
+SHA-256 `cc8c2d82194742ebc697121ae78686444279be4e1afe8bfd4aeebcfb4c993c74`.
+Evidence prefixes are `.cache/alpha/permission-path-{host,envelope}-{csv,xlsx}-v1`,
+with observer, UI, audit and (for bounded runs) storage-envelope reports.
+
+The preceding filesystem probe `exfat-permission-alias-bd279aa.json` verifies
+EACCES through the denied alias while the direct target remains readable, then
+restoration and complete cleanup. Initial unit setup exposed a `/var` versus
+`/private/var` canonical-path mismatch and rejected changing `temp_directory`
+after initialization under DuckDB's existing security settings. The final helper
+resolves the target and constructs through the alias from the start; it does not
+relax those settings. Focused race tests pass setup-error cleanup, real native
+failure at 125054 appended rows, failed-window rejection, release, successful
+retry and original permission/quota regressions. Ten Node workload/envelope
+tests, syntax/format checks and `git diff --check` also pass.
+
+This closes the scoped actual-permission spill bound, not full LQP-08, ordinary
+latency/RSS acceptance or the goal. Filters remain **144/162**, sorts **103/108**;
+the retained timing/sampling failures, legacy/frozen checks, freshly authorized
+desktop gates and final delivery remain open. The full native XLSX decoder
+prototype is still awaiting approval, not silently adopted. Phase 2 stays active.
+No screen, system clipboard or power settings were used or changed. The unchanged
+production preview remains **http://127.0.0.1:60215**.
