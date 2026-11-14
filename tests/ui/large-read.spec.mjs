@@ -1,8 +1,8 @@
 import { test, expect, fixture, openFile, cell, editCell, command, snapshot, populatedPixels, alphaDir, binary, clickControl } from './helpers.mjs';
-import { writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { existsSync, statSync, statfsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 
 const rowCount = 100000;
 const note = 'large-read-value-' + 'x'.repeat(100);
@@ -329,6 +329,68 @@ test('background search cancellation consumes its acknowledgement', async ({ pag
     await tab(page, opened.documentId).locator('.file-tab-close').click();
     await expect(tab(page, opened.documentId)).toHaveCount(0);
     expect((await request.get(`/api/session?id=${opened.documentId}`)).status()).toBe(400);
+  }
+});
+
+for (const superseded of [false, true]) test(`worksheet switch joins an existing search cancellation before changing generation${superseded ? ' when superseded' : ''}`, async ({ page, request }, info) => {
+  await mkdir(info.outputDir, { recursive: true });
+  const path = info.outputPath('search-cancel-order.xlsx');
+  execFileSync('go', ['run', './tests/large-workflows', '-generate-workbook-ui', path], {
+    env: { ...process.env, GOCACHE: resolve('.cache/go-build') },
+  });
+  await page.addInitScript(() => {
+    const native = window.fetch.bind(window);
+    let release;
+    const gate = new Promise(done => { release = done; });
+    globalThis.searchControlOrder = { armed: false, held: false, released: false, requests: [], cancellations: [],
+      release() { this.released = true; release(); } };
+    window.fetch = async (input, init) => {
+      const path = new URL(typeof input === 'string' ? input : input.url, location.href).pathname;
+      const state = searchControlOrder;
+      const cancellation = path === '/api/search/cancel' && state.armed;
+      if (cancellation && !state.released) { state.held = true; await gate; }
+      if (path === '/api/worksheet') state.requests.push({ released: state.released });
+      const response = await native(input, init);
+      if (cancellation) state.cancellations.push(response.status);
+      return response;
+    };
+  });
+  await page.goto('/');
+  const opened = await openFile(page, path);
+  let newer;
+  try {
+    await expect.poll(async () => (await snapshot(page)).largeRead.state).toBe('ready');
+    await page.keyboard.press('ControlOrMeta+f');
+    await page.locator('#commandInput').fill('1');
+    await page.locator('#commandInput').press('Enter');
+    await expect(page.locator('body')).toHaveAttribute('data-large-find-state', 'ready');
+    const identity = (await snapshot(page)).largeFind.identity;
+    await page.evaluate(() => { searchControlOrder.armed = true; });
+    await page.locator('#workbookSheetSelect').selectOption('2');
+    await expect.poll(() => page.evaluate(() => searchControlOrder.held)).toBe(true);
+    expect(await page.evaluate(() => searchControlOrder.requests)).toEqual([]);
+    if (superseded) newer = await openFile(page, await fixture(info, 'newer.csv', 'id,value\n1,keep\n'));
+    await page.evaluate(() => searchControlOrder.release());
+    await expect.poll(() => page.evaluate(() => searchControlOrder.cancellations)).toEqual([200]);
+    if (superseded) {
+      expect(await page.evaluate(() => searchControlOrder.requests)).toEqual([]);
+      expect((await snapshot(page, [0])).documentId).toBe(newer.documentId);
+      expect((await snapshot(page, [0])).records[0].values).toEqual(['1', 'keep']);
+      const original = await request.get(`/api/index-status?id=${opened.documentId}`);
+      expect(original.ok()).toBe(true); expect((await original.json()).generation).toBe(1);
+      return;
+    }
+    await expect.poll(async () => (await snapshot(page)).largeRead.generation).toBe(2);
+    await expect.poll(async () => (await snapshot(page)).largeRead.state).toBe('ready');
+    expect(await page.evaluate(() => searchControlOrder.requests)).toEqual([{ released: true }]);
+    expect(await page.evaluate(() => searchControlOrder.cancellations)).toEqual([200]);
+    expect((await request.post('/api/search/status', { data: identity })).status()).toBe(400);
+    expect((await snapshot(page)).largeFind).toBeNull();
+  } finally {
+    await page.evaluate(() => searchControlOrder.release());
+    await expect.poll(async () => (await snapshot(page)).largeReadBusy).toBe(false);
+    if (newer) await tab(page, newer.documentId).locator('.file-tab-close').click();
+    await tab(page, opened.documentId).locator('.file-tab-close').click();
   }
 });
 

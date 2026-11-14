@@ -16197,7 +16197,8 @@ function largeOpenError(payload, fallback) {
 
 async function controlLargeRead(action, parameters = {}) {
   if (!largeRead || largeReadControl) return;
-  invalidateFindState();
+  const stoppedFind = stopLargeFindJob(documentId);
+  invalidateFindState({ keepLargeJob: true });
   const target = { id: documentId, generation: largeRead.generation, version: documentActivationVersion };
   largeReadControl = target;
   largeCopyController?.abort();
@@ -16210,6 +16211,9 @@ async function controlLargeRead(action, parameters = {}) {
   syncLargeReadUI();
   syncWorkbookSheetControls();
   try {
+    // Generation changes retire the old search; finish its cancellation first.
+    await stoppedFind;
+    if (target !== largeReadControl || target.id !== documentId || target.version !== documentActivationVersion) return;
     const endpoint = action === "worksheet" ? "/api/worksheet" : `/api/index-${action}`;
     const response = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ documentId: target.id, generation: target.generation, ...parameters }) });
@@ -19316,12 +19320,14 @@ function stopLargeFindJob(id, cancel = true) {
   largeFindJobs.delete(id);
   clearTimeout(job.timer);
   job.controller.abort();
+  let cancelled;
   if (cancel && job.identity) {
     // Consume the bounded acknowledgement so the keepalive request reaches EOF.
-    void fetch("/api/search/cancel", { method: "POST", keepalive: true, headers: { "Content-Type": "application/json" },
+    cancelled = fetch("/api/search/cancel", { method: "POST", keepalive: true, headers: { "Content-Type": "application/json" },
       body: JSON.stringify(job.identity) }).then(response => response.text()).catch(() => {});
   }
   if (id === documentId) { cancelFindButton.hidden = true; cancelFindButton.disabled = true; }
+  return cancelled;
 }
 
 async function requestLargeFind(job, operation, body) {
