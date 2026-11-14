@@ -185,9 +185,16 @@ Go/native pair for each X250/X1/XS/XM verifies all six worksheets, totaling
 single, OS-cache-warm diagnostic observations, not three-run groups, product
 latencies or formal incremental-memory evidence. See the
 [full prototype comparison](large-file-workflows-verification.md#native-xlsx-full-fixture-comparison).
-Next, complete repeated performance and realistic cancellation/lifecycle/resource
-validation before an integration proposal; do not adopt the native dependency
-or reuse old application acceptance credit on its behalf.
+Three frozen-binary observations per engine/fixture now qualify the isolated
+comparison (24 processes, 552001056 cell checks). Median decode improvement is
+7.87-12.55%, not an application speedup. The dependency review identifies an
+upstream untrusted-input warning and a process-global loader unsuitable for
+production; recommendation is **not to adopt the prototype as-is**. See the
+[repeated comparison and adoption review](large-file-workflows-verification.md#native-xlsx-repeated-comparison).
+Finish its scoped real-fixture cancellation/lifecycle observation, then continue
+the original Go-path performance gates. Native integration remains unapproved
+and is not a newly required part of this goal. Do not reuse application
+acceptance credit on the experiment's behalf.
 
 FC-01 through FC-05 have functional checkpoint coverage. One clean candidate
 passes all eight C1/C10/X1/every-XM path/chooser compositions, including 72 complete

@@ -22,6 +22,12 @@ env CGO_CFLAGS="-O2 -g -I$(xcrun --show-sdk-path)/usr/include/libxml2" \
   go test -tags xlsxnativebench ./experiments/xlsxnative ./pkg/xlsx -count=1
 
 env CGO_CFLAGS="-O2 -g -I$(xcrun --show-sdk-path)/usr/include/libxml2" \
+  GOCACHE="$PWD/.cache/go-build" GOGC=400 \
+  OPENCSV_NATIVE_FIXTURE_ROOT="$PWD/.cache/large-workflows" \
+  go test -pgo="$PWD/cmd/opencsv/default.pgo" -tags xlsxnativebench \
+  ./pkg/xlsx -run '^TestNativeExperimentFrozenLifecycle$' -count=1 -timeout=5m -v
+
+env CGO_CFLAGS="-O2 -g -I$(xcrun --show-sdk-path)/usr/include/libxml2" \
   GOCACHE="$PWD/.cache/go-build" \
   go build -pgo="$PWD/cmd/opencsv/default.pgo" -tags xlsxnativebench \
   -o .cache/alpha/xlsx-native-probe \
@@ -72,3 +78,21 @@ explicit testing; consumed bytes are progress, never seekable row offsets.
 
 Primary API references: [XMLReader](https://gnome.pages.gitlab.gnome.org/libxml2/html/xmlreader_8h.html)
 and [parser options](https://gnome.pages.gitlab.gnome.org/libxml2/html/parser_8h.html).
+
+## Adoption Review (2026-11-14)
+
+Upstream currently discourages processing untrusted data and describes security
+fixes as best effort; it identifies the license as MIT. See the
+[upstream README](https://github.com/GNOME/libxml2#security).
+The [official release index](https://download.gnome.org/sources/libxml2/2.15/)
+currently lists 2.15.4, not the system 2.9.13 used for this experiment. A version
+string alone does not establish Apple's backported fixes or actual exposure.
+
+The [global loader API is deprecated and not thread-safe](https://gnome.pages.gitlab.gnome.org/libxml2/html/deprecated.html);
+the [per-reader resource loader](https://gnome.pages.gitlab.gnome.org/libxml2/html/xmlreader_8h.html)
+is available starting in 2.14.0. The isolated prototype's process-global denial
+is not an acceptable production integration design. Successful fixture tests
+and bounded memory do not prove native memory safety for arbitrary workbooks.
+Current recommendation: do not adopt this prototype as-is; retain Go decoding
+while closing the application's original performance gates. Any renewed native
+proposal needs a separate dependency/security design and user approval.

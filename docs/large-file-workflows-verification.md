@@ -11968,3 +11968,59 @@ No desktop or keyboard is used. Repeated timing, realistic cancellation and
 lifecycle/resource validation, dependency review and separate adoption approval
 remain open. The application still uses its existing Go XLSX decoder, and all
 LQ/LQP coverage counts are unchanged by this experiment.
+
+## Native XLSX Repeated Comparison
+
+On documentation-only HEAD `2c9641e`, two further fresh processes per engine
+and fixture complete using the exact retained `ca44338` binary. All relevant
+Go/C/header/module/PGO source hashes and the frozen manifest match that candidate;
+the binary is not rebuilt or changed between observations. Combined with the
+first pair, each of X250/X1/XS/XM has three complete Go and native observations,
+24 processes total. Engine order alternates by fixture and repetition. All
+**552001056** cell checks, full value/coordinate counts and exact EOF pass.
+
+| Fixture | Go Median | Native Median | Median Reduction |
+| --- | ---: | ---: | ---: |
+| X250 | 9.190 s | 8.036 s | 12.55% |
+| X1 | 47.857 s | 42.636 s | 10.91% |
+| XS | 10.728 s | 9.885 s | 7.87% |
+| XM, three sheets | 72.177 s | 64.292 s | 10.92% |
+
+Native standalone RSS high water is at most 29.969 MiB; Go is at most
+30.547 MiB. No forced GC, power, timer or scheduler change is made. Power stays
+AC/100% charged at the observation boundaries. All 16 new processes exit and
+all private scratch roots are absent; prior eight-process cleanup remains
+covered by its retained audit. Source/manifest/oracle/binary hashes reconcile.
+The repetition auditor rejects six controls for wrong values, EOF, source,
+cache size, cleanup and binary. Artifacts use
+`.cache/alpha/xlsx-native-repeat-2c9641e-*`; scripts are
+`run-xlsx-native-repetitions.mjs` and `audit-xlsx-native-repetitions.mjs`.
+These are repeated isolated decoder observations, not application query timings
+or formal memory acceptance. No LQ/LQP credit changes.
+
+An opt-in `TestNativeExperimentFrozenLifecycle` is now added for actual X1/XS
+dictionary/worksheet cancellation, post-cancel complete retries and cache/handle
+cleanup. It compiles with the focused tagged unit suite; its real-fixture run
+is a separate next observation, not inferred from the prior unit tests.
+
+## Native Dependency Adoption Review
+
+Primary-source review on 2026-11-14 changes the adoption assessment. The
+[upstream README](https://github.com/GNOME/libxml2#security) identifies MIT licensing
+but explicitly discourages untrusted input and describes security fixes as
+best effort. This matters for user-selected/downloaded XLSX files. The
+[official release index](https://download.gnome.org/sources/libxml2/2.15/) lists
+2.15.4; the experiment's system 2.9.13 string does not establish Apple's patches
+or a specific vulnerability. No system library is changed or downloaded.
+
+The existing experimental process-global external loader is also unsuitable for
+production: upstream marks it
+[global and not thread-safe](https://gnome.pages.gitlab.gnome.org/libxml2/html/deprecated.html).
+A [per-reader loader](https://gnome.pages.gitlab.gnome.org/libxml2/html/xmlreader_8h.html)
+exists from 2.14.0, but changing versions/API does not by itself prove memory
+safety. DTD denial, correctness tests and RSS bounds are not a native parser
+security guarantee. Engineering recommendation: **do not adopt this prototype
+as-is** for the current goal. Preserve the measured result and finish its scoped
+lifecycle evidence, then continue the original Go-path performance work. Any
+renewed native integration needs an explicit dependency/security design and
+separate approval; it is not silently added as a new goal requirement.
