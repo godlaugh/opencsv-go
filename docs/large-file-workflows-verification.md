@@ -6,7 +6,14 @@ has not started. No complete LQ/LQP acceptance item has passed under this goal.
 Scope: [next-goal-large-file-workflows.md](next-goal-large-file-workflows.md).
 Baseline: `bbac755`. The user authorized this goal and progressive commits.
 
-Latest checkpoint: the [C10 chooser bounded workflow](#c10-chooser-complete-result-and-retained-sampling-failure)
+Latest checkpoint: clean `52e92bb` passes all 18 affected/cross-format filter
+trials after the [completion notification fix](#completed-filter-publication-checkpoint).
+X250 path 50% now passes three natural runs at 9.420-9.537 s (<10 s), bringing
+additional-filter coverage to **159/162**. Single-key coverage remains **42/54**,
+three-key **45/54**, resource routes **7/8**, and complete bounded workflows
+**17/18**. Historical failures remain; phase 2 and the goal are still active.
+
+The earlier [C10 chooser bounded workflow](#c10-chooser-complete-result-and-retained-sampling-failure)
 finishes all 50 million rows / 800 million cells within the approved total budget.
 Its first sorted screen is 167.9749 s (<180 s), and logical/allocated storage and
 cleanup pass. Two native RSS gaps, 106.763/101.693 ms, keep the complete case failed.
@@ -12336,3 +12343,89 @@ The immediate-prefix follow-up passes all 26 state-controller Node tests and all
 10 race-enabled filter UI cases (`filter-status-prefix-regression`, zero retries
 or skips). The prior 61-case regression covers the unchanged backend, sorting and
 lifecycle implementation; only the initial frontend poll policy changed here.
+
+## Completed Filter Publication Checkpoint
+
+Clean `52e92bb` preserves an immediate first status response and uses bounded
+waits only afterward. The same three-run diagnostic confirms that first matching
+page publication returns to **151.7 / 154.2 / 136.8 ms**. Backend completion to
+status headers is **0.466 / 0.599 / 0.476 ms**, subject to approximately 1-ms
+clock-alignment uncertainty, with the terminal requests already in flight.
+Headers to observed ready adds 5.4/14.1/7.2 ms; first use is
+9469.3/9518.6/9502.2 ms. All 9000000 result cells, full identities, exact EOF,
+source hashes/stat, prepared windows, reuse and cleanup pass. Maximum native
+RSS gap is 35.082 ms, all 16 observed PIDs exit, and five negative controls are
+rejected. These instrumented `x250-publication-prefix-*` observations remain
+diagnostic-only, not qualifying performance repetitions. The unchanged
+`audit-view-publication-probe.mjs` checks their disjoint time windows and full
+identities. No parser, sort engine, sampler or measurement boundary changes.
+
+A separate normal, noninstrumented build of `52e92bb` then passes **18/18**
+background performance cases in 3.2 minutes, with zero retries, skips or flakes.
+There are three fresh-session natural repetitions for each selected group:
+
+| Fixture / route / selectivity | First use, runs 1 / 2 / 3 (ms) |
+| --- | --- |
+| C100 path 50% | 553.2 / 568.2 / 569.2 |
+| C100 chooser 50% | 571.8 / 569.0 / 569.4 |
+| X250 path 0% | 9453.4 / 9454.4 / 9486.2 |
+| X250 path 50% | 9536.5 / 9484.7 / 9420.2 |
+| X250 path 100% | 9519.1 / 9487.9 / 9487.0 |
+| X250 chooser 50% | 9586.7 / 9538.3 / 9568.9 |
+
+First use retains its existing boundary from the interactive source screen to
+observed complete query readiness, not merely the first matching page. Across
+these 18 cases, initial screen latency is at most 390.3 ms, first matching page
+latency at most 170.7 ms, and exact-query reuse at most 66.1 ms. Every nonempty
+case verifies 200 prepared 160-row windows; maximum window P95 is 1.950333 ms.
+Complete output checks cover **61920000 cells**, source-row order, values and
+exact EOF. Empty-result cases also verify complete source processing and exact
+empty EOF. Real chooser transfer/sealed blocks, source integrity and small-tab
+editing remain checked. Retained network records include superseded search-page
+`net::ERR_ABORTED` requests; console-error attachments and runner errors are empty.
+
+All 5694 native RSS samples are valid, with maximum interval **41.735 ms** and
+read duration 0.107 ms. Maximum observed server/page increments are
+52.3125/76.65625 MiB. Final cached rows are at most 160. The separate JS heap
+loop has a 154.294-ms maximum gap; it is not the native RSS sampling clock.
+Sampled scratch maxima are 179367216 logical / 187736064 allocated bytes, with
+no observed spill and a 319.181-ms maximum observation gap. These sampled values
+do **not** establish exact storage high water or add bounded-storage/lifecycle
+credit. All owned documents, scratch roots and private browser profiles are
+released, and all 61 captured PIDs exit.
+
+The environment is M2 Max / 64 GiB, macOS 26.6.2, headless Chrome 158.0.8127.18,
+1440x900, with default PGO and GOGC 400. AC/100% charged and identical system
+power settings are recorded at both boundaries. No forced GC, OS cache flush,
+priority/power changes or desktop interaction. The normal binary SHA-256 is
+`e32da798f945d46933102bf5a7214dd00c0bfa69a41235e7d0878bc04972561c`.
+Artifacts use `.cache/alpha/wait-filter-groups-v2-*`; entry points are
+`run-wait-filter-groups-v2.mjs` and `audit-wait-filter-groups.mjs`. The independent
+audit rejects 12 corrupted-report controls covering order, missing windows,
+stale reuse, dropped RSS samples, source integrity, chooser sealing/duplicate
+blocks, incomplete empty results, false EOF, threshold equality, dirty builds
+and missing network observations. Its `acceptance: false` explicitly denotes
+scoped background evidence, not completed LQP or desktop acceptance.
+
+The earlier `wait-filter-groups` invocation remains a separate tooling
+interruption. Its observer generated uppercase capture prefixes rejected by the
+lowercase-only snapshot helper. It incorrectly continued after observation
+errors; the verified owned runner was interrupted, leaving 10 passed cases,
+one interrupted case and seven unrun cases (runner summary: eight skipped).
+All 11 observer errors are retained, all 33 captured PIDs exit and the private
+scratch root is absent. No group receives credit from that invocation. The v2
+observer lowercases only capture filenames, validates all 18 names before launch
+and stops its owned runner on an observation error. Fixtures, case identities,
+product binary, thresholds and full-result checks are unchanged. See
+`wait-filter-groups-interruption-audit.json`; the earlier regression runner OOM
+and its separate oracle-reporting repair also remain documented above.
+
+The causal publication fix and three passing X250 path-50% repetitions increase
+additional-filter coverage from **156/162 to 159/162**. The other 15 cases are
+affected/cross-format revalidation, not extra coverage. The old X250 latency/RSS
+failure is preserved rather than erased. X1 chooser-empty still needs its three
+valid observations after the retained sampling failure is addressed. Single-key
+**42/54**, three-key **45/54**, resource routes **7/8**, and complete bounded
+workflows **17/18** remain unchanged. This does not repair unrelated RSS gaps or
+complete an LQ/LQP gate. Phase 2 and the goal stay active; remaining sampling/sort
+groups and authorized desktop acceptance still precede final delivery.

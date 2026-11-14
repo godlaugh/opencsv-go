@@ -10,7 +10,23 @@ Acceptance and Delivery. The phase exit criteria below govern advancement.
 Original scope, fixtures, LQ/LQP thresholds and applicable legacy gates are
 unchanged; local optimization is not an independent workstream.
 
-Latest Phase 2 checkpoint (`b62bbd7`): typed multi-column keys now share one
+Latest Phase 2 checkpoint (`52e92bb`): completed filters now wake a bounded
+status request immediately, while the first prefix status remains nonblocking.
+The backend/sort/lifecycle regression passes 61/61 cases; the final first-prefix
+follow-up passes 26 controller tests and 10/10 filter UI cases. A normal clean
+build passes all 18 selected filter performance trials, including three X250
+path-50% runs at 9.420-9.537 s (<10 s), with complete results and valid native
+RSS samples. Additional-filter coverage rises to **159/162**; single-key
+**42/54**, three-key **45/54**, resource routes **7/8** and complete bounded
+workflows **17/18** remain unchanged. Historical failures and both test-tooling
+interruptions are retained. No complete LQ/LQP item or phase exit is claimed.
+See [filter publication checkpoint](large-file-workflows-verification.md#completed-filter-publication-checkpoint).
+Next address remaining sampling failures and sort groups before Phase 3;
+background testing, original product thresholds and the desktop-consent boundary
+remain unchanged. The libxml2 experiment is still independent prototype evidence,
+not a production dependency.
+
+Earlier Phase 2 checkpoint (`b62bbd7`): typed multi-column keys now share one
 physical sort key while logical keys/replay and the generic byte-key store remain
 unchanged. A complete C1 Manager diagnostic improves from 14.696 to 10.742 s;
 the six-case engine comparison and eight background UI regressions also pass.
