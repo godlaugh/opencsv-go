@@ -12024,3 +12024,47 @@ as-is** for the current goal. Preserve the measured result and finish its scoped
 lifecycle evidence, then continue the original Go-path performance work. Any
 renewed native integration needs an explicit dependency/security design and
 separate approval; it is not silently added as a new goal requirement.
+
+## Native XLSX Frozen Lifecycle Results
+
+Clean `126a684` completes the opt-in real-fixture lifecycle test. X1 and XS each
+run three cycles in one standalone test process, without forced GC. Each cycle
+cancels an actual dictionary build after >=8 MiB is written, joins construction
+and checks both cache handles closed and the private directory empty. It then
+reopens successfully, retains a 32-row preview, cancels worksheet iteration after
+>=4096 delivered rows, joins decoding, and performs a complete same-workbook
+retry against the frozen independent value digest and exact EOF. Retained preview
+values remain unchanged. Close is idempotent and does not close the borrowed
+source file.
+
+All **six cycles / 114000168 fully verified cells** pass. Maximum dictionary
+cancel-through-cleanup is **7.317 ms**; maximum sheet cancel-through-decoder
+release is **0.020583 ms**, both below the unchanged one-second ceiling used by
+this experiment. These values exclude application/network/UI cancellation, and
+do not replace its existing LQP observations. All 24 captured cache file handles
+are closed; all six owned test roots are absent after exit. Whole-process macOS
+RSS high water reaches **33.203 MiB**, not a formal incremental sampling result.
+X1/XS source hashes, size and mtime remain unchanged and are independently
+rehashed by the auditor. Power stays AC/100% charged at both boundaries.
+
+The observer reconciles Go's JSON events with the six result records, clean
+candidate/harness/profile hashes, zero skips/failures and successful process
+exit. The independent auditor rejects seven controls: late cancellation,
+unreached scanning, wrong values, missing EOF, open cache handles, closed borrowed
+source and over-budget process RSS. Artifacts are
+`.cache/alpha/native-frozen-lifecycle-126a684-*`, with
+`run-native-frozen-lifecycle.mjs` and `audit-native-frozen-lifecycle.mjs` entry
+points. Focused tagged unit tests and default untagged XLSX tests pass; default
+application dependency/file listings exclude the prototype and its lifecycle
+test. No product source, parser selection or module dependency changed.
+
+This closes the scoped independent experiment with a **do-not-adopt-as-is**
+recommendation, not a claim of universal XLSX compatibility or native memory
+safety. The product remains on Go. Continue the original phase-2 work: the
+previously unrun C10 chooser full-source storage route, qualified repeated-sort
+groups, evidence-backed Go-path X250 latency work and retained native-sampling
+failures. The existing 200-ms view-status poll is only a code observation, not
+proof of the remaining latency's cause; do not tune it without measurement.
+Single-key **42/54**, three-key **45/54**, additional filters **156/162**,
+full-source three-key storage **17/18** and resource routes **7/8** remain
+unchanged. Phase 3 and final delivery are not complete.

@@ -191,10 +191,16 @@ comparison (24 processes, 552001056 cell checks). Median decode improvement is
 upstream untrusted-input warning and a process-global loader unsuitable for
 production; recommendation is **not to adopt the prototype as-is**. See the
 [repeated comparison and adoption review](large-file-workflows-verification.md#native-xlsx-repeated-comparison).
-Finish its scoped real-fixture cancellation/lifecycle observation, then continue
-the original Go-path performance gates. Native integration remains unapproved
-and is not a newly required part of this goal. Do not reuse application
-acceptance credit on the experiment's behalf.
+Clean `126a684` also completes six real X1/XS cancellation/retry cycles with
+114000168 fully verified cells, all 24 captured cache handles closed and no
+owned cache remaining. Maximum standalone cancel/cleanup is 7.317 ms and
+process RSS high water is 33.203 MiB. This concludes the scoped independent
+experiment with a do-not-adopt-as-is recommendation; see the
+[lifecycle results](large-file-workflows-verification.md#native-xlsx-frozen-lifecycle-results).
+Continue original phase-2 work, starting with the unrun C10 chooser full-source
+storage route and evidence-backed Go-path latency/sampling diagnosis. Native
+integration remains unapproved and is not a new requirement of this goal.
+Do not reuse application acceptance credit on the experiment's behalf.
 
 FC-01 through FC-05 have functional checkpoint coverage. One clean candidate
 passes all eight C1/C10/X1/every-XM path/chooser compositions, including 72 complete
