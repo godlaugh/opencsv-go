@@ -11881,3 +11881,47 @@ coverage becomes **17/18**, leaving C10 chooser. This single enforced-volume
 observation grants no ordinary-host three-run timing credit: single-key **42/54**,
 three-key **45/54**, additional filters **156/162** and resource routes **7/8**
 remain unchanged. Phase 2 stays active; no whole LQ/LQP item is accepted.
+
+## Native XLSX Prototype Foundation
+
+The user-approved independent prototype now lives in `experiments/xlsxnative`,
+with an explicitly tagged adapter in `pkg/xlsx/native_experiment.go`. Every Go/C
+implementation file is excluded unless `xlsxnativebench` is enabled. A default
+application dependency listing confirms no native-prototype import; both tagged
+adapter/test files are ignored. No production constructor, dependency manifest,
+frontend, parser choice or acceptance threshold changes.
+
+The bridge uses libxml2 XMLReader to emit owned cells, row boundaries and shared
+strings with bounded reusable C buffers and context-aware Go input. The adapter
+includes ZIP decompression/CRC, disk-backed dictionary construction and all-sheet
+iteration. It deliberately reuses existing metadata, canonical formatting and
+dictionary-page semantics; these helpers are not claimed as independent oracles.
+The standalone probe compares full length-prefixed cell digests/counts/EOF with
+the previously independent Python ZIP/XML results and checks source identity and
+owned scratch cleanup. Its timings include dictionary construction and decoded
+values, not just XML tokens, but remain separate from product/UI query timings.
+
+Tagged bridge/adapter tests and the focused Go race run pass, including Unicode,
+escaped text/CDATA, phonetic exclusion, empty cells/rows, both date epochs,
+regional formats, formula caches, sparse coordinates, bad references, duplicate
+ZIP parts, CRC errors, DTD/external-resource rejection, value bounds, transient
+empty reads, input errors, cancellation during input/iteration, short/long
+malformed-suffix preview, partial ENOSPC/EACCES cleanup and successful retry.
+The default untagged XLSX tests also pass. Race linking emits the existing-format
+`LC_DYSYMTAB` warnings in its runtime object; both suites exit successfully.
+This Go race run is not a C memory-safety proof.
+
+The initial new test run fails on two faulty negative-test constructions: the
+data-plus-EOF reader reports EOF after copying only the initial short request,
+and the ZIP CRC value of zero is treated as unset by Go's `archive/zip` when no
+descriptor exists. Correcting those samples to final-chunk EOF and an incorrect
+nonzero CRC makes the intended checks pass. No decoder logic is weakened to
+accommodate them. Prototype performance/full-fixture evidence, exhaustive
+compatibility and production adoption remain pending at this foundation stage.
+
+The experimental external loader is process-global, restricted to standalone
+tagged processes. No adoption of the machine's system libxml2 version is implied;
+maintained-version/security/licensing and platform-build decisions remain open.
+Explicit C buffer capacity is not total native memory. The probe's macOS process
+RSS high water is not the formal continuous incremental memory gate. Do not
+replace or expand LQ/LQP credit with these isolated tests.
