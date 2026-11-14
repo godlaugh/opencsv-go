@@ -1047,7 +1047,24 @@ storageTest(title, async ({ page, request, storageReport }, info) => {
       expect((await request.post('/__test/offset-resolve', { data: { id: fault } })).ok()).toBe(true);
       await page.locator('#retryIndexButton').click();
       await expect.poll(async () => (await snapshot(page)).largeRead?.generation).toBe(3);
-      await expect.poll(async () => (await snapshot(page)).largeRead?.state).toBe('ready');
+      const recovery = { failure, samples: [] }, recoveryStarted = performance.now();
+      (storageReport.recoveryProgress ??= []).push(recovery);
+      // This race-enabled storage test has no latency acceptance credit.
+      await expect.poll(async () => {
+        const state = (await snapshot(page)).largeRead;
+        const sample = Object.fromEntries(['generation', 'state', 'indexedRows', 'availableRows', 'processedBytes',
+          'processedWorkBytes', 'totalRowsFinal'].map(key => [key, state[key]]));
+        sample.elapsedMs = performance.now() - recoveryStarted;
+        const previous = recovery.samples.at(-1);
+        recovery.samples.push(sample);
+        expect(sample.generation).toBe(3);
+        expect(['queued', 'indexing', 'ready']).toContain(sample.state);
+        if (previous) for (const key of ['indexedRows', 'availableRows', 'processedBytes', 'processedWorkBytes'])
+          expect(sample[key] ?? 0).toBeGreaterThanOrEqual(previous[key] ?? 0);
+        return sample.state;
+      }, { timeout: 30_000, intervals: [250, 500, 1000] }).toBe('ready');
+      expect(recovery.samples.at(-1).indexedRows).toBe(total + 1);
+      expect(recovery.samples.at(-1).totalRowsFinal).toBe(true);
       expect((await snapshot(page)).sourceRowCount).toBe(total);
       const recoveredSource = await (await request.get(`/api/sources/${opened.sourceId}`)).json();
       expect(recoveredSource.id).toBe(opened.sourceId); expect(recoveredSource.size).toBe(source.size);
