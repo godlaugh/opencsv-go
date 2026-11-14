@@ -66,8 +66,8 @@ logical/allocated budgets. All owned volumes return to baseline and are removed.
 This adds storage evidence, not ordinary-host repetitions: three-key coverage
 stays **45/54**, filters **156/162**, and C10's two storage routes remain pending.
 See [packed storage revalidation](large-file-workflows-verification.md#packed-three-key-storage-revalidation).
-Directly available host space remains about 89 GiB, above the 60-GiB reserve;
-the earlier request to clear 21 GiB remains withdrawn.
+The latest directly available host-space sample is about 95 GiB, above the
+60-GiB reserve; the earlier request to clear 21 GiB remains withdrawn.
 Clean `27b5612` additionally revalidates all **eight affected cancellation storage
 routes**: C10/X1, scanning/ordering phases and path/chooser opening. Actual UI
 cancellation through worker/handle release takes at most 815.574 ms (<1 s),
@@ -84,6 +84,16 @@ checks; all retained-data and cleanup checks pass. See the
 The eight bounded-storage routes and these repeated host observations are
 separate evidence. Multi-key lifecycle groups, C10 complete-sort validation,
 retained timing/sampling failures and the remaining phase-exit gates stay open.
+Clean `911fdea` subsequently revalidates all **14 affected filtered-query lifecycle
+storage routes**: 84 cycles, including 14 actual server restarts, with complete
+filter/sort/replacement output checks totaling 347760000 cells. All 312 native
+engine closures and all owned volume/process cleanup checks pass. See the
+[packed lifecycle checkpoint](large-file-workflows-verification.md#packed-lifecycle-storage-revalidation).
+These are complete 1%-result workflows inside enforced storage budgets, not
+full-source first-use sort or RSS trials. Three-key first-use coverage stays
+**45/54**, additional filters **156/162**. The six affected C10/X1/XS resource
+routes, C10 complete-sort/storage validation, retained failures and the remaining
+phase-exit gates still need closure; no full LQ/LQP item is accepted.
 
 FC-01 through FC-05 have functional checkpoint coverage. One clean candidate
 passes all eight C1/C10/X1/every-XM path/chooser compositions, including 72 complete

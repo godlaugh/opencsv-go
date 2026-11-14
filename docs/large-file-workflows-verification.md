@@ -165,6 +165,12 @@ then passes all 24 affected ordinary-host repetitions on clean `983c964`, with
 three consecutive trials per route/phase and maximum cancel-to-release
 853.831 ms. Multi-key lifecycle and broader remaining resource reconciliation
 remain; no RSS, storage-high-water or desktop acceptance is inferred.
+The [packed lifecycle checkpoint](#packed-lifecycle-storage-revalidation) then
+passes all 14 affected filtered-query lifecycle storage routes on clean
+`911fdea`: 84 cycles, 14 real restarts, 347760000 checked cells and 312 native
+engine closures. All owned volumes and processes are reclaimed. This closes
+the affected lifecycle slice, not full-source first-use sorting or RSS; the six
+affected C10/X1/XS resource routes and other phase-exit gaps remain.
 
 The user-approved three-phase sequence governs execution. Later dated sections
 record completed functional slices and measured performance; earlier pending
@@ -180,7 +186,7 @@ real system clipboard and resource acceptance remain distinct requirements.
 | 2. Unified fast opening | Functional closure | Complete remaining workflow/resource measurements and applicable legacy gates |
 | 3. Search/filter | Performance stabilization | Original-view search/1%-filter repetition complete; additional selectivities have 156/162 complete-group observations. Retained X250 path-50% (3) and X1 chooser-empty (3) failures remain |
 | 4. Global sort/composition | Performance stabilization | Functional composition closed; historical pre-key-packing sort coverage is 103/108. Current packed-key three-key revalidation is 45/54; XM North path (three), C10 both routes (six) and single-key evidence reconciliation remain. All 16 non-C10 three-key storage routes are revalidated; C10 complete-oracle timeout, storage and native sampling failures remain |
-| 5. Reliability/regression | Performance stabilization | Historical coverage includes 72 natural cancellation repetitions, 14 scoped lifecycle groups, 8/8 headless resource cases and scoped storage/recovery matrices. Packed-key revalidation completes 16 non-C10 sort storage routes, eight affected cancellation storage routes and all 24 affected ordinary-host cancellation repetitions. Multi-key lifecycle groups, C10 full-sort storage, other applicable resource reconciliation, whole LQP-08 and legacy/frozen acceptance remain |
+| 5. Reliability/regression | Performance stabilization | Historical coverage includes 72 natural cancellation repetitions, 14 scoped lifecycle groups, 8/8 headless resource cases and scoped storage/recovery matrices. Packed-key revalidation completes 16 non-C10 sort storage routes, eight affected cancellation storage routes, all 24 affected ordinary-host cancellation repetitions and all 14 filtered-query lifecycle storage routes (84 cycles, 14 restarts). C10 full-sort storage, six affected C10/X1/XS resource routes, whole LQP-08 and legacy/frozen acceptance remain |
 | 6. Formal acceptance/handoff | Not started | Every LQ/LQP gate, approved desktop interval, final trial guide and cleanup |
 
 The [contract](large-file-workflows-contract.md) freezes source/view ownership,
@@ -11363,3 +11369,71 @@ and authorized desktop gates remain. Three-key first-use coverage stays
 **45/54**, additional filters **156/162**. The pending C10 validation-budget and
 native XLSX decisions are unchanged. No phase exit or whole-goal completion is
 claimed; phase 2 and the goal remain active.
+
+## Packed Lifecycle Storage Revalidation
+
+Clean `911fdea` passes all **14/14** filtered-query lifecycle storage routes
+affected by typed multi-key packing: C1, C10, X1, every XM sheet and XS, each
+through direct-path and ordinary browser selection. The serial background
+matrix uses the unchanged tracked lifecycle/storage tests, one worker per case,
+zero retries and stop-on-first-failure. There are no failed, skipped or unrun
+cases. Product code, fixtures, queries, thresholds and timing boundaries are
+unchanged.
+
+Each route completes five open/query/close cycles, an actual server restart,
+then a sixth complete cycle. Every cycle checks the complete 1% filter result,
+three-key sorted result and replacement-filter result retaining the sort,
+including all values/source coordinates and EOF. Tail search/navigation, clear
+view, stale-view rejection, companion small-tab editing/undo and source
+hash/stat preservation also pass. The total is **84 cycles, 252 complete result
+sets, 347760000 cells and 312 closed native engines**. This does not represent
+252 full-source sorts: the complete result sets are the specified 1% views.
+
+| Fixture | Cells checked, both routes | Engines closed, both routes | Logical/allocated bound per route (bytes) | Budget (bytes) |
+| --- | ---: | ---: | ---: | ---: |
+| C1 | 28800000 | 48 | 4342185984 | 4346065609 |
+| C10 | 288000000 | 48 | 34992160768 | 34996974721 |
+| X1 | 11520000 | 48 | 2607448064 | 2609594641 |
+| XM North | 5760000 | 48 | 1837858816 | 1839974020 |
+| XM Central | 5760000 | 48 | 1837858816 | 1839974020 |
+| XM South | 5760000 | 48 | 1837858816 | 1839974020 |
+| XS | 2160000 | 24 | 1659600896 | 1661341420 |
+
+Each route runs on its own verified ExFAT volume, without sparse/compressed/
+cloned/hardlinked product storage. All product temporary paths stay within the
+enforced logical/allocated bound, preserving `3 * D + 1 GiB`. Every volume's
+used bytes return to its initial baseline; all 14 images detach and their owned
+roots disappear. The 14667 scratch observations are lower-bound samples, not
+exact high-water or RSS measurements; their maximum gap is 1508.333 ms. Storage
+bounds are established by volume capacity/capabilities, not those sample peaks.
+
+Existing per-case auditors independently reconstruct all three result digests
+and reject 13 negative controls per route. The aggregate reconciles exact route
+membership, clean revision/common binary, reports, observer/tool hashes, unique
+volumes, paired-route outputs and seven additional matrix negative controls.
+Live ownership trees are captured at cycle 1 and the start of post-restart cycle
+6; the observer's `end` label means that latter point, not process exit. All 28
+recorded server identities are distinct. After completion, all 155 recorded
+matrix/observer/auditor/worker/server/browser PIDs are absent, as are their
+owned profiles, scratch roots and images. Inspected C10 chooser, X1 path,
+XM Central chooser and XS chooser screenshots show populated grids at the
+500000/10000/5000/2500-result tails respectively.
+
+Artifacts use `.cache/alpha/packed-lifecycle-storage-911fdea-*`, including the
+serial `-runner.json`, per-route reports/audits and `-matrix-audit.json`.
+Entry points are `run-packed-lifecycle-storage.mjs` and
+`audit-packed-lifecycle-storage.mjs`; they reuse
+`run-observed-storage-lifecycle.mjs`, `audit-storage-lifecycle.mjs` and the
+tracked lifecycle/storage harnesses unchanged. No prior artifact is replaced.
+
+This closes the **14 affected lifecycle storage routes**, not all LQP-08,
+ordinary-host first-use timing, full-source C10 traversal or native RSS. Current
+three-key first-use coverage stays **45/54**, additional filters **156/162**;
+North's lifecycle pass does not repair its earlier sampling gaps. The six
+affected C10/X1/XS resource routes, C10 complete-sort/storage validation,
+single-key reconciliation, retained sampling/latency failures and applicable
+legacy/authorized desktop gates remain. Pending C10 whole-test-budget and
+native XLSX proposals are not adopted. The latest read-only `df` sample shows
+about 95 GiB directly free, above the 60-GiB reserve; the earlier 21-GiB cleanup
+request stays withdrawn. No desktop input, clipboard, power or scheduler
+settings are used or changed. Phase 2 and the goal remain active.
