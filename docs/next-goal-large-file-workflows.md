@@ -618,7 +618,18 @@ storage routes: 117.44 million rows / 1.96128 billion cells and 3600 windows,
 with both C10 constrained-volume latency failures explicitly retained. This is
 not ordinary-host performance credit or complete LQP-08. See the
 [complete sort-storage route audit](large-file-workflows-verification.md#complete-full-source-sort-storage-routes).
-Remaining storage work is the uncovered source/row/shared-string injected-failure
+Clean `b350545` adds all six UTF-16/XLSX row-data, row-offset and XLSX shared-string
+fault-recovery envelopes: 32 writer fault injections, 16 complete recovered data
+sets, 256000 rows / 2208000 cells, exact source coordinates/EOF and query recovery.
+All six isolated volumes return to baseline and detach; all 58 recorded test PIDs
+exit. The stricter test-only 1 GiB envelope supplies logical/allocated bounds
+without inventing a decoded size or adding a product file-size limit. This is
+injected ENOSPC/EACCES coverage, not actual OS-permission enforcement or performance
+credit. During this work, repair `8d748ca` prevents a queued old dialog-close event
+from discarding a newer selected file; deterministic red/green and 28 related UI
+regressions pass. The current preview is **http://127.0.0.1:64899**. See the
+[preparation recovery checkpoint](large-file-workflows-verification.md#bounded-preparation-fault-recovery).
+Remaining storage work is the uncovered source-offset/source-staging failure
 paths and OS-permission spill total/logical bounds.
 Ordinary-host timing failures and phase exits are unchanged;
 do not repeat the completed lifecycle/cancellation/native-recovery slices or promote

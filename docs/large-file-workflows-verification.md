@@ -10174,3 +10174,83 @@ paths and OS-permission spill total/logical bounds. Ordinary-host timing/samplin
 failures, filters **144/162**, sorts **103/108**, legacy/frozen checks, authorized
 desktop acceptance and final report/trial delivery remain open. Preserve these
 eighteen storage records without unchanged reruns. Phase 2 and the goal stay active.
+
+## Bounded Preparation Fault Recovery
+
+On 2026-11-14, product repair `8d748ca` and harness checkpoint `b350545` extend the
+six existing UTF-16 CSV/XLSX row-data, row-offset, shared-data and shared-offset
+failure tests. The original prefix preservation, failed retry, preserved prior
+view/document, worksheet failure, recovery search/filter/sort and source-integrity
+assertions remain. New checks read every recovered data value and source ordinal,
+verify exact EOF, record test/build identities and reject leaked source/scratch
+descriptors and unexpected transport failures. Header rows are not included in
+the data-cell totals below.
+
+The host run passes all six tests: **32 writer fault injections, 16 complete data
+sets, 256000 rows / 2208000 cells**. Independent result reconstruction and 66
+corrupted-report controls pass; all seventeen recorded test PIDs exit, and owned
+scratch/browser profiles are absent. This is correctness and cleanup evidence,
+not a host storage high-water or latency/RSS measurement.
+
+Clean `b350545` then passes each complete test on its own finite ExFAT volume.
+All six repeat the same full-result oracles and recover complete queries. Each
+volume's verified non-sparse/non-compressing/non-sharing logical and allocated
+upper bound is **1073545216 bytes**, below the **1073741824-byte (1 GiB)** test
+ceiling. Because `1 GiB <= 3 * D + 1 GiB` for every nonnegative `D`, this proves
+a conservative LQP-08 storage bound without assigning a fictitious decoded size.
+Both backend scratch environment paths are contained on the observed volume.
+All six return to their **262144-byte** initial filesystem use, detach, and remove
+their owned roots. All **58 recorded test PIDs** exit; browser profiles and source
+handles are released. Sixteen negative controls per envelope pass, **96 total**.
+
+The faults inject ENOSPC/EACCES after actual partial cache writes; ExFAT does not
+provide the native Unix permission enforcement required by the separate spill
+permission gate. The volume ceiling is test infrastructure, never a product file
+size limit. These race-enabled Go 1.24.5/CGO tests are not natural performance or
+peak-RSS acceptance. Harness binary SHA-256 is
+`15ef58430671d6d9558e4a49e8c8139b7fe68a8bf2f75f140c35f672d3d45d23`.
+
+Three initial host attempts remain recorded. The first added EOF oracle wrongly
+required `sourceRows: []`; the existing API intentionally omits the empty field.
+The second exposed an expected closed-source polling response during rejected
+chooser opening. The corrected classifier requires the exact failed source ID,
+GET route, 400 status and `{error: "file source is closed"}` body; other failures
+remain fatal. The third exposed a real intermittent retry defect: an old queued
+dialog-close event cleared the newer selected File, so retry incorrectly sent its
+basename to `/api/open`. A deterministic test holds and releases the real close
+callback after reopening: it fails before the repair and passes after the callback
+checks that the dialog is still closed. All 15 workbench and 13 encoding/workbook
+reopen regressions pass. The 8/14/14 recorded PIDs from the initial host attempts
+are also released. No original failure is relabelled a passing run.
+
+The host and bounded matrices have identical full-value results. An initial
+cross-run whole-file hash comparison was an invalid assumption for regenerated
+auxiliary row-storage XLSX files: their core properties contain generation times,
+and their recorded ZIP hashes differ. Each source still passes its own unchanged
+before/after hash and stat checks. The corrected outcome comparison retains each
+input identity separately and passes four negative controls; it does not claim
+byte-identical ZIP inputs. Main frozen performance fixtures were not regenerated.
+
+Evidence prefixes are `.cache/alpha/preparation-host-{pilot,corrected,terminal,repaired}-832c987`
+and `.cache/alpha/preparation-envelope-ID-b350545`, where `ID` is one of
+`utf16-row-data`, `utf16-row-offsets`, `xlsx-row-data`, `xlsx-row-offsets`,
+`xlsx-shared-data`, `xlsx-shared-offsets`. Matrix records are
+`preparation-envelope-matrix-b350545.json` and `preparation-cross-host-b350545.json`;
+dialog regression records use `dialog-close-{red,green,workbench,reopen}-832c987`.
+Reproduce one envelope with
+`OPENCSV_TEST_MODE=background ALPHA_RUN=NEW node tests/large-workflows/run-preparation-fault-envelope.mjs ID`.
+Ignored ownership/audit runners are `run-observed-preparation-fault.mjs`,
+`audit-preparation-fault.mjs`, `run-preparation-fault-matrix.mjs` and
+`audit-preparation-cross-host.mjs` under `.cache/alpha/`. Nine helper tests, syntax
+checks and `git diff --check` pass. Desktop-width/narrow headless screenshots show retained data,
+readable errors and working selection; no visible browser, desktop input, system
+clipboard or power-setting changes were made.
+
+The independent preview is **http://127.0.0.1:64899**, PID **17818**, recorded in
+`.cache/alpha/preview-b350545.json`; health and the served repaired workbench source
+are checked after the launcher exits. Existing previews are untouched.
+Source-offset/source-staging failure storage paths, actual OS-permission spill
+bounds, ordinary-host timing/sampling failures, filters **144/162**, sorts
+**103/108**, legacy/frozen checks, authorized desktop gates and final report/trial
+delivery remain open. Phase 2 and the goal stay active. Do not repeat this passing
+preparation matrix without a relevant change or promote it to complete LQP-08.
