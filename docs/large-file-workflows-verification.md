@@ -6,6 +6,11 @@ has not started. No complete LQ/LQP acceptance item has passed under this goal.
 Scope: [next-goal-large-file-workflows.md](next-goal-large-file-workflows.md).
 Baseline: `bbac755`. The user authorized this goal and progressive commits.
 
+Record audit at `35bc3be` reconciles **96/108** qualified current-key-packing
+sort cases, with **4 failed / 7 unrun / 1 isolated pass** in the remaining four
+groups. This adds no performance credit or phase exit. See the
+[sort evidence inventory](#phase-2-sort-evidence-inventory).
+
 Latest checkpoint: clean `a8a5071` passes all three C10 chooser three-key
 repetitions at **140.2946 / 132.1981 / 131.9148 s**, including complete transfer,
 every row/cell, exact EOF and the original RSS gates. Three-key coverage is now
@@ -12773,3 +12778,48 @@ retaining all interval diagnostics and the same memory budgets; **approval has
 not been received**. Any approved integration still needs whole-workflow endpoint
 coverage and controls before affected repetitions. Phase 2 and the goal remain
 active; final LQ/LQP acceptance, authorized desktop checks and delivery remain open.
+
+## Phase 2 Sort Evidence Inventory
+
+On 2026-11-15, a read-only audit at `35bc3be` reconciles 18 retained group
+summaries with raw reports and their exact runner attachments. All **32 complete
+groups / 96 cases** have three passed, non-retried observations: **45 single-key
+and 51 three-key**, out of 108 required. The records contain 523140000 checked
+rows / 8839680000 cells, not newly traversed data. Commit ancestry confirms these
+sort candidates include key packing; this is not final cross-candidate
+compatibility approval or a same-commit remeasurement requirement.
+
+| Incomplete group | Run 1 | Run 2 | Run 3 | Retained maximum RSS gap |
+| --- | --- | --- | --- | ---: |
+| C1 path single-key | Failed | Unrun | Unrun | 143.788 ms |
+| C1 chooser single-key | Isolated pass | Failed | Unrun | 111.139 ms |
+| C10 chooser single-key | Failed | Unrun | Unrun | 161.709 ms |
+| XM North path three-key | Failed | Unrun | Unrun | 192.453 ms |
+| X1 chooser empty filter | Failed | Unrun | Unrun | 136.116 ms |
+
+The first four rows account for the twelve unqualified sort slots: **4 failed,
+7 unrun and 1 isolated pass**. The last row is the separate remaining filter
+group, not part of the sort denominator. Every executed case in this table
+retains correct complete output and product timings but the failed cases have
+over-limit native RSS intervals. The isolated pass cannot complete its group.
+No wholly unattempted ordinary sort group remains.
+
+The audit revalidates **345648 native samples** across the 96 qualified cases,
+five failed sort/filter cases and one isolated pass. It recomputes intervals,
+read durations and observed memory increments, checks full-result/window/reuse
+records, and retains every over-limit interval. Four negative controls reject
+duplicate groups, omitted groups, promotion of an incomplete group, and promotion
+of one isolated pass. Its initial attempt rejected the older filter schema;
+the exact historical harness/hash now explicitly proves that `transportErrors`
+did not yet exist, while raw network events remain checked. That failed attempt
+wrote no inventory, and the filter result remains failed.
+
+Artifacts: `.cache/alpha/audit-phase2-sort-inventory.mjs` and
+`phase2-sort-inventory-35bc3be.json`. The inventory hashes all 131 input artifacts;
+its SHA-256 is `299e7743a11ae506bdcbf38bb9a70a43f3b688fe0cd5110eab05fef7967cc2b4`.
+This audit reads no fixture payloads, runs no application/browser workload and
+changes no acceptance rule. The other filter cases, resource/storage coverage,
+final candidate compatibility and desktop gates are outside this inventory.
+Their previously recorded counts are unchanged. Kernel-peak adoption still
+awaits approval; whole-workflow coverage validation would precede affected
+repetitions. No complete LQ/LQP item, phase exit or final delivery is claimed.

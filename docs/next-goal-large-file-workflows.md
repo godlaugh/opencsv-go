@@ -10,6 +10,16 @@ Acceptance and Delivery. The phase exit criteria below govern advancement.
 Original scope, fixtures, LQ/LQP thresholds and applicable legacy gates are
 unchanged; local optimization is not an independent workstream.
 
+Evidence inventory at `35bc3be` (2026-11-15) reconciles all **96/108** qualified
+current-key-packing sort records with their runner attachments and native RSS
+samples. The twelve remaining slots comprise **4 failed, 7 unrun and 1 isolated
+pass**, across four incomplete groups; none is credited as a completed group.
+The retained X1 chooser-empty filter failure is also rechecked. This is a
+read-only record audit, not a new performance result or phase exit. See the
+[sort evidence inventory](large-file-workflows-verification.md#phase-2-sort-evidence-inventory).
+No wholly unattempted ordinary sort group remains; the kernel-peak proposal is
+still pending, and failed groups are not retried unchanged.
+
 Latest Phase 2 checkpoint (`a8a5071`, 2026-11-14/15): C10 chooser three-key
 sorting passes all three fresh-session repetitions at 140.2946 / 132.1981 /
 131.9148 s (<180 s), with complete source transfer, all 50000000 rows /
