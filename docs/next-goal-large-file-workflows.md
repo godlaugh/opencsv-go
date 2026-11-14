@@ -76,6 +76,14 @@ See [packed cancellation storage](large-file-workflows-verification.md#packed-ca
 These single bounded-volume observations do not replace the 24 affected
 ordinary-host cancellation repetitions or multi-key lifecycle revalidation.
 Search/filter/preparation cancellation is not rerun merely because sorting changed.
+Clean `983c964` now passes all **24 affected ordinary-host cancellation
+repetitions**, three consecutive trials for every C10/X1 route and sort phase.
+Maximum actual cancel-to-release is 853.831 ms, including response/UI/descriptor
+checks; all retained-data and cleanup checks pass. See the
+[natural cancellation revalidation](large-file-workflows-verification.md#packed-natural-cancellation-revalidation).
+The eight bounded-storage routes and these repeated host observations are
+separate evidence. Multi-key lifecycle groups, C10 complete-sort validation,
+retained timing/sampling failures and the remaining phase-exit gates stay open.
 
 FC-01 through FC-05 have functional checkpoint coverage. One clean candidate
 passes all eight C1/C10/X1/every-XM path/chooser compositions, including 72 complete
