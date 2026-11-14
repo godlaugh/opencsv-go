@@ -6,7 +6,15 @@ has not started. No complete LQ/LQP acceptance item has passed under this goal.
 Scope: [next-goal-large-file-workflows.md](next-goal-large-file-workflows.md).
 Baseline: `bbac755`. The user authorized this goal and progressive commits.
 
-Latest checkpoint: clean `eae59c0` passes three fresh-session C10 path single-key
+Latest checkpoint: clean `1bcabf7` passes three ordinary-host C10 path three-key
+sorts at **129.4811 / 130.5003 / 129.4511 s**, with every row/cell, exact EOF and
+all original RSS/window/reuse gates verified. Three-key coverage is **48/54**;
+single-key **45/54**, additional filters **159/162**, resource routes **7/8**
+and complete bounded workflows **17/18** are unchanged. See the
+[C10 three-key revalidation](#packed-c10-path-three-key-revalidation).
+Phase 2 remains active; no complete LQ/LQP item or final delivery is claimed.
+
+Earlier checkpoint: clean `eae59c0` passes three fresh-session C10 path single-key
 sorts at **85.6317 / 85.2508 / 84.4166 s**, including all 50000000 rows and
 800000000 cells per run, exact EOF and the original RSS gates. Current single-key
 coverage is **45/54**; three-key **45/54**, additional filters **159/162**,
@@ -219,7 +227,7 @@ real system clipboard and resource acceptance remain distinct requirements.
 | 1. Contracts, fixtures, feasibility | Functional closure | Carry frozen source/result oracles and runtime identities into formal acceptance |
 | 2. Unified fast opening | Functional closure | Complete remaining workflow/resource measurements and applicable legacy gates |
 | 3. Search/filter | Performance stabilization | Original-view search/1%-filter repetition complete; additional selectivities have 159/162 complete-group observations. X250 path-50% now has three valid observations after the publication fix; its old failures remain recorded. X1 chooser-empty (3) remains unqualified |
-| 4. Global sort/composition | Performance stabilization | Functional composition closed; historical pre-key-packing sort coverage is 103/108. Current repeated coverage is single-key 45/54 and three-key 45/54. C1 both routes and C10 chooser single-key, XM North path and C10 both-route three-key groups remain unqualified. All 18 three-key storage routes have full-result/bounded-storage evidence; 17/18 complete workflows pass. C10 chooser retains 106.763/101.693-ms RSS gaps; old timeout/failure evidence is preserved |
+| 4. Global sort/composition | Performance stabilization | Functional composition closed; historical pre-key-packing sort coverage is 103/108. Current repeated coverage is single-key 45/54 and three-key 48/54. C1 both routes and C10 chooser single-key, XM North path and C10 chooser three-key groups remain unqualified. All 18 three-key storage routes have full-result/bounded-storage evidence; 17/18 complete workflows pass. C10 chooser retains 106.763/101.693-ms RSS gaps; old timeout/failure evidence is preserved |
 | 5. Reliability/regression | Performance stabilization | Historical coverage includes 72 natural cancellation repetitions, 14 scoped lifecycle groups, 8/8 headless resource cases and scoped storage/recovery matrices. Packed-key revalidation completes eight affected cancellation storage routes, all 24 affected ordinary-host cancellation repetitions, all 14 lifecycle storage routes (84 cycles, 14 restarts), and 5/6 affected query-resource routes. Current combined resource coverage is 7/8: C10 chooser retains its separate 126.303-ms sampling failure. Full-sort sampling, whole LQP-08 and legacy/frozen acceptance remain |
 | 6. Formal acceptance/handoff | Not started | Every LQ/LQP gate, approved desktop interval, final launch and cleanup; trial guide exists only as a Phase 2 working draft |
 
@@ -12588,3 +12596,73 @@ against the existing independent oracles and source file sizes, without reading
 or warming fixture contents during the performance runs. It is explicitly a
 Phase 2 draft: final candidate launch, remaining non-display gates and freshly
 authorized Yomado/60 Hz/system-clipboard checks remain pending.
+
+## Packed C10 Path Three-Key Revalidation
+
+Clean `1bcabf7a891ad44e3b24268c727f541e7600d660` completes the current-key-packing
+C10 direct-path three-key group on ordinary host scratch. The preflight separates
+the three historical ordinary-host reports, all before `b62bbd7`, from two
+bounded-volume observations. The latter are retained as separate storage
+evidence, not substituted for this fresh-session repetition requirement. No
+current ordinary-host failed case is rerun unchanged. Available space at launch
+is 98.270 GiB, above the 60-GiB reserve; no other project performance runner is
+found. No source scan/hash occurs before timing and no OS-cache-cold claim is made.
+
+One headless worker runs exactly three cases serially, with zero retries and
+stop-on-first-failure. Each applies the same full-source text-ascending,
+date-ascending, numeric-descending keys through the normal saved-sort UI after
+its first selectable preview. Product code, fixtures, first-use boundaries,
+native RSS rules and all numerical budgets remain unchanged. The proposed
+kernel-peak method is not used. No screen, physical input, clipboard, power or
+scheduling setting is changed.
+
+| Run | Interactive preview | First sorted screen | Prepared-window P95 | Reuse | Maximum native RSS gap |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | 103.0 ms | 129.4811 s | 21.9538 ms | 63.7 ms | 43.010 ms |
+| 2 | 86.1 ms | 130.5003 s | 22.2007 ms | 66.6 ms | 43.241 ms |
+| 3 | 82.8 ms | 129.4511 s | 15.7809 ms | 64.3 ms | 35.932 ms |
+
+Every first-use observation includes scan/preparation/order/publication and is
+below **180 s**. Complete tests take 878.883 / 777.957 / 600.552 s; their full
+independent result traversals take 738.333 / 637.361 / 461.769 s. All three are
+within the approved 60-minute total budget. These traversal times are not the
+user-visible sort delay. Each run checks **50000000 source positions and
+800000000 cell values**, full expected order and exact EOF, with 52 monotonic
+progress records. The output/source digests agree with the frozen independent
+oracle; this is 2400000000 checked cells, not sampled correctness.
+
+All **72300** native RSS samples pass schema/sequence/scheduling-field and
+interval/read checks. Maximum native read time is 0.485 ms; maximum server/page
+increments are **729.656250 / 33.859375 MiB**, below 1 GiB / 256 MiB. All 200
+nonadjacent windows per run, exact-query identity reuse, small-tab editing,
+bounded cache (maximum 160 rows), transport and document cleanup checks pass.
+Real engine spill occurs. Sampled scratch maxima are 10188391432 logical /
+10244583424 allocated bytes, including 9788391424 spill bytes; these observations
+do not replace the separate exact bounded-storage proof.
+
+Independent auditing reconciles the runner attachments, complete output and
+progress records, hashes of the clean build/web/harness, memory streams and
+process identities. A post-run rehash confirms the 11307744299-byte source is
+unchanged. All **16** captured observer/runner/worker/server/browser/sampler PIDs
+have exited, and the private browser profile and owned scratch root are absent.
+The environment is Apple M2 Max / 64 GiB, macOS 26.6.2, Chromium 158.0.8127.18,
+1440x900 headless. All runs record unchanged settings and AC/100% before/after.
+First/last-run screenshots show the three active keys, correct populated result,
+50000000-row count and completed state without overlapping controls. They do not
+constitute the separate real-display/60 Hz acceptance.
+
+Artifacts use `.cache/alpha/packed-c10-path-three-1bcabf7-*`: observer/process
+trees, raw results and attachments, progress journals, screenshots,
+`-C10-audit.json` and `-checkpoint-audit.json`. Entry points are
+`run-packed-c10-path-three.mjs` and `audit-packed-c10-path-three.mjs`. The existing
+60-minute audit adapter remains byte-for-byte identical to the original auditor
+except the already approved C10 whole-test timeout assertion; the independent
+audit verifies that diff and both hashes. It does not change any product gate.
+
+Current three-key repeated coverage advances from **45/54 to 48/54**. The six
+remaining cases are XM North path (retained sampling failure) and C10 chooser
+(not yet run on this implementation), three each. Single-key **45/54**,
+additional filters **159/162**, resource routes **7/8** and complete bounded
+workflows **17/18** stay unchanged. Old failures, the separate bounded-volume
+outcomes and the pending kernel-peak decision remain recorded. Phase 2 and the
+goal remain active; no complete LQ/LQP item, phase exit or final handoff is claimed.

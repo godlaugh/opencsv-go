@@ -10,7 +10,19 @@ Acceptance and Delivery. The phase exit criteria below govern advancement.
 Original scope, fixtures, LQ/LQP thresholds and applicable legacy gates are
 unchanged; local optimization is not an independent workstream.
 
-Latest Phase 2 checkpoint (`eae59c0`): the previously unrun current-key-packing
+Latest Phase 2 checkpoint (`1bcabf7`): C10 path three-key sorting passes all
+three ordinary-host fresh-session repetitions at 129.4811 / 130.5003 / 129.4511 s
+(<180 s). Each verifies all 50000000 rows / 800000000 cells and exact EOF; all
+original RSS, window, reuse and cleanup gates pass. Current three-key coverage
+advances to **48/54**, leaving XM North path and C10 chooser (three each).
+Single-key **45/54**, additional filters **159/162**, resource routes **7/8**
+and complete bounded workflows **17/18** remain unchanged. See the
+[C10 three-key revalidation](large-file-workflows-verification.md#packed-c10-path-three-key-revalidation).
+No kernel-peak method change, historical-failure reclassification, LQ/LQP
+acceptance or phase exit is claimed. Continue the unrun C10 chooser sort groups
+and address retained sampling failures before Phase 3.
+
+Earlier Phase 2 checkpoint (`eae59c0`): the previously unrun current-key-packing
 C10 path single-key group passes all three fresh-session repetitions. First
 sorted screens take 85.6317 / 85.2508 / 84.4166 s against <180 s; every run
 verifies all 50000000 rows / 800000000 cells and exact EOF. All original native
