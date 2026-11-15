@@ -1,24 +1,33 @@
 # Next Goal: Fast Large-File CSV and Excel Workflows
 
-Status: approved RSS method integrated; cleanup endpoint repair under verification on 2026-11-15.
+Status: approved RSS method verified through scratch cleanup; four fresh groups qualified on 2026-11-15.
 Started by the user on 2026-11-11. Phase 1 (Functional Completion) exited on
 2026-11-13 against frozen product candidate `419bb2c`; Phase 2 (Performance
 Stabilization) is incomplete. Phase 3 has not started. No formal LQ/LQP acceptance
 item has passed under this goal. The user explicitly approved kernel lifetime RSS
 peaks against the original budgets, retaining 25-ms sampling and every interval
 gap but not failing solely for a gap when complete kernel evidence is valid.
-Old failures remain failed. Native controls and initial headless pilots pass,
-but the subsequent 12-case batch exposes a late scratch-file release after the
-kernel endpoint. Its runner passes receive no acceptance credit. The endpoint now
-waits for confirmed empty owned scratch; validate this repair before counting new
-affected groups. See the [cleanup finding](large-file-workflows-verification.md#scratch-drain-endpoint-correction).
+Old failures remain failed. The earlier 12-case batch's late scratch-file release
+remains unqualified. Fresh pilots on clean `d0d4cdd` verify the repaired endpoint
+after confirmed empty owned scratch; a subsequent fresh 12-case batch passes
+independent full-workflow audits. See the [corrected pilot and checkpoint](large-file-workflows-verification.md#post-drain-kernel-rss-checkpoint).
 Execution update approved by the user on 2026-11-12: remaining work proceeds
 sequentially through Functional Completion, Performance Stabilization, then
 Acceptance and Delivery. The phase exit criteria below govern advancement.
 Original scope, fixtures, LQ/LQP thresholds and applicable legacy gates are
 unchanged; local optimization is not an independent workstream.
 
-Evidence inventory at `35bc3be` (2026-11-15) reconciles all **96/108** qualified
+Latest Phase 2 checkpoint (`d0d4cdd`, 2026-11-15): fresh three-run groups qualify
+C1 path/chooser single-key sorting, X1 chooser empty filtering and XM North path
+three-key sorting. Current single-key coverage is **51/54**, three-key **54/54**
+and additional filters **162/162**. Resource routes remain **7/8**, complete
+bounded workflows **17/18**. All remaining slots in these matrices are C10
+chooser: single-key three-run, combined resource flow and bounded three-key
+workflow. Run them with the approved peak method and verified post-drain endpoint;
+retain their old failures. Phase 2 exit/frozen-candidate compatibility and the
+separately authorized Phase 3 desktop/final-delivery gates remain open.
+
+Earlier evidence inventory at `35bc3be` (2026-11-15) reconciles all **96/108** qualified
 current-key-packing sort records with their runner attachments and native RSS
 samples. The twelve remaining slots comprise **4 failed, 7 unrun and 1 isolated
 pass**, across four incomplete groups; none is credited as a completed group.
@@ -28,7 +37,7 @@ read-only record audit, not a new performance result or phase exit. See the
 No wholly unattempted ordinary sort group remains. The subsequent method approval
 above resolves the recorded decision blocker; failed groups need new evidence.
 
-Latest Phase 2 checkpoint (`a8a5071`, 2026-11-14/15): C10 chooser three-key
+Earlier Phase 2 checkpoint (`a8a5071`, 2026-11-14/15): C10 chooser three-key
 sorting passes all three fresh-session repetitions at 140.2946 / 132.1981 /
 131.9148 s (<180 s), with complete source transfer, all 50000000 rows /
 800000000 cells per run and valid original RSS evidence. Three-key coverage

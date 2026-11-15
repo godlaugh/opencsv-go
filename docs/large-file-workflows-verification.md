@@ -1,24 +1,34 @@
 # Large-File Workflow Verification
 
-Status: approved RSS method integrated; cleanup endpoint repair under verification, 2026-11-15.
+Status: approved RSS method verified through scratch cleanup; four fresh groups qualified, 2026-11-15.
 Phase 2 (Performance Stabilization) is incomplete. Phase 1 exited against frozen
 functional candidate `419bb2c`; phase 3 (Acceptance and Delivery) has not started.
 No complete LQ/LQP acceptance item has passed under this goal. The user explicitly
 approved kernel lifetime RSS peaks against unchanged budgets, retaining 25-ms
 sampling and every gap without failing solely on a gap. The earlier decision
-blocker is resolved; old failures remain failed. Initial endpoint controls/pilots
-pass, but a later batch exposes a scratch-drain gap; its twelve runner passes
-are not counted. Confirm the corrected endpoint before qualifying new groups.
+blocker is resolved; old failures remain failed. The earlier batch with a
+scratch-drain gap stays unqualified. Fresh corrected pilots and twelve new
+observations pass independent post-drain endpoint, result and cleanup audits.
 This does not advance the phase or authorize desktop use.
 Scope: [next-goal-large-file-workflows.md](next-goal-large-file-workflows.md).
 Baseline: `bbac755`. The user authorized this goal and progressive commits.
 
-Record audit at `35bc3be` reconciles **96/108** qualified current-key-packing
+Latest checkpoint: clean `d0d4cdd` qualifies four fresh three-run groups: C1
+path/chooser single-key sorting, X1 chooser empty filtering and XM North path
+three-key sorting. Current coverage is **51/54 single-key**, **54/54 three-key**
+and **162/162 additional-filter** observations. Original-view search/1%-filter
+coverage remains **324/324**, resource routes **7/8**, bounded complete workflows
+**17/18**. Remaining slots in these matrices are C10 chooser single-key (three),
+combined resources (one) and bounded three-key workflow (one). Final compatibility,
+phase exit and desktop/delivery gates remain separate. See the
+[post-drain checkpoint](#post-drain-kernel-rss-checkpoint).
+
+Earlier record audit at `35bc3be` reconciles **96/108** qualified current-key-packing
 sort cases, with **4 failed / 7 unrun / 1 isolated pass** in the remaining four
 groups. This adds no performance credit or phase exit. See the
 [sort evidence inventory](#phase-2-sort-evidence-inventory).
 
-Latest checkpoint: clean `a8a5071` passes all three C10 chooser three-key
+Earlier checkpoint: clean `a8a5071` passes all three C10 chooser three-key
 repetitions at **140.2946 / 132.1981 / 131.9148 s**, including complete transfer,
 every row/cell, exact EOF and the original RSS gates. Three-key coverage is now
 **51/54**. A separate chooser single-key run has correct complete output but a
@@ -248,8 +258,8 @@ real system clipboard and resource acceptance remain distinct requirements.
 | --- | --- | --- |
 | 1. Contracts, fixtures, feasibility | Functional closure | Carry frozen source/result oracles and runtime identities into formal acceptance |
 | 2. Unified fast opening | Functional closure | Complete remaining workflow/resource measurements and applicable legacy gates |
-| 3. Search/filter | Performance stabilization | Original-view search/1%-filter repetition complete; additional selectivities have 159/162 complete-group observations. X250 path-50% now has three valid observations after the publication fix; its old failures remain recorded. X1 chooser-empty (3) remains unqualified |
-| 4. Global sort/composition | Performance stabilization | Functional composition closed; historical pre-key-packing sort coverage is 103/108. Current repeated coverage is single-key 45/54 and three-key 51/54. C1 both routes and C10 chooser single-key, plus XM North path three-key, remain unqualified after sampling failures. The current C10 chooser single-key run retains a 161.709-ms gap and two unrun trials. All 18 three-key storage routes have full-result/bounded-storage evidence; 17/18 complete workflows pass. C10 chooser bounded storage retains its separate 106.763/101.693-ms RSS gaps; old timeout/failure evidence is preserved |
+| 3. Search/filter | Performance stabilization | Original-view search/1%-filter repetition is 324/324; additional selectivities are 162/162 after three fresh X1 chooser-empty trials with verified post-drain kernel peaks. Old failures remain recorded; final candidate compatibility and complete acceptance gates remain separate |
+| 4. Global sort/composition | Performance stabilization | Functional composition closed; current repeated coverage is single-key 51/54 and three-key 54/54 after fresh C1 both-route single-key and XM North path three-key groups. C10 chooser single-key needs three new trials; its old 161.709-ms-gap failure is retained. All 18 three-key storage routes have full-result/bounded-storage evidence; 17/18 complete workflows pass. C10 chooser bounded storage needs a fresh workflow with approved kernel evidence; old timeout/failure evidence is preserved |
 | 5. Reliability/regression | Performance stabilization | Historical coverage includes 72 natural cancellation repetitions, 14 scoped lifecycle groups, 8/8 headless resource cases and scoped storage/recovery matrices. Packed-key revalidation completes eight affected cancellation storage routes, all 24 affected ordinary-host cancellation repetitions, all 14 lifecycle storage routes (84 cycles, 14 restarts), and 5/6 affected query-resource routes. Current combined resource coverage is 7/8: C10 chooser retains its separate 126.303-ms sampling failure. Full-sort sampling, whole LQP-08 and legacy/frozen acceptance remain |
 | 6. Formal acceptance/handoff | Not started | Every LQ/LQP gate, approved desktop interval, final launch and cleanup; trial guide exists only as a Phase 2 working draft |
 
@@ -12921,3 +12931,86 @@ inside kernel coverage. This changes only test sequencing, not application code,
 product timing boundaries, memory budgets or disk limits. Focused tests add
 delayed-release, missing-root and non-destructive timeout coverage. A fresh
 C1 chooser and resource-flow pilot must verify the corrected real endpoint.
+
+### Post-Drain Kernel RSS Checkpoint
+
+Clean `d0d4cdd` first passes two fresh corrected pilots with zero retries. C1
+chooser single-key sorting verifies all 5000000 rows / 80000000 cells; the C100
+chooser resource flow verifies 300 windows / 3600 cells across search/filter/sort.
+The C1 endpoint observes two remaining scratch entries and waits 77.417 ms over
+four observations for application-owned cleanup, then requests the final kernel
+read 25.693 ms later. The resource flow finds scratch already empty and requests
+its final read 17.115 ms later. Neither pilot deletes files to manufacture a pass.
+
+The independent corrected-pilot audit reconciles **2934 current-RSS / 2906 kernel
+samples**, both workflow timelines, final renderer identities and attachments.
+Peak server/page increments are **310.171875 / 40.656250 MiB** for C1 and
+**197.250000 / 152.468750 MiB** for resources. Six actual-report mutations reject
+missing/early endpoints, including cleanup completion after kernel observation
+ends. All 20 captured PIDs exit and both private profiles/scratch roots disappear.
+These are endpoint pilots only, without repetition credit. Artifacts use
+`.cache/alpha/kernel-drain-pilot-d0d4cdd-*` and `audit-kernel-drain-pilot.mjs`.
+The earlier API-closure-only pilot and unqualified batch remain preserved.
+
+After that prerequisite, a separate fresh ordinary-host batch on the same clean
+candidate passes **12/12** cases in 589.613 s: one worker, zero retries, no visible
+browser, physical input or system clipboard. There is no prebuilt query/index,
+forced GC, OS-cache flush, power-setting change or filesystem-cache-cold claim.
+Every group has three fresh sessions; all natural results are retained.
+
+| Group | Interactive preview range | First complete-result screen, runs 1 / 2 / 3 | Maximum reuse |
+| --- | ---: | ---: | ---: |
+| C1 path single-key | 86.8-98.3 ms | 7.4030 / 7.6045 / 7.6199 s | 66.5 ms |
+| C1 chooser single-key | 100.6-103.1 ms | 7.5707 / 7.5862 / 7.5722 s | 50.0 ms |
+| X1 chooser empty filter | 1177.6-1223.7 ms | 49.2690 / 49.1529 / 49.1196 s | 47.8 ms |
+| XM North path three-key | 1667.6-1669.5 ms | 24.8207 / 24.6041 / 24.8364 s | 66.4 ms |
+
+Every first-use result meets its unchanged fixture limit. The nine sort cases
+check all **31500000 rows / 528000000 cells**, expected stable order and exact
+EOF, plus 200 prepared windows per case (maximum P95 1.861458 ms). Each empty
+filter scans **1000001 source rows including the header**, returns an exact empty
+result with the frozen digest, and reuses the same completed query identity.
+Chooser source sealing/full transfer, small editable companion tabs, transport,
+source hashes and final empty scratch checks all pass.
+
+Independent group and checkpoint audits reconcile all **18610 current-RSS /
+18581 kernel samples** with the unchanged original budgets. Maximum lifetime
+peak increments across these cases are **326.031250 MiB server / 85.109375 MiB
+page**, below 1 GiB / 256 MiB. Maximum current sampling interval is 46.932 ms;
+none of these fresh trials has an over-100-ms gap. Gap/spike handling is instead
+established by the earlier 25 native controls, whose gaps remain in their raw
+records. No omitted sample or claim of continuous current-RSS measurement is used.
+
+All six chooser cases observe outstanding scratch entries and wait for actual
+drain, from 25.763 to 106.744 ms; final kernel stop requests occur 26.672-67.546 ms
+after confirmed drain across the twelve cases. The current and final kernel
+samples, reuse, companion interaction, document close, scratch drain and renderer
+identity are inside the validated workflow. Nine empty-filter audit mutations
+also reject incomplete scans, false EOF, over-budget peaks, invalid endpoints,
+dropped current samples and unsealed uploads. All **55** captured PIDs exit;
+the shared private profile and scratch root are absent. The environment remains
+M2 Max / 64 GiB, macOS 26.6.2, Chromium 158.0.8127.18 and 1440x900 headless.
+
+Artifacts use `.cache/alpha/approved-kernel-core-d0d4cdd-*`, including observer,
+runner, raw/attached reports, full-result journals, process trees and the
+`-C1-audit.json`, `-XM-North-audit.json`, `-empty-filter-audit.json` and
+`-checkpoint-audit.json` summaries. Entry points are
+`run-approved-kernel-groups.mjs`, `audit-approved-kernel-drained-sort-groups.mjs`,
+`audit-approved-kernel-empty-filter.mjs` and
+`audit-approved-kernel-core-checkpoint.mjs`. The final audit hashes 31 inputs.
+Earlier audit scripts/results are not overwritten. The scratch-drain helper
+tests join the normal `make test-large-workflows` Node test entry point. All
+26 focused high-water/helper/current-sampler/resource-observer tests pass, and
+`make -n test-large-workflows` confirms the entry-point wiring; this is not a
+claim that the full Go/UI regression target was rerun at this checkpoint.
+
+This qualifies **nine new sort and three additional-filter observations**:
+single-key **51/54**, three-key **54/54** (combined **105/108**), additional
+filters **162/162**. Original-view search/1%-filter remains **324/324**, resources
+**7/8**, bounded complete workflows **17/18**. C10 chooser still needs three new
+single-key trials, one combined resource flow and one bounded three-key workflow
+with the approved endpoint/method. Existing failed observations stay failed;
+neither the earlier pilots nor the twelve unqualified runner passes contribute.
+No full LQ/LQP item, phase exit, real-display acceptance or final delivery is
+claimed. Continue remaining C10 work before frozen-candidate reconciliation and
+separately authorized desktop acceptance.
