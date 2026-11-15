@@ -55,8 +55,12 @@ boundaries and current launch evidence.
 
 ## Desktop Queue
 
-- Pending: fresh authorized preflight with a task-owned Yomado screen, actual
-  target capture/reversible input and observed browser 60 Hz cadence. The earlier
+- Complete: `native-preflight-20261115-continuous` on clean `4e59485` passes
+  native task-window screenshots, reversible dialog input and 120 real frames:
+  P50 16.7 ms, P95 17.6 ms. The browser stays at [1768,40,1442,980] inside the
+  1920x1080 task display; browser/server exit and release-file removal are verified.
+  The user now permits ongoing use of this task screen. Formal tests/clipboard
+  remain separately requested; this preflight is not an LQ/LQP pass. The earlier
   three-minute attempt only verified physical 60 Hz and the Yomado panel capture;
   it expired without a virtual screen or test-browser/native-input proof.
   The separately authorized 15:23:41-15:26:30 attempt verifies Yomado menu open/
@@ -67,8 +71,8 @@ boundaries and current launch evidence.
   reversible browser-dialog operation succeed. The owned runner automatically
   stops at 15:34:15 before release/cadence measurement, so preflight still does
   not pass. Browser/server exit is verified; the pre-existing task screen remains
-  running, with the physical main display unchanged. Fresh timing consent is
-  required before further desktop operations.
+  running, with the physical main display unchanged. Those interrupted attempts
+  remain unqualified; they are not retrospectively promoted by the later pass.
 - Pending: separately agreed formal interval. Query scrolling has six cases,
   Alpha real clipboard three, and the large-copy bridge two. The existing AP
   project has nine cases and LP thirteen; do not silently waive or substitute

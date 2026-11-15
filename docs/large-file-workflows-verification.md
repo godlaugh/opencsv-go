@@ -13668,3 +13668,45 @@ The complete preflight and all 33 formal cases remain unaccepted. Further
 desktop operation needs a fresh agreed interval; configured display refresh
 must not substitute for actual browser cadence, nor may this interruption be
 relabelled as a successful preflight.
+
+## Qualified Native and Real-Cadence Preflight
+
+2026-11-15, the user grants ongoing use of the task work screen. This replaces
+the earlier short preflight time windows, not the separate formal-test/clipboard
+consent boundary. Read-only diagnosis confirms task display 11 at
+[1728,0,1920,1080], scale 1, configured 60 Hz; the physical main screen is unchanged.
+Clean `4e59485` runs `native-preflight-20261115-continuous` with no clipboard
+permissions. Native window 72668 / owned PID 9499 and CDP both report
+[1768,40,1442,980], normal/nonminimized on the task display.
+
+Three new ScreenCaptureKit images and current native trees verify the welcome
+page, Open File dialog after AXPress and restored welcome after Close. Actions
+use background accessibility delivery; their provider receipts remain unasserted,
+with the actual image/state changes independently inspected before the release
+file is written. No file is opened or personal clipboard read. The subsequent
+unmodified requestAnimationFrame clock records **120 intervals**, P50
+**16.7 ms**, P95 **17.6 ms**, meeting the original preflight 14<P50<19 gate.
+Page screen coordinates, outer dimensions and devicePixelRatio=1 agree with the
+native screen/window. This is genuine headed cadence, not a headless timer proxy.
+
+The runner passes **1/1 in 82.176 s**, no skipped/unexpected/flaky cases, one
+passing attempt, empty console attachment and matching before/after window bounds.
+It exits 0. The release file is removed; the browser PID and owned server listener
+are absent after exit. The task screen remains available. Earlier time-limited
+interruptions are not relabelled passes, and this is not AP-04/LQP-06 acceptance.
+
+Full native tool returns, the three copied native PNGs, ready/cadence JSON and
+runner result are retained under `.cache/alpha/native-preflight-20261115-continuous*`.
+An independent audit checks native identity/bounds, actual PNG copies, action/
+state sequence, all 120 finite positive intervals, recomputed percentiles, console/
+runner/window attachments, clean candidate identity, unchanged production trees,
+release removal and process exit. Audit SHA-256:
+`27b0aa8a39263954cd750354b5fc6cd849ae22e98cb3b0c569cda6ca588ff312`
+for `.cache/alpha/native-preflight-20261115-continuous-audit.json`.
+
+Preflight is now qualified. The outstanding user question offers all 33 formal
+cases (including five clipboard-related cases), non-clipboard cases only, or
+deferral. Until answered, no formal suite or clipboard operation starts. Ongoing
+screen permission avoids repeated short-window prompts; it does not authorize
+moving personal windows, altering main-display settings or assuming focus/input
+isolation for arbitrary apps.

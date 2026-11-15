@@ -126,6 +126,17 @@ verified and the empty task display remains running. See the
 [native evidence record](large-file-workflows-verification.md#native-browser-capture-and-input-on-the-task-screen).
 Fresh timing consent and a complete real-cadence preflight are still required.
 
+That historical requirement is subsequently satisfied by
+`native-preflight-20261115-continuous` on clean `4e59485`: one passing run, fresh
+native screenshots and reversible AXPress dialog input, then 120 actual frames
+with P50 16.7 ms and P95 17.6 ms. Native and CDP bounds agree inside the task
+screen; the browser/server exit and release removal are verified. The user has
+now granted **ongoing task-work-screen use**, so there is no repeated three-minute
+permission deadline. Recheck actual display/window/lock conditions, stop if they
+change unsafely or the user revokes permission, and keep personal windows alone.
+Formal tests and system clipboard access have been separately requested and are
+not implied by this scoped preflight pass. Older interrupted runs stay unchanged.
+
 ## Large-File Clipboard Bridge
 
 The `native-clipboard` project checks the promise-backed large-file copy path,

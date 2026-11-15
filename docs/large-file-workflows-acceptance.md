@@ -105,12 +105,12 @@ Local records:
 
 ## Remaining Exit Work
 
-1. Fresh authorized preflight: task-owned Yomado display, actual target screenshot,
-   reversible native input and measured browser 60 Hz. The latest 15:31:31 attempt
-   establishes native screenshots and reversible dialog input on the prior task
-   profile, but automatically stops before the real 120-frame measurement. Its
-   configured 60 Hz is not measured browser cadence; the expired/interrupted
-   attempt is not a passing preflight. The empty task screen remains running.
+1. Preflight complete on clean `4e59485`: fresh native target screenshots,
+   reversible input and 120 actual browser frames, P50 16.7 ms / P95 17.6 ms,
+   on the 1920x1080 task display. `native-preflight-20261115-continuous` passes
+   once without skips/retries; browser/server cleanup is verified. The user
+   permits continued task-screen use; earlier interrupted attempts stay failed/
+   incomplete. Recheck actual window/display/lock state before headed work.
 2. Separately agreed formal interval: six query-scroll, three Alpha clipboard,
    two native-copy, nine AP and thirteen LP cases, **33 total**. Do not replace
    these with headless results, stale consent or a screen name alone.
