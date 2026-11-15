@@ -12868,3 +12868,29 @@ No application implementation, dependency, fixture or user-visible threshold
 changes. Repetition counts remain single-key **45/54**, three-key **51/54**,
 additional filters **159/162**, resource routes **7/8**, complete bounded
 workflows **17/18**. Complete the pilot before new affected-group measurements.
+
+### Whole-Workflow Headless Pilot
+
+Clean `6239a5f` passes both integration pilots, zero retries: C100 path single-key
+sorting (12.7 s complete test) and C100 chooser search/filter/sort resource flow
+(40.4 s). The sort checks every 720000 rows / 8640000 cells, 200 windows, exact
+EOF and reuse; the resource flow checks 300 navigated windows / 3600 cells,
+cache/metadata limits and small-tab edits. These are coverage pilots, not new
+three-run credit or replacements for larger fixtures.
+
+Both record a final kernel read after document closure, final renderer trace and
+drained memory queries, while the same server/renderer identities are still live.
+Independent reconciliation checks all **1588 current-RSS / 1558 kernel samples**,
+raw/attached reports, source identities and every intervening phase. Lifetime
+peak increments are **165.015625 / 21.828125 MiB** for sort and
+**194.406250 / 157.437500 MiB** for resources (server/page). Maximum current-RSS
+intervals are 35.877 / 35.166 ms. The pilots themselves have no over-limit gap;
+the separate suspended-observer controls establish gap/spike behavior.
+
+Four mutations of actual pilot evidence reject truncated pre-cleanup endpoints
+and missing final markers. All **20** captured observer/runner/worker/server/
+browser/sampler PIDs exit, both private profiles and owned scratch are removed.
+Artifacts use `.cache/alpha/kernel-coverage-pilot-6239a5f-*`, with entry points
+`run-kernel-coverage-pilot.mjs` and `audit-kernel-coverage-pilot.mjs`.
+The endpoint prerequisite is now satisfied for affected-group measurements;
+all prior coverage counts and failed results remain unchanged.
