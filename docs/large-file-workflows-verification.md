@@ -13392,3 +13392,46 @@ preflight and authorized formal runs. Final report/trial/milestone/launch and
 owned-resource cleanup follow. Do not restart the closed 594-case performance
 matrix or repeat the unqualified desktop attempt without resolving its specific
 window-observation problem.
+
+## Query-Load Scroll Harness Checkpoint
+
+The new `query-scroll` project fills the missing LQP-06 load-specific script,
+without changing production code. C10 and X1 three-key sorts run naturally for
+the entire ten-second observation; X1 starts while worksheet preparation is
+still active. Live status identities/progress bracket the interval. Real CDP
+wheel input, switching to a small editable tab and back, selected coordinates
+and independent source values are checked. Frames, visibility, long tasks and
+raw traces are retained. No worker/read/clock is delayed or replaced.
+
+The first dirty-tree pilot (`query-scroll-pilot-v1`) fails before measurement
+because a native Fetch `Response.ok` property was invoked as a Playwright method.
+Its C10 failure and unrun X1 case remain recorded. After fixing that test-only
+error, `query-scroll-pilot-v2` passes both background diagnostics in **32.7 s**:
+
+| Workload | Observation | Frames | Live Processed Rows | Wheel Events | Final Scroll |
+| --- | --- | --- | --- | --- | --- |
+| C10 sorting | 10048.9 ms | 603 | 26624 to 7347200 | 289 | 11136 px |
+| X1 preparing/sorting | 10041.7 ms | 602 | 2833 to 201760 | 195 | 7560 px |
+
+Each trial switches/selects both tabs successfully, verifies the complete source
+hash after timing, closes both document sessions and drains owned scratch. Both
+server PIDs have exited and the shared owned scratch directory is absent after
+runner completion. The X1 populated-grid screenshot is visually inspected.
+Both raw records replay successfully through the separate validation function.
+Their headless intervals are diagnostic only: **acceptance remains false**.
+
+The final guard suite passes **30 tests**, including the five existing desktop
+policy tests and 25 query-scroll controls. It rejects short/hidden observations,
+finished/stalled/replaced jobs, wrong/late interactions, missing scroll input,
+120 Hz, excessive P95 with an acceptable median, and >100-ms page tasks. CSV
+identity validation also survives JSON omitting the absent worksheet field.
+Formal mode requires explicit authorized desktop policy, a clean candidate and
+three trials per workload; diagnostic mode cannot authorize a visible browser.
+Long-task observation must actually be supported. Neither mode grants clipboard
+permission. See [operation and safety rules](browser-testing.md#scrolling-during-query-work).
+
+Commit this harness and run a fresh clean-candidate diagnostic plus the complete
+background browser regression. These pilots do not pass LQP-06, AP-04, actual
+clipboard checks or final delivery; fresh native preflight and a separately
+authorized formal interval remain required. The production candidate and the
+closed Phase 2 performance matrix are unchanged.

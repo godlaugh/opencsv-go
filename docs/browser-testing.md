@@ -67,6 +67,39 @@ The policy can be checked without opening any browser:
 node --test tests/ui/desktop-policy.test.mjs
 ```
 
+## Scrolling During Query Work
+
+`query-scroll` observes a natural C10 three-key sort and an X1 three-key sort
+started while worksheet preparation is still running. Each observation covers
+ten real seconds, with CDP wheel input, a switch to a small editable tab and
+back, and independent selected-cell checks. Status observations bracket the
+whole interval and verify one running, progressing query identity. No worker,
+source read or clock is held, and interception is removed before opening.
+
+Background script diagnostics use one trial per workload and no clipboard:
+
+```sh
+OPENCSV_TEST_MODE=background OPENCSV_QUERY_SCROLL_MODE=diagnostic ALPHA_RUN=query-scroll-diagnostic GOGC=400 make test-query-scroll
+```
+
+These records always have `acceptance: false`, even if headless frame intervals
+look like 60 Hz. For formal LQP-06 scrolling, first complete the fresh-consent,
+native-capture/input and real-cadence preflight above, then obtain the separately
+agreed testing interval. Only then select `OPENCSV_QUERY_SCROLL_MODE=acceptance`
+alongside the authorized desktop environment and a unique `ALPHA_RUN`. That mode
+runs three fresh trials for each workload, requires a clean candidate, checks
+the real 60 Hz median and P95 <=33.4 ms, and conservatively fails every page
+main-thread task >100 ms. Raw frame timestamps, long-task attribution, CDP
+traces, query progress, interactions, source hashes and cleanup are retained.
+No system clipboard permission is granted by this project. This is the query-load
+part of LQP-06, not AP-04 or the already separate worker-cancellation gate.
+
+The 2026-11-15 three-minute preflight verified physical 60 Hz and a native Yomado
+panel screenshot, but did not verify a virtual task display or browser input.
+The final panel window state was inconsistent between native calls. No virtual
+screen was created and no browser/clipboard acceptance ran. That permission has
+expired; do not reuse it for a formal run or further desktop actions.
+
 ## Background Measurement Calibration
 
 `make test-large-read-telemetry` always uses headless Chromium without clipboard
