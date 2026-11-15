@@ -1,9 +1,9 @@
 # Next Goal: Fast Large-File CSV and Excel Workflows
 
-Status: sort/resource/bounded routes and search-reuse supplementation complete; frozen-candidate reconciliation pending on 2026-11-15.
+Status: Phase 2 exited against frozen candidate `c29b383` on 2026-11-15; Phase 3 acceptance and delivery is in progress.
 Started by the user on 2026-11-11. Phase 1 (Functional Completion) exited on
 2026-11-13 against frozen product candidate `419bb2c`; Phase 2 (Performance
-Stabilization) is incomplete. Phase 3 has not started. No formal LQ/LQP acceptance
+Stabilization) now meets its non-display exit criteria. No formal LQ/LQP acceptance
 item has passed under this goal. The user explicitly approved kernel lifetime RSS
 peaks against the original budgets, retaining 25-ms sampling and every interval
 gap but not failing solely for a gap when complete kernel evidence is valid.
@@ -17,7 +17,16 @@ Acceptance and Delivery. The phase exit criteria below govern advancement.
 Original scope, fixtures, LQ/LQP thresholds and applicable legacy gates are
 unchanged; local optimization is not an independent workstream.
 
-Latest Phase 2 checkpoint (`552ea85`, 2026-11-15): all **30/30** targeted
+Latest checkpoint (`c29b383`, 2026-11-15): the five missing XLSX first-filter-page
+groups pass **15/15** fresh trials. Canonical reconciliation fixes **594** timing
+records (270 search / 216 filter / 108 sort), 72 cancellation trials, eight
+resource routes, 18 full-source bounded routes and 84 lifecycle cycles. Reviewed
+code compatibility and unchanged production identity support **Phase 2 exit**;
+see the [frozen-candidate decision](large-file-workflows-phase2.md). No desktop
+use or final formal acceptance is implied. Phase 3 now audits the full LQ/legacy
+matrix and obtains fresh desktop consent before real-display/clipboard checks.
+
+Earlier Phase 2 checkpoint (`552ea85`, 2026-11-15): all **30/30** targeted
 `search-many` trials qualify, covering the ten missing fixture/open-route reuse
 groups with three natural runs each. Same-query first-page reuse is at most
 **49.8 ms** (<200 ms); every first-use gate, full match/coordinate oracle,

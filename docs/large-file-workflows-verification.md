@@ -1,19 +1,28 @@
 # Large-File Workflow Verification
 
-Status: sort/resource/bounded routes and search-reuse supplementation complete; frozen-candidate reconciliation pending, 2026-11-15.
-Phase 2 (Performance Stabilization) is incomplete. Phase 1 exited against frozen
-functional candidate `419bb2c`; phase 3 (Acceptance and Delivery) has not started.
+Status: Phase 2 exited against frozen candidate `c29b383`; Phase 3 acceptance and delivery is in progress, 2026-11-15.
+Phase 2's non-display matrix and compatibility decision are recorded in the
+[frozen-candidate exit report](large-file-workflows-phase2.md). Phase 1 exited
+against functional candidate `419bb2c`.
 No complete LQ/LQP acceptance item has passed under this goal. The user explicitly
 approved kernel lifetime RSS peaks against unchanged budgets, retaining 25-ms
 sampling and every gap without failing solely on a gap. The earlier decision
 blocker is resolved; old failures remain failed. The earlier batch with a
 scratch-drain gap stays unqualified. Fresh corrected pilots and twelve new
 observations pass independent post-drain endpoint, result and cleanup audits.
-This does not advance the phase or authorize desktop use.
+Those pilot records alone did not advance the phase or authorize desktop use;
+the later exit decision below is based on the complete reconciled matrix.
 Scope: [next-goal-large-file-workflows.md](next-goal-large-file-workflows.md).
 Baseline: `bbac755`. The user authorized this goal and progressive commits.
 
-Latest checkpoint: clean `552ea85` qualifies **30/30** targeted search-reuse
+Latest checkpoint: clean `c29b383` qualifies **15/15** missing XLSX first-filter-page
+trials. Canonical indexes reconcile 594 timing records and the cancellation,
+resource and bounded-storage matrices; the reviewed compatibility decision
+records Phase 2 exit. See [first-page supplementation](#filter-first-page-route-supplement)
+and the [exit report](large-file-workflows-phase2.md). Full LQ/legacy audit,
+freshly authorized display/clipboard checks and final delivery remain open.
+
+Earlier checkpoint: clean `552ea85` qualifies **30/30** targeted search-reuse
 trials across the ten missing fixture/open-route groups, three per group. Maximum
 same-query first-page reuse is **49.8 ms**; all first-use, complete match/coordinate,
 kernel RSS and cleanup checks pass. Focused reuse/invalidation race coverage passes
@@ -21,8 +30,8 @@ kernel RSS and cleanup checks pass. Focused reuse/invalidation race coverage pas
 exact frozen-candidate reconciliation and Phase 2 exit remain separate. See the
 [reuse supplement](#search-reuse-route-supplement).
 The [performance closure checklist](large-file-workflows-performance-checklist.md)
-indexes the current non-display evidence and records verified candidate identity
-comparisons; it is not a phase-exit decision.
+indexes the current non-display evidence and links the separate reviewed
+phase-exit decision.
 
 Earlier checkpoint: clean `c14c0f3` qualifies the fresh bounded C10 chooser
 three-key workflow, advancing complete bounded coverage to **18/18**. A hashed
@@ -13255,3 +13264,46 @@ the next task is the frozen-candidate/non-display matrix exit audit, not another
 optimization or repetition of qualified groups. Phase 2 and the goal remain
 active; full formal gates and freshly authorized desktop/final delivery are not
 claimed complete.
+
+## Filter First Page Route Supplement
+
+Clean `c29b383` passes **15/15** background trials across X250 path and X1/XS
+path/chooser, three natural fresh sessions each, in **430.660794 s**. Existing
+records covered complete 1% results but did not time these five first-page
+groups. This is measurement supplementation, not a new product optimization.
+
+| Fixture / route | First matching page, runs 1 / 2 / 3 (ms) | Complete first use, runs 1 / 2 / 3 (s) |
+| --- | --- | --- |
+| X250 / path | 550.4 / 756.6 / 752.9 | 9.3501 / 9.2563 / 9.3198 |
+| X1 / path | 755.0 / 752.8 / 754.3 | 48.9868 / 48.9344 / 48.7187 |
+| X1 / chooser | 755.7 / 754.8 / 753.2 | 49.3529 / 49.1367 / 49.0851 |
+| XS / path | 136.3 / 138.1 / 135.8 | 9.2522 / 9.2711 / 9.1516 |
+| XS / chooser | 136.1 / 138.3 / 137.3 | 9.2710 / 9.2913 / 9.2881 |
+
+Each first page contains 160 correct matching rows and honest provisional
+counts. All full results/source coordinates/values and exact EOF pass,
+**82500 rows / 2460000 cells** total. Each trial checks 200 prepared windows;
+maximum P95 is **2.073166 ms**, same-query reuse **66 ms**. There are no retries,
+skips, flakes, runner errors or changed sources. X1 chooser and XS path
+screenshots were inspected and show populated results and usable controls.
+
+The independent audit checks **13259 current-RSS / 13251 kernel observations**,
+47 hashed inputs, all workflow phases through empty scratch and final renderer,
+source transfers and regenerated complete output digests. Maximum kernel peak
+increments are **59.03125 MiB server / 88.640625 MiB page**; the largest current
+interval is **37.661 ms**. Twenty corrupted-report controls are rejected.
+All **67** captured PIDs exit, the owned profile/scratch root is absent and all
+three sources rehash correctly. Environment remains headless M2 Max/64 GiB,
+macOS 26.6.2, Go 1.24.5/default PGO/CGO/GOGC 400 and Chromium 158.0.8127.18 at
+1440x900; AC charging and unchanged power settings are recorded. No desktop or
+system clipboard is used. Raw files use `filter-page-supplement-c29b383-*`.
+
+Metadata discovery v1 mistakenly required a later `exactEOF` field from legacy
+CSV 1% records. Reading the original harness confirmed their exact final count
+and complete values/coordinates but no extra EOF request. V2 preserves that
+scope, identifying only five genuinely absent first-page groups; v3 includes
+this supplement and has no missing metadata group. All three discovery outputs
+remain planning artifacts, not independent product acceptance. The subsequent
+canonical timing/resource indexes and reviewed compatibility decision are in
+[the Phase 2 exit report](large-file-workflows-phase2.md). Historical failures,
+legacy metric boundaries and final desktop/delivery gates remain unchanged.

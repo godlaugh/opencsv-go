@@ -1,23 +1,24 @@
 # Large-File Performance Closure Checklist
 
-Status: evidence reconciliation in progress, 2026-11-15. Phase 2 has not exited.
+Status: Phase 2 exited against frozen candidate `c29b383`, 2026-11-15.
 This compact index supersedes historical pending lists for navigation, not their
 raw records or failures. The full [verification report](large-file-workflows-verification.md)
-retains every checkpoint. No complete formal LQ/LQP item is accepted here.
+retains every checkpoint. The [reviewed exit decision](large-file-workflows-phase2.md)
+closes the non-display performance matrix, not final formal LQ/LQP acceptance.
 
 ## Candidate Identity
 
-The latest measured clean candidate is `552ea85d4ce569cd80cf68e1dc7bef5ae11ec223`.
+The latest measured clean candidate is `c29b383236a5b9348c73de77bba94a77e953b49c`.
 Its production binary SHA-256 is
-`cf8e044ccd24f7a8dbd68fd9c03abb7709bcfe732f5e67cfd889f0b72e449fb3`.
-The subsequent `5f448de` commit changes documentation only.
+`5938dd49487eea0d3fe818f9f8ca8c32ad05bf79b6ecbb11c8fca9787e0b9948`.
+The exit-report commit changes documentation only.
 
-Read-only Git comparisons at `5f448de` establish:
+Read-only Git comparisons at `c29b383` establish:
 
 - `cmd`, `pkg`, `web`, `go.mod` and `go.sum` are unchanged since `52e92bb`.
 - Performance/resource specs, memory helper and native/kernel observers are
   unchanged since the verified post-drain endpoint candidate `d0d4cdd`.
-- `552ea85..5f448de` changes only the goal plan and verification report.
+- `552ea85..c29b383` changes only documentation.
 
 The actual measured environment is M2 Max/64 GiB, macOS 26.6.2, Go 1.24.5,
 default PGO, CGO, GOGC 400 and headless Chromium 158.0.8127.18 at 1440x900.
@@ -35,7 +36,7 @@ records may use kernel peaks. Old failures never receive retrospective credit.
 | --- | --- | --- |
 | LQP-01 | Correct interactive first screens in all 18 fixture/open routes, including three-run sort coverage and fresh search supplementation | Select compatible complete groups; preserve event-to-pixels/selection timing, including chooser transfer |
 | LQP-02 | Original-view five-search/1%-filter matrix 324/324; fresh search-many supplementation 30/30 | Reconcile search-specific groups and prefix/tail/absent/count boundaries; do not count filter trials as searches |
-| LQP-03 | 1% groups in the original matrix; additional 0%/50%/100% groups 162/162; final publication fix and X1 empty follow-up pass | Distinguish first matching page from full completion; earlier records without page timing do not supply that metric |
+| LQP-03 | Canonical 216 filter cases, including 15 fresh XLSX first-page trials; 48 applicable first-page groups | Earlier records without page timing do not supply that metric; see the explicit legacy EOF boundary in the exit decision |
 | LQP-04 | 108/108 complete repeated sorts, 54 single-key + 54 three-key; immutable chain inventory `complete-sort-inventory-c14c0f3.json` | Key-packing revalidation is complete; filter-status changes must not be mistaken for changes to sorting logic |
 | LQP-05 | 200 verified 160-row prepared windows per applicable filter/sort case; explicit three-run search reuse across 18 routes; fresh 12-test reuse/invalidation race coverage | Reconcile earlier CSV/XLSX prefix/no-hit and XM branches with the new ten-route supplement; preserve empty-view non-applicability and changed-source/parameter rejection |
 | LQP-06 | Original 72 natural cancellation trials; all 24 key-packing-affected sort trials revalidated; bounded cancellation routes and actual descriptor release | Reconcile unchanged search/filter/preparation paths separately from affected sorts. Real 60 Hz scrolling is reserved for Phase 3 |
@@ -65,24 +66,20 @@ Primary report entry points:
   [lifecycle/restart](large-file-workflows-verification.md#packed-lifecycle-storage-revalidation)
   and [recovery](large-file-workflows-verification.md#bounded-native-permission-recovery).
 
-## Remaining Decision
+## Exit and Remaining Work
 
-No new product failure was found in the latest 30-case supplement or focused
-race regression. The known missing reuse measurements and C10 bounded workflow
-are closed. Do not reopen optimization or rerun qualified groups to improve an
-already passing number.
+No new product failure was found in either the 30-case reuse supplement or the
+15-case filter-page supplement. Canonical timing and resource indexes now fix
+the exact valid groups and exclusions. Reviewed compatibility closes Phase 2;
+see [the decision and artifact hashes](large-file-workflows-phase2.md).
 
-Before recording Phase 2 exit, finish a requirement-by-requirement compatibility
-decision for the above records against the candidate, with exact input identities
-and exclusions. In particular, separate early first-use-only observations from
-later page/reuse measurements, the old cleanup observation boundary from the
-fresh post-drain method, and ordinary-host repeats from bounded-volume checks.
-Reusing old evidence must follow the actual behavior measured, not just ancestry
-or a total count. Only a concrete uncovered requirement or demonstrated regression
-justifies another targeted measurement.
+The decision separates early first-use-only observations from later page/reuse
+measurements, original cleanup observations from fresh post-drain kernel evidence,
+and ordinary-host repeats from bounded-volume checks. Do not reopen optimization
+or rerun qualified groups merely to improve already passing numbers. Only a
+concrete uncovered requirement or demonstrated regression justifies a new run.
 
-Phase 3 then retains the full LQ/legacy regression audit, fresh user consent and
+Phase 3 now retains the full LQ/legacy regression audit, fresh user consent and
 verified Yomado/60 Hz for actual-display/system-clipboard checks, final report,
 trial guide, milestone updates, verified launch and owned-resource cleanup.
-Do not reuse old desktop consent, mark the goal complete or claim final delivery
-from this checklist.
+Do not reuse old desktop consent, mark the goal complete or claim final delivery.
