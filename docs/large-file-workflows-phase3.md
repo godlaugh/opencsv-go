@@ -23,12 +23,18 @@ memory, storage and lifecycle evidence. Historical failures remain failures.
 - Complete: clean `83bbc95` final Node consolidation, **152/152** across 23 files,
   with no failures, skips, cancellations, TODOs or stderr. Product trees remain
   unchanged; do not repeat the closed performance matrix for these test additions.
+- Complete at startup scope: clean `069ddea` ordinary `make serve` and unmodified
+  headless CSV-path/XLSX-chooser opening, selection/pixel/source checks and owned
+  shutdown. Six trial fixtures and the separate intentional preview are verified.
 
 ## Requirement Reconciliation
 
 These rows describe evidence ready for final reconciliation, not blanket formal
 acceptance. Exact histories and artifacts remain in the
 [verification ledger](large-file-workflows-verification.md).
+The [per-ID acceptance summary](large-file-workflows-acceptance.md) now separates
+all 12 behavioral and eight performance requirements, with explicit desktop
+boundaries and current launch evidence.
 
 | Requirements | Current Evidence / Final Boundary |
 | --- | --- |
@@ -59,9 +65,12 @@ acceptance. Exact histories and artifacts remain in the
 
 ## Delivery Queue
 
-The [trial guide](large-file-workflows-trial.md) and
-[milestones](milestones.md) must reflect the current phase without claiming the
-goal or whole M1/M4/M6 complete. Final per-ID acceptance, verified launch URL,
-owned test-resource cleanup and the delivery commit remain required. Only after
-all gates and delivery are complete, finish the goal and stop for user feedback.
+The [trial guide](large-file-workflows-trial.md),
+[acceptance draft](large-file-workflows-acceptance.md) and [milestones](milestones.md)
+reflect the current phase without claiming the goal or whole M1/M4/M6 complete.
+Ordinary launch and the current preview at `http://127.0.0.1:62508/` are verified;
+the preview is intentionally left running, with ownership recorded separately
+from terminated test processes. Final desktop artifacts, per-ID sign-off, owned
+test-resource cleanup, a fresh URL check and the delivery commit remain required.
+Only after all gates and delivery are complete, finish the goal and stop for user feedback.
 No MyGo, desktop shell, M7, native XML adoption or new optimization track is added.

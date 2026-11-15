@@ -17,6 +17,15 @@ Acceptance and Delivery. The phase exit criteria below govern advancement.
 Original scope, fixtures, LQ/LQP thresholds and applicable legacy gates are
 unchanged; local optimization is not an independent workstream.
 
+Phase 3 delivery preparation (`069ddea`, 2026-11-15): ordinary `make serve`
+passes an uninstrumented background CSV/XLSX opening smoke, including values,
+selection, populated pixels, unchanged sources and owned shutdown. All six trial
+fixtures are present; manifest-backed full hashes agree. A separate owned preview
+at `http://127.0.0.1:62508/` has verified build/health/static assets. The
+[per-ID acceptance draft](large-file-workflows-acceptance.md) reconciles existing
+evidence and retains all 33 formal desktop cases. No additional display consent
+or final acceptance is implied.
+
 Phase 3 checkpoint (`83bbc95`, 2026-11-15): current background coverage is
 17 Go packages, 152 Node tests and 209 browser cases, with exactly three Alpha
 clipboard cases reserved. Clean query-load scroll and large-copy bridge

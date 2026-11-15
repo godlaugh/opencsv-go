@@ -15,7 +15,13 @@ the later exit decision below is based on the complete reconciled matrix.
 Scope: [next-goal-large-file-workflows.md](next-goal-large-file-workflows.md).
 Baseline: `bbac755`. The user authorized this goal and progressive commits.
 
-Latest checkpoint: clean `c29b383` qualifies **15/15** missing XLSX first-filter-page
+Latest Phase 3 checkpoint: ordinary launch and trial fixtures are verified on
+clean `069ddea`; the independent owned preview is `http://127.0.0.1:62508/`.
+The [per-ID acceptance draft](large-file-workflows-acceptance.md) reconciles the
+background evidence, current launch and outstanding desktop boundaries. See
+[ordinary startup and delivery preparation](#ordinary-startup-and-delivery-preparation).
+
+Phase 2 exit checkpoint: clean `c29b383` qualifies **15/15** missing XLSX first-filter-page
 trials. Canonical indexes reconcile 594 timing records and the cancellation,
 resource and bounded-storage matrices; the reviewed compatibility decision
 records Phase 2 exit. See [first-page supplementation](#filter-first-page-route-supplement)
@@ -13536,3 +13542,44 @@ scroll/clipboard and applicable legacy gates, final per-ID reconciliation and
 verified launch/delivery. An asynchronous question asks whether the user can
 prepare the task display for the next preflight; it is not current permission to
 operate the desktop. The goal remains active, not complete or paused.
+
+## Ordinary Startup and Delivery Preparation
+
+2026-11-15, clean `069ddea`. Ordinary `make serve` binds the free default
+loopback port 43255 without diagnostics or browser-test build tags. Go build
+metadata confirms Go 1.24.5, CGO and the default PGO profile. Served index/app/
+workbench bytes equal the tracked files; the browser has no injected observer.
+Headless Chromium 158.0.8127.18 opens C100 by path and X250 via file input,
+checks expected first IDs 1/32, down/up selection and populated grid pixels
+(146/141 colors). Inspected screenshots show real data and coherent controls.
+There are no browser errors; both sources retain their before/after full hashes.
+
+Both documents close. The owned make process group is intentionally sent SIGTERM
+(the make log records that signal); the server is independently confirmed exited.
+Only its generated go-build directory remains, then the owned scratch root is
+removed. The runner exits successfully. This is an ordinary-startup smoke, not a
+new first-use timing, native-display or system-clipboard acceptance measurement.
+Raw `.cache/alpha/phase3-launch-069ddea.json` SHA-256:
+`1cc98400a19cb6779473ee1c2ef8fcc4a91ceda5824e24f8f8a1995ba3e54bba`.
+
+A separate intentional preview runs at `http://127.0.0.1:62508/`, PID 51747,
+binary `.cache/alpha/opencsv-preview-069ddea`, SHA-256
+`8dc3896e03f443f3cd5d2ca5083021c66516095e16115eb4865ea6ce668b36cc`.
+Its launcher has exited. A separate check confirms executable/process identity,
+health, all 39 tracked web assets and an unmodified error-free headless welcome
+page; its scratch is empty. This preview is intentionally retained for the user,
+not an unfinished test job. Older listeners at 43256/51723/59667 are untouched.
+
+All six trial-guide fixtures exist and have fresh streamed full hashes. C10 and
+X250/X1/XM source sizes/hashes match their manifests; C100/C1 hashes are recorded.
+No fixture is regenerated or modified. Hashing warms filesystem caches and is
+not claimed as cold-cache performance. The three canonical Phase 2 index hashes
+are unchanged. `.cache/alpha/phase3-delivery-069ddea.json` SHA-256:
+`c3b687462abaa262e9f9ce73144c89deca7df050afb636259d0628b6aab4141d`.
+
+The new compact per-ID acceptance draft separates ready background evidence from
+the outstanding native/legacy gates; it does not sign off the whole goal. The
+trial guide now contains the verified live preview and ordinary launch steps.
+The fresh-preflight question remains unanswered. No visible browser, GUI input,
+display setting or system clipboard is used in this checkpoint. The formal
+33-case queue and final delivery/cleanup remain open.
