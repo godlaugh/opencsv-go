@@ -20,6 +20,12 @@ old binaries are not part of this raw-evidence archive. All six trial samples ar
 retained at their original paths with full hashes reverified. This retention change
 does not rerun tests or rewrite their historical outcome. Running previews and
 shared tool caches are left untouched; see the trial guide and local cleanup log.
+In a subsequent explicitly approved cleanup, all 46 historical preview services
+are gracefully stopped and their unused binaries removed, recovering another
+3.008 GiB. Their ports are no longer listening. Only the current port-62508
+preview is retained and passes its health check; all six samples remain present.
+The scoped process identities and results are in
+`.cache/retained-evidence-20261115/old-previews-cleanup.json`.
 
 The production trees remain identical to frozen `c29b383`. The current preview
 is built from clean `069ddea`; intervening commits only change tests/docs. Exact
