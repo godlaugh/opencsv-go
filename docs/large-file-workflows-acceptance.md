@@ -106,8 +106,11 @@ Local records:
 ## Remaining Exit Work
 
 1. Fresh authorized preflight: task-owned Yomado display, actual target screenshot,
-   reversible native input and measured browser 60 Hz. The expired three-minute
-   attempt only established physical 60 Hz and a Yomado panel screenshot.
+   reversible native input and measured browser 60 Hz. The latest 15:31:31 attempt
+   establishes native screenshots and reversible dialog input on the prior task
+   profile, but automatically stops before the real 120-frame measurement. Its
+   configured 60 Hz is not measured browser cadence; the expired/interrupted
+   attempt is not a passing preflight. The empty task screen remains running.
 2. Separately agreed formal interval: six query-scroll, three Alpha clipboard,
    two native-copy, nine AP and thirteen LP cases, **33 total**. Do not replace
    these with headless results, stale consent or a screen name alone.

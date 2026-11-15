@@ -62,6 +62,13 @@ boundaries and current launch evidence.
   The separately authorized 15:23:41-15:26:30 attempt verifies Yomado menu open/
   dismiss screenshots, but still creates no work screen and starts no headed
   browser. Physical display layout remains unchanged; that interval has ended.
+  A later authorized attempt starting 15:31:31 finds the prior task's saved
+  profile already running at 1920x1080/60 Hz. Native target screenshots and a
+  reversible browser-dialog operation succeed. The owned runner automatically
+  stops at 15:34:15 before release/cadence measurement, so preflight still does
+  not pass. Browser/server exit is verified; the pre-existing task screen remains
+  running, with the physical main display unchanged. Fresh timing consent is
+  required before further desktop operations.
 - Pending: separately agreed formal interval. Query scrolling has six cases,
   Alpha real clipboard three, and the large-copy bridge two. The existing AP
   project has nine cases and LP thirteen; do not silently waive or substitute

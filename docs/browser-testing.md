@@ -118,6 +118,14 @@ clipboard operation runs. The panel remains open and the authorization ends.
 Any further desktop attempt needs a fresh agreed interval; no screen/profile
 ownership or native browser access has been established by this menu interaction.
 
+The later 15:31:31 attempt finds the prior OpenCSV profile already active and
+verifies actual browser captures plus a reversible dialog action on that screen.
+Its supervisor stops the runner before release and frame measurement, so it is
+an interrupted attempt, not a qualified preflight. Browser/server cleanup is
+verified and the empty task display remains running. See the
+[native evidence record](large-file-workflows-verification.md#native-browser-capture-and-input-on-the-task-screen).
+Fresh timing consent and a complete real-cadence preflight are still required.
+
 ## Large-File Clipboard Bridge
 
 The `native-clipboard` project checks the promise-backed large-file copy path,

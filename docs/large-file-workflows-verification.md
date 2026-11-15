@@ -13623,3 +13623,48 @@ Only test code and documentation change. The desktop policy, native release
 requirement, 120 real-frame measurement, 60 Hz limits and all formal acceptance
 gates remain intact. Product trees still match the frozen candidate. No further
 GUI operation is performed while repairing or verifying the test harness.
+
+## Native Browser Capture and Input on the Task Screen
+
+2026-11-15, a new maximum-three-minute interval starts at 15:31:31 Asia/Shanghai
+with explicit permission to bring Yomado forward. The first fresh panel capture
+and display diagnosis find saved profile 4 already running at [1728,0,1920,1080],
+scale 1, configured 60 Hz, display ID 11. The previous task ownership/recovery
+record identifies that same saved profile and OpenCSV label; it was closed with
+display ID 8 after the earlier reading goal. No create/start/menu-item action is
+performed in this interval, and the agent does not claim to have created the
+newly active display. Its task tile is empty. The physical main display retains
+[0,0,1728,1117], scale 2 and configured 60 Hz.
+
+Clean `2574c90` starts `native-preflight-20261115-153131` with clipboard
+permissions empty and explicit task-display bounds. The repaired welcome
+readiness condition completes. CDP reports [1768,40,1442,980], and the native
+window list independently agrees for the owned Chrome for Testing process.
+Three actual ScreenCaptureKit images (1442x980, scale 1) show the welcome page,
+the application Open File dialog after native AXPress, and restored welcome
+after native Close. Both action receipts are background accessibility delivery
+with unasserted provider verification; the separately inspected native images
+and trees establish the observed change and reversal. No file is selected and
+no clipboard operation is performed. This establishes this app/window's native
+capture and reversible UI access, not global input isolation or keyboard-copy
+behavior.
+
+The supervisor intentionally sends SIGINT at 15:34:15, reserving cleanup time
+before the three-minute limit. This precedes release-file creation and the real
+120-frame measurement. The runner exits **130**, with one actual result marked
+`interrupted`; Playwright's aggregate counts it as skipped. It is **not passed**.
+There is no release file and no cadence JSON. The browser process and owned
+server listener are confirmed absent; post-run read-only diagnosis confirms the
+same physical/virtual layout. No personal window is moved. The pre-existing
+task display and Yomado panel remain running, and the desktop interval ends.
+
+The three native browser images are retained locally under
+`.cache/alpha/native-preflight-20261115-153131-*.png`. The observation record
+includes their hashes, precise native/CDP identities, source tool capture IDs,
+ownership reference, provider limitations and interruption/cleanup evidence:
+`.cache/alpha/native-preflight-20261115-153131-native-observations.json`, SHA-256
+`9df42c9445b7d6332547823d283f0559c74476d751e15acf78d9195983f1b528`.
+The complete preflight and all 33 formal cases remain unaccepted. Further
+desktop operation needs a fresh agreed interval; configured display refresh
+must not substitute for actual browser cadence, nor may this interruption be
+relabelled as a successful preflight.
