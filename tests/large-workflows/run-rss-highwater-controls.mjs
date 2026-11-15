@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { createInterface } from 'node:readline';
 import { setTimeout as delay } from 'node:timers/promises';
 import { buildRSSSampler, validateRSSSample } from '../ui/rss-sampler.mjs';
-import { validateHighwaterSample } from './rss-highwater-observer.mjs';
+import { startHighwaterObserver, summarizeHighwater, validateHighwaterCoverage, validateHighwaterSample } from './rss-highwater-observer.mjs';
 
 const prefix = process.argv[2];
 assert.match(prefix ?? '', /^[a-z0-9-]+$/);
@@ -24,6 +24,7 @@ const report = { diagnosticOnly: true, acceptance: false, at: new Date().toISOSt
   complete: false, children: [], controls: [], reads: [], errors: [] };
 const save = () => writeFileSync(output, JSON.stringify(report, null, 2) + '\n');
 const owned = [];
+let workflowObserver, terminatedObserver, deadTargetObserver;
 function childProcess(binary, args) {
   const child = spawn(binary, args, { stdio: ['pipe', 'pipe', 'pipe'] });
   const state = { child, rows: [], stderr: '', closed: once(child, 'close') };
@@ -84,6 +85,7 @@ try {
   assert.deepEqual(await stop(peak), [0, null], peak.stderr);
   current.rows.forEach((sample, index) => validateRSSSample(sample, current.rows[index - 1], ...pids, true));
   peak.rows.forEach((sample, index) => validateHighwaterSample(sample, peak.rows[index - 1], pids, peak.child.pid));
+  assert.equal(peak.rows.at(-1).finalObservation, true);
   const gap = (rows, key) => Math.max(...rows.slice(1).map((row, index) => row[key] - rows[index][key]));
   report.currentSamples = current.rows; report.peakSamples = peak.rows;
   report.currentGapMs = gap(current.rows, 'timeMs'); report.peakGapMs = gap(peak.rows, 'monotonicMs');
@@ -120,6 +122,41 @@ try {
     assert.ok(bad.status !== 0); assert.equal(bad.stdout, '');
     report.controls.push(`rejected arguments ${args.join(' ')}`);
   }
+  workflowObserver = await startHighwaterObserver(pids);
+  const phases = [{ name: 'full-result-EOF', timeMs: performance.now() }];
+  for (const [name, index, mib] of [['query-reuse', 0, 192], ['companion-tab', 1, 224], ['document-cleanup', 0, 256]]) {
+    const item = targets[index], count = item.rows.length + 1;
+    phases.push({ name, timeMs: performance.now() });
+    item.child.stdin.write(`${mib}\n`);
+    await waitRows(item, count);
+    report.controls.push(`${name}: post-EOF transient allocation observed`);
+  }
+  phases.push({ name: 'cleanup-complete', timeMs: performance.now() });
+  const workflow = summarizeHighwater(await workflowObserver.stop(), current.rows[0], ...pids);
+  validateHighwaterCoverage(workflow, phases.map(p => p.timeMs));
+  assert.equal(workflow.serverPeakBytes, targets[0].rows.at(-1).peakBytes);
+  assert.equal(workflow.rendererPeakBytes, targets[1].rows.at(-1).peakBytes);
+  assert.ok(workflow.serverIncreaseBytes >= 254 * 1048576);
+  assert.ok(workflow.rendererIncreaseBytes >= 222 * 1048576);
+  assert.throws(() => validateHighwaterCoverage({ ...workflow, stopRequestedTimeMs: phases[0].timeMs }, phases.map(p => p.timeMs)));
+  report.controls.push('EOF-only endpoint rejected; later reuse, companion and cleanup peaks retained');
+  report.workflow = { ...workflow, phases };
+  report.children.push({ binary: probe, args: ['--watch', ...pids.map(String), '25'], pid: workflow.observerPid });
+  terminatedObserver = await startHighwaterObserver(pids);
+  const terminatedPid = terminatedObserver.samples[0].observerPid;
+  process.kill(terminatedPid, 'SIGKILL');
+  report.rejectedObserverReports = [];
+  const rejectedObserver = error => {
+    assert.match(error.message, /Kernel RSS observer exited/);
+    assert.ok(error.highwaterReport.samples.length > 0);
+    report.rejectedObserverReports.push({ error: error.message, ...error.highwaterReport });
+    return true;
+  };
+  await assert.rejects(terminatedObserver.stop(), rejectedObserver);
+  report.controls.push('observer termination rejects missing final sample');
+  report.children.push({ binary: probe, args: ['--watch', ...pids.map(String), '25'], pid: terminatedPid });
+  deadTargetObserver = await startHighwaterObserver(pids);
+  const deadTargetObserverPid = deadTargetObserver.samples[0].observerPid;
   for (const item of targets) {
     item.child.stdin.end('0\n');
     assert.deepEqual(await item.closed, [0, null], item.stderr);
@@ -127,17 +164,30 @@ try {
     assert.ok(gone.status !== 0); assert.equal(gone.stdout, '');
     report.controls.push('dead target rejected without zero-valued sample');
   }
+  await assert.rejects(deadTargetObserver.stop(), rejectedObserver);
+  report.controls.push('target exit before final observation fails closed');
+  report.children.push({ binary: probe, args: ['--watch', ...pids.map(String), '25'], pid: deadTargetObserverPid });
   report.targets = targets.map(item => item.rows);
   assert.deepEqual(report.errors, []);
   report.complete = true;
 } catch (error) {
   report.errors.push(error.stack); process.exitCode = 1;
 } finally {
+  if (workflowObserver) {
+    try { await workflowObserver.stop(); } catch (error) { report.errors.push(String(error)); report.complete = false; process.exitCode = 1; }
+  }
+  for (const observer of [terminatedObserver, deadTargetObserver]) {
+    if (observer) await observer.stop().catch(() => {});
+  }
   for (const item of owned) await stop(item);
   report.exitedPids = owned.map(item => {
     assert.throws(() => process.kill(item.child.pid, 0), { code: 'ESRCH' });
     return item.child.pid;
   });
+  for (const child of report.children) {
+    assert.throws(() => process.kill(child.pid, 0), { code: 'ESRCH' });
+    if (!report.exitedPids.includes(child.pid)) report.exitedPids.push(child.pid);
+  }
   report.finishedAt = new Date().toISOString(); save();
   console.log(JSON.stringify({ output, complete: report.complete, controls: report.controls.length,
     currentGapMs: report.currentGapMs, peakGapMs: report.peakGapMs, errors: report.errors }));

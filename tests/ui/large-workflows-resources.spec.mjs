@@ -8,6 +8,7 @@ import { captureBenchmarkEnvironment, closeTestDocuments, pageRenderer, recordPe
 import { observeMetadataResponses, validateCacheLedger } from './query-resource-observer.mjs';
 import { performanceFixtures, performanceRow, searchWorkload, sortWorkload } from '../large-workflows/performance-oracle.mjs';
 import { preparedWindowStarts } from '../large-workflows/prepared-window-oracle.mjs';
+import { validateHighwaterCoverage } from '../large-workflows/rss-highwater-observer.mjs';
 
 const test = base.extend({
   serverLaunch: [async ({}, use) => {
@@ -64,6 +65,7 @@ for (const method of ['path', 'chooser']) {
       build: execFileSync('go', ['version', '-m', binary], { encoding: 'utf8' }), gogc: process.env.GOGC || 'default', sourceSHA256: {} };
     for (const path of [binary, 'web/src/app.js', 'web/src/workbench.js', 'tests/ui/helpers.mjs', 'tests/ui/query-resource-observer.mjs',
       'tests/ui/large-workflows-resources.spec.mjs', 'tests/ui/large-read-perf-helpers.mjs', 'tests/ui/rss-sampler.c',
+      'tests/ui/rss-sampler.mjs', 'tests/large-workflows/rss-highwater.c', 'tests/large-workflows/rss-highwater-observer.mjs',
       'tests/large-workflows/performance-oracle.mjs', 'tests/large-workflows/prepared-window-oracle.mjs']) {
       report.sourceSHA256[path] = await hash(path);
     }
@@ -81,7 +83,7 @@ for (const method of ['path', 'chooser']) {
     const transport = observeMetadataResponses(page);
     let memory, opened, small;
     try {
-      memory = await startMemorySampling(page, server, renderer.pid);
+      memory = await startMemorySampling(page, server, renderer.pid, 25, { kernelHighwater: true });
       const smallPath = await fixture(info, 'resource-small.csv', 'id,note\n1,editable\n');
       small = await openFile(page, smallPath);
       const sort = readingOnly ? null : sortWorkload(spec, 'sort-three-key');
@@ -175,6 +177,10 @@ for (const method of ['path', 'chooser']) {
       for (const [name, cleanup] of [
         ['transport', async () => { report.transport = await transport.stop(); }],
         ['documents', async () => { report.closedDocuments = await closeTestDocuments(page, request); }],
+        ['renderer-lifetime', async () => {
+          report.finalRenderer = await pageRenderer(browser, page, info.outputPath('renderer-final.json'));
+          expect(report.finalRenderer.pid).toBe(renderer.pid);
+        }],
         ['memory', async () => { if (memory) report.memory = await memory.stop(); }],
       ]) {
         stage(`cleanup-${name}`);
@@ -193,10 +199,11 @@ for (const method of ['path', 'chooser']) {
       expect(report.transport.routes.some(route => route.path === path), `missing observed ${path}`).toBe(true);
     }
     expect(report.memory.samples.length).toBeGreaterThan(100);
-    expect(report.memory.maxIntervalMs).toBeLessThanOrEqual(100);
+    expect(report.memory.kernelHighwaterError).toBeUndefined();
+    validateHighwaterCoverage(report.memory.kernelHighwater, report.stages.map(stage => stage.timeMs));
     expect(report.memory.maxSampleDurationMs).toBeLessThanOrEqual(100);
-    expect(report.memory.serverIncreaseBytes).toBeLessThanOrEqual((readingOnly ? 512 : 1024) * 1024 ** 2);
-    expect(report.memory.rendererIncreaseBytes).toBeLessThanOrEqual(256 * 1024 ** 2);
+    expect(report.memory.kernelHighwater.serverIncreaseBytes).toBeLessThanOrEqual((readingOnly ? 512 : 1024) * 1024 ** 2);
+    expect(report.memory.kernelHighwater.rendererIncreaseBytes).toBeLessThanOrEqual(256 * 1024 ** 2);
     expect(report.sourceSHA256After).toBe(spec.sha256);
     expect(report.sourceStatUnchanged).toBe(true);
     expect(report.ownedScratchAfterClose).toEqual([]);

@@ -1,13 +1,14 @@
 # Next Goal: Fast Large-File CSV and Excel Workflows
 
-Status: blocked on 2026-11-15, awaiting the user's RSS acceptance-method decision.
+Status: RSS acceptance-method approval received on 2026-11-15; integration underway.
 Started by the user on 2026-11-11. Phase 1 (Functional Completion) exited on
 2026-11-13 against frozen product candidate `419bb2c`; Phase 2 (Performance
 Stabilization) is incomplete. Phase 3 has not started. No formal LQ/LQP acceptance
-item has passed under this goal. The repeated blocker remains after the independent
-sort groups and evidence inventory are finished; no unchanged failed group is
-retried and no method change is inferred from automatic goal continuation.
-Resume after an explicit method choice, preserving the original scope and budgets.
+item has passed under this goal. The user explicitly approved kernel lifetime RSS
+peaks against the original budgets, retaining 25-ms sampling and every interval
+gap but not failing solely for a gap when complete kernel evidence is valid.
+Old failures remain failed. Complete endpoint/negative-control and real headless
+integration verification before rerunning affected groups; preserve all other gates.
 Execution update approved by the user on 2026-11-12: remaining work proceeds
 sequentially through Functional Completion, Performance Stabilization, then
 Acceptance and Delivery. The phase exit criteria below govern advancement.
@@ -21,8 +22,8 @@ pass**, across four incomplete groups; none is credited as a completed group.
 The retained X1 chooser-empty filter failure is also rechecked. This is a
 read-only record audit, not a new performance result or phase exit. See the
 [sort evidence inventory](large-file-workflows-verification.md#phase-2-sort-evidence-inventory).
-No wholly unattempted ordinary sort group remains; the kernel-peak proposal is
-still pending, and failed groups are not retried unchanged.
+No wholly unattempted ordinary sort group remains. The subsequent method approval
+above resolves the recorded decision blocker; failed groups need new evidence.
 
 Latest Phase 2 checkpoint (`a8a5071`, 2026-11-14/15): C10 chooser three-key
 sorting passes all three fresh-session repetitions at 140.2946 / 132.1981 /
@@ -1397,9 +1398,14 @@ samples alone cannot prove ordering, completeness or absence of duplicates.
 
 Reference environment starts with M2 Max/64 GiB, macOS, Go and Chromium from the
 accepted report; record actual versions, power state, storage and changes at
-execution. Continuously sample server/page RSS at <= 100 ms intervals, record
-actual gaps, peak heap, temp bytes and process ownership; missed samples are not
-discarded to pass a memory gate. Include browser/network buffers for file input.
+execution. Under the 2026-11-15 approved amendment, retain 25-ms server/page RSS
+sampling and all actual gaps, but use verified lifetime kernel RSS maxima minus
+idle current RSS for the unchanged memory budgets. A gap alone does not fail the
+memory gate; missing/invalid kernel identity, counter or whole-workflow endpoint
+evidence does. Keep the original native read-duration check and record peak heap,
+temp bytes and process ownership. Include browser/network buffers for file input.
+Old failed results are not retrospectively promoted. See
+[the observer contract](../tests/large-workflows/rss-highwater.md).
 
 The initial `df` reading was approximately 39-41 GiB of immediately free space,
 not macOS's full available capacity. After the user reported Finder's larger
@@ -1462,7 +1468,8 @@ Optimize only unresolved performance/resource gates or demonstrated regressions:
   browser paths; isolated engine or CLI timings cannot stand in for product gates.
 - Meet the unchanged non-display LQP requirements for opening, search/filter,
   sorting, windows/reuse, cancellation, RSS/cache/transport and temporary storage.
-  Retain the old 1 GB reading budget. Invalid sampling gaps cannot certify peaks.
+  Retain the old 1 GB reading budget. Gaps alone cannot certify peaks; the approved
+  kernel method requires valid lifetime identity and complete endpoint coverage.
   Demonstrate repeatability under the original three-natural-run rule where
   applicable; report every result and the maximum, not a selected fastest run.
 

@@ -1,15 +1,14 @@
 # Large-File Workflow Verification
 
-Status: blocked pending the user's RSS acceptance-method decision, 2026-11-15.
+Status: RSS acceptance-method approval received; integration underway, 2026-11-15.
 Phase 2 (Performance Stabilization) is incomplete. Phase 1 exited against frozen
 functional candidate `419bb2c`; phase 3 (Acceptance and Delivery) has not started.
-No complete LQ/LQP acceptance item has passed under this goal. The same pending
-decision persisted through the C10 chooser checkpoint, evidence inventory and
-current-state recheck. Independent ordinary sort groups are exhausted; formal
-kernel-probe integration and phase advancement are not authorized by automatic
-continuation. No performance runner/sampler is found at the recheck; existing
-preview services are left untouched. Resume requires an explicit method choice,
-not reclassification of old failures or a claim that the goal is complete.
+No complete LQ/LQP acceptance item has passed under this goal. The user explicitly
+approved kernel lifetime RSS peaks against unchanged budgets, retaining 25-ms
+sampling and every gap without failing solely on a gap. The earlier decision
+blocker is resolved; old failures remain failed. Whole-workflow endpoint controls
+and a real headless integration pilot precede affected-group reruns. This does
+not advance the phase or authorize desktop use.
 Scope: [next-goal-large-file-workflows.md](next-goal-large-file-workflows.md).
 Baseline: `bbac755`. The user authorized this goal and progressive commits.
 
@@ -12830,3 +12829,42 @@ final candidate compatibility and desktop gates are outside this inventory.
 Their previously recorded counts are unchanged. Kernel-peak adoption still
 awaits approval; whole-workflow coverage validation would precede affected
 repetitions. No complete LQ/LQP item, phase exit or final delivery is claimed.
+
+## Approved Kernel RSS Integration
+
+On 2026-11-15 the user explicitly approves using kernel lifetime RSS maxima
+against the existing budgets, retaining 25-ms current sampling and every gap
+without failing solely for a gap. This supersedes the pending-method status in
+earlier checkpoints, not their results. No old failure receives new credit.
+
+The test-only observer now emits an explicit final observation from a read
+started after its stop signal. A signal during an earlier read causes another
+complete read. The wrapper joins the process and rejects missing final samples,
+invalid process lifetime/counters and abnormal exits, retaining failed samples.
+Acceptance subtracts ordinary idle current RSS from the final lifetime maximum,
+never from the initial peak. The sampled-current fields retain their old meaning.
+Large-workflow performance/resource tests opt in; other suites retain their
+existing default. Native read-duration, latency, storage and correctness gates
+are unchanged, including the 512-MiB reading-only budget.
+
+The workflow endpoint moves past document closure and a final renderer-identity
+trace. Kernel observation continues while the final heap/current-RSS requests
+drain, then stops before server/browser teardown. Explicit phase timestamps must
+fall within this window. Real headless integration still needs the next pilot;
+these controls alone do not establish application-workflow acceptance.
+
+Focused Node tests pass **24/24**. Native controls pass **25/25**, including
+released spikes missed during observer suspension; post-EOF reuse/companion/
+cleanup allocations; rejection of an EOF-only endpoint, killed observer and dead
+target; and retained diagnostic samples on rejected stops. Final control peaks
+above idle are **256.015625 / 224.015625 MiB**. All seven owned child PIDs exit.
+Artifacts are `.cache/alpha/approved-kernel-endpoint-controls-v3-bc8f666.json`
+and its retained earlier versions. The first attempt requested 320 MiB from a
+test allocator limited to 256 MiB and failed; it remains recorded. The corrected
+sequence uses 192/224/256 MiB without changing the allocator or product limits.
+Version 2 passes before the additional failed-sample-retention check in version 3.
+
+No application implementation, dependency, fixture or user-visible threshold
+changes. Repetition counts remain single-key **45/54**, three-key **51/54**,
+additional filters **159/162**, resource routes **7/8**, complete bounded
+workflows **17/18**. Complete the pilot before new affected-group measurements.

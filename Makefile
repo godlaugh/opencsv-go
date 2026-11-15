@@ -43,6 +43,7 @@ test-large-workflows:
 	node --test tests/ui/large-views.test.mjs tests/ui/filter-presets.test.mjs
 	node --test tests/ui/range-upload.test.mjs
 	node --test tests/large-workflows/scratch-sampler.test.mjs
+	node --test tests/large-workflows/rss-highwater-observer.test.mjs
 	node --test tests/large-workflows/storage-envelope.test.mjs
 	node --test tests/large-workflows/composition-oracle.test.mjs
 	node --test tests/large-workflows/native-storage-metrics.test.mjs

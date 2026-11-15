@@ -9,6 +9,7 @@ import { pageRenderer, startMemorySampling, recordPerformance, closeTestDocument
 import { performanceFixtures, performanceRow, searchActions, searchWorkload, filterActions, filterWorkload,
   sortActions, sortWorkload, workbookManifests } from '../large-workflows/performance-oracle.mjs';
 import { startScratchSampler } from '../large-workflows/scratch-sampler.mjs';
+import { validateHighwaterCoverage } from '../large-workflows/rss-highwater-observer.mjs';
 import { preparedWindowStarts, preparedWindowRows, preparedWindowSeed, preparedWindowP95 } from '../large-workflows/prepared-window-oracle.mjs';
 import { verifySourceTransfer } from '../large-workflows/source-transfer-oracle.mjs';
 
@@ -382,6 +383,7 @@ for (const spec of performanceFixtures) for (const method of ['path', 'chooser']
       });
       for (const path of ['tests/ui/large-workflows-perf.spec.mjs', 'tests/ui/large-read-perf-helpers.mjs',
         'tests/ui/rss-sampler.c', 'tests/ui/rss-sampler.mjs',
+        'tests/large-workflows/rss-highwater.c', 'tests/large-workflows/rss-highwater-observer.mjs',
         'tests/ui/helpers.mjs', 'tests/large-workflows/composition-oracle.mjs', 'tests/large-workflows/performance-oracle.mjs',
         'tests/large-workflows/workbook-manifests.json', 'tests/large-workflows/prepared-window-oracle.mjs',
         'tests/large-workflows/source-transfer-oracle.mjs']) report.harnessSHA256[path] = await sha256(path);
@@ -465,7 +467,7 @@ for (const spec of performanceFixtures) for (const method of ['path', 'chooser']
       let memory, scratch;
       try {
         report.hostEnvironment.before = captureBenchmarkEnvironment();
-        memory = await startMemorySampling(page, server, renderer.pid);
+        memory = await startMemorySampling(page, server, renderer.pid, 25, { kernelHighwater: true });
         scratch = await startScratchSampler(serverLaunch.env.TMPDIR);
         markPhase('opening');
         console.log(`${spec.label}/${method}/${action}/${run}: opening`);
@@ -677,6 +679,10 @@ for (const spec of performanceFixtures) for (const method of ['path', 'chooser']
       } finally {
         for (const [name, cleanup] of [
           ['documents', async () => { report.closedDocuments = await closeTestDocuments(page, request); }],
+          ['renderer-lifetime', async () => {
+            report.finalRenderer = await pageRenderer(browser, page, info.outputPath('renderer-final.json'));
+            expect(report.finalRenderer.pid).toBe(renderer.pid);
+          }],
           ['memory', async () => { if (memory) report.memory = await memory.stop(); }],
           ['scratch', async () => { if (scratch) report.scratch = await scratch.stop(); }],
           ['hostEnvironment', async () => { report.hostEnvironment.after = captureBenchmarkEnvironment(); }],
@@ -721,10 +727,17 @@ for (const spec of performanceFixtures) for (const method of ['path', 'chooser']
             .toBeLessThan(filterPlan.firstPageLimitMs);
         }
       }
-      expect.soft(report.memory.maxIntervalMs, 'continuous RSS sampling gap').toBeLessThanOrEqual(100);
+      const coveredPhases = ['opening', 'first-use', 'query-reuse', 'companion-tab',
+        'transfer-verification', 'cleanup-documents', 'cleanup-renderer-lifetime', 'cleanup-memory'];
+      expect(report.memory.kernelHighwaterError).toBeUndefined();
+      validateHighwaterCoverage(report.memory.kernelHighwater, coveredPhases.map(phase => {
+        const event = report.phaseEvents.find(event => event.phase === phase);
+        expect(event, `missing observed phase ${phase}`).toBeTruthy();
+        return event.timeMs;
+      }));
       expect.soft(report.memory.maxSampleDurationMs).toBeLessThanOrEqual(100);
-      expect.soft(report.memory.serverIncreaseBytes).toBeLessThanOrEqual(1024 ** 3);
-      expect.soft(report.memory.rendererIncreaseBytes).toBeLessThanOrEqual(256 * 1024 ** 2);
+      expect.soft(report.memory.kernelHighwater.serverIncreaseBytes).toBeLessThanOrEqual(1024 ** 3);
+      expect.soft(report.memory.kernelHighwater.rendererIncreaseBytes).toBeLessThanOrEqual(256 * 1024 ** 2);
       expect(report.maxObservedCachedRows).toBeLessThanOrEqual(4096);
     });
   }

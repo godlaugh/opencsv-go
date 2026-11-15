@@ -6,6 +6,7 @@ import { performance } from 'node:perf_hooks';
 import { promisify } from 'node:util';
 import { expect, alphaDir, binary, openFile, snapshot, editCell } from './helpers.mjs';
 import { startRSSSampler } from './rss-sampler.mjs';
+import { startHighwaterObserver, summarizeHighwater } from '../large-workflows/rss-highwater-observer.mjs';
 
 const execute = promisify(execFile);
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -187,13 +188,18 @@ export async function pageRenderer(browser, page, tracePath) {
   } finally { await cdp.detach(); }
 }
 
-export async function startMemorySampling(page, server, rendererPid, intervalMs = 25) {
+export async function startMemorySampling(page, server, rendererPid, intervalMs = 25, { kernelHighwater = false } = {}) {
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Performance.enable');
   const began = performance.now();
-  let native;
-  try { native = await startRSSSampler(server.pid, rendererPid, intervalMs); }
-  catch (error) { await cdp.detach(); throw error; }
+  let native, highwater;
+  try {
+    native = await startRSSSampler(server.pid, rendererPid, intervalMs);
+    if (kernelHighwater) highwater = await startHighwaterObserver([server.pid, rendererPid], intervalMs);
+  } catch (error) {
+    try { await native?.stop(); } finally { await cdp.detach(); }
+    throw error;
+  }
   const samples = native.samples;
   const heapSamples = [];
   const sampleHeap = async () => {
@@ -211,7 +217,12 @@ export async function startMemorySampling(page, server, rendererPid, intervalMs 
     heapSamples.push({ timeMs: performance.now() - began, wallTimeMs: Date.now(), durationMs: performance.now() - started, jsHeapBytes, go });
   };
   try { await sampleHeap(); }
-  catch (error) { try { await native.stop(); } finally { await cdp.detach(); } throw error; }
+  catch (error) {
+    try { await native.stop(); } finally {
+      try { await highwater?.stop(); } finally { await cdp.detach(); }
+    }
+    throw error;
+  }
   let stopped = false;
   let failure;
   // Native timestamps keep RSS measurement independent of renderer/Node stalls.
@@ -224,21 +235,25 @@ export async function startMemorySampling(page, server, rendererPid, intervalMs 
   return {
     stop: async () => {
       stopped = true;
-      let sampler;
+      let sampler, kernel, kernelFailure;
       try {
         // Keep RSS running until any final heap query is drained, then join it.
         await loop;
         if (failure) throw failure;
         await sampleHeap();
       } finally {
-        try { sampler = await native.stop(); } finally { await cdp.detach(); }
+        try { sampler = await native.stop(); } finally {
+          try { kernel = await highwater?.stop(); }
+          catch (error) { kernelFailure = error; kernel = error.highwaterReport; }
+          finally { await cdp.detach(); }
+        }
       }
-      const peak = key => Math.max(...samples.map(sample => sample[key]));
+      const peak = key => samples.reduce((max, sample) => Math.max(max, sample[key]), 0);
       const gaps = samples.slice(1).map((sample, index) => sample.timeMs - samples[index].timeMs);
-      return {
+      const report = {
         serverPid: server.pid, rendererPid, intervalMs, samples, heapSamples,
         ...sampler, rssSource: 'macOS proc_pidinfo(PROC_PIDTASKINFO).pti_resident_size',
-        maxIntervalMs: Math.max(...gaps), maxSampleDurationMs: Math.max(...samples.map(sample => sample.durationMs)),
+        maxIntervalMs: gaps.reduce((max, gap) => Math.max(max, gap), 0), maxSampleDurationMs: peak('durationMs'),
         idle: samples[0], idleHeap: heapSamples[0], heapIntervalMs: 50,
         peakServerRSSKiB: peak('serverRSSKiB'), peakRendererRSSKiB: peak('rendererRSSKiB'),
         serverIncreaseBytes: (peak('serverRSSKiB') - samples[0].serverRSSKiB) * 1024,
@@ -248,6 +263,18 @@ export async function startMemorySampling(page, server, rendererPid, intervalMs 
         maxHeapIntervalMs: Math.max(...heapSamples.slice(1).map((sample, index) => sample.timeMs - heapSamples[index].timeMs)),
         forcedGC: false,
       };
+      if (highwater) {
+        report.kernelHighwater = kernel ?? { samples: highwater.samples };
+        try {
+          if (kernelFailure) throw kernelFailure;
+          report.kernelHighwater = summarizeHighwater(kernel, report.idle, server.pid, rendererPid);
+          for (const name of ['server', 'renderer']) {
+            const sampledPeak = name === 'server' ? report.peakServerRSSKiB : report.peakRendererRSSKiB;
+            expect(report.kernelHighwater[`${name}PeakBytes`]).toBeGreaterThanOrEqual(sampledPeak * 1024);
+          }
+        } catch (error) { report.kernelHighwaterError = String(error); }
+      }
+      return report;
     },
   };
 }

@@ -1,4 +1,4 @@
-// Standalone diagnostic only; ordinary application and acceptance builds do not use it.
+// Test-only RSS observer; never linked into the application.
 #include <errno.h>
 #include <inttypes.h>
 #include <libproc.h>
@@ -112,13 +112,15 @@ int main(int argc, char **argv) {
     uint64_t sequence = 0;
     do {
         if (getppid() != parent) break;
+        // A signal arriving during a read requires another complete read afterward.
+        bool final = stopping;
         double started = milliseconds(CLOCK_MONOTONIC);
         observation values[2];
         for (int index = 0; index < count; index++) values[index] = read_target(&targets[index]);
         double ended = milliseconds(CLOCK_MONOTONIC);
         printf("{\"schema\":1,\"observerPid\":%d,\"sequence\":%" PRIu64 ","
-               "\"monotonicMs\":%.6f,\"wallTimeMs\":%.3f,\"readDurationMs\":%.6f,\"processes\":[",
-               getpid(), sequence++, ended, milliseconds(CLOCK_REALTIME), ended - started);
+               "\"monotonicMs\":%.6f,\"wallTimeMs\":%.3f,\"readDurationMs\":%.6f,\"finalObservation\":%s,\"processes\":[",
+               getpid(), sequence++, ended, milliseconds(CLOCK_REALTIME), ended - started, final ? "true" : "false");
         for (int index = 0; index < count; index++) {
             target *item = &targets[index];
             observation *value = &values[index];
@@ -129,7 +131,8 @@ int main(int argc, char **argv) {
                    value->before, value->proc, value->after, value->peak);
         }
         if (printf("]}\n") < 0 || fflush(stdout)) fail("output", errno);
-        if (!watch || stopping) break;
+        if (!watch || final) break;
+        if (stopping) continue;
         struct timespec wait = { .tv_sec = 0, .tv_nsec = interval * 1000000L };
         while (nanosleep(&wait, &wait) && errno == EINTR && !stopping) {}
     } while (true);
