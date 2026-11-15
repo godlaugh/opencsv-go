@@ -1,6 +1,6 @@
 # Next Goal: Fast Large-File CSV and Excel Workflows
 
-Status: approved RSS method verified through scratch cleanup; four fresh groups qualified on 2026-11-15.
+Status: sort repetitions and resource routes complete; bounded C10 chooser workflow pending on 2026-11-15.
 Started by the user on 2026-11-11. Phase 1 (Functional Completion) exited on
 2026-11-13 against frozen product candidate `419bb2c`; Phase 2 (Performance
 Stabilization) is incomplete. Phase 3 has not started. No formal LQ/LQP acceptance
@@ -17,7 +17,19 @@ Acceptance and Delivery. The phase exit criteria below govern advancement.
 Original scope, fixtures, LQ/LQP thresholds and applicable legacy gates are
 unchanged; local optimization is not an independent workstream.
 
-Latest Phase 2 checkpoint (`d0d4cdd`, 2026-11-15): fresh three-run groups qualify
+Latest Phase 2 checkpoint (`dbc6cd2`, 2026-11-15): all three fresh C10 chooser
+single-key trials qualify at 89.1957 / 88.6172 / 86.7671 s, with all 50000000 rows
+and 800000000 cells verified per run. The separate C10 chooser combined-resource
+flow also qualifies. Single-key and three-key coverage are now **54/54 each**,
+additional filters **162/162**, resource routes **8/8**. Complete bounded workflows
+remain **17/18**, leaving one fresh C10 chooser three-key bounded-volume workflow.
+The third sort retains four current-RSS gaps (maximum 777.366 ms); complete
+post-drain kernel peaks meet unchanged budgets under the approved method. No old
+failure is promoted. See the [C10 kernel checkpoint](large-file-workflows-verification.md#approved-kernel-c10-chooser-checkpoint).
+Finish the bounded workflow, then reconcile the frozen candidate/non-display
+matrix before Phase 3. No phase exit or desktop authorization is implied.
+
+Earlier Phase 2 checkpoint (`d0d4cdd`, 2026-11-15): fresh three-run groups qualify
 C1 path/chooser single-key sorting, X1 chooser empty filtering and XM North path
 three-key sorting. Current single-key coverage is **51/54**, three-key **54/54**
 and additional filters **162/162**. Resource routes remain **7/8**, complete

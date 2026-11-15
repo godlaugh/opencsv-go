@@ -1,6 +1,6 @@
 # Large-File Workflow Verification
 
-Status: approved RSS method verified through scratch cleanup; four fresh groups qualified, 2026-11-15.
+Status: sort repetitions and resource routes complete; bounded C10 chooser workflow pending, 2026-11-15.
 Phase 2 (Performance Stabilization) is incomplete. Phase 1 exited against frozen
 functional candidate `419bb2c`; phase 3 (Acceptance and Delivery) has not started.
 No complete LQ/LQP acceptance item has passed under this goal. The user explicitly
@@ -13,7 +13,15 @@ This does not advance the phase or authorize desktop use.
 Scope: [next-goal-large-file-workflows.md](next-goal-large-file-workflows.md).
 Baseline: `bbac755`. The user authorized this goal and progressive commits.
 
-Latest checkpoint: clean `d0d4cdd` qualifies four fresh three-run groups: C1
+Latest checkpoint: clean `dbc6cd2` qualifies the fresh three-run C10 chooser
+single-key group and its separate combined-resource flow. Current coverage is
+**54/54 single-key**, **54/54 three-key**, **162/162 additional-filter** and
+**8/8 resource routes**. Original-view search/1%-filter stays **324/324** and
+bounded complete workflows **17/18**. The remaining bounded case is C10 chooser
+three-key. Final compatibility, phase exit and desktop/delivery gates remain
+separate. See the [C10 kernel checkpoint](#approved-kernel-c10-chooser-checkpoint).
+
+Earlier checkpoint: clean `d0d4cdd` qualifies four fresh three-run groups: C1
 path/chooser single-key sorting, X1 chooser empty filtering and XM North path
 three-key sorting. Current coverage is **51/54 single-key**, **54/54 three-key**
 and **162/162 additional-filter** observations. Original-view search/1%-filter
@@ -259,8 +267,8 @@ real system clipboard and resource acceptance remain distinct requirements.
 | 1. Contracts, fixtures, feasibility | Functional closure | Carry frozen source/result oracles and runtime identities into formal acceptance |
 | 2. Unified fast opening | Functional closure | Complete remaining workflow/resource measurements and applicable legacy gates |
 | 3. Search/filter | Performance stabilization | Original-view search/1%-filter repetition is 324/324; additional selectivities are 162/162 after three fresh X1 chooser-empty trials with verified post-drain kernel peaks. Old failures remain recorded; final candidate compatibility and complete acceptance gates remain separate |
-| 4. Global sort/composition | Performance stabilization | Functional composition closed; current repeated coverage is single-key 51/54 and three-key 54/54 after fresh C1 both-route single-key and XM North path three-key groups. C10 chooser single-key needs three new trials; its old 161.709-ms-gap failure is retained. All 18 three-key storage routes have full-result/bounded-storage evidence; 17/18 complete workflows pass. C10 chooser bounded storage needs a fresh workflow with approved kernel evidence; old timeout/failure evidence is preserved |
-| 5. Reliability/regression | Performance stabilization | Historical coverage includes 72 natural cancellation repetitions, 14 scoped lifecycle groups, 8/8 headless resource cases and scoped storage/recovery matrices. Packed-key revalidation completes eight affected cancellation storage routes, all 24 affected ordinary-host cancellation repetitions, all 14 lifecycle storage routes (84 cycles, 14 restarts), and 5/6 affected query-resource routes. Current combined resource coverage is 7/8: C10 chooser retains its separate 126.303-ms sampling failure. Full-sort sampling, whole LQP-08 and legacy/frozen acceptance remain |
+| 4. Global sort/composition | Performance stabilization | Functional composition closed; current repeated coverage is single-key 54/54 and three-key 54/54 after three fresh C10 chooser single-key trials with approved kernel evidence. Its old 161.709-ms-gap failure remains failed. All 18 three-key storage routes have full-result/bounded-storage evidence; 17/18 complete workflows pass. C10 chooser bounded storage needs a fresh workflow with approved kernel evidence; old timeout/failure evidence is preserved |
+| 5. Reliability/regression | Performance stabilization | Historical coverage includes 72 natural cancellation repetitions, 14 scoped lifecycle groups and scoped storage/recovery matrices. Packed-key revalidation completes eight affected cancellation storage routes, all 24 affected ordinary-host cancellation repetitions, all 14 lifecycle storage routes (84 cycles, 14 restarts), and 6/6 affected query-resource routes. Current combined resource coverage is 8/8 after fresh C10 chooser kernel evidence; its old 126.303-ms sampling failure stays failed. Whole LQP-08 and legacy/frozen acceptance remain |
 | 6. Formal acceptance/handoff | Not started | Every LQ/LQP gate, approved desktop interval, final launch and cleanup; trial guide exists only as a Phase 2 working draft |
 
 The [contract](large-file-workflows-contract.md) freezes source/view ownership,
@@ -13014,3 +13022,83 @@ neither the earlier pilots nor the twelve unqualified runner passes contribute.
 No full LQ/LQP item, phase exit, real-display acceptance or final delivery is
 claimed. Continue remaining C10 work before frozen-candidate reconciliation and
 separately authorized desktop acceptance.
+
+### Approved Kernel C10 Chooser Checkpoint
+
+Clean `dbc6cd2` runs two serial background batches on 2026-11-15: three natural
+C10 chooser single-key trials, followed by the separate combined-resource route.
+Each uses one worker, zero retries and stop-on-first-failure. Application sources,
+fixtures and original numerical budgets are unchanged; only the already approved
+kernel method and verified post-drain endpoint distinguish these new observations
+from retained sampling failures. No visible browser, physical input or clipboard
+is used. No filesystem-cache-cold claim, cache flush or forced GC is made.
+
+| Single-key run | Interactive preview | First sorted screen | Window P95 | Reuse | Kernel server/page increment |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | 114.9 ms | 89.1957 s | 1.239875 ms | 64.4 ms | 742.656250 / 40.921875 MiB |
+| 2 | 109.2 ms | 88.6172 s | 1.110958 ms | 65.9 ms | 753.296875 / 45.765625 MiB |
+| 3 | 97.1 ms | 86.7671 s | 1.220084 ms | 65.8 ms | 738.171875 / 46.187500 MiB |
+
+All first sorted screens are below the original 180-second limit. Each trial
+verifies all **50000000 rows / 800000000 cells**, exact stable order and EOF,
+200 prepared windows and exact-query reuse. Together they verify **150000000
+rows / 2400000000 cells**. Each chooser fully transfers and seals the
+11307744299-byte source in 2696 bounded blocks; source hashes are unchanged.
+The complete tests take 544.176 / 532.882 / 567.513 s, with full-result traversal
+441.660 / 432.535 / 467.187 s. These test-oracle durations are distinct from
+product latency. The whole runner finishes in 1651.428 s without retries.
+
+All **57302 current-RSS / 57306 kernel samples** are retained and independently
+validated. Run 3 has four current-RSS gaps: **147.809 / 777.366 / 121.114 /
+131.155 ms**, all during full-result traversal; its kernel observation interval
+also reaches **609.235 ms**. The new rule does not pretend these are uninterrupted
+25-ms observations. Kernel lifetime identity, monotonic accumulated peaks and
+the final read after scratch drain remain valid, so the original 1-GiB server /
+256-MiB page budgets pass. Native RSS read duration stays at most 30.015 ms,
+within its unchanged 100-ms gate. No gap is dropped and no old failure is promoted.
+
+Owned scratch takes **1217.005 / 1138.242 / 2067.003 ms** to drain after document
+closure; final kernel stop requests follow confirmed drain by
+**54.644 / 26.604 / 77.764 ms**. Reuse, companion-tab edits, document closure,
+scratch cleanup and final renderer identity are inside coverage. All **19**
+captured PIDs exit, and the private browser profile and scratch root are absent.
+Real spill is observed, but ordinary-host sampled scratch values are not the
+separate bounded-storage proof.
+
+The subsequent combined-resource route passes in a 309.297-s runner. It opens
+C10 through the chooser, navigates 100 windows each in original, filtered and
+sorted views, checks **300 source positions / 4800 cell values**, and edits a
+small companion tab before restoring C10. This is resource evidence, not a new
+first-use timing trial or full-result oracle. Cache rows and mappings peak at
+**4096** after trimming; the separately recorded transient pre-trim count is 4256.
+All **1364 metadata replies** meet their existing budgets: largest session/open
+reply 71510 bytes (<1 MiB), largest progress reply 694 bytes (<16 KiB).
+
+Resource lifetime peak increments are **738.343750 MiB server / 135.000000 MiB
+page**. All **10083 current-RSS / 10061 kernel samples** validate; maximum
+current interval/read are 56.784 / 8.030 ms. Scratch drains in 1893.072 ms and
+the kernel stop request follows 75.923 ms later. Twenty mutation controls reject
+incomplete workflows, wrong identities/budgets, missing samples/endpoints and
+kernel overflow. All **11** captured PIDs exit; the profile and scratch root are
+removed. Source rehashes after both runners match the frozen fixture.
+
+Independent audits reconcile runner attachments, complete sort progress,
+source transfer, native/kernel summaries, immutable code/build identities,
+renderer traces and cleanup. The M2 Max / 64-GiB, macOS 26.6.2,
+Chromium 158.0.8127.18 and 1440x900 headless environment is unchanged. Inspected
+screenshots show completed 50000000-row results and usable controls; these are
+not real-display acceptance. Artifacts use
+`.cache/alpha/approved-kernel-c10-one-dbc6cd2-*` and
+`approved-kernel-c10-resource-dbc6cd2-*`. Their audits are
+`audit-approved-kernel-drained-sort-groups.mjs`,
+`audit-approved-kernel-c10-one.mjs` and `audit-approved-kernel-c10-resource.mjs`;
+the last two record 10 and 5 hashed inputs respectively.
+
+Current sort repetition coverage is now **108/108** (single-key **54/54**,
+three-key **54/54**), and resource routes **8/8**. Additional filters remain
+**162/162**, original-view search/1%-filter **324/324**, and bounded complete
+workflows **17/18**. The C10 chooser bounded three-key case still needs a fresh
+complete observation with the approved method. Retained failed resource/sort/
+bounded records stay failed. This checkpoint does not close a complete LQ/LQP
+item, Phase 2 or the goal; frozen-candidate reconciliation and authorized desktop
+acceptance remain required.
