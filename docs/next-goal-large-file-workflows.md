@@ -1,6 +1,6 @@
 # Next Goal: Fast Large-File CSV and Excel Workflows
 
-Status: sort/resource/bounded routes complete; search-reuse evidence and frozen-candidate reconciliation pending on 2026-11-15.
+Status: sort/resource/bounded routes and search-reuse supplementation complete; frozen-candidate reconciliation pending on 2026-11-15.
 Started by the user on 2026-11-11. Phase 1 (Functional Completion) exited on
 2026-11-13 against frozen product candidate `419bb2c`; Phase 2 (Performance
 Stabilization) is incomplete. Phase 3 has not started. No formal LQ/LQP acceptance
@@ -17,7 +17,21 @@ Acceptance and Delivery. The phase exit criteria below govern advancement.
 Original scope, fixtures, LQ/LQP thresholds and applicable legacy gates are
 unchanged; local optimization is not an independent workstream.
 
-Latest Phase 2 checkpoint (`c14c0f3`, 2026-11-15): the fresh C10 chooser
+Latest Phase 2 checkpoint (`552ea85`, 2026-11-15): all **30/30** targeted
+`search-many` trials qualify, covering the ten missing fixture/open-route reuse
+groups with three natural runs each. Same-query first-page reuse is at most
+**49.8 ms** (<200 ms); every first-use gate, full match/coordinate oracle,
+post-drain kernel budget and cleanup check also passes. Focused search/filter
+reuse race tests pass all 12 top-level tests (47 including subtests). Explicit
+three-run search reuse observations are now available across all 18 fixture/routes,
+with earlier branch/sheet evidence retained for compatibility reconciliation.
+See the [reuse supplement](large-file-workflows-verification.md#search-reuse-route-supplement).
+This closes the identified missing measurement, not the final frozen-candidate
+audit or Phase 2 exit. Do not rerun completed groups merely to increase counts.
+Next reconcile the existing non-display matrix against one frozen candidate,
+then perform the separately authorized Phase 3 acceptance and delivery work.
+
+Earlier Phase 2 checkpoint (`c14c0f3`, 2026-11-15): the fresh C10 chooser
 three-key bounded-volume workflow qualifies, including all 50000000 rows /
 800000000 cells and post-drain kernel peaks. First sorted screen is 167.7797 s
 (<180 s); complete bounded coverage is now **18/18**. A hashed evidence-chain

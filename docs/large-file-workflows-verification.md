@@ -1,6 +1,6 @@
 # Large-File Workflow Verification
 
-Status: sort/resource/bounded routes complete; search-reuse evidence and frozen-candidate reconciliation pending, 2026-11-15.
+Status: sort/resource/bounded routes and search-reuse supplementation complete; frozen-candidate reconciliation pending, 2026-11-15.
 Phase 2 (Performance Stabilization) is incomplete. Phase 1 exited against frozen
 functional candidate `419bb2c`; phase 3 (Acceptance and Delivery) has not started.
 No complete LQ/LQP acceptance item has passed under this goal. The user explicitly
@@ -13,7 +13,15 @@ This does not advance the phase or authorize desktop use.
 Scope: [next-goal-large-file-workflows.md](next-goal-large-file-workflows.md).
 Baseline: `bbac755`. The user authorized this goal and progressive commits.
 
-Latest checkpoint: clean `c14c0f3` qualifies the fresh bounded C10 chooser
+Latest checkpoint: clean `552ea85` qualifies **30/30** targeted search-reuse
+trials across the ten missing fixture/open-route groups, three per group. Maximum
+same-query first-page reuse is **49.8 ms**; all first-use, complete match/coordinate,
+kernel RSS and cleanup checks pass. Focused reuse/invalidation race coverage passes
+12 top-level tests (47 including subtests). The missing measurement is closed;
+exact frozen-candidate reconciliation and Phase 2 exit remain separate. See the
+[reuse supplement](#search-reuse-route-supplement).
+
+Earlier checkpoint: clean `c14c0f3` qualifies the fresh bounded C10 chooser
 three-key workflow, advancing complete bounded coverage to **18/18**. A hashed
 inventory reconciles the **108/108** repeated sort records. Search-reuse discovery
 finds ten fixture/open-route combinations without explicit three-run reuse
@@ -274,7 +282,7 @@ real system clipboard and resource acceptance remain distinct requirements.
 | --- | --- | --- |
 | 1. Contracts, fixtures, feasibility | Functional closure | Carry frozen source/result oracles and runtime identities into formal acceptance |
 | 2. Unified fast opening | Functional closure | Complete remaining workflow/resource measurements and applicable legacy gates |
-| 3. Search/filter | Performance stabilization | Original-view search/1%-filter repetition is 324/324; additional selectivities are 162/162. Ten fixture/open-route combinations need three explicit identical-search reuse timings; first-use-only records do not prove LQP-05 reuse. Old failures remain recorded; final candidate compatibility and complete acceptance gates remain separate |
+| 3. Search/filter | Performance stabilization | Original-view search/1%-filter repetition is 324/324; additional selectivities are 162/162. All 30 targeted search-reuse trials now qualify for the ten previously missing fixture/routes, without backfilling older first-use-only records. Old failures remain recorded; final candidate compatibility and complete acceptance gates remain separate |
 | 4. Global sort/composition | Performance stabilization | Functional composition closed; current repeated coverage is single-key 54/54 and three-key 54/54, reconciled by a hashed 108-case inventory. Complete bounded three-key workflows are 18/18 after fresh C10 chooser kernel evidence. Old timeout/sampling failures remain failed; frozen-candidate compatibility and final gates remain separate |
 | 5. Reliability/regression | Performance stabilization | Historical coverage includes 72 natural cancellation repetitions, 14 scoped lifecycle groups and scoped storage/recovery matrices. Packed-key revalidation completes eight affected cancellation storage routes, all 24 affected ordinary-host cancellation repetitions, all 14 lifecycle storage routes (84 cycles, 14 restarts), and 6/6 affected query-resource routes. Current combined resource coverage is 8/8 after fresh C10 chooser kernel evidence; its old 126.303-ms sampling failure stays failed. Whole LQP-08 and legacy/frozen acceptance remain |
 | 6. Formal acceptance/handoff | Not started | Every LQ/LQP gate, approved desktop interval, final launch and cleanup; trial guide exists only as a Phase 2 working draft |
@@ -13171,3 +13179,76 @@ indicated by this missing metric. Original-view search/filter remains **324/324*
 additional filters **162/162**, sorts **108/108**, resources **8/8**, bounded
 workflows **18/18**. LQP-05 supplementation, exact frozen-candidate compatibility,
 phase exit and freshly authorized desktop/final delivery remain open.
+
+## Search Reuse Route Supplement
+
+Clean `552ea85` (2026-11-15) passes all **30/30** targeted `search-many` trials in
+**1251.964222 s**, one worker, no retries, skips, flakes or runner errors. Each
+fixture/open-route has three natural fresh-server/context runs; replay follows
+the independent first-use clock and complete result oracle. No product, fixture,
+timing boundary or acceptance threshold changes are made.
+
+| Fixture / route | First use, runs 1 / 2 / 3 (s) | Same-query first page, runs 1 / 2 / 3 (ms) |
+| --- | --- | --- |
+| C100 / chooser | 0.5733 / 0.5870 / 0.5717 | 47.6 / 48.4 / 47.5 |
+| C1 / path | 4.6391 / 3.0208 / 3.0072 | 48.6 / 48.8 / 48.1 |
+| C1 / chooser | 4.2043 / 4.2209 / 4.2039 | 46.6 / 47.7 / 47.0 |
+| C10 / path | 42.6881 / 29.3690 / 29.1683 | 48.6 / 48.2 / 48.3 |
+| C10 / chooser | 47.8836 / 45.3859 / 45.2514 | 49.6 / 47.7 / 47.9 |
+| X250 / path | 9.3869 / 9.3919 / 9.3926 | 47.6 / 46.4 / 45.9 |
+| X1 / path | 48.9037 / 48.9017 / 48.7194 | 47.6 / 48.4 / 48.4 |
+| X1 / chooser | 49.3017 / 49.2872 / 49.3022 | 49.8 / 47.6 / 48.7 |
+| XS / path | 9.2547 / 9.4542 / 9.4719 | 47.4 / 48.2 / 48.3 |
+| XS / chooser | 9.2713 / 9.4728 / 9.4526 | 48.3 / 47.0 / 48.1 |
+
+All original first-use limits pass; maximum reuse is **49.8 ms** (<200 ms).
+The full oracle verifies **30529986 match locations**, every range/source
+coordinate and exact EOF, not merely the first 100 results. Independently
+regenerated coordinate/row digests match all reports. Each run navigates to the
+last result beyond 10000 matches and wraps before replay. Reuse retains the
+same complete identity/options and verifies the first 100 locators plus the
+selected full source value and highlight. Sources are rehashed after measurement;
+no pre-scan, forced GC, cache flushing or filesystem-cold claim is introduced.
+
+All **39296 current-RSS / 39226 kernel samples** validate. Maximum kernel peak
+increments are **52.9375 MiB server / 84.015625 MiB page**. Maximum current interval
+is **67.017 ms**, current read **9.064 ms**, kernel interval **51.893 ms**; no
+>100-ms current gap occurs. The longest scratch drain is **1161.624 ms**. Final
+kernel stop requests follow confirmed empty scratch by **14.276-63.999 ms**;
+same-renderer final traces and all opening/query/reuse/cleanup phases validate.
+These search-only peaks do not replace the separate combined resource matrix.
+
+The independent audit reconciles 92 hashed inputs, exact runner membership and
+attachments, source transfers, raw summaries, code/build identities and lifecycle
+endpoints. Sixteen corrupted-report controls are rejected. All **127** captured
+PIDs exit and the one owned browser profile/scratch root is removed. Six source
+rehashes match the frozen fixtures. The M2 Max/64-GiB, macOS 26.6.2, Go 1.24.5,
+Chromium 158.0.8127.18, 1440x900 headless environment is unchanged; AC charging
+88-95% and unchanged power settings are recorded. Inspected X1/XS chooser
+screenshots show the correct result/highlight and usable controls. No physical
+desktop, keyboard/mouse or system clipboard is used.
+
+After performance workloads finish, focused `go test -race -p 1 ./pkg/document
+-run '^TestLarge(Search|Filter)Reuse' -count=1 -json` passes **12 top-level tests /
+47 including subtests**, with no failures, skips, race report or stderr. Coverage
+includes changed options/source/view/generation, partial/failed results and
+retiring pending sorts. This is not a rerun of the whole Go/UI regression suite.
+
+Artifacts: `.cache/alpha/search-reuse-supplement-552ea85-*`, including the audit
+and process trees; entry points `run-search-reuse-supplement.mjs` and
+`audit-search-reuse-supplement.mjs`. Focused race evidence is
+`search-reuse-regression-552ea85.json` plus its raw JSONL/stderr, generated by
+`run-reuse-regression.mjs`. The production binary SHA-256 is
+`cf8e044ccd24f7a8dbd68fd9c03abb7709bcfe732f5e67cfd889f0b72e449fb3`.
+
+The identified ten-route reuse gap is closed by fresh evidence, never by
+backfilling older first-use records. Together with prior C100 path, X250 chooser
+and six XM sheet/routes, explicit three-run reuse observations exist for all
+18 fixture/routes. Existing prefix/no-hit and sheet branches remain available
+for compatibility reconciliation. First-use search/filter **324/324**, additional
+filters **162/162**, sorts **108/108**, resources **8/8** and bounded workflows
+**18/18** do not gain duplicate credit. No known new product failure is found;
+the next task is the frozen-candidate/non-display matrix exit audit, not another
+optimization or repetition of qualified groups. Phase 2 and the goal remain
+active; full formal gates and freshly authorized desktop/final delivery are not
+claimed complete.
