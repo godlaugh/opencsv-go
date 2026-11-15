@@ -297,7 +297,7 @@ real system clipboard and resource acceptance remain distinct requirements.
 | 3. Search/filter | Non-display performance closed | Canonical 270 search / 216 filter cases, explicit page/window/reuse coverage and reviewed candidate compatibility; historical failures remain excluded |
 | 4. Global sort/composition | Non-display performance closed | 108 current-key-packing repeated sorts and 18 complete bounded routes; final functional/composition acceptance audit remains separate |
 | 5. Reliability/regression | Non-display performance closed | 72 selected cancellations, eight resource routes and 84 lifecycle cycles; full reliability/legacy acceptance review remains in Phase 3 |
-| 6. Formal acceptance/handoff | In progress | Current backend/Node regression and LQ/legacy audit; fresh desktop preflight remains unqualified, final launch/trial/milestone delivery pending |
+| 6. Formal acceptance/handoff | In progress | Current 17-package Go and 124-test Node regression passes; full LQ/legacy browser audit and fresh qualified desktop interval remain, followed by final launch/trial/milestone delivery |
 
 The [contract](large-file-workflows-contract.md) freezes source/view ownership,
 query states and typed/stable ordering. Path sessions use disk-paged offsets, and
@@ -13367,3 +13367,28 @@ establishes unchanged executable code. This test-build-only repair does not
 change the frozen production trees, memory counters, thresholds or Phase 2
 measurements. Commit the repair and repeat the full Go/Node background sequence;
 do not overwrite the failed first invocation or mark final acceptance complete.
+
+### Clean Backend Revalidation
+
+The complete sequence on clean `e4b8888` passes: `go test -p 1 -count=1 -json
+./...` finishes in **101.719 s**, with **17 packages / 660 top-level tests /
+1907 including subtests**, no failures or skips. The 22 Node test files run
+sequentially and pass **124/124** in **10.659 s**, with zero failures, cancellations,
+skips or TODOs. Both stderr files are empty. Raw commands, candidate, timestamps
+and log digests are retained under `.cache/alpha/final-backend-e4b8888-*`;
+the failed `b36244e` attempt remains separate.
+
+This closes the test-package build regression. Production trees still match
+the Phase 2 candidate; no new performance rerun is needed for comment-only C
+build constraints. It is not a substitute for the final browser/legacy audit,
+native clipboard or real-display gates.
+
+Remaining Phase 3 work is concrete: reconcile the full functional browser and
+legacy matrix against the frozen implementation; complete the query-under-load
+scroll harness for LQP-06 (the existing AP-04 case measures a prepared grid,
+not concurrent CSV sorting/XLSX preparation/query); verify its guard/oracle
+without claiming headless cadence; then coordinate a fresh successful work-screen
+preflight and authorized formal runs. Final report/trial/milestone/launch and
+owned-resource cleanup follow. Do not restart the closed 594-case performance
+matrix or repeat the unqualified desktop attempt without resolving its specific
+window-observation problem.
