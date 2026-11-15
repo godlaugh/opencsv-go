@@ -1,3 +1,5 @@
+//go:build ignore
+
 // Test-only RSS observer; never linked into the application.
 #include <errno.h>
 #include <inttypes.h>

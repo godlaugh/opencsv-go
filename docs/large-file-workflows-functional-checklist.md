@@ -1,7 +1,9 @@
 # Large-File Functional Closure Checklist
 
-Updated: 2026-11-13, frozen product candidate `419bb2c`.
-Phase 1 exit is recorded; Phase 2 (Performance Stabilization) is active.
+Phase 1 record: 2026-11-13, frozen product candidate `419bb2c`.
+Current status (2026-11-15): Phase 2 exited against `c29b383`; Phase 3 is active.
+See the [performance exit decision](large-file-workflows-phase2.md). Historical
+pending statements below retain their original checkpoint scope.
 This is a functional closure decision, not final acceptance or a claim that
 latency, continuous resource, real-display or system-clipboard gates have passed.
 The [goal](next-goal-large-file-workflows.md) and its thresholds are unchanged.

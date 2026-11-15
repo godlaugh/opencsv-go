@@ -293,11 +293,11 @@ real system clipboard and resource acceptance remain distinct requirements.
 | Checkpoint | Status | Remaining |
 | --- | --- | --- |
 | 1. Contracts, fixtures, feasibility | Functional closure | Carry frozen source/result oracles and runtime identities into formal acceptance |
-| 2. Unified fast opening | Functional closure | Complete remaining workflow/resource measurements and applicable legacy gates |
-| 3. Search/filter | Performance stabilization | Original-view search/1%-filter repetition is 324/324; additional selectivities are 162/162. All 30 targeted search-reuse trials now qualify for the ten previously missing fixture/routes, without backfilling older first-use-only records. Old failures remain recorded; final candidate compatibility and complete acceptance gates remain separate |
-| 4. Global sort/composition | Performance stabilization | Functional composition closed; current repeated coverage is single-key 54/54 and three-key 54/54, reconciled by a hashed 108-case inventory. Complete bounded three-key workflows are 18/18 after fresh C10 chooser kernel evidence. Old timeout/sampling failures remain failed; frozen-candidate compatibility and final gates remain separate |
-| 5. Reliability/regression | Performance stabilization | Historical coverage includes 72 natural cancellation repetitions, 14 scoped lifecycle groups and scoped storage/recovery matrices. Packed-key revalidation completes eight affected cancellation storage routes, all 24 affected ordinary-host cancellation repetitions, all 14 lifecycle storage routes (84 cycles, 14 restarts), and 6/6 affected query-resource routes. Current combined resource coverage is 8/8 after fresh C10 chooser kernel evidence; its old 126.303-ms sampling failure stays failed. Whole LQP-08 and legacy/frozen acceptance remain |
-| 6. Formal acceptance/handoff | Not started | Every LQ/LQP gate, approved desktop interval, final launch and cleanup; trial guide exists only as a Phase 2 working draft |
+| 2. Unified fast opening | Non-display performance closed | All 18 routes have qualified repeated opening evidence; audit applicable legacy gates in Phase 3 |
+| 3. Search/filter | Non-display performance closed | Canonical 270 search / 216 filter cases, explicit page/window/reuse coverage and reviewed candidate compatibility; historical failures remain excluded |
+| 4. Global sort/composition | Non-display performance closed | 108 current-key-packing repeated sorts and 18 complete bounded routes; final functional/composition acceptance audit remains separate |
+| 5. Reliability/regression | Non-display performance closed | 72 selected cancellations, eight resource routes and 84 lifecycle cycles; full reliability/legacy acceptance review remains in Phase 3 |
+| 6. Formal acceptance/handoff | In progress | Current backend/Node regression and LQ/legacy audit; fresh desktop preflight remains unqualified, final launch/trial/milestone delivery pending |
 
 The [contract](large-file-workflows-contract.md) freezes source/view ownership,
 query states and typed/stable ordering. Path sessions use disk-paged offsets, and
@@ -13307,3 +13307,63 @@ remain planning artifacts, not independent product acceptance. The subsequent
 canonical timing/resource indexes and reviewed compatibility decision are in
 [the Phase 2 exit report](large-file-workflows-phase2.md). Historical failures,
 legacy metric boundaries and final desktop/delivery gates remain unchanged.
+
+## Phase 3 Desktop Preflight Attempt
+
+The user grants a fresh maximum-three-minute preflight on 2026-11-15 and confirms
+the Mac is unlocked. Recorded tool clock checks span 05:10:07 to 05:13:02 UTC.
+No prior desktop approval or historical Yomado screen is reused. The earlier
+task screen is recorded as closed after the preceding goal's acceptance.
+
+Read-only Yomado diagnostics show only the physical main display, at 60 Hz and
+its recorded original bounds/scale. The installed app is Yomado 0.3.7. Orca's
+window provider reports selected-window screenshots and background input. Its
+initial sandbox connection is denied; the authorized escalated read succeeds
+without restarting Orca. Yomado is opened in the background, its exact panel is
+selected, and a fresh ScreenCaptureKit image plus accessibility tree is read and
+visually inspected. This proves a panel capture on the physical display only,
+not capture/input on a virtual work screen or browser frame cadence.
+
+As the interval ends, a scoped attempt to close that panel returns
+`permission_denied` while reading accessibility state; the next window lookup
+returns `app_not_found`. A later read-only process check finds the same Yomado
+process still running. The panel's final state and the cause of these inconsistent
+observations are not established. Do not interpret them as proof that permissions
+must be reset, that the app crashed, or that reversible input succeeded.
+
+The preflight stops without creating a virtual screen, moving any user window,
+changing display settings, launching a test browser or reading/writing the
+system clipboard. No browser-preflight release file is created. Physical 60 Hz
+and the panel screenshot are partial observations; virtual-screen capture,
+reversible browser input and actual 60 Hz browser cadence remain **unverified**.
+No desktop acceptance credit or authorization for a longer interval follows.
+Yomado is left running rather than force-quit; another desktop attempt requires
+fresh coordination. Background final verification continues independently.
+
+Private raw artifacts: `.cache/alpha/phase3-preflight-20261115-diagnose.txt` and
+`phase3-preflight-20261115-yomado-state.json`. They are not published with user
+window titles or screenshots. No source code or acceptance threshold changes.
+
+## Phase 3 Backend Build Repair
+
+The first final background `go test -p 1 -count=1 -json ./...` on clean
+`b36244e` passes 16 packages / 640 top-level tests (1768 including subtests),
+but `tests/large-workflows` fails at package setup: Go sees the two standalone
+RSS C executables as package C sources despite that Go package not using cgo.
+The invocation is failed, not a 17-package pass; the sequential Node phase is
+not started. Raw `final-backend-b36244e-*` files retain the build error.
+
+Add `//go:build ignore` to `rss-highwater.c` and `rss-transient-target.c` so Go
+excludes them while their explicit `cc` build remains unchanged. The formerly
+failed package passes a fresh focused run in **12.187 s**. Both before/after
+`cc -O2 -c` object files are byte-identical (8584 and 2280 bytes), independently
+recorded in `phase3-rss-build-tag-equivalence.json`. The native high-water
+control runner passes **25 controls**, with no errors and all owned children
+exited, under `phase3-rss-build-tag-controls.json`.
+
+The preliminary textual preprocessor comparison differed by leading whitespace;
+it was not reported as an exact match. The subsequent compiled-object comparison
+establishes unchanged executable code. This test-build-only repair does not
+change the frozen production trees, memory counters, thresholds or Phase 2
+measurements. Commit the repair and repeat the full Go/Node background sequence;
+do not overwrite the failed first invocation or mark final acceptance complete.

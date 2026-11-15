@@ -1,3 +1,5 @@
+//go:build ignore
+
 // Own-process allocation control for the standalone RSS high-water diagnostic.
 #include <errno.h>
 #include <inttypes.h>
