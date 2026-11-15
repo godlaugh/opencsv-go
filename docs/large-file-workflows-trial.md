@@ -41,6 +41,14 @@ GOCACHE="$PWD/.cache/go-build" go run ./cmd/opencsv serve -addr 127.0.0.1:43257 
 
 ## 已有样本
 
+2026-11-15 按用户要求清理历史测试产物后，下面六份样本全部保留在原路径，
+并重新核对完整 SHA-256。项目缓存由约 51 GiB 降至 17 GiB，净释放约 34.6 GiB。
+旧构建缓存、重复测试输入和未使用的实验程序已删除；共享工具缓存及仍在运行
+的预览程序未删除。原始验收记录压缩保存于
+`/Users/hoo/AIStudio/opencsv/.cache/retained-evidence-20261115/raw-acceptance-evidence.tar.gz`，
+约 1.34 GiB，已通过 gzip 完整性和全部 17,196 个条目清单核验。
+同目录的 `cleanup.json` 记录保留样本、校验值及清理结果。
+
 优先复用这些生成样本，不必再次生成或占用额外磁盘。2026-11-15 已确认六份
 文件存在并记录完整哈希；C10 与三个 XLSX 的大小、哈希均与生成清单一致。
 

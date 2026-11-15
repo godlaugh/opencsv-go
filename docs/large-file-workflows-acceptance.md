@@ -8,6 +8,19 @@ No new goal, dependency, desktop shell, MyGo or M7 work is introduced.
 
 ## Candidate and Evidence
 
+Post-delivery retention update (2026-11-15): at the user's request, historical
+generated inputs, unused experiment binaries and project build caches are removed.
+Raw JSON/log/trace/image evidence and scripts are compressed under
+`.cache/retained-evidence-20261115/raw-acceptance-evidence.tar.gz`; original paths
+inside the archive are relative to the repository root. The 17,196-entry inventory
+and gzip integrity pass; archive SHA-256 is
+`af0310cfa5cfcfe5c92f87cb55f9210437f45d5fddcdb30ac527d9aa538aef8a`.
+Key final audit indexes remain expanded. Reproducible temporary fixture files and
+old binaries are not part of this raw-evidence archive. All six trial samples are
+retained at their original paths with full hashes reverified. This retention change
+does not rerun tests or rewrite their historical outcome. Running previews and
+shared tool caches are left untouched; see the trial guide and local cleanup log.
+
 The production trees remain identical to frozen `c29b383`. The current preview
 is built from clean `069ddea`; intervening commits only change tests/docs. Exact
 tree identities, runtime, workload boundaries and the compatibility decision are
