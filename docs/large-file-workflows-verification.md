@@ -297,7 +297,7 @@ real system clipboard and resource acceptance remain distinct requirements.
 | 3. Search/filter | Non-display performance closed | Canonical 270 search / 216 filter cases, explicit page/window/reuse coverage and reviewed candidate compatibility; historical failures remain excluded |
 | 4. Global sort/composition | Non-display performance closed | 108 current-key-packing repeated sorts and 18 complete bounded routes; final functional/composition acceptance audit remains separate |
 | 5. Reliability/regression | Non-display performance closed | 72 selected cancellations, eight resource routes and 84 lifecycle cycles; full reliability/legacy acceptance review remains in Phase 3 |
-| 6. Formal acceptance/handoff | In progress | Current 17-package Go and 209-case background browser regression passes; query-load scrolling and large-copy harnesses have headless diagnostics. Fresh qualified desktop runs and final launch/trial/milestone delivery remain |
+| 6. Formal acceptance/handoff | In progress | Current 17-package Go, 152-test Node and 209-case background browser regression passes; query-load scrolling and large-copy harnesses have clean headless diagnostics. Fresh qualified desktop runs and final launch/trial/milestone delivery remain |
 
 The [contract](large-file-workflows-contract.md) freezes source/view ownership,
 query states and typed/stable ordering. Path sessions use disk-paged offsets, and
@@ -13505,3 +13505,34 @@ complete Node regression. Formal clipboard/display, applicable AP/LP runs,
 per-requirement final reconciliation and delivery remain open. See the
 [Phase 3 checklist](large-file-workflows-phase3.md); do not reopen the closed
 performance matrix without a concrete regression.
+
+### Clean Final Tool Revalidation
+
+Clean `83bbc95` passes all **152 Node tests in 23 files**, in **10.657 s**, with
+zero failures, cancellations, skips or TODOs and empty stderr. The command,
+candidate and raw output digest are in `.cache/alpha/phase3-node-83bbc95.json`;
+the log SHA-256 is
+`c122d70f5a5949a0ad57cab6fb06f48c6c01f8524a515a324bccadf52f7a4495`.
+
+The fresh `native-copy-clean-83bbc95` runner passes **2/2 in 8.9 s**, without
+retries, skips or unexpected errors. Each record contains the clean commit,
+ordinary binary/build identity, complete tracked web hashes and helper hashes.
+Independent replay rechecks those hashes, all three copy assertions, unchanged
+source fingerprints, session removal and absent owned scratch after shutdown.
+The common binary SHA-256 is
+`70a6a8ba2d1ef5b28d6ca43250b8bdac812901c539674e56b381fb2053959903`.
+CSV record SHA-256 is
+`8f63a44af4d854314583e61ae0ad63f3a2755c159826d78186be65ce53751049`;
+XLSX record SHA-256 is
+`610fc7bf5163aad16e55e4814af001b24f5fb8732e50e7a702fe2967f5c2d4c6`.
+Both explicitly remain headless/page-only, with native clipboard verification
+false. The clean query-scroll servers are also independently confirmed exited,
+with their owned scratch root absent. Required runner processes have terminated.
+
+The frozen production trees are still identical to `c29b383`; no feature,
+dependency, performance threshold or failed historical result changes. The
+remaining queue is the freshly authorized native/Yomado/60 Hz preflight, formal
+scroll/clipboard and applicable legacy gates, final per-ID reconciliation and
+verified launch/delivery. An asynchronous question asks whether the user can
+prepare the task display for the next preflight; it is not current permission to
+operate the desktop. The goal remains active, not complete or paused.

@@ -17,7 +17,17 @@ Acceptance and Delivery. The phase exit criteria below govern advancement.
 Original scope, fixtures, LQ/LQP thresholds and applicable legacy gates are
 unchanged; local optimization is not an independent workstream.
 
-Latest checkpoint (`c29b383`, 2026-11-15): the five missing XLSX first-filter-page
+Phase 3 checkpoint (`83bbc95`, 2026-11-15): current background coverage is
+17 Go packages, 152 Node tests and 209 browser cases, with exactly three Alpha
+clipboard cases reserved. Clean query-load scroll and large-copy bridge
+diagnostics each pass two cases; neither supplies real-display/system-clipboard
+acceptance. Production trees remain unchanged. The three-minute desktop preflight
+only verifies physical 60 Hz and a Yomado panel screenshot; virtual-screen/native
+input/browser cadence still need a fresh authorized attempt. See the
+[Phase 3 checklist](large-file-workflows-phase3.md) for the precise remaining
+formal/legacy and delivery queue. No final acceptance or goal completion is claimed.
+
+Phase 2 checkpoint (`c29b383`, 2026-11-15): the five missing XLSX first-filter-page
 groups pass **15/15** fresh trials. Canonical reconciliation fixes **594** timing
 records (270 search / 216 filter / 108 sort), 72 cancellation trials, eight
 resource routes, 18 full-source bounded routes and 84 lifecycle cycles. Reviewed

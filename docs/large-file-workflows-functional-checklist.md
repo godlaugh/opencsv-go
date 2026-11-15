@@ -4,6 +4,10 @@ Phase 1 record: 2026-11-13, frozen product candidate `419bb2c`.
 Current status (2026-11-15): Phase 2 exited against `c29b383`; Phase 3 is active.
 See the [performance exit decision](large-file-workflows-phase2.md). Historical
 pending statements below retain their original checkpoint scope.
+Clean Phase 3 revalidation now passes 209 background browser cases (three
+declared desktop skips), 17 Go packages and 152 Node tests. The query-load scroll
+and large-copy bridge scripts have clean headless diagnostics; actual display
+and clipboard gates remain pending. See the [Phase 3 checklist](large-file-workflows-phase3.md).
 This is a functional closure decision, not final acceptance or a claim that
 latency, continuous resource, real-display or system-clipboard gates have passed.
 The [goal](next-goal-large-file-workflows.md) and its thresholds are unchanged.

@@ -17,11 +17,12 @@ memory, storage and lifecycle evidence. Historical failures remain failures.
 - Complete: query-load scroll harness and two clean headless diagnostics. C10
   sorting and X1 preparation/sorting remain live and progressing throughout ten
   real seconds, with working tab/selection interactions. This is not 60 Hz proof.
-- Complete at pilot scope: CSV/XLSX large native-copy bridge scripts with page-only
-  diagnostics, complete mapped values and oversized-copy preservation. No system
-  clipboard operation has been performed in this checkpoint.
-- Pending: clean final Node consolidation and native-copy diagnostic after the
-  latest test-only commit; no reason to repeat the unchanged production matrix.
+- Complete at diagnostic scope: CSV/XLSX large native-copy bridge scripts with
+  page-only complete-value and oversized-copy-preservation checks. Clean `83bbc95`
+  passes both cases in 8.9 s; no system clipboard operation was performed.
+- Complete: clean `83bbc95` final Node consolidation, **152/152** across 23 files,
+  with no failures, skips, cancellations, TODOs or stderr. Product trees remain
+  unchanged; do not repeat the closed performance matrix for these test additions.
 
 ## Requirement Reconciliation
 
