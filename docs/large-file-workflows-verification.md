@@ -13710,3 +13710,96 @@ deferral. Until answered, no formal suite or clipboard operation starts. Ongoing
 screen permission avoids repeated short-window prompts; it does not authorize
 moving personal windows, altering main-display settings or assuming focus/input
 isolation for arbitrary apps.
+
+## Formal Desktop Acceptance and Final Delivery
+
+2026-11-15, after qualified native preflight, the user explicitly answers:
+"开始全部验收，允许使用剪贴板". This authorizes the remaining 33 cases, including
+five clipboard cases; ongoing task-screen use had already been granted. No
+main-display setting or personal window is changed. Clean `808e880` has the same
+`cmd`, `pkg`, `web`, `go.mod` and `go.sum` identities as frozen `c29b383`.
+
+The serial runner starts at 15:59:04 and finishes at 16:03:04 Asia/Shanghai.
+Every stage exits 0 with exactly one passing attempt per case, no retries,
+skips, unexpected results or flakes:
+
+| Stage | Cases | Playwright Duration |
+| --- | --- | --- |
+| Live C10/X1 query scrolling | 6/6 | 108.882 s |
+| CSV/XLSX native large-copy bridge | 2/2 | 8.764 s |
+| Alpha AL-02/AL-10 system clipboard | 3/3 | 9.061 s |
+| Original AP and LP regressions | 22/22 | 107.660 s |
+
+Before/after every stage, Yomado diagnosis confirms physical main display 1 at
+[0,0,1728,1117], 60 Hz and virtual task display 11 at [1728,0,1920,1080], 60 Hz.
+All 32 page-using cases have matching normal-window before/after bounds wholly
+inside that task display and empty console-error attachments. AP-02 is a CLI
+benchmark, so it has no page/window attachment. Battery power and actual settings
+are recorded, not normalized. OS caches are not flushed.
+
+LQP-06's six actual ten-second observations retain raw frame timestamps, visible
+page state, one continuously running/progressing query identity, real wheel input,
+small-tab/back-to-large-tab selections with independent expected values, and raw
+CDP traces. C10 P95 is 17.5 / 17.3 / 17.4 ms; X1 is 17.6 / 17.6 / 17.6 ms.
+All medians qualify as actual 60 Hz; no >100-ms page task is observed. XLSX starts
+the query while worksheet indexing is active. Source hashes remain unchanged,
+document sessions are gone and owned scratch is empty then removed.
+
+Both native-copy cases use the unmodified clipboard path and real copy shortcut.
+The mapped complete cell is 12038 UTF-8 bytes, the CSV row 12052 bytes; an
+oversized 101-cell copy leaves that prior row intact. Only expected byte counts
+and hashes are retained, not unexpected personal clipboard contents. Both source
+hashes match before/after; sessions and scratch are reclaimed. These raw reports
+retain `acceptance:false` for whole-LQ scope and `nativeClipboardVerified:true`
+for the tested bridge. The full LQ-06 sign-off combines them with the existing
+eight-route/72-result-set composition evidence, not the bridge alone.
+
+Fresh original regressions retain their unchanged thresholds:
+
+- AP-01 populated first grid 50.8 / 55.2 / 53.6 ms. AP-02 full C100 indexes
+  <=402.492 ms and verified far windows <=0.166 ms. Only this owned deterministic
+  C100 fixture is regenerated, and its final full hash equals the prior inventory.
+- AP-03 clean-row cache <=4096 and edited-row retention pass. AP-04 scrolling
+  P95 17.6 / 17.8 / 18.6 ms, 601 / 601 / 602 intervals, no >100-ms page task.
+- LP-01 interactive C100 <=167.1 ms / C1 <=129 ms, with correct selection/pixels
+  before indexing finishes. LP-02 full C1 index <=3335.533 ms, all three verified
+  windows per trial <=2.186 ms. LP-03 cancellation <=167.170 ms, real source
+  descriptors fall from one to zero and the small tab remains editable.
+- LP-04 records 464 native RSS samples at requested 25-ms spacing, maximum actual
+  gap 55.085 ms and sample cost 0.326 ms. Server increase 26.859375 MiB, page
+  increase 65.125 MiB; same renderer verified before/after, 100 windows and cache
+  <=4096 rows, bounded status/session payloads. It passes the original legacy
+  sampler gates without substituting the Phase 2 kernel amendment or forcing GC.
+
+Independent `.cache/alpha/audit-phase3-desktop.mjs` audits 100 hashed inputs,
+recomputes frame percentiles, live-query coverage and RSS maxima/gaps, checks
+actual runner attempts, all page-window/console attachments, source identities,
+trace markers/renderer complete events and process/scratch cleanup. All six
+query-scroll and three AP raw traces are retained. A populated X1 query-load
+screenshot and mapped CSV-copy screenshot are also visually inspected; values,
+progress and selections are visible without incoherent overlap. The formal
+runner and all tested stage jobs have finished; memory sampler/server/renderer
+PIDs are absent. Process inspection finds no remaining formal runner/browser.
+Pre-existing previews and the pre-existing Yomado task screen are left alone.
+
+Final background delivery verification ends at 16:06:39 on clean `808e880`.
+All six full trial-file hashes match the earlier `069ddea` inventory, including
+regenerated C100. The intended preview at `http://127.0.0.1:62508/` remains PID
+51747 with its recorded binary, healthy endpoint, all 39 byte-identical web
+assets, empty owned scratch and an uninstrumented welcome page with no errors.
+The new headless check closes successfully. These reads warm file caches and
+are not new timing evidence. No extra feature work or desktop run is queued.
+
+Final local evidence (SHA-256):
+
+- `.cache/alpha/phase3-desktop-808e880.json`: `24b16afeeacb5899a5853af5e38c14b5fb56c9a367fb9483a6406c4e6c9d10c2`.
+- `.cache/alpha/phase3-desktop-808e880-audit.json`: `3671c35fe85f72561477b42f22ca3bccf00dc18bd0bd3c72564ef38503dc3e1b`.
+- `.cache/alpha/phase3-delivery-808e880.json`: `326c83f08b2420d1e498746fd458c4d4125b70488aac5485b034f0905e7b39be`.
+
+The [final per-ID report](large-file-workflows-acceptance.md) signs off all
+LQ-01 through LQ-12, LQP-01 through LQP-08 and applicable legacy gates. Original
+failures/interrupted attempts remain unchanged. The report, Chinese trial guide,
+phase checklists and milestones are finalized for delivery. This completes the
+scoped local CSV/TSV/XLSX workflow goal, not whole M1/M4/M6 or M7. No MyGo,
+desktop shell, general large-file editing or libxml2 adoption is introduced.
+After the delivery commit, stop and wait for user feedback.

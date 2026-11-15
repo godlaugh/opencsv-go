@@ -1,10 +1,19 @@
 # Next Goal: Fast Large-File CSV and Excel Workflows
 
-Status: Phase 2 exited against frozen candidate `c29b383` on 2026-11-15; Phase 3 acceptance and delivery is in progress.
+Status: Accepted on 2026-11-15. All LQ-01 through LQ-12 and LQP-01 through
+LQP-08 pass; Phase 3 acceptance and delivery is complete. Product trees remain
+frozen at `c29b383`. Clean `808e880` passes all 33 final desktop cases with no
+retries/skips, following native/actual-60-Hz preflight and explicit user clipboard
+approval. Independent artifact audit, source/cleanup checks and a fresh live
+preview verification pass. See the [acceptance report](large-file-workflows-acceptance.md)
+and [trial guide](large-file-workflows-trial.md). Stop for user feedback; do not
+automatically start another goal or broaden this scope.
+
+The checkpoint notes below are historical and retain their original boundaries.
 Started by the user on 2026-11-11. Phase 1 (Functional Completion) exited on
 2026-11-13 against frozen product candidate `419bb2c`; Phase 2 (Performance
-Stabilization) now meets its non-display exit criteria. No formal LQ/LQP acceptance
-item has passed under this goal. The user explicitly approved kernel lifetime RSS
+Stabilization) met its non-display exit criteria before final Phase 3 sign-off.
+The user explicitly approved kernel lifetime RSS
 peaks against the original budgets, retaining 25-ms sampling and every interval
 gap but not failing solely for a gap when complete kernel evidence is valid.
 Old failures remain failed. The earlier 12-case batch's late scratch-file release
@@ -17,16 +26,16 @@ Acceptance and Delivery. The phase exit criteria below govern advancement.
 Original scope, fixtures, LQ/LQP thresholds and applicable legacy gates are
 unchanged; local optimization is not an independent workstream.
 
-Phase 3 delivery preparation (`069ddea`, 2026-11-15): ordinary `make serve`
+Historical Phase 3 delivery preparation (`069ddea`, 2026-11-15): ordinary `make serve`
 passes an uninstrumented background CSV/XLSX opening smoke, including values,
 selection, populated pixels, unchanged sources and owned shutdown. All six trial
 fixtures are present; manifest-backed full hashes agree. A separate owned preview
 at `http://127.0.0.1:62508/` has verified build/health/static assets. The
-[per-ID acceptance draft](large-file-workflows-acceptance.md) reconciles existing
-evidence and retains all 33 formal desktop cases. No additional display consent
-or final acceptance is implied.
+preparation draft reconciled the then-existing evidence and reserved all 33
+formal desktop cases. That checkpoint did not supply additional display consent
+or final acceptance; the linked report above now records the later final decision.
 
-Phase 3 checkpoint (`83bbc95`, 2026-11-15): current background coverage is
+Historical Phase 3 checkpoint (`83bbc95`, 2026-11-15): background coverage was
 17 Go packages, 152 Node tests and 209 browser cases, with exactly three Alpha
 clipboard cases reserved. Clean query-load scroll and large-copy bridge
 diagnostics each pass two cases; neither supplies real-display/system-clipboard

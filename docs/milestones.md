@@ -3,10 +3,10 @@
 ## Status
 
 Status updated: 2026-11-15. Historical accepted reading implementation: `0954430`.
-The active large-file workflow implementation is frozen at `c29b383`: Phase 1
-functional completion and Phase 2 non-display performance stabilization have
-exited. Phase 3 acceptance/delivery remains active; no blanket final LQ/LQP
-acceptance or whole-milestone completion is claimed. See the
+The accepted large-file workflow implementation is frozen at `c29b383`: all three
+phases have completed, including final desktop acceptance on clean `808e880`.
+LQ-01 through LQ-12 and LQP-01 through LQP-08 pass within the agreed local scope;
+this does not complete whole M1/M4/M6. See the
 [Phase 3 checklist](large-file-workflows-phase3.md).
 Keep the original M0-M7 numbering below; implementation has progressed across
 milestones rather than completing them strictly in order.
@@ -17,12 +17,12 @@ checkpoint replaces the uncompleted original milestone requirements.
 | Milestone | Current status | Remaining acceptance work |
 | --- | --- | --- |
 | M0 | Complete | Completed in `v0.1`. |
-| M1 | Bounded reading slice accepted; large CSV/XLSX workflow in final acceptance | Unified opening and bounded XLSX preparation have functional/performance evidence. Complete the active goal's final acceptance; native picker/desktop integration and broader format/platform scope remain separate. |
+| M1 | Bounded reading and large CSV/XLSX opening accepted | Unified opening and bounded XLSX preparation pass. Native picker/desktop integration and broader format/platform scope remain separate. |
 | M2 | Small-file Alpha editing/fidelity/recovery accepted; not fully complete | Operation-based undo instead of general full-record snapshots and large-file editing/recovery. |
 | M3 | Common interactions and 60 Hz million-row scrolling accepted; not fully complete | Column pinning and the remaining original grid UX scope. |
-| M4 | Bounded Alpha accepted; full-dataset CSV/XLSX query workflow in final acceptance | Search, filters and stable global sorting have complete-result and first-use evidence. Complete the active goal's formal acceptance; type-confidence/sample explanations and broader scope remain. |
+| M4 | Bounded Alpha and full-dataset CSV/XLSX query workflow accepted | Search, filters and stable global sorting pass complete-result, first-use and composition gates. Type-confidence/sample explanations and broader scope remain. |
 | M5 | Bounded Alpha SQL workflows accepted; not fully complete | Typed schema overrides, saved query snippets and broader numeric/date/error behavior. |
-| M6 | 1 GB reading slice accepted; large-query scale/resource matrix closed at Phase 2 | Current full-query latency, RSS, spill/storage and lifecycle evidence is reconciled. Real-display/clipboard/legacy acceptance and delivery remain. Large edits, desktop integration and cross-platform packaging are separate. |
+| M6 | 1 GB reading and large-query scale/resource slice accepted | Full-query latency, RSS, spill/storage, lifecycle, real-display, clipboard and legacy regressions pass. Large edits, desktop integration and cross-platform packaging remain separate. |
 | M7 | Not started as a user-facing extension system | Internal commands are not yet a public extension API, plugin system or AI workflow. |
 
 **Completed checkpoint (2026-11-11):** [Local Alpha Acceptance](next-goal-alpha.md).
@@ -44,24 +44,26 @@ See [large-file-read-verification.md](large-file-read-verification.md) and the
 [trial guide](large-file-read-trial.md). The task screen and test processes are
 closed. Stop for user feedback; no next goal is started automatically.
 
-**Active goal (started 2026-11-11, Phase 3 acceptance/delivery):**
+**Completed checkpoint (started 2026-11-11, accepted 2026-11-15):**
 [Fast Large-File CSV and Excel Workflows](next-goal-large-file-workflows.md).
 The product priority is fast opening **and** complete search/filter/sort, not
 browsing-only large-file support. The 10 MB boundary becomes an internal routing
 detail rather than an import rejection or query-disable policy. Required evidence
 includes 100 MB/1 GB/10 GB CSV, million-row and multi-sheet/shared-string-heavy
 XLSX, correct complete results, first-use latency, cancellation and bounded RAM/disk.
-Final LQ/LQP acceptance remains pending. This plan advances M1/M4/M6 without renumbering or
+All LQ/LQP requirements pass. This goal advances M1/M4/M6 without renumbering or
 declaring them complete; no MyGo, desktop-shell or M7 work is started.
 The approved DuckDB engine is connected to ordinary opening and the UI query
 workflow. CSV/XLSX have complete search/filter/sort composition, source protection,
 progress, cancel/retry and bounded storage. Phase 2 fixes 594 timing cases,
 72 cancellation trials, eight resource routes, 18 full-source bounded routes
-and 84 lifecycle cycles. Current background regression passes 209 browser cases,
-with exactly three Alpha clipboard cases reserved. Query-load scrolling and
-large-copy bridge scripts are prepared with non-acceptance headless diagnostics.
-Fresh native/Yomado/60 Hz verification, formal display/clipboard/legacy checks
-and final handoff still remain. The libxml2 experiment is not adopted. See the
+and 84 lifecycle cycles. Background regression passes 209 browser cases,
+17 Go packages and 152 Node tests. Following native/Yomado/actual-60-Hz qualification
+and explicit clipboard consent, clean `808e880` passes all remaining 33 formal
+desktop cases without retries/skips. Reports, trial instructions, source hashes,
+owned cleanup and the live preview are verified. Stop for user feedback; no next
+goal is started. The libxml2 experiment is not adopted. See the
+[final acceptance](large-file-workflows-acceptance.md),
 [performance exit](large-file-workflows-phase2.md) and
 [verification ledger](large-file-workflows-verification.md).
 

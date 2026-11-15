@@ -134,8 +134,15 @@ screen; the browser/server exit and release removal are verified. The user has
 now granted **ongoing task-work-screen use**, so there is no repeated three-minute
 permission deadline. Recheck actual display/window/lock conditions, stop if they
 change unsafely or the user revokes permission, and keep personal windows alone.
-Formal tests and system clipboard access have been separately requested and are
-not implied by this scoped preflight pass. Older interrupted runs stay unchanged.
+Formal tests and system clipboard access are not implied by this scoped preflight
+pass. The user subsequently explicitly approves all 33 cases and clipboard use.
+Clean `808e880` passes all 33 in four serial stages, with no retries/skips; the
+independent audit verifies all 32 page cases' before/after work-screen bounds,
+empty consoles, original metrics, sources and owned cleanup. AP-02 is the CLI case.
+See the [final acceptance report](large-file-workflows-acceptance.md#formal-desktop-and-delivery).
+Older interrupted runs stay unchanged. This goal now stops for user feedback;
+no further desktop actions are queued and a future run must recheck its consent
+and environment rather than treating this historical record as permission.
 
 ## Large-File Clipboard Bridge
 
@@ -380,7 +387,8 @@ interception that can add transport overhead. Step timings also include full
 result verification. Timings are not LQP acceptance, and
 there is no RSS sampler or 60 Hz measurement. Clipboard data stays inside the
 test page; no OS clipboard permission or visible browser is used. Existing
-legacy system-clipboard and real-display gates remain pending until authorized.
+legacy system-clipboard and real-display gates are separate: the later authorized
+`808e880` run supplies that evidence, not this headless composition project.
 
 ## Repeated Query Lifecycles
 
