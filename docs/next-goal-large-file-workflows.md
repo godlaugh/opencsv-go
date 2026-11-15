@@ -30,6 +30,8 @@ This closes the identified missing measurement, not the final frozen-candidate
 audit or Phase 2 exit. Do not rerun completed groups merely to increase counts.
 Next reconcile the existing non-display matrix against one frozen candidate,
 then perform the separately authorized Phase 3 acceptance and delivery work.
+Use the [compact performance closure checklist](large-file-workflows-performance-checklist.md)
+for the current evidence map and precise remaining compatibility decision.
 
 Earlier Phase 2 checkpoint (`c14c0f3`, 2026-11-15): the fresh C10 chooser
 three-key bounded-volume workflow qualifies, including all 50000000 rows /

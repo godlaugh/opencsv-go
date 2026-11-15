@@ -20,6 +20,9 @@ kernel RSS and cleanup checks pass. Focused reuse/invalidation race coverage pas
 12 top-level tests (47 including subtests). The missing measurement is closed;
 exact frozen-candidate reconciliation and Phase 2 exit remain separate. See the
 [reuse supplement](#search-reuse-route-supplement).
+The [performance closure checklist](large-file-workflows-performance-checklist.md)
+indexes the current non-display evidence and records verified candidate identity
+comparisons; it is not a phase-exit decision.
 
 Earlier checkpoint: clean `c14c0f3` qualifies the fresh bounded C10 chooser
 three-key workflow, advancing complete bounded coverage to **18/18**. A hashed
