@@ -26,6 +26,7 @@ export default defineConfig({
     { name: 'workbench', testMatch: /workbench\.spec\.mjs/ },
     { name: 'desktop-preflight', testMatch: /desktop-preflight\.spec\.mjs/, use: { permissions: [], trace: 'off' } },
     { name: 'query-scroll', testMatch: /query-scroll\.spec\.mjs/, use: { permissions: [], trace: 'off' } },
+    { name: 'native-clipboard', testMatch: /native-clipboard\.spec\.mjs/, use: { trace: 'off' } },
     { name: 'workflows', testMatch: /workflows\.spec\.mjs/ },
     { name: 'saved-views', testMatch: /saved-views\.spec\.mjs/, timeout: 120_000 },
     { name: 'search-scope', testMatch: /search-scope\.spec\.mjs/, timeout: 120_000 },

@@ -34,3 +34,12 @@ export function requireDesktopTests(env = process.env) {
   }
   return policy;
 }
+
+export function nativeClipboardTestPolicy(env = process.env) {
+  const mode = env.OPENCSV_NATIVE_CLIPBOARD_MODE || 'diagnostic';
+  if (!['diagnostic', 'acceptance'].includes(mode)) throw new Error('Unknown native clipboard test mode');
+  const policy = desktopTestPolicy(env);
+  if (mode === 'acceptance') requireDesktopTests(env);
+  else if (policy.desktop) throw new Error('Clipboard diagnostics must stay in background mode');
+  return { ...policy, mode, acceptance: mode === 'acceptance' };
+}

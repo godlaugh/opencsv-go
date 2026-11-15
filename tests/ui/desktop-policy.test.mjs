@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { desktopTestPolicy, requireDesktopTests, windowWithinDisplay } from './desktop-policy.mjs';
+import { desktopTestPolicy, requireDesktopTests, windowWithinDisplay, nativeClipboardTestPolicy } from './desktop-policy.mjs';
 import setup from './setup.mjs';
 
 test('background is headless and has no clipboard permission', () => {
@@ -44,4 +44,26 @@ test('global setup rejects --headed before building or launching', () => {
     if (previous === undefined) delete process.env.OPENCSV_TEST_MODE;
     else process.env.OPENCSV_TEST_MODE = previous;
   }
+});
+
+test('native clipboard diagnostics stay headless and permission-free by default', () => {
+  const policy = nativeClipboardTestPolicy({});
+  assert.equal(policy.acceptance, false);
+  assert.equal(policy.headless, true);
+  assert.deepEqual(policy.permissions, []);
+});
+
+test('native clipboard acceptance requires both explicit opt-in and authorized desktop policy', () => {
+  assert.throws(() => nativeClipboardTestPolicy({ OPENCSV_NATIVE_CLIPBOARD_MODE: 'acceptance' }), /authorized desktop/);
+  const env = { OPENCSV_TEST_MODE: 'desktop', OPENCSV_TEST_DISPLAY: 'task-owned screen',
+    OPENCSV_TEST_DISPLAY_BOUNDS: '[1728,0,1920,1080]' };
+  assert.throws(() => nativeClipboardTestPolicy(env), /background/);
+  const policy = nativeClipboardTestPolicy({ ...env, OPENCSV_NATIVE_CLIPBOARD_MODE: 'acceptance' });
+  assert.equal(policy.acceptance, true);
+  assert.equal(policy.headless, false);
+  assert.deepEqual(policy.permissions, ['clipboard-read', 'clipboard-write']);
+});
+
+test('unknown native clipboard modes fail closed', () => {
+  assert.throws(() => nativeClipboardTestPolicy({ OPENCSV_NATIVE_CLIPBOARD_MODE: 'native' }), /Unknown/);
 });

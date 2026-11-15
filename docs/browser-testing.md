@@ -100,6 +100,33 @@ The final panel window state was inconsistent between native calls. No virtual
 screen was created and no browser/clipboard acceptance ran. That permission has
 expired; do not reuse it for a formal run or further desktop actions.
 
+## Large-File Clipboard Bridge
+
+The `native-clipboard` project checks the promise-backed large-file copy path,
+which the small-file AL-02/AL-10 cases do not exercise. CSV and XLSX fixtures each
+have 1000 rows with complete 12038-byte values containing Chinese text, quotes,
+tabs and newlines. Filtering/sorting changes the view mapping; the grid contains
+only a display prefix. The checks require the full mapped cell and CSV row, then
+verify that an oversized copy leaves the prior clipboard content intact. The
+XLSX fixture is padded to choose the large route, not a performance workload.
+
+```sh
+OPENCSV_TEST_MODE=background OPENCSV_NATIVE_CLIPBOARD_MODE=diagnostic ALPHA_RUN=native-copy-diagnostic GOGC=400 make test-native-clipboard
+```
+
+Diagnostic mode replaces only the page's clipboard interface and dispatches a
+synthetic copy event. It has no clipboard permissions and never calls `pbpaste`.
+It cannot validate or qualify the actual system clipboard. After fresh desktop
+consent and successful native preflight, `OPENCSV_NATIVE_CLIPBOARD_MODE=acceptance`
+with the authorized desktop environment uses the real copy shortcut and native
+clipboard API, verifies the result through `pbpaste`, and leaves the clipboard
+implementation untouched. Only byte counts and hashes are recorded, not unexpected
+clipboard text that might still belong to the user. This mode changes the system
+clipboard and needs its own agreed interval; setting an environment variable is
+not consent. Run both cases in addition to the three existing Alpha clipboard
+cases. Source hashes, session removal and empty owned scratch are checked in both
+modes. Raw records remain scoped evidence, not automatic full LQ-06 acceptance.
+
 ## Background Measurement Calibration
 
 `make test-large-read-telemetry` always uses headless Chromium without clipboard

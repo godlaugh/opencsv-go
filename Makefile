@@ -58,6 +58,11 @@ test-query-scroll:
 	node --test tests/ui/query-scroll-contract.test.mjs tests/ui/desktop-policy.test.mjs
 	npx playwright test --project=query-scroll
 
+.PHONY: test-native-clipboard
+test-native-clipboard:
+	node --test tests/ui/desktop-policy.test.mjs
+	npx playwright test --project=native-clipboard
+
 test-native-storage-diagnostics:
 	GOCACHE=$(GO_BUILD_CACHE) go test -p 1 -pgo=$(CURDIR)/cmd/opencsv/default.pgo ./pkg/queryview ./pkg/document ./pkg/appserver -run 'NativeStorage|MemoryDiagnostics' -count=1
 	node --test tests/large-workflows/native-storage-metrics.test.mjs

@@ -297,7 +297,7 @@ real system clipboard and resource acceptance remain distinct requirements.
 | 3. Search/filter | Non-display performance closed | Canonical 270 search / 216 filter cases, explicit page/window/reuse coverage and reviewed candidate compatibility; historical failures remain excluded |
 | 4. Global sort/composition | Non-display performance closed | 108 current-key-packing repeated sorts and 18 complete bounded routes; final functional/composition acceptance audit remains separate |
 | 5. Reliability/regression | Non-display performance closed | 72 selected cancellations, eight resource routes and 84 lifecycle cycles; full reliability/legacy acceptance review remains in Phase 3 |
-| 6. Formal acceptance/handoff | In progress | Current 17-package Go and 124-test Node regression passes; full LQ/legacy browser audit and fresh qualified desktop interval remain, followed by final launch/trial/milestone delivery |
+| 6. Formal acceptance/handoff | In progress | Current 17-package Go and 209-case background browser regression passes; query-load scrolling and large-copy harnesses have headless diagnostics. Fresh qualified desktop runs and final launch/trial/milestone delivery remain |
 
 The [contract](large-file-workflows-contract.md) freezes source/view ownership,
 query states and typed/stable ordering. Path sessions use disk-paged offsets, and
@@ -13435,3 +13435,73 @@ background browser regression. These pilots do not pass LQP-06, AP-04, actual
 clipboard checks or final delivery; fresh native preflight and a separately
 authorized formal interval remain required. The production candidate and the
 closed Phase 2 performance matrix are unchanged.
+
+## Clean Phase 3 Browser Regression
+
+Clean `158e682` runs all 15 functional browser projects: **209 passed, three
+declared desktop skips**, in **2019.738 s**. There are no failed, retried, flaky
+or unexpected cases. All 209 passing cases have empty console-error attachments.
+The five race-enabled worker logs end in PASS with no race report. The existing
+Darwin LC_DYSYMTAB linker warning is retained; it is not hidden or treated as a
+new application failure. Light desktop and dark narrow populated-grid screenshots
+are visually inspected. Production tree/blob identities still exactly match
+the frozen Phase 2 candidate.
+
+| Projects | Passing Cases |
+| --- | --- |
+| workbench / workflows | 15 / 21 |
+| saved-views / search-scope / search-options | 10 / 13 / 10 |
+| encoded-csv / quoted-csv / sort-modes | 10 / 6 / 4 |
+| large-read / long-display / formula-cache | 26 / 8 / 6 |
+| workbook-semantics / large-filter / large-sort | 19 / 10 / 12 |
+| large-read-lifecycle | 39 |
+
+The Playwright child exits zero. Its outer orchestration script then fails a
+post-processing assertion because it tests only leaf titles for `AL-10`, which
+lives in the parent suite. It does not launch its planned scroll stage. Preserve
+that orchestration failure; do not relabel the whole command successful. The
+separate `audit-phase3-browser.mjs` walks full suite ancestry, independently
+verifies every one-attempt result, all console attachments and worker logs, and
+matches exactly AL-02 plus the English/Chinese AL-10 cases. No other skip is
+accepted and no valid functional case is rerun for this collector error.
+
+Artifacts under `.cache/alpha/`:
+
+- `phase3-browser-158e682-functional-ui-results.json`, SHA-256
+  `37da8411035f8a2d354c113cb2601813f4d9695f3ba1c90629e120ece2978bac`.
+- `phase3-browser-158e682-functional.log`, SHA-256
+  `a63d81c11b8d19736634e30b8105556bc09d066f13b5d44082d0d349cb70bdc3`.
+- `phase3-browser-158e682-functional-audit.json`, with exact case/project/skip
+  inventory, production identities and all checked log digests.
+
+The separate clean `phase3-browser-158e682-scroll-diagnostic` invocation passes
+**2/2** in **34.9 s**, with no retries/skips/errors. C10 observes 10038.3 ms /
+603 frames and progress from 29696 to 7311360 rows; X1 observes 10060.6 ms /
+604 frames and progress from 2833 to 201313 rows. Both retain correct tab/selection
+actions, complete source hashes and empty scratch. Replaying the raw JSON through
+the guard succeeds. These are headless diagnostics, not real-display acceptance.
+
+## Large-File Clipboard Harness
+
+The small-file Alpha desktop cases do not validate the promise-backed complete-
+value large-copy path. Add a distinct `native-clipboard` project, without changing
+the product. The first dirty-tree diagnostic (`native-copy-pilot-v1`) passes
+**2/2** in **10.3 s**: CSV and XLSX each filter/sort 1000 source rows, copy the
+correct mapped 12038-byte cell and 12052-byte escaped CSV row, then reject a
+selection above the unchanged 1-MiB limit while retaining the prior content.
+Source hashes agree, both sessions disappear and owned scratch drains.
+
+This diagnostic replaces only the page clipboard and uses synthetic events;
+`nativeClipboardVerified` and `acceptance` are false. The XLSX fixture is padded
+UI data, not a performance workload. Formal mode is separately guarded and leaves
+the native API untouched, uses the actual keyboard copy gesture and compares
+system clipboard byte counts/hashes through `pbpaste`. Unexpected clipboard
+contents are never written into reports. It still needs fresh user consent and
+successful work-screen/native preflight. Three new policy tests pass, bringing
+the focused clipboard/scroll/desktop guard suite to **33 tests**.
+
+Commit the test-only addition and perform a clean two-case diagnostic plus the
+complete Node regression. Formal clipboard/display, applicable AP/LP runs,
+per-requirement final reconciliation and delivery remain open. See the
+[Phase 3 checklist](large-file-workflows-phase3.md); do not reopen the closed
+performance matrix without a concrete regression.

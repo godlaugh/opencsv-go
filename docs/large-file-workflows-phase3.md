@@ -1,0 +1,66 @@
+# Large-File Phase 3 Checklist
+
+Updated 2026-11-15. **Acceptance and delivery remain in progress.** The product
+implementation is frozen at `c29b383`; later work changes tests and documentation.
+The [Phase 2 exit](large-file-workflows-phase2.md) supplies the canonical timing,
+memory, storage and lifecycle evidence. Historical failures remain failures.
+
+## Background Evidence
+
+- Complete: full Go regression on clean `e4b8888`, 17 packages / 660 top-level
+  tests / 1907 including subtests. The standalone-C build constraint repair is
+  test-only; compiled native observation controls remain byte-identical.
+- Complete: clean `158e682` browser regression, 209 passes and exactly three
+  desktop skips across 15 projects. All passing console attachments are empty;
+  five race-enabled worker logs pass. A collector title error is independently
+  reconciled without rerunning or changing the original results.
+- Complete: query-load scroll harness and two clean headless diagnostics. C10
+  sorting and X1 preparation/sorting remain live and progressing throughout ten
+  real seconds, with working tab/selection interactions. This is not 60 Hz proof.
+- Complete at pilot scope: CSV/XLSX large native-copy bridge scripts with page-only
+  diagnostics, complete mapped values and oversized-copy preservation. No system
+  clipboard operation has been performed in this checkpoint.
+- Pending: clean final Node consolidation and native-copy diagnostic after the
+  latest test-only commit; no reason to repeat the unchanged production matrix.
+
+## Requirement Reconciliation
+
+These rows describe evidence ready for final reconciliation, not blanket formal
+acceptance. Exact histories and artifacts remain in the
+[verification ledger](large-file-workflows-verification.md).
+
+| Requirements | Current Evidence / Final Boundary |
+| --- | --- |
+| LQ-01/02 | Threshold/routing, encoding/dialect, ownership, progressive/far windows and all 18 naturally measured opening routes; applicable legacy display checks remain separate |
+| LQ-03/04 | Full search/options/navigation and filter/value/Builder semantics; canonical 270 search / 216 filter cases and current UI regressions |
+| LQ-05 | Complete typed/tie/precision semantics, current mode/replay/failure UI tests, 108 revalidated full-source sorts and actual native spill |
+| LQ-06 | Eight frozen composition routes / 72 complete result sets, later affected key/ownership lifecycle revalidation and current save/replay tests; actual large-copy bridge still pending |
+| LQ-07 | Current path/chooser/sheet/date/region/formula/blank/value UI matrix plus X250/X1/XM/XS natural performance and bounded shared-string evidence |
+| LQ-08 | Blocked/queued/late/disconnect/retry UI/backend tests and 72 measured cancellations; formal load-time display responsiveness still pending |
+| LQ-09/10 | Source/version checks, current real permission/quota/recovery regressions, eight resource routes, 18 full-source bounded routes and 84 lifecycle cycles including restarts |
+| LQ-11/12 | Current locales/themes/desktop-size/narrow-size background flows; AL-02/AL-10 and original applicable AP/LP desktop contracts remain open. LF-06 query-disable policy is replaced, not its mutation/source guards |
+| LQP-01/02/03/04/05/07/08 | Canonical Phase 2 evidence meets non-display exit criteria on the frozen implementation; retain exact workload/method/compatibility scope |
+| LQP-06 | Cancellation evidence is ready; six actual 60 Hz query-load scroll trials remain unrun |
+
+## Desktop Queue
+
+- Pending: fresh authorized preflight with a task-owned Yomado screen, actual
+  target capture/reversible input and observed browser 60 Hz cadence. The earlier
+  three-minute attempt only verified physical 60 Hz and the Yomado panel capture;
+  it expired without a virtual screen or test-browser/native-input proof.
+- Pending: separately agreed formal interval. Query scrolling has six cases,
+  Alpha real clipboard three, and the large-copy bridge two. The existing AP
+  project has nine cases and LP thirteen; do not silently waive or substitute
+  headless results for these original gates.
+- Pending: verify all resulting artifacts, original thresholds, source protection
+  and owned cleanup. Do not interpret a prior desktop permission, screen name or
+  environment variable as current authorization.
+
+## Delivery Queue
+
+The [trial guide](large-file-workflows-trial.md) and
+[milestones](milestones.md) must reflect the current phase without claiming the
+goal or whole M1/M4/M6 complete. Final per-ID acceptance, verified launch URL,
+owned test-resource cleanup and the delivery commit remain required. Only after
+all gates and delivery are complete, finish the goal and stop for user feedback.
+No MyGo, desktop shell, M7, native XML adoption or new optimization track is added.
