@@ -4,7 +4,7 @@ import { createReadStream } from 'node:fs';
 import { mkdtemp, readdir, rmdir, stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { test as base, expect, binary, fixture, openFile, editCell, command, clickControl, snapshot, waitForObservedApp } from './helpers.mjs';
-import { captureBenchmarkEnvironment, closeTestDocuments, pageRenderer, recordPerformance, startMemorySampling } from './large-read-perf-helpers.mjs';
+import { captureBenchmarkEnvironment, closeTestDocuments, pageRenderer, recordPerformance, startMemorySampling, waitForOwnedScratchCleanup } from './large-read-perf-helpers.mjs';
 import { observeMetadataResponses, validateCacheLedger } from './query-resource-observer.mjs';
 import { performanceFixtures, performanceRow, searchWorkload, sortWorkload } from '../large-workflows/performance-oracle.mjs';
 import { preparedWindowStarts } from '../large-workflows/prepared-window-oracle.mjs';
@@ -177,6 +177,10 @@ for (const method of ['path', 'chooser']) {
       for (const [name, cleanup] of [
         ['transport', async () => { report.transport = await transport.stop(); }],
         ['documents', async () => { report.closedDocuments = await closeTestDocuments(page, request); }],
+        ['scratch-drain', async () => {
+          try { report.scratchDrain = await waitForOwnedScratchCleanup(serverLaunch.env.TMPDIR); }
+          catch (error) { report.scratchDrain = error.scratchDrain; throw error; }
+        }],
         ['renderer-lifetime', async () => {
           report.finalRenderer = await pageRenderer(browser, page, info.outputPath('renderer-final.json'));
           expect(report.finalRenderer.pid).toBe(renderer.pid);
@@ -200,7 +204,8 @@ for (const method of ['path', 'chooser']) {
     }
     expect(report.memory.samples.length).toBeGreaterThan(100);
     expect(report.memory.kernelHighwaterError).toBeUndefined();
-    validateHighwaterCoverage(report.memory.kernelHighwater, report.stages.map(stage => stage.timeMs));
+    expect(report.scratchDrain.empty).toBe(true);
+    validateHighwaterCoverage(report.memory.kernelHighwater, [...report.stages.map(stage => stage.timeMs), report.scratchDrain.completedTimeMs]);
     expect(report.memory.maxSampleDurationMs).toBeLessThanOrEqual(100);
     expect(report.memory.kernelHighwater.serverIncreaseBytes).toBeLessThanOrEqual((readingOnly ? 512 : 1024) * 1024 ** 2);
     expect(report.memory.kernelHighwater.rendererIncreaseBytes).toBeLessThanOrEqual(256 * 1024 ** 2);

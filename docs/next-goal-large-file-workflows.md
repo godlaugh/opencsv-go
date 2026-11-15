@@ -1,16 +1,17 @@
 # Next Goal: Fast Large-File CSV and Excel Workflows
 
-Status: approved RSS method integrated and headless endpoint pilot passed on 2026-11-15.
+Status: approved RSS method integrated; cleanup endpoint repair under verification on 2026-11-15.
 Started by the user on 2026-11-11. Phase 1 (Functional Completion) exited on
 2026-11-13 against frozen product candidate `419bb2c`; Phase 2 (Performance
 Stabilization) is incomplete. Phase 3 has not started. No formal LQ/LQP acceptance
 item has passed under this goal. The user explicitly approved kernel lifetime RSS
 peaks against the original budgets, retaining 25-ms sampling and every interval
 gap but not failing solely for a gap when complete kernel evidence is valid.
-Old failures remain failed. Endpoint/negative controls and both real headless
-integration pilots pass; affected groups now need fresh measurements under the
-approved method, with all other gates preserved. See the
-[pilot evidence](large-file-workflows-verification.md#whole-workflow-headless-pilot).
+Old failures remain failed. Native controls and initial headless pilots pass,
+but the subsequent 12-case batch exposes a late scratch-file release after the
+kernel endpoint. Its runner passes receive no acceptance credit. The endpoint now
+waits for confirmed empty owned scratch; validate this repair before counting new
+affected groups. See the [cleanup finding](large-file-workflows-verification.md#scratch-drain-endpoint-correction).
 Execution update approved by the user on 2026-11-12: remaining work proceeds
 sequentially through Functional Completion, Performance Stabilization, then
 Acceptance and Delivery. The phase exit criteria below govern advancement.

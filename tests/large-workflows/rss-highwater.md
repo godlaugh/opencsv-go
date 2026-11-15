@@ -55,7 +55,11 @@ The original experiment stopped after full-result EOF; its 1,637 snapshots are
 still diagnostic-only. The approved integration opts in from large-workflow
 performance/resource tests. Observation starts before opening and continues
 through full-result checks, query reuse, companion-tab edits, transport drain,
-document closure, the final renderer-identity check and final heap/native reads.
+document closure, confirmed empty owned scratch, the final renderer-identity
+check and final heap/native reads. Session disappearance alone is not sufficient:
+in-flight references can release a result file shortly after the close response.
+The scratch-drain observer never removes files itself and fails on timeout or
+unavailable evidence. Its completion timestamp must precede the final kernel read.
 The kernel observer stops last, before test-owned server/browser teardown. Phase
 timestamps must fall within its observation window. Later fixture hashing and
 report serialization are test bookkeeping, not application operations.

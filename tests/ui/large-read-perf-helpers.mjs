@@ -1,6 +1,6 @@
 import { execFile, execFileSync } from 'node:child_process';
 import { existsSync, statfsSync } from 'node:fs';
-import { stat, writeFile } from 'node:fs/promises';
+import { readdir, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { promisify } from 'node:util';
@@ -86,6 +86,22 @@ export async function closeTestDocuments(page, request) {
     closed.push({ documentId, alreadyClosed, sessionGone: true });
   }
   return closed;
+}
+
+export async function waitForOwnedScratchCleanup(root, timeoutMs = 10000) {
+  const report = { root, startedTimeMs: performance.now(), observations: [] };
+  for (;;) {
+    const entries = await readdir(root);
+    const timeMs = performance.now();
+    report.observations.push({ timeMs, entries });
+    if (!entries.length) return { ...report, completedTimeMs: timeMs, empty: true };
+    if (timeMs - report.startedTimeMs >= timeoutMs) {
+      const error = new Error('Owned scratch did not drain before memory observation ended');
+      error.scratchDrain = report;
+      throw error;
+    }
+    await delay(25);
+  }
 }
 
 export async function boundedJSON(response, maximumBytes, transport) {

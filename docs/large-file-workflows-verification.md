@@ -1,14 +1,15 @@
 # Large-File Workflow Verification
 
-Status: RSS acceptance-method approval received; integration underway, 2026-11-15.
+Status: approved RSS method integrated; cleanup endpoint repair under verification, 2026-11-15.
 Phase 2 (Performance Stabilization) is incomplete. Phase 1 exited against frozen
 functional candidate `419bb2c`; phase 3 (Acceptance and Delivery) has not started.
 No complete LQ/LQP acceptance item has passed under this goal. The user explicitly
 approved kernel lifetime RSS peaks against unchanged budgets, retaining 25-ms
 sampling and every gap without failing solely on a gap. The earlier decision
-blocker is resolved; old failures remain failed. Whole-workflow endpoint controls
-and a real headless integration pilot precede affected-group reruns. This does
-not advance the phase or authorize desktop use.
+blocker is resolved; old failures remain failed. Initial endpoint controls/pilots
+pass, but a later batch exposes a scratch-drain gap; its twelve runner passes
+are not counted. Confirm the corrected endpoint before qualifying new groups.
+This does not advance the phase or authorize desktop use.
 Scope: [next-goal-large-file-workflows.md](next-goal-large-file-workflows.md).
 Baseline: `bbac755`. The user authorized this goal and progressive commits.
 
@@ -12894,3 +12895,29 @@ Artifacts use `.cache/alpha/kernel-coverage-pilot-6239a5f-*`, with entry points
 `run-kernel-coverage-pilot.mjs` and `audit-kernel-coverage-pilot.mjs`.
 The endpoint prerequisite is now satisfied for affected-group measurements;
 all prior coverage counts and failed results remain unchanged.
+
+### Scratch-Drain Endpoint Correction
+
+The subsequent clean `ea8a2d9` batch returns **12/12 runner passes** in 592.960 s:
+C1 path/chooser single-key, X1 chooser empty filter and XM North path three-key,
+three each. Independent inspection then finds that all three C1 chooser cases
+still have a **40000008-byte result file** at the scratch observation after the
+final kernel read. The final directory check, after source hashing, is empty.
+Session disappearance therefore did not prove that all cleanup had finished at
+the memory endpoint. No new timing group or memory-acceptance count is credited.
+
+Raw reports and the initially successful C1 group auditor remain intact; the
+explicit `approved-kernel-core-ea8a2d9-endpoint-gap.json` supplement records zero
+qualified cases and the twelve endpoint timelines. This also narrows the initial
+pilot conclusion: it proved coverage through API closure, not verified scratch
+drain. The earlier positive endpoint-prerequisite statement is superseded here.
+
+The repair observes the owned scratch directory until empty before the final
+renderer check and kernel read, retaining the observations and completion time.
+It never deletes residual files to manufacture a pass; unavailable observations
+and timeout fail. The existing final empty-directory assertion remains in place.
+Both performance and resource workflows require the drain-completion timestamp
+inside kernel coverage. This changes only test sequencing, not application code,
+product timing boundaries, memory budgets or disk limits. Focused tests add
+delayed-release, missing-root and non-destructive timeout coverage. A fresh
+C1 chooser and resource-flow pilot must verify the corrected real endpoint.

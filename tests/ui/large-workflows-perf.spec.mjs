@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { appendFile, mkdtemp, readFile, readdir, realpath, rmdir, stat } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { test as base, expect, binary, fixture, openFile, cell, snapshot, populatedPixels, editCell, command, clickControl } from './helpers.mjs';
-import { pageRenderer, startMemorySampling, recordPerformance, closeTestDocuments, captureBenchmarkEnvironment } from './large-read-perf-helpers.mjs';
+import { pageRenderer, startMemorySampling, recordPerformance, closeTestDocuments, captureBenchmarkEnvironment, waitForOwnedScratchCleanup } from './large-read-perf-helpers.mjs';
 import { performanceFixtures, performanceRow, searchActions, searchWorkload, filterActions, filterWorkload,
   sortActions, sortWorkload, workbookManifests } from '../large-workflows/performance-oracle.mjs';
 import { startScratchSampler } from '../large-workflows/scratch-sampler.mjs';
@@ -679,6 +679,10 @@ for (const spec of performanceFixtures) for (const method of ['path', 'chooser']
       } finally {
         for (const [name, cleanup] of [
           ['documents', async () => { report.closedDocuments = await closeTestDocuments(page, request); }],
+          ['scratch-drain', async () => {
+            try { report.scratchDrain = await waitForOwnedScratchCleanup(serverLaunch.env.TMPDIR); }
+            catch (error) { report.scratchDrain = error.scratchDrain; throw error; }
+          }],
           ['renderer-lifetime', async () => {
             report.finalRenderer = await pageRenderer(browser, page, info.outputPath('renderer-final.json'));
             expect(report.finalRenderer.pid).toBe(renderer.pid);
@@ -728,13 +732,14 @@ for (const spec of performanceFixtures) for (const method of ['path', 'chooser']
         }
       }
       const coveredPhases = ['opening', 'first-use', 'query-reuse', 'companion-tab',
-        'transfer-verification', 'cleanup-documents', 'cleanup-renderer-lifetime', 'cleanup-memory'];
+        'transfer-verification', 'cleanup-documents', 'cleanup-scratch-drain', 'cleanup-renderer-lifetime', 'cleanup-memory'];
       expect(report.memory.kernelHighwaterError).toBeUndefined();
-      validateHighwaterCoverage(report.memory.kernelHighwater, coveredPhases.map(phase => {
+      expect(report.scratchDrain.empty).toBe(true);
+      validateHighwaterCoverage(report.memory.kernelHighwater, [...coveredPhases.map(phase => {
         const event = report.phaseEvents.find(event => event.phase === phase);
         expect(event, `missing observed phase ${phase}`).toBeTruthy();
         return event.timeMs;
-      }));
+      }), report.scratchDrain.completedTimeMs]);
       expect.soft(report.memory.maxSampleDurationMs).toBeLessThanOrEqual(100);
       expect.soft(report.memory.kernelHighwater.serverIncreaseBytes).toBeLessThanOrEqual(1024 ** 3);
       expect.soft(report.memory.kernelHighwater.rendererIncreaseBytes).toBeLessThanOrEqual(256 * 1024 ** 2);

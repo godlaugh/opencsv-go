@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { captureBenchmarkEnvironment, closeTestDocuments } from './large-read-perf-helpers.mjs';
+import { mkdtemp, readFile, rm, unlink, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { setTimeout as delay } from 'node:timers/promises';
+import { captureBenchmarkEnvironment, closeTestDocuments, waitForOwnedScratchCleanup } from './large-read-perf-helpers.mjs';
 
 test('benchmark environment records read-only power commands and filesystem capacity without conflating Finder space', () => {
   const commands = [], paths = [];
@@ -67,4 +71,37 @@ test('performance cleanup does not hide other close errors or a surviving sessio
     await assert.rejects(closeTestDocuments(state.page, state.request));
     assert.ok(state.disposed.includes('close'));
   }
+});
+
+test('scratch endpoint waits for delayed ownership release without deleting the file itself', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'opencsv-scratch-drain-'));
+  try {
+    const path = join(root, 'pending-result');
+    await writeFile(path, 'owned test data');
+    const release = delay(50).then(async () => { const began = performance.now(); await unlink(path); return began; });
+    const result = await waitForOwnedScratchCleanup(root);
+    const releaseStartedAt = await release;
+    assert.equal(result.empty, true);
+    assert.deepEqual(result.observations[0].entries, ['pending-result']);
+    assert.deepEqual(result.observations.at(-1).entries, []);
+    assert.ok(result.completedTimeMs >= releaseStartedAt);
+    const empty = await waitForOwnedScratchCleanup(root);
+    assert.equal(empty.observations.length, 1);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test('scratch endpoint rejects missing roots and retains timeout evidence without removing residuals', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'opencsv-scratch-drain-'));
+  try {
+    const path = join(root, 'pending-result');
+    await writeFile(path, 'owned test data');
+    await assert.rejects(waitForOwnedScratchCleanup(root, 10), error => {
+      assert.match(error.message, /did not drain/);
+      assert.ok(error.scratchDrain.observations.length >= 1);
+      assert.deepEqual(error.scratchDrain.observations.at(-1).entries, ['pending-result']);
+      return true;
+    });
+    assert.equal(await readFile(path, 'utf8'), 'owned test data');
+    await assert.rejects(waitForOwnedScratchCleanup(join(root, 'missing')), { code: 'ENOENT' });
+  } finally { await rm(root, { recursive: true, force: true }); }
 });
