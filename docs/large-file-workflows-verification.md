@@ -1,6 +1,6 @@
 # Large-File Workflow Verification
 
-Status: sort repetitions and resource routes complete; bounded C10 chooser workflow pending, 2026-11-15.
+Status: sort/resource/bounded routes complete; search-reuse evidence and frozen-candidate reconciliation pending, 2026-11-15.
 Phase 2 (Performance Stabilization) is incomplete. Phase 1 exited against frozen
 functional candidate `419bb2c`; phase 3 (Acceptance and Delivery) has not started.
 No complete LQ/LQP acceptance item has passed under this goal. The user explicitly
@@ -13,7 +13,15 @@ This does not advance the phase or authorize desktop use.
 Scope: [next-goal-large-file-workflows.md](next-goal-large-file-workflows.md).
 Baseline: `bbac755`. The user authorized this goal and progressive commits.
 
-Latest checkpoint: clean `dbc6cd2` qualifies the fresh three-run C10 chooser
+Latest checkpoint: clean `c14c0f3` qualifies the fresh bounded C10 chooser
+three-key workflow, advancing complete bounded coverage to **18/18**. A hashed
+inventory reconciles the **108/108** repeated sort records. Search-reuse discovery
+finds ten fixture/open-route combinations without explicit three-run reuse
+timings; these require targeted supplementation, not retrospective first-use
+credit. Phase 2 remains open for this evidence and frozen-candidate reconciliation.
+See [bounded completion and reuse gap](#approved-kernel-bounded-completion).
+
+Earlier checkpoint: clean `dbc6cd2` qualifies the fresh three-run C10 chooser
 single-key group and its separate combined-resource flow. Current coverage is
 **54/54 single-key**, **54/54 three-key**, **162/162 additional-filter** and
 **8/8 resource routes**. Original-view search/1%-filter stays **324/324** and
@@ -266,8 +274,8 @@ real system clipboard and resource acceptance remain distinct requirements.
 | --- | --- | --- |
 | 1. Contracts, fixtures, feasibility | Functional closure | Carry frozen source/result oracles and runtime identities into formal acceptance |
 | 2. Unified fast opening | Functional closure | Complete remaining workflow/resource measurements and applicable legacy gates |
-| 3. Search/filter | Performance stabilization | Original-view search/1%-filter repetition is 324/324; additional selectivities are 162/162 after three fresh X1 chooser-empty trials with verified post-drain kernel peaks. Old failures remain recorded; final candidate compatibility and complete acceptance gates remain separate |
-| 4. Global sort/composition | Performance stabilization | Functional composition closed; current repeated coverage is single-key 54/54 and three-key 54/54 after three fresh C10 chooser single-key trials with approved kernel evidence. Its old 161.709-ms-gap failure remains failed. All 18 three-key storage routes have full-result/bounded-storage evidence; 17/18 complete workflows pass. C10 chooser bounded storage needs a fresh workflow with approved kernel evidence; old timeout/failure evidence is preserved |
+| 3. Search/filter | Performance stabilization | Original-view search/1%-filter repetition is 324/324; additional selectivities are 162/162. Ten fixture/open-route combinations need three explicit identical-search reuse timings; first-use-only records do not prove LQP-05 reuse. Old failures remain recorded; final candidate compatibility and complete acceptance gates remain separate |
+| 4. Global sort/composition | Performance stabilization | Functional composition closed; current repeated coverage is single-key 54/54 and three-key 54/54, reconciled by a hashed 108-case inventory. Complete bounded three-key workflows are 18/18 after fresh C10 chooser kernel evidence. Old timeout/sampling failures remain failed; frozen-candidate compatibility and final gates remain separate |
 | 5. Reliability/regression | Performance stabilization | Historical coverage includes 72 natural cancellation repetitions, 14 scoped lifecycle groups and scoped storage/recovery matrices. Packed-key revalidation completes eight affected cancellation storage routes, all 24 affected ordinary-host cancellation repetitions, all 14 lifecycle storage routes (84 cycles, 14 restarts), and 6/6 affected query-resource routes. Current combined resource coverage is 8/8 after fresh C10 chooser kernel evidence; its old 126.303-ms sampling failure stays failed. Whole LQP-08 and legacy/frozen acceptance remain |
 | 6. Formal acceptance/handoff | Not started | Every LQ/LQP gate, approved desktop interval, final launch and cleanup; trial guide exists only as a Phase 2 working draft |
 
@@ -13102,3 +13110,64 @@ complete observation with the approved method. Retained failed resource/sort/
 bounded records stay failed. This checkpoint does not close a complete LQ/LQP
 item, Phase 2 or the goal; frozen-candidate reconciliation and authorized desktop
 acceptance remain required.
+
+## Approved Kernel Bounded Completion
+
+On clean `c14c0f3` (2026-11-15), the fresh headless C10 chooser three-key
+workflow passes within the existing enforced ExFAT storage envelope. Correct
+interactive preview takes **132 ms**, first globally sorted screen **167.7797 s**
+(<180 s), prepared-window P95 **9.808875 ms** and identical-sort reuse **63.4 ms**.
+The harness verifies all **50000000 rows / 800000000 cells**, stable source order,
+every value and exact EOF. Full-result traversal takes **1949.023583 s** and the
+runner **2138.526576 s**, within the separately approved 60-minute validation
+budget. This single bounded-volume case is not an ordinary-host timing repeat.
+
+Kernel lifetime peak increments are **750.203125 MiB server / 38.328125 MiB page**,
+within the unchanged 1-GiB / 256-MiB budgets. All **72471 current-RSS / 72381
+kernel samples** validate. Maximum current interval/read is **70.877 / 17.710 ms**,
+maximum kernel interval **70.834 ms**; no >100-ms current gap occurs. Owned scratch
+drains in **193.036 ms**, and the kernel stop request follows **123.163 ms** later.
+The final renderer identity, final kernel observation and all workflow endpoints
+are checked. The approved peak method changes no product timing or memory limit.
+
+Both enforced logical/allocated upper bounds are **34992160768 bytes**, below
+the original **34996974721-byte** budget. Sampled logical/allocated/spill peaks
+are 23181122307 / 23151116288 / 11473342464 bytes; samples are not claimed as
+exact high-water values. The volume returns from **1048576 to 1048576 bytes**
+used. All **12** recorded PIDs exit, the volume detaches, and the owned image,
+root and browser profile disappear. The complete source transfer is sealed,
+with 2696 blocks and 11307744299 bytes; independent post-run source rehash agrees.
+Twenty-three negative controls are rejected. The inspected 1440x900 screenshot
+shows a populated, complete 50000000-row sorted grid; this is not display acceptance.
+
+Evidence prefix: `.cache/alpha/approved-kernel-c10-envelope-c14c0f3-*`;
+independent audit: `audit-approved-kernel-c10-envelope.mjs` and its `-audit.json`.
+The environment remains M2 Max/64 GiB, macOS 26.6.2, Go 1.24.5 and Chromium
+158.0.8127.18; power changes from battery at the initial observation to AC at the
+final observation. Neither power settings nor the physical desktop are changed.
+Old timeout/sampling failures remain failed. Complete bounded coverage advances
+to **18/18**; other first-use/resource counts do not change.
+
+The separate read-only `complete-sort-inventory-c14c0f3.json` verifies the hashed
+chains for **108/108** sort records, **54 single-key + 54 three-key**, in 36 complete
+three-run groups. It combines 96 previously qualified current-RSS cases and 12
+fresh kernel cases, totaling 704640000 recorded rows / 11767680000 recorded cells.
+Four negative controls reject duplicate, missing, failed or isolated-pass credit.
+This inventory is not a new performance run or final cross-candidate acceptance.
+
+Search-reuse discovery (`search-reuse-coverage-c14c0f3-v2.json`) reads 425 historical
+records and hashes 432 inputs. The initial discovery's 51 older `fixture.name`
+schema mismatches remain recorded; v2 accepts that explicit legacy field and has
+zero parse/identity errors. Thirty-six complete metadata groups across eight
+fixture/routes are potential reuse evidence, not a full acceptance audit. Ten
+routes have no complete three-run reuse group: C100 chooser, X250 path, and both
+routes for C1/C10/X1/XS. Earlier first-use records do not contain reuse timing.
+
+Run the existing paginated `search-many` workload three times per missing route
+to cover each source scale/format/open path. Existing CSV/XLSX prefix/no-hit reuse
+and XM sheet coverage are retained for branch reconciliation; do not repeat the
+entire first-use matrix or weaken its oracles. No implementation change is
+indicated by this missing metric. Original-view search/filter remains **324/324**,
+additional filters **162/162**, sorts **108/108**, resources **8/8**, bounded
+workflows **18/18**. LQP-05 supplementation, exact frozen-candidate compatibility,
+phase exit and freshly authorized desktop/final delivery remain open.

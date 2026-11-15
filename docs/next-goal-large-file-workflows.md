@@ -1,6 +1,6 @@
 # Next Goal: Fast Large-File CSV and Excel Workflows
 
-Status: sort repetitions and resource routes complete; bounded C10 chooser workflow pending on 2026-11-15.
+Status: sort/resource/bounded routes complete; search-reuse evidence and frozen-candidate reconciliation pending on 2026-11-15.
 Started by the user on 2026-11-11. Phase 1 (Functional Completion) exited on
 2026-11-13 against frozen product candidate `419bb2c`; Phase 2 (Performance
 Stabilization) is incomplete. Phase 3 has not started. No formal LQ/LQP acceptance
@@ -17,7 +17,20 @@ Acceptance and Delivery. The phase exit criteria below govern advancement.
 Original scope, fixtures, LQ/LQP thresholds and applicable legacy gates are
 unchanged; local optimization is not an independent workstream.
 
-Latest Phase 2 checkpoint (`dbc6cd2`, 2026-11-15): all three fresh C10 chooser
+Latest Phase 2 checkpoint (`c14c0f3`, 2026-11-15): the fresh C10 chooser
+three-key bounded-volume workflow qualifies, including all 50000000 rows /
+800000000 cells and post-drain kernel peaks. First sorted screen is 167.7797 s
+(<180 s); complete bounded coverage is now **18/18**. A hashed evidence-chain
+inventory reconciles all **108/108** repeated sort records, without promoting
+historical failures. Metadata discovery separately finds ten fixture/open-route
+combinations without three explicit identical-search reuse timings. Supplement
+those with three natural `search-many` trials per route using the existing
+harness, then reconcile exact frozen-candidate compatibility. Existing first-use
+search coverage remains valid; it does not supply an unmeasured reuse metric.
+See the [bounded completion and reuse gap](large-file-workflows-verification.md#approved-kernel-bounded-completion).
+Phase 2 remains open; no desktop authorization or phase exit is implied.
+
+Earlier Phase 2 checkpoint (`dbc6cd2`, 2026-11-15): all three fresh C10 chooser
 single-key trials qualify at 89.1957 / 88.6172 / 86.7671 s, with all 50000000 rows
 and 800000000 cells verified per run. The separate C10 chooser combined-resource
 flow also qualifies. Single-key and three-key coverage are now **54/54 each**,
