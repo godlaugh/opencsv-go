@@ -1,4 +1,4 @@
-import { test, expect, fixture, openFile, cell, snapshot, populatedPixels, command, clickControl, waitForObservedApp } from './helpers.mjs';
+import { test, expect, fixture, openFile, cell, snapshot, populatedPixels, command, clickControl, waitForObservedApp, waitForDesktopPreflightPage } from './helpers.mjs';
 import { execFileSync } from 'node:child_process';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -11,6 +11,18 @@ const people = [
   ['ON-005', 'Row Jackson', 'Corporate', 'Townsville', 'Queensland', 'Australia', 'Oceania', '28'],
 ];
 const csv = 'Customer ID,Customer Name,Segment,City,State,Country,Region,Age\n' + Array.from({ length: 120 }, (_, index) => people[index % people.length].join(',')).join('\n') + '\n';
+
+test('desktop preflight is ready on the initial welcome screen', async ({ page }) => {
+  await page.goto('/');
+  await waitForDesktopPreflightPage(page);
+  expect((await snapshot(page)).documentId).toBeFalsy();
+  await expect(page.locator('#grid')).toBeHidden();
+  await page.keyboard.press('ControlOrMeta+o');
+  await expect(page.locator('#openFileDialog')).toBeVisible();
+  await page.locator('#pathInput').press('Escape');
+  await expect(page.locator('#openFileDialog')).toBeHidden();
+  await waitForDesktopPreflightPage(page);
+});
 
 test('observer startup waits for asynchronous modules', async ({ page }, info) => {
   await page.route('**/src/preset-store.js*', async route => {

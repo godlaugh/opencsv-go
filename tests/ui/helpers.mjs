@@ -14,6 +14,12 @@ export async function waitForObservedApp(page) {
   await expect.poll(() => page.evaluate(() => typeof globalThis.__alphaRead)).toBe('function');
 }
 
+export async function waitForDesktopPreflightPage(page) {
+  await waitForObservedApp(page);
+  await expect(page.locator('#welcomeScreen')).toBeVisible();
+  await expect(page.locator('#grid')).toBeHidden();
+}
+
 // The route can be reinstalled after a restart, then removed before file uploads.
 export async function observeApp(page, { resources = false } = {}) {
   await page.route('**/src/app.js*', async (route) => {

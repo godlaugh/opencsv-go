@@ -1,6 +1,6 @@
 import { readFile, writeFile, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
-import { test, expect, alphaDir } from './helpers.mjs';
+import { test, expect, alphaDir, waitForDesktopPreflightPage } from './helpers.mjs';
 import { requireDesktopTests } from './desktop-policy.mjs';
 
 test.beforeAll(() => { requireDesktopTests(); });
@@ -11,7 +11,7 @@ test('verify native capture and input before measuring the real display cadence'
   const releasePath = join(alphaDir, `${run}.release`);
   await unlink(releasePath).catch(error => { if (error.code !== 'ENOENT') throw error; });
   await page.goto('/');
-  await expect(page.locator('#grid')).toBeVisible();
+  await waitForDesktopPreflightPage(page);
   const cdp = await page.context().newCDPSession(page);
   const window = await cdp.send('Browser.getWindowForTarget');
   await cdp.detach();

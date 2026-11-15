@@ -26,6 +26,10 @@ memory, storage and lifecycle evidence. Historical failures remain failures.
 - Complete at startup scope: clean `069ddea` ordinary `make serve` and unmodified
   headless CSV-path/XLSX-chooser opening, selection/pixel/source checks and owned
   shutdown. Six trial fixtures and the separate intentional preview are verified.
+- Added after a reproduced test-only failure: desktop preflight now waits for the
+  initialized welcome page instead of its intentionally hidden grid. One focused
+  headless UI regression and 33 existing desktop/scroll guard tests pass; the
+  native release and real-cadence requirements are unchanged.
 
 ## Requirement Reconciliation
 
@@ -55,6 +59,9 @@ boundaries and current launch evidence.
   target capture/reversible input and observed browser 60 Hz cadence. The earlier
   three-minute attempt only verified physical 60 Hz and the Yomado panel capture;
   it expired without a virtual screen or test-browser/native-input proof.
+  The separately authorized 15:23:41-15:26:30 attempt verifies Yomado menu open/
+  dismiss screenshots, but still creates no work screen and starts no headed
+  browser. Physical display layout remains unchanged; that interval has ended.
 - Pending: separately agreed formal interval. Query scrolling has six cases,
   Alpha real clipboard three, and the large-copy bridge two. The existing AP
   project has nine cases and LP thirteen; do not silently waive or substitute

@@ -13583,3 +13583,43 @@ trial guide now contains the verified live preview and ordinary launch steps.
 The fresh-preflight question remains unanswered. No visible browser, GUI input,
 display setting or system clipboard is used in this checkpoint. The formal
 33-case queue and final delivery/cleanup remain open.
+
+## Second Timed Yomado Attempt and Preflight Readiness Repair
+
+2026-11-15, 15:23:41-15:26:30 Asia/Shanghai, **169 seconds**, following fresh
+user permission for at most three minutes. Read-only diagnosis before/after
+shows the same sole physical main screen at [0,0,1728,1117], scale 2 and 60 Hz.
+Yomado v0.3.7's existing control panel is opened without restarting the app.
+All native calls use the exact panel window and bounded CLI requests.
+
+The Add button's AXPress returns `action_timeout` after three seconds. The next
+native ScreenCaptureKit image shows the add/saved-screen menu, although its
+accessibility tree omits the menu. The coordinate fallback dismisses that menu;
+the final image confirms the panel with no open menu. The fallback was scheduled
+with image loading before the returned image was interpreted, so it must not be
+described as proof that the first press had no effect. Future retries must inspect
+both image and tree before acting, including popup composite scale/bounds.
+No menu item is selected, no virtual screen is created, no other window is moved,
+and no foreground override, test-browser launch or clipboard operation occurs in
+the timed attempt. The Yomado panel remains open. There is no qualified native
+browser input, virtual-display screenshot or browser cadence evidence, and no
+preflight release file is written. Desktop authorization ends at the checkpoint.
+Private native screenshots remain local; other app/window inventories are not
+copied into the tracked report.
+
+After desktop operations stop, inspection finds an independent harness bug:
+`desktop-preflight` waits for `#grid` to be visible on a fresh empty app, but the
+current product intentionally shows `#welcomeScreen` and hides that grid. A new
+headless regression preserves the old condition first. `preflight-welcome-red`
+fails once after the unchanged ten-second locator timeout with actual grid state
+hidden; its original artifact remains failed. The shared readiness helper now
+waits for app initialization, visible welcome and hidden unused grid.
+`preflight-welcome-fixed` passes **1/1 in 2.752 s**, checking empty document state
+and an open/dismiss file-dialog cycle. The existing desktop-policy and query-
+scroll contract tests pass **33/33**, with no failures/skips. This is additional
+focused evidence, not a rerun/relabel of the original 209-case browser matrix.
+
+Only test code and documentation change. The desktop policy, native release
+requirement, 120 real-frame measurement, 60 Hz limits and all formal acceptance
+gates remain intact. Product trees still match the frozen candidate. No further
+GUI operation is performed while repairing or verifying the test harness.

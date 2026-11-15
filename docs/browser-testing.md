@@ -52,7 +52,12 @@ capture. Until verified, continue core/API/headless work and leave desktop-only
 acceptance pending.
 
 The `desktop-preflight` project opens an empty app on the declared work screen
-without clipboard permission or test input. It waits up to three minutes for
+without clipboard permission or test input. Readiness means initialized app
+modules and the current welcome screen, with the unused grid hidden; it does not
+wait for a data grid before a file has been opened. The shared readiness helper
+has a headless regression for opening/dismissing the file dialog. This diagnostic
+does not release native preflight or establish real display/input access.
+The project waits up to three minutes for
 native CUA screenshot/input verification, then measures 120 real animation-frame
 intervals without changing the clock. Its release file is removed at startup and
 must be written only after a fresh native target screenshot and reversible input
@@ -99,6 +104,19 @@ panel screenshot, but did not verify a virtual task display or browser input.
 The final panel window state was inconsistent between native calls. No virtual
 screen was created and no browser/clipboard acceptance ran. That permission has
 expired; do not reuse it for a formal run or further desktop actions.
+
+A separately authorized attempt at 15:23:41-15:26:30 Asia/Shanghai on the same
+date again leaves the physical layout unchanged. The Yomado Add control returns
+an AXPress timeout, but its subsequent native screenshot shows the menu open
+while the window accessibility tree omits it. A coordinate action then dismisses
+that menu; the final screenshot verifies dismissal. **Inspect both the actual
+screenshot and tree before retrying a timed-out action**; unchanged tree text
+alone does not mean the action failed. Do not assume the normal window-to-pixel
+mapping still applies when a popup extends the composite screenshot.
+No virtual screen is created, no window is moved, and no headed test browser or
+clipboard operation runs. The panel remains open and the authorization ends.
+Any further desktop attempt needs a fresh agreed interval; no screen/profile
+ownership or native browser access has been established by this menu interaction.
 
 ## Large-File Clipboard Bridge
 
