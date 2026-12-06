@@ -269,7 +269,23 @@ func TestCloseInterruptsWorksheetSwitchWaitingForRange(t *testing.T) {
 			t.Fatal(err)
 		}
 		if name == "before" {
-			if err := archive.Copy(other); err != nil {
+			input, err := other.Open()
+			if err != nil {
+				t.Fatal(err)
+			}
+			body, err := io.ReadAll(input)
+			_ = input.Close()
+			if err != nil {
+				t.Fatal(err)
+			}
+			// Header discovery may fetch the first block. Keep the data tail in
+			// a different block so switching still exercises an unserved range.
+			body = bytes.Replace(body, []byte("</row>"), []byte("</row><!--"+strings.Repeat("x", 5<<20)+"-->"), 1)
+			output, err := archive.CreateHeader(&zip.FileHeader{Name: other.Name, Method: zip.Store})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := output.Write(body); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -300,7 +316,7 @@ func TestCloseInterruptsWorksheetSwitchWaitingForRange(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
 	requests, err := source.Next(ctx)
-	if err != nil || len(requests) != 1 || requests[0].Block != 1 {
+	if err != nil || len(requests) != 1 || requests[0].Block != 2 {
 		t.Fatal("switch did not await uncached sheet", requests, err)
 	}
 	closed := make(chan *httptest.ResponseRecorder, 1)

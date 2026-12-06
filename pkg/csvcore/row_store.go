@@ -18,6 +18,7 @@ import (
 // RowStore holds normalized records on disk. One producer appends/publishes;
 // concurrent readers use immutable snapshots. The owner joins users before Close.
 type RowStore struct {
+	slice          *rowStoreSlice
 	dir            string
 	writer, reader *os.File
 	buffer         *bufio.Writer
@@ -80,6 +81,9 @@ func NewRowStore(root string) (store *RowStore, err error) {
 }
 
 func (store *RowStore) Append(ctx context.Context, record []string) error {
+	if store.slice != nil {
+		return ErrIndexStorage
+	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -125,6 +129,9 @@ func (store *RowStore) Append(ctx context.Context, record []string) error {
 }
 
 func (store *RowStore) Publish(ctx context.Context, complete bool) (ProgressiveIndex, error) {
+	if store.slice != nil {
+		return store.Snapshot(), ErrIndexStorage
+	}
 	if err := ctx.Err(); err != nil {
 		return store.Snapshot(), err
 	}
@@ -229,6 +236,21 @@ func (store *RowStore) readWindow(ctx context.Context, index ProgressiveIndex, s
 	if available == 0 {
 		return window, nil
 	}
+	if store.slice != nil {
+		ids := DisplayRowRange(index, start, available)
+		mapped, err := store.slice.mapRows(index, ids)
+		if err != nil {
+			return window, err
+		}
+		if fullRecord {
+			record, err := store.slice.parent.ReadRecord(ctx, store.slice.index, mapped[0])
+			window.Rows, window.SourceRows = [][]string{record}, ids
+			return window, err
+		}
+		window.Rows, err = store.slice.parent.ReadRows(ctx, store.slice.index, mapped)
+		window.SourceRows = ids
+		return window, err
+	}
 	begin, err := index.offset(start)
 	if err != nil {
 		return window, err
@@ -308,6 +330,10 @@ func (store *RowStore) CloseWriter() error {
 
 func (store *RowStore) Close() error {
 	store.closeOnce.Do(func() {
+		if store.slice != nil {
+			store.slice.closed = true
+			return
+		}
 		store.closeErr = store.CloseWriter()
 		if store.reader != nil {
 			store.closeErr = errors.Join(store.closeErr, store.reader.Close())

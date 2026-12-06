@@ -101,12 +101,12 @@ test(`${size} XLSX ${method} reports unavailable formulas without inventing zero
     await expect.poll(async () => (await snapshot(page)).largeRead?.state).toBe('ready');
     expect((await snapshot(page)).largeRead.missingFormulaCaches).toBe(3);
   }
-  await page.locator('#workbookSheetSelect').selectOption('2');
+  await page.locator('#workbookTabs [data-sheet-index="2"]').click();
   await expect(page.locator('body')).toHaveAttribute('data-workbook-sheet', 'Other');
   await expect(page.locator('#workbookNotice')).toBeHidden();
   await expect.poll(async () => (await snapshot(page, [0])).records[0].values).toEqual(['900', '0']);
   await expect.poll(() => rows(page, request, 1)).toEqual([['900', '0']]);
-  await page.locator('#workbookSheetSelect').selectOption('1');
+  await page.locator('#workbookTabs [data-sheet-index="1"]').click();
   await expect(page.locator('body')).toHaveAttribute('data-workbook-sheet', 'Data');
   if (large) await expect.poll(async () => (await snapshot(page)).largeRead?.state).toBe('ready');
   await expect(page.locator('#workbookNotice')).toContainText(chinese ? '3 \u4e2a' : '3 formula');

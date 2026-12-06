@@ -32,12 +32,33 @@ func (manager *Manager) OpenPathContext(ctx context.Context, path string, kind S
 	if !info.Mode().IsRegular() {
 		return nil, errors.New("open requires a regular file")
 	}
+	var mergeWarning string
+	var matching []csvcore.WorkbookSheetInfo
 	if isXLSXPath(path) {
 		file, err := os.Open(path)
 		if err != nil {
 			return nil, err
 		}
 		stream, err := xlsx.RequiresStreaming(file, info.Size(), LargeFileThreshold)
+		if err == nil && !stream && (options.HasHeader == nil || *options.HasHeader) {
+			var book *xlsx.StreamWorkbook
+			book, err = xlsx.OpenStream(ctx, file, info.Size(), "")
+			if err == nil {
+				var sheets []xlsx.WorksheetInfo
+				sheets, err = book.MatchingSheets(ctx, xlsx.DecodeOptions{SheetName: options.SheetName, SheetIndex: options.SheetIndex, NumberFormatRegion: options.NumberFormatRegion})
+				stream = options.MergeMatchingSheets && len(sheets) > 1
+				if len(sheets) > 1 {
+					matching = workbookSheetInfos(sheets)
+				}
+				if err != nil && ctx.Err() == nil {
+					mergeWarning, err = err.Error(), nil
+					if !options.MergeMatchingSheets {
+						mergeWarning = ""
+					}
+				}
+				err = errors.Join(err, book.Close())
+			}
+		}
 		_ = file.Close()
 		if err != nil {
 			return nil, err
@@ -52,6 +73,10 @@ func (manager *Manager) OpenPathContext(ctx context.Context, path string, kind S
 	doc, workingPath, ownsWorkingPath, err := openDocumentForPath(path, options)
 	if err != nil {
 		return nil, err
+	}
+	if doc.Metadata.Workbook != nil {
+		doc.Metadata.Workbook.MergeWarning = mergeWarning
+		doc.Metadata.Workbook.MatchingSheets = matching
 	}
 	admitted := false
 	defer func() {

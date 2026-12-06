@@ -199,23 +199,24 @@ func (server *Server) handleUpdateCheck(w http.ResponseWriter, r *http.Request) 
 }
 
 type openRequest struct {
-	Path               string `json:"path"`
-	PreviewRows        int    `json:"previewRows"`
-	IndexRows          *int   `json:"indexRows"`
-	SourceKind         string `json:"sourceKind,omitempty"`
-	DisplayName        string `json:"displayName,omitempty"`
-	Delimiter          string `json:"delimiter,omitempty"`
-	DelimiterName      string `json:"delimiterName,omitempty"`
-	QuoteChar          string `json:"quoteChar,omitempty"`
-	QuoteMode          string `json:"quoteMode,omitempty"`
-	QuoteEscape        string `json:"quoteEscape,omitempty"`
-	LineEnding         string `json:"lineEnding,omitempty"`
-	HasHeader          *bool  `json:"hasHeader,omitempty"`
-	HeaderColumns      *int   `json:"headerColumns,omitempty"`
-	EncodingName       string `json:"encodingName,omitempty"`
-	SheetName          string `json:"sheetName,omitempty"`
-	SheetIndex         int    `json:"sheetIndex,omitempty"`
-	NumberFormatRegion string `json:"numberFormatRegion,omitempty"`
+	Path                string `json:"path"`
+	PreviewRows         int    `json:"previewRows"`
+	IndexRows           *int   `json:"indexRows"`
+	SourceKind          string `json:"sourceKind,omitempty"`
+	DisplayName         string `json:"displayName,omitempty"`
+	Delimiter           string `json:"delimiter,omitempty"`
+	DelimiterName       string `json:"delimiterName,omitempty"`
+	QuoteChar           string `json:"quoteChar,omitempty"`
+	QuoteMode           string `json:"quoteMode,omitempty"`
+	QuoteEscape         string `json:"quoteEscape,omitempty"`
+	LineEnding          string `json:"lineEnding,omitempty"`
+	HasHeader           *bool  `json:"hasHeader,omitempty"`
+	HeaderColumns       *int   `json:"headerColumns,omitempty"`
+	EncodingName        string `json:"encodingName,omitempty"`
+	SheetName           string `json:"sheetName,omitempty"`
+	SheetIndex          int    `json:"sheetIndex,omitempty"`
+	MergeMatchingSheets bool   `json:"mergeMatchingSheets,omitempty"`
+	NumberFormatRegion  string `json:"numberFormatRegion,omitempty"`
 }
 
 type openResponse struct {
@@ -347,6 +348,7 @@ func (server *Server) handleOpen(w http.ResponseWriter, r *http.Request) {
 	if request.SheetIndex > 0 {
 		options.SheetIndex = request.SheetIndex
 	}
+	options.MergeMatchingSheets = request.MergeMatchingSheets
 
 	sourceKind, displayName, err := openRequestSource(request)
 	if err != nil {
@@ -577,7 +579,7 @@ func (server *Server) handleUploadOpen(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	session, err := server.documents.OpenPathContext(r.Context(), targetPath, docstore.SourceUpload, filepath.Base(filename), csvcore.OpenOptions{PreviewRows: 160, IndexRows: -1, Encoding: encoding, NumberFormatRegion: region})
+	session, err := server.documents.OpenPathContext(r.Context(), targetPath, docstore.SourceUpload, filepath.Base(filename), csvcore.OpenOptions{PreviewRows: 160, IndexRows: -1, Encoding: encoding, NumberFormatRegion: region, MergeMatchingSheets: r.URL.Query().Get("mergeMatchingSheets") == "true"})
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err)
 		return

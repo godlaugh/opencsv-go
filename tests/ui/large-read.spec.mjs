@@ -366,7 +366,7 @@ for (const superseded of [false, true]) test(`worksheet switch joins an existing
     await expect(page.locator('body')).toHaveAttribute('data-large-find-state', 'ready');
     const identity = (await snapshot(page)).largeFind.identity;
     await page.evaluate(() => { searchControlOrder.armed = true; });
-    await page.locator('#workbookSheetSelect').selectOption('2');
+    await page.locator('#workbookTabs [data-sheet-index="2"]').click();
     await expect.poll(() => page.evaluate(() => searchControlOrder.held)).toBe(true);
     expect(await page.evaluate(() => searchControlOrder.requests)).toEqual([]);
     if (superseded) newer = await openFile(page, await fixture(info, 'newer.csv', 'id,value\n1,keep\n'));

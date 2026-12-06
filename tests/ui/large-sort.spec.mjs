@@ -260,7 +260,7 @@ test('XLSX filtered sort uses source coordinates and sheet switching clears its 
   await expect.poll(() => page.evaluate(path => JSON.parse(localStorage.getItem('opencsv-scroll-positions') || '[]')
     .find(entry => entry.path === path)?.scrollX ?? 0, path)).toBeGreaterThan(0);
   const old = identity((await snapshot(page)).largeView);
-  await page.locator('#workbookSheetSelect').selectOption('2');
+  await page.locator('#workbookTabs [data-sheet-index="2"]').click();
   await expect.poll(async () => (await snapshot(page)).largeRead.generation).toBe(2);
   expect((await snapshot(page)).scrollX).toBe(0);
   expect((await snapshot(page)).scrollY).toBe(0);

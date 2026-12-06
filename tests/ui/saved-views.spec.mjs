@@ -194,7 +194,7 @@ test('combined XLSX preset replays the complete order on another worksheet', asy
   await command(page, 'view.clear');
   await page.locator('.saved-view-chip button').first().click();
   await assertRows(page, request, Array.from({ length: 299 }, (_, i) => [String(299 - i), 'value']));
-  await page.locator('#workbookSheetSelect').selectOption('2');
+  await page.locator('#workbookTabs [data-sheet-index="2"]').click();
   await expect.poll(async () => (await snapshot(page)).largeRead.generation).toBe(2);
   await page.locator('.saved-view-chip button').first().click();
   await expect.poll(async () => (await snapshot(page)).largeView?.sortKeys?.length).toBe(2);
@@ -300,12 +300,12 @@ test('saved XLSX filter and sort replay query semantics across worksheet generat
   await expect(page.locator('body')).toHaveAttribute('data-large-sort-state', 'ready');
   await command(page, 'view.saveSort');
   await command(page, 'view.clear');
-  await page.locator('#workbookSheetSelect').selectOption('2');
+  await page.locator('#workbookTabs [data-sheet-index="2"]').click();
   await expect.poll(async () => (await snapshot(page)).largeRead.generation).toBe(2);
   await page.locator('.saved-filter-chip button').first().click();
   await readyRows(page, 2);
   expect(await rows(page, request, 0, 2)).toEqual([['900', 'other-sheet'], ['901', 'last']]);
-  await page.locator('#workbookSheetSelect').selectOption('1');
+  await page.locator('#workbookTabs [data-sheet-index="1"]').click();
   await expect.poll(async () => (await snapshot(page)).largeRead.generation).toBe(3);
   await page.locator('.saved-filter-chip button').first().click();
   await readyRows(page, 299);

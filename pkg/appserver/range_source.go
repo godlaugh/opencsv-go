@@ -174,7 +174,7 @@ func (server *Server) handleOpenSource(w http.ResponseWriter, r *http.Request) {
 	source.opening = true
 	source.expiry.Stop()
 	source.mu.Unlock()
-	session, err := server.documents.OpenRangeOptionsContext(r.Context(), source.data, source.name, csvcore.OpenOptions{PreviewRows: 160, Encoding: encoding, NumberFormatRegion: region})
+	session, err := server.documents.OpenRangeOptionsContext(r.Context(), source.data, source.name, csvcore.OpenOptions{PreviewRows: 160, Encoding: encoding, NumberFormatRegion: region, MergeMatchingSheets: r.URL.Query().Get("mergeMatchingSheets") == "true"})
 	source.mu.Lock()
 	source.opening = false
 	source.opened = err == nil

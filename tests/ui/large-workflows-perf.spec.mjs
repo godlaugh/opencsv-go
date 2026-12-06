@@ -487,7 +487,7 @@ for (const spec of performanceFixtures) for (const method of ['path', 'chooser']
           metadata: opened.document.metadata, rowIndex: opened.document.rowIndex };
         expect(opened.largeRead).toBeTruthy();
         if (spec.sheetIndex > 0) {
-          await page.locator('#workbookSheetSelect').selectOption({ label: spec.sheet });
+          await page.getByRole('tab', { name: spec.sheet, exact: true }).click();
           await page.waitForFunction(sheet => document.body.dataset.workbookSheet === sheet, spec.sheet);
         }
         await page.waitForFunction(() => globalThis.__workflowTiming?.painted > 0, null, { timeout: 30_000 });

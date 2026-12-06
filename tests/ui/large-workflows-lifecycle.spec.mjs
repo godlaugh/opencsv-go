@@ -150,7 +150,7 @@ for (const spec of lifecycleFixtures) for (const [sheet, sheetName] of spec.shee
       }
       expect(opened.largeRead).toBeTruthy();
       result.documentId = opened.documentId;
-      if (sheet) await page.locator('#workbookSheetSelect').selectOption({ label: sheetName });
+      if (sheet) await page.getByRole('tab', { name: sheetName, exact: true }).click();
       await expect.poll(async () => (await snapshot(page, [0])).records[0]?.values, wait).toEqual(lifecycleRow(spec, 1, sheet));
       expect(await populatedPixels(page)).toBeGreaterThan(10);
       const applyFilter = async replacement => {

@@ -169,7 +169,7 @@ for (const spec of compositionFixtures) for (const method of ['path', 'chooser']
       for (let sheet = 0; sheet < spec.sheets.length; sheet++) {
         if (sheet) await step(`switch to ${spec.sheets[sheet]}`, async () => {
           const before = (await snapshot(page)).largeRead.generation;
-          await page.locator('#workbookSheetSelect').selectOption({ label: spec.sheets[sheet] });
+          await page.getByRole('tab', { name: spec.sheets[sheet], exact: true }).click();
           await expect.poll(async () => (await snapshot(page)).largeRead.generation, wait).toBeGreaterThan(before);
           expect((await snapshot(page)).largeView.active).toBe(false);
           expect((await snapshot(page)).scrollX).toBe(0);

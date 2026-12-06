@@ -735,7 +735,7 @@ storageTest(`${format} ${kind} storage faults retain the prefix and recover comp
       const oldIdentity = Object.fromEntries(['documentId', 'generation', 'worksheet', 'viewVersion', 'jobId'].map(key => [key, oldView[key]]));
       const switchFault = await storagePlan(request, name, kind, 5, failure);
       const switching = page.waitForResponse(response => response.url().endsWith('/api/worksheet'));
-      await page.locator('#workbookSheetSelect').selectOption('2');
+      await page.locator('#workbookTabs [data-sheet-index="2"]').click();
       const rejectedSwitch = await switching;
       expect(rejectedSwitch.status()).toBe(400);
       storageReport.expectedResponses.push(responseRecord(rejectedSwitch));
@@ -752,7 +752,7 @@ storageTest(`${format} ${kind} storage faults retain the prefix and recover comp
       expect(retained.sourceRows).toEqual([total, total - 1, total - 2]);
       expect(retained.totalRowsFinal).toBe(true);
       expect(await offsetProbe(request, switchFault)).toMatchObject({ failed: true, closed: true, removed: true });
-      await page.locator('#workbookSheetSelect').selectOption('2');
+      await page.locator('#workbookTabs [data-sheet-index="2"]').click();
       await expect.poll(async () => (await snapshot(page)).largeRead.generation).toBe(3);
       await expect.poll(async () => (await snapshot(page, [0])).records[0].values).toEqual(['1', '2', 'other', '']);
       expect((await snapshot(page)).largeView.active).toBe(false);
@@ -879,7 +879,7 @@ storageTest(`xlsx ${kind} faults preserve open documents and recover complete qu
     const switchFault = await storagePlan(request, name, kind, 5, failure);
     faultIds.add(switchFault);
     const switching = page.waitForResponse(response => response.url().endsWith('/api/worksheet'));
-    await page.locator('#workbookSheetSelect').selectOption('2');
+    await page.locator('#workbookTabs [data-sheet-index="2"]').click();
     const rejectedSwitch = await switching;
     expect(rejectedSwitch.status()).toBe(400);
     storageReport.expectedResponses.push(responseRecord(rejectedSwitch));
@@ -896,7 +896,7 @@ storageTest(`xlsx ${kind} faults preserve open documents and recover complete qu
     await expect(page.locator('body')).toHaveAttribute('data-large-find-state', 'ready');
     await expect.poll(async () => (await snapshot(page)).selected).toEqual({ row: sources.indexOf(spec.rows), col: 4 });
     expect(await populatedPixels(page)).toBeGreaterThan(10);
-    await page.locator('#workbookSheetSelect').selectOption('2');
+    await page.locator('#workbookTabs [data-sheet-index="2"]').click();
     await expect.poll(async () => (await snapshot(page)).largeRead.generation).toBe(2);
     await expect.poll(async () => (await snapshot(page)).largeRead.state).toBe('ready');
     expect((await snapshot(page)).sourceRowCount).toBe(spec.rows);

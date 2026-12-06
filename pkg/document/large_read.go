@@ -51,6 +51,7 @@ type largeReadSession struct {
 	offsets       *csvcore.PagedOffsets
 	ranges        *bytesource.Ranges
 	workbook      *workbookReadState
+	workbookCache []*cachedWorkbook
 	normalized    *normalizedCSVState
 	job           *indexJob
 	windows       *windowEpoch
@@ -780,11 +781,15 @@ func (manager *Manager) restartLargeContext(ctx context.Context, id string, gene
 		manager.mu.Unlock()
 	}()
 	manager.stopLargeWork(large, false)
+	if sheet != nil {
+		manager.retainWorkbook(id, large)
+	}
 	manager.mu.Lock()
 	path, name, options := manager.sessions[id].WorkingPath, manager.sessions[id].DisplayName, large.options
 	manager.mu.Unlock()
 	if sheet != nil {
 		options.SheetName, options.SheetIndex = sheet.SheetName, sheet.SheetIndex
+		options.MergeMatchingSheets = sheet.MergeMatchingSheets
 	}
 	if encodingName != nil {
 		options.Encoding = encoding
@@ -797,8 +802,16 @@ func (manager *Manager) restartLargeContext(ctx context.Context, id string, gene
 	var base os.FileInfo
 	var workbook *workbookReadState
 	var normalized *normalizedCSVState
+	var cached *cachedWorkbook
 	if large.workbook != nil {
-		doc, workbook, index, base, err = manager.prepareWorkbookPreview(ctx, large, path, name, options)
+		if sheet != nil {
+			cached, err = large.cachedWorkbook(ctx, path, options)
+		}
+		if err == nil && cached != nil {
+			doc, workbook, index, base = cloneDocument(cached.document), cached.state, cached.index, cached.base
+		} else if err == nil {
+			doc, workbook, index, base, err = manager.prepareWorkbookPreview(ctx, large, path, name, options)
+		}
 	} else if large.ranges != nil {
 		doc, normalized, index, err = manager.prepareRangePreview(ctx, large.ranges, name, options)
 	} else {
@@ -810,7 +823,7 @@ func (manager *Manager) restartLargeContext(ctx context.Context, id string, gene
 	manager.mu.Lock()
 	if err := ctx.Err(); err != nil {
 		manager.mu.Unlock()
-		if workbook != nil {
+		if workbook != nil && cached == nil {
 			_ = workbook.close()
 		}
 		if normalized != nil {
@@ -821,6 +834,7 @@ func (manager *Manager) restartLargeContext(ctx context.Context, id string, gene
 	session := manager.sessions[id]
 	oldOffsets := large.offsets
 	oldWorkbook := large.workbook
+	oldBase := large.base
 	oldNormalized := large.normalized
 	large.offsets = nil
 	large.workbook, large.options = workbook, options
@@ -837,7 +851,16 @@ func (manager *Manager) restartLargeContext(ctx context.Context, id string, gene
 		setNormalizedCSVStatus(session, normalized)
 	}
 	session.recordKnownFileState()
-	manager.startIndexLocked(session)
+	if cached != nil {
+		session.LargeRead.State, session.LargeRead.TotalRowsFinal = "ready", true
+		done := make(chan struct{})
+		close(done)
+		jobCtx, cancel := context.WithCancel(context.Background())
+		large.job = &indexJob{ctx: jobCtx, cancel: cancel, done: done, generation: generation + 1}
+		manager.notifyLargeLocked(large)
+	} else {
+		manager.startIndexLocked(session)
+	}
 	manager.mu.Unlock()
 	manager.retireSearch(large)
 	manager.retireView(large)
@@ -845,8 +868,11 @@ func (manager *Manager) restartLargeContext(ctx context.Context, id string, gene
 	if oldOffsets != nil {
 		_ = oldOffsets.Close()
 	}
-	if oldWorkbook != nil {
+	if oldWorkbook != nil && !large.retainsWorkbook(oldWorkbook) {
 		_ = oldWorkbook.close()
+	}
+	if sheet == nil || (large.ranges == nil && !sameFileVersion(oldBase, base)) {
+		_ = large.closeWorkbookCache()
 	}
 	if oldNormalized != nil {
 		_ = oldNormalized.store.Close()
@@ -891,6 +917,7 @@ func (manager *Manager) closeLarge(id string, large *largeReadSession) (*Session
 	if large.workbook != nil {
 		sourceErr = errors.Join(sourceErr, large.workbook.close())
 	}
+	sourceErr = errors.Join(sourceErr, large.closeWorkbookCache())
 	if large.normalized != nil {
 		sourceErr = errors.Join(sourceErr, large.normalized.store.Close())
 	}

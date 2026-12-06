@@ -69,6 +69,10 @@ const delimiterStatus = document.querySelector("#delimiterStatus");
 const quoteStatus = document.querySelector("#quoteStatus");
 const headerStatus = document.querySelector("#headerStatus");
 const workbookSheetSelect = document.querySelector("#workbookSheetSelect");
+const workbookViewBar = document.querySelector("#workbookViewBar");
+const workbookTabs = document.querySelector("#workbookTabs");
+const workbookMergeMembers = document.querySelector("#workbookMergeMembers");
+const mergeMatchingSheetsCheckbox = document.querySelector("#mergeMatchingSheetsCheckbox");
 const readOnlyStatus = document.querySelector("#readOnlyStatus");
 const largeReadBar = document.querySelector("#largeReadBar");
 const largeReadMode = document.querySelector("#largeReadMode");
@@ -1064,6 +1068,7 @@ const localeCatalog = {
     "find.scopeView": "Current view",
     "find.scopeSource": "Whole file",
     "find.scopeSheet": "Whole sheet",
+    "find.scopeMerged": "All merged sheets",
     "find.sourceCoordinate": "Source row {{row}}, column {{column}}",
     "find.reveal": "Show row in file",
     "find.revealTitle": "Clear filters and sorting, then show this source row",
@@ -1331,6 +1336,8 @@ const localeCatalog = {
     "diff.status.active": "Diff {{current}} of {{total}}",
     "file.readOnly": "Read Only",
     "large.mode": "Large file · Read only",
+    "large.mergedMode": "Merged worksheets · Read only",
+    "large.worksheetCounts": "Worksheet XML {{done}} / {{size}} · {{rows}} indexed rows",
     "large.queued": "Queued",
     "large.indexing": "Indexing",
     "large.ready": "Index ready",
@@ -1491,6 +1498,14 @@ const localeCatalog = {
     "workbench.status.readOnlySuffix": " - read-only",
     "workbench.status.externalSuffix": " - external change",
     "workbook.sheetFallback": "Sheet",
+    "workbook.views": "Workbook views",
+    "workbook.single": "Single worksheet",
+    "workbook.merge": "Merged worksheets",
+    "workbook.members": "{{count}} sheets: {{names}}",
+    "workbook.noMatch": "No other sheet has matching column headers",
+    "workbook.mergeWarning": "Merge unavailable; showing one sheet. {{message}}",
+    "workbook.settings": "Workbooks",
+    "workbook.mergeDefault": "Merge sheets with matching column headers",
     "workbook.sheetNumber": "Sheet {{index}}",
     "workbook.worksheetAria": "XLSX worksheet",
     "workbook.worksheetTitle": "XLSX worksheet",
@@ -2810,6 +2825,7 @@ const localeCatalog = {
     "find.scopeView": "当前视图",
     "find.scopeSource": "全文件",
     "find.scopeSheet": "整张工作表",
+    "find.scopeMerged": "全部合并工作表",
     "find.sourceCoordinate": "源行 {{row}}，列 {{column}}",
     "find.reveal": "显示原始行",
     "find.revealTitle": "清除筛选和排序，显示这条原始行",
@@ -3077,6 +3093,8 @@ const localeCatalog = {
     "diff.status.active": "差异 {{current}} / {{total}}",
     "file.readOnly": "只读",
     "large.mode": "大文件 · 只读",
+    "large.mergedMode": "合并工作表 · 只读",
+    "large.worksheetCounts": "工作表 XML {{done}} / {{size}} · 已索引 {{rows}} 行",
     "large.queued": "等待索引",
     "large.indexing": "正在索引",
     "large.ready": "索引完成",
@@ -3237,6 +3255,14 @@ const localeCatalog = {
     "workbench.status.readOnlySuffix": " - 只读",
     "workbench.status.externalSuffix": " - 外部更改",
     "workbook.sheetFallback": "工作表",
+    "workbook.views": "工作表视图",
+    "workbook.single": "单张工作表",
+    "workbook.merge": "合并工作表",
+    "workbook.members": "已合并 {{count}} 张：{{names}}",
+    "workbook.noMatch": "没有其他列头相同的工作表",
+    "workbook.mergeWarning": "未能合并，当前仅显示单张工作表。{{message}}",
+    "workbook.settings": "工作簿",
+    "workbook.mergeDefault": "列头相同的 sheet 合并处理",
     "workbook.sheetNumber": "工作表 {{index}}",
     "workbook.worksheetAria": "XLSX 工作表",
     "workbook.worksheetTitle": "XLSX 工作表",
@@ -4705,6 +4731,7 @@ const customLinkProtocolsStorageKey = "opencsv-custom-link-protocols";
 const confirmedCustomLinkProtocolsStorageKey = "opencsv-confirmed-custom-link-protocols";
 const defaultCustomLinkProtocols = ["obsidian", "vscode"];
 const themeStorageKey = "opencsv-theme";
+const mergeSheetsStorageKey = "opencsv-merge-matching-sheets";
 const defaultThemePreference = "system";
 const themePreferences = ["light", "dark", "high-contrast", "system"];
 const formatRuleSampleBytes = 65536;
@@ -4922,6 +4949,8 @@ let lineEndingDraftDirty = false;
 const themeMediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
 let localePreference = normalizeLocalePreference(localStorage.getItem(localeStorageKey));
 let themePreference = normalizeThemePreference(localStorage.getItem(themeStorageKey));
+let mergeMatchingSheets = localStorage.getItem(mergeSheetsStorageKey) !== "false";
+let workbookViewBusy = false;
 let autoRefreshMode = normalizeAutoRefreshMode(localStorage.getItem(autoRefreshStorageKey));
 let updateCheckMode = normalizeUpdateCheckMode(localStorage.getItem(updateCheckStorageKey));
 let updateCheckState = loadUpdateCheckState();
@@ -5600,7 +5629,7 @@ function applyFindLocaleStrings() {
 
 function updateFindScopeLabel() {
   const option = findScopeSelect.options[1];
-  option.dataset.i18n = metadata?.workbook ? "find.scopeSheet" : "find.scopeSource";
+  option.dataset.i18n = metadata?.workbook?.mergedSheets?.length ? "find.scopeMerged" : metadata?.workbook ? "find.scopeSheet" : "find.scopeSource";
   option.textContent = t(option.dataset.i18n);
 }
 
@@ -7593,7 +7622,7 @@ function updateFormatStatus() {
   document.body.dataset.quoteMapTruncated = metadata.dialect?.quoteMapTruncated ? "true" : "false";
   document.body.dataset.quoteMapDetected = metadata.dialect?.quoteMapDetected ? String(metadata.dialect.quoteMapDetected) : "";
   document.body.dataset.quoteMapLimit = metadata.dialect?.quoteMapLimit ? String(metadata.dialect.quoteMapLimit) : "";
-  readOnlyStatus.textContent = largeRead ? t("large.mode") : readOnly ? t("format.status.readOnly") : t("format.status.editable");
+  readOnlyStatus.textContent = largeRead ? t(metadata?.workbook?.mergedSheets?.length ? "large.mergedMode" : "large.mode") : readOnly ? t("format.status.readOnly") : t("format.status.editable");
   syncWorkbookSheetControls();
   syncExternalChangeControls();
   syncDelimiterControls();
@@ -7891,8 +7920,47 @@ function syncWorkbookSheetControls() {
   if (selectedValue && [...workbookSheetSelect.options].some((option) => option.value === selectedValue)) {
     workbookSheetSelect.value = selectedValue;
   }
-  workbookSheetSelect.hidden = sheets.length <= 1;
-  workbookSheetSelect.disabled = !documentId || sheets.length <= 1 || dirty || Boolean(largeReadControl);
+  workbookViewBar.hidden = !documentId || !sheets.length;
+  workbookSheetSelect.hidden = true;
+  const blocked = !documentId || dirty || Boolean(largeReadControl) || workbookViewBusy || workbookRegionBusy;
+  workbookSheetSelect.disabled = blocked || sheets.length <= 1;
+  const members = metadata?.workbook?.mergedSheets || [];
+  const merged = members.length > 1;
+  const candidates = metadata?.workbook?.matchingSheets || members;
+  const tabsSignature = `${renderSignature}:${candidates.map(sheet => sheet.index).join(",")}`;
+  if (workbookTabs.dataset.signature !== tabsSignature) {
+    const tabs = sheets.map(sheet => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.setAttribute("role", "tab");
+      button.dataset.sheetIndex = String(sheet.index);
+      button.textContent = sheet.name || tf("workbook.sheetNumber", { index: sheet.index });
+      button.title = button.textContent;
+      button.addEventListener("click", () => { workbookSheetSelect.value = String(sheet.index); void switchWorkbookSheet(false); });
+      return button;
+    });
+    if (candidates.length > 1) {
+      const button = document.createElement("button");
+      button.id = "workbookMergeButton";
+      button.type = "button";
+      button.setAttribute("role", "tab");
+      button.textContent = "merged sheet";
+      button.title = candidates.map(sheet => sheet.name).join(" / ");
+      button.addEventListener("click", () => void switchWorkbookSheet(true));
+      tabs.push(button);
+    }
+    workbookTabs.replaceChildren(...tabs);
+    workbookTabs.dataset.signature = tabsSignature;
+  }
+  for (const button of workbookTabs.children) {
+    const active = button.id === "workbookMergeButton" ? merged : !merged && button.dataset.sheetIndex === selectedValue;
+    button.setAttribute("aria-selected", String(active));
+    button.tabIndex = active ? 0 : -1;
+    button.disabled = blocked;
+  }
+  const warning = metadata?.workbook?.mergeWarning;
+  workbookMergeMembers.textContent = warning ? tf("workbook.mergeWarning", { message: warning }) : merged ? tf("workbook.members", { count: members.length, names: members.map(sheet => sheet.name).join(" / ") }) : "";
+  document.body.dataset.workbookView = merged ? "merged" : "single";
   workbookSheetSelect.title = dirty
     ? t("workbook.status.saveOrReload")
     : sheets.length > 1
@@ -7923,12 +7991,11 @@ function focusWorkbookSheetSelector() {
     return;
   }
   syncWorkbookSheetControls();
-  workbookSheetSelect.hidden = false;
-  workbookSheetSelect.focus();
+  workbookTabs.querySelector('[aria-selected="true"]')?.focus();
   status.textContent = tf("workbook.status.chooseWorksheet", { count: formatCount(sheets.length) });
 }
 
-async function switchWorkbookSheet() {
+async function switchWorkbookSheet(merge = false) {
   const sheets = workbookSheetOptions();
   const selectedIndex = Number.parseInt(workbookSheetSelect?.value || "", 10);
   const sheet = sheets.find((item) => item.index === selectedIndex);
@@ -7936,14 +8003,16 @@ async function switchWorkbookSheet() {
     syncWorkbookSheetControls();
     return;
   }
-  if (sheet.index === metadata?.workbook?.selectedSheetIndex) return;
+  if (workbookViewBusy || largeReadControl) return;
+  if (sheet.index === metadata?.workbook?.selectedSheetIndex && merge === Boolean(metadata?.workbook?.mergedSheets?.length)) return;
   if (dirty) {
     status.textContent = t("workbook.status.saveOrReload");
     syncWorkbookSheetControls();
     return;
   }
-  if (largeRead) {
-    await controlLargeRead("worksheet", { sheetIndex: sheet.index });
+  if (largeRead || merge) {
+    const switched = await controlLargeRead("worksheet", { sheetIndex: sheet.index, mergeMatchingSheets: merge });
+    if (switched && merge && !metadata?.workbook?.mergedSheets?.length && !metadata?.workbook?.mergeWarning) workbookMergeMembers.textContent = t("workbook.noMatch");
     return;
   }
   const path = metadata?.path || activeFileEntry?.detail || pathInput.value.trim();
@@ -7956,16 +8025,21 @@ async function switchWorkbookSheet() {
   const sheetLabel = sheet.name || tf("workbook.sheetNumber", { index: sheet.index });
   status.textContent = tf("workbook.status.opening", { sheet: sheetLabel });
   document.body.dataset.workbookSheetSwitch = `${previousSheet}->${sheetLabel}`;
+  workbookViewBusy = true;
+  syncWorkbookSheetControls();
   try {
     await openPath(path, {
       applyRules: false,
-      formatOverride: { sheetIndex: sheet.index, numberFormatRegion: metadata.workbook.numberFormatRegion || "raw" },
+      formatOverride: { sheetIndex: sheet.index, numberFormatRegion: metadata.workbook.numberFormatRegion || "raw", mergeMatchingSheets: merge },
       showOpeningStatus: false,
     });
     status.textContent = tf("workbook.status.opened", { sheet: sheetLabel });
   } catch (error) {
     status.textContent = tf("workbook.status.failed", { message: error.message });
+  } finally {
+    workbookViewBusy = false;
     syncWorkbookSheetControls();
+    if (merge && !metadata?.workbook?.mergedSheets?.length && !metadata?.workbook?.mergeWarning) workbookMergeMembers.textContent = t("workbook.noMatch");
   }
 }
 
@@ -8431,6 +8505,7 @@ function openSettingsPanel() {
 
 function renderSettingsPanel() {
   if (!settingsPresetList) return;
+  mergeMatchingSheetsCheckbox.checked = mergeMatchingSheets;
   syncLocaleControls();
   syncThemeControls();
   syncAutoRefreshControls();
@@ -8486,6 +8561,7 @@ function settingsSectionModifiedState({ presets = formatPresets(), filters = sav
     Language: localePreferenceModified(),
     "Saved filters and sorts": savedViewsSettingsModified({ filters, recent, sorts }),
     Theme: themePreferenceModified(),
+    Workbooks: !mergeMatchingSheets,
     "External changes": autoRefreshModeModified(),
     Updates: updateCheckModeModified() || Boolean(updateCheckState?.checkedAt),
     "Link protocols": customLinkProtocolsModified(),
@@ -16078,10 +16154,11 @@ function syncLargeReadUI() {
   const ambiguous = largeRead ? largeRead.ambiguousNumberFormats || 0 : workbook?.ambiguousNumberFormats || 0;
   const partial = largeRead && !largeRead.totalRowsFinal;
   const notices = [];
+  const sheetLabel = workbook?.mergedSheets?.length ? workbook.mergedSheets.map(sheet => sheet.name).join(" / ") : workbook?.selectedSheetName;
   if (workbook && missing) notices.push(tf(partial ? "workbook.missingResultsPartial" : "workbook.missingResults",
-    { sheet: workbook.selectedSheetName, count: formatCount(missing) }));
+    { sheet: sheetLabel, count: formatCount(missing) }));
   if (workbook && ambiguous) notices.push(tf(partial ? "workbook.ambiguousFormatsPartial" : "workbook.ambiguousFormats",
-    { sheet: workbook.selectedSheetName, count: formatCount(ambiguous) }));
+    { sheet: sheetLabel, count: formatCount(ambiguous) }));
   workbookNotice.hidden = !documentId || !workbook || notices.length === 0 || largeRead?.state === "stale";
   workbookNotice.textContent = workbookNotice.hidden ? "" : notices.join(" ");
   largeReadBar.hidden = !largeRead;
@@ -16091,15 +16168,15 @@ function syncLargeReadUI() {
   document.body.dataset.largeReadTotalFinal = String(Boolean(largeRead?.totalRowsFinal));
   syncLargeViewUI();
   if (!largeRead) return;
-  largeReadMode.textContent = t("large.mode");
-  largeReadBar.setAttribute("aria-label", t("large.mode"));
+  largeReadMode.textContent = t(workbook?.mergedSheets?.length ? "large.mergedMode" : "large.mode");
+  largeReadBar.setAttribute("aria-label", largeReadMode.textContent);
   largeReadState.textContent = t(`large.${largeRead.state}`);
   const workBytes = largeRead.phase === "worksheet" ? largeRead.workBytes : largeRead.fileBytes;
   const processedBytes = largeRead.phase === "worksheet" ? largeRead.processedWorkBytes : largeRead.processedBytes;
   largeReadProgress.max = Math.max(1, workBytes);
   largeReadProgress.value = processedBytes;
   largeReadProgress.setAttribute("aria-label", largeReadState.textContent);
-  largeReadCounts.textContent = tf("large.counts", {
+  largeReadCounts.textContent = tf(workbook ? "large.worksheetCounts" : "large.counts", {
     done: `${(processedBytes / 1_000_000).toFixed(1)} MB`,
     size: `${(workBytes / 1_000_000).toFixed(1)} MB`,
     rows: formatCount(Math.max(0, largeRead.indexedRows - dataStartRow)),
@@ -16201,10 +16278,10 @@ function largeOpenError(payload, fallback) {
 }
 
 async function controlLargeRead(action, parameters = {}) {
-  if (!largeRead || largeReadControl) return;
+  if ((!largeRead && !(action === "worksheet" && parameters.mergeMatchingSheets && metadata?.workbook)) || largeReadControl) return;
   const stoppedFind = stopLargeFindJob(documentId);
   invalidateFindState({ keepLargeJob: true });
-  const target = { id: documentId, generation: largeRead.generation, version: documentActivationVersion };
+  const target = { id: documentId, generation: largeRead?.generation || 0, version: documentActivationVersion };
   largeReadControl = target;
   largeCopyController?.abort();
   stopLargeReadChecks();
@@ -16250,6 +16327,7 @@ async function controlLargeRead(action, parameters = {}) {
   } catch (error) {
     if (target.id === documentId && target.version === documentActivationVersion) {
       largeReadNote = tf("large.requestFailed", { message: largeOpenError({ code: error.code, error: error.message }, error.message) });
+      if (!largeRead) status.textContent = largeReadNote;
     }
     return false;
   } finally {
@@ -16332,7 +16410,7 @@ async function openPath(path, options = {}) {
     }
   }
   if (activation !== documentActivationVersion) return;
-  const body = { path, previewRows: windowSize, indexRows: -1 };
+  const body = { path, previewRows: windowSize, indexRows: -1, mergeMatchingSheets };
   if (options.sourceKind) body.sourceKind = options.sourceKind;
   if (options.displayName) body.displayName = options.displayName;
   if (preset) {
@@ -16483,6 +16561,7 @@ function scrollRangeIntoView(range) {
 
 async function uploadAndOpen(file, encodingName = "auto", numberFormatRegion = "raw") {
   const query = new URLSearchParams();
+  if (mergeMatchingSheets) query.set("mergeMatchingSheets", "true");
   if (encodingName !== "auto") query.set("encodingName", encodingName);
   if (numberFormatRegion !== "raw") query.set("numberFormatRegion", numberFormatRegion);
   const encodingQuery = query.size ? `?${query}` : "";
@@ -27132,6 +27211,21 @@ aggregateStatusButton.addEventListener("click", async (event) => {
 });
 headerStatus.addEventListener("click", () => executeCommand("table.toggleHeaderRow"));
 workbookSheetSelect?.addEventListener("change", () => switchWorkbookSheet());
+workbookTabs.addEventListener("keydown", event => {
+  if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+  const buttons = [...workbookTabs.querySelectorAll('button:not(:disabled)')];
+  if (!buttons.length) return;
+  event.preventDefault();
+  const index = buttons.indexOf(document.activeElement);
+  const next = event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1 : (index + (event.key === "ArrowRight" ? 1 : -1) + buttons.length) % buttons.length;
+  buttons.forEach((button, i) => { button.tabIndex = i === next ? 0 : -1; });
+  buttons[next].focus();
+});
+mergeMatchingSheetsCheckbox.addEventListener("change", () => {
+  mergeMatchingSheets = mergeMatchingSheetsCheckbox.checked;
+  localStorage.setItem(mergeSheetsStorageKey, String(mergeMatchingSheets));
+  renderSettingsPanel();
+});
 externalStatus.addEventListener("click", openExternalChangePanel);
 saveFormatPresetButton.addEventListener("click", () => executeCommand("format.savePreset"));
 applyFormatPresetButton.addEventListener("click", () => executeCommand("format.applyPreset"));

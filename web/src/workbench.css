@@ -46,6 +46,14 @@ body[data-theme="dark"] {
 }
 
 [hidden] { display: none !important; }
+.workbook-view-bar { display: flex; flex-direction: column; gap: 0; background: var(--panel); border-bottom: 1px solid var(--border); min-width: 0; }
+.workbook-tabs { display: flex; align-items: stretch; gap: 0; min-width: 0; max-width: 100%; overflow-x: auto; scrollbar-width: thin; }
+.workbook-tabs button { flex: 0 0 auto; min-height: 34px; max-width: 240px; padding: 6px 14px; overflow-wrap: anywhere; white-space: normal; border: 0; border-right: 1px solid var(--border); border-radius: 0; background: transparent; color: var(--muted); }
+.workbook-tabs button[aria-selected="true"] { background: var(--input-bg); color: var(--text); box-shadow: inset 0 -2px var(--accent); }
+.workbook-merge-members { min-width: 0; color: var(--muted); overflow-wrap: anywhere; padding: 3px 12px; font-size: 11px; }
+.workbook-merge-members:empty { display: none; }
+.workbook-merge-setting { display: flex; align-items: center; gap: 8px; }
+.workbook-merge-setting input { flex: 0 0 16px; width: 16px; height: 16px; }
 button, input, select, textarea { font-family: inherit; }
 button { cursor: pointer; }
 button:disabled { cursor: default; }

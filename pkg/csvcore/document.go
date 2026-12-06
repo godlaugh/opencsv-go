@@ -24,6 +24,9 @@ type FileMetadata struct {
 
 type WorkbookInfo struct {
 	Sheets                 []WorkbookSheetInfo `json:"sheets"`
+	MergedSheets           []WorkbookSheetInfo `json:"mergedSheets,omitempty"`
+	MatchingSheets         []WorkbookSheetInfo `json:"matchingSheets,omitempty"`
+	MergeWarning           string              `json:"mergeWarning,omitempty"`
 	SelectedSheetIndex     int                 `json:"selectedSheetIndex"`
 	SelectedSheetName      string              `json:"selectedSheetName"`
 	SelectedSheetPath      string              `json:"selectedSheetPath,omitempty"`
@@ -65,20 +68,21 @@ type OpenOptions struct {
 	// IndexRows controls synchronous indexing during open. Use 0 for no row
 	// indexing, a positive value for a small first-page index, and -1 for full
 	// indexing.
-	IndexRows          int `json:"indexRows"`
-	SampleBytes        int `json:"sampleBytes"`
-	Delimiter          *rune
-	DelimiterName      string
-	QuoteChar          *string
-	QuoteMode          string
-	QuoteEscape        string
-	HasHeader          *bool
-	HeaderColumns      *int
-	Encoding           *EncodingInfo
-	LineEnding         *LineEndingInfo
-	SheetName          string
-	SheetIndex         int
-	NumberFormatRegion string
+	IndexRows           int `json:"indexRows"`
+	SampleBytes         int `json:"sampleBytes"`
+	Delimiter           *rune
+	DelimiterName       string
+	QuoteChar           *string
+	QuoteMode           string
+	QuoteEscape         string
+	HasHeader           *bool
+	HeaderColumns       *int
+	Encoding            *EncodingInfo
+	LineEnding          *LineEndingInfo
+	SheetName           string
+	SheetIndex          int
+	MergeMatchingSheets bool
+	NumberFormatRegion  string
 }
 
 func OpenDocument(path string, options OpenOptions) (Document, error) {

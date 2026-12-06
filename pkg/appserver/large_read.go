@@ -182,18 +182,19 @@ func (server *Server) handleWorksheet(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 4096)
 	var request struct {
 		indexControlRequest
-		SheetName  string `json:"sheetName"`
-		SheetIndex int    `json:"sheetIndex"`
+		SheetName           string `json:"sheetName"`
+		SheetIndex          int    `json:"sheetIndex"`
+		MergeMatchingSheets bool   `json:"mergeMatchingSheets"`
 	}
 	if err := readJSON(r, &request); err != nil {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	if request.DocumentID == "" || request.Generation == 0 {
+	if request.DocumentID == "" || (request.Generation == 0 && !request.MergeMatchingSheets) {
 		writeError(w, http.StatusBadRequest, errors.New("documentId and a positive generation are required"))
 		return
 	}
-	session, err := server.documents.SwitchWorksheetContext(r.Context(), request.DocumentID, request.Generation, request.SheetName, request.SheetIndex)
+	session, err := server.documents.SwitchWorkbookViewContext(r.Context(), request.DocumentID, request.Generation, request.SheetName, request.SheetIndex, request.MergeMatchingSheets)
 	if err != nil {
 		writeError(w, requestContextStatus(err, http.StatusBadRequest), err)
 		return

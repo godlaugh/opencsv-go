@@ -53,6 +53,13 @@ func (store *RowStore) ReadQueryCell(ctx context.Context, index ProgressiveIndex
 }
 
 func (store *RowStore) readSelectedCells(ctx context.Context, index ProgressiveIndex, rows, columns []int, budget int64) ([][]string, int64, error) {
+	if store.slice != nil {
+		mapped, err := store.slice.mapRows(index, rows)
+		if err != nil {
+			return nil, 0, err
+		}
+		return store.slice.parent.readSelectedCells(ctx, store.slice.index, mapped, columns, budget)
+	}
 	if ctx == nil {
 		ctx = context.Background()
 	}

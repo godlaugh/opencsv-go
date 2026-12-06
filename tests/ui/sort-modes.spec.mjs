@@ -207,7 +207,7 @@ test(`${format} explicit sort modes preserve full order, composition and replay`
   }
   if (format === 'xlsx') {
     await applyMode(page, { column: 1, mode: 'text', descending: false });
-    await page.locator('#workbookSheetSelect').selectOption('Other');
+    await page.getByRole('tab', { name: 'Other', exact: true }).click();
     await expect.poll(async () => (await snapshot(page)).largeRead.generation).toBeGreaterThan(1);
     await openColumn(page, 1);
     await expect(page.locator('#columnSortMode')).toHaveValue('number');

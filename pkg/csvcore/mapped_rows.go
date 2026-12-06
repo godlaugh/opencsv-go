@@ -159,6 +159,19 @@ func ReadProgressiveRows(ctx context.Context, source io.ReaderAt, metadata FileM
 // ReadRows uses the workbook's normalized store with the same bounded physical
 // read plan. No worksheet XML is decoded again, and empty coordinate rows survive.
 func (store *RowStore) ReadRows(ctx context.Context, index ProgressiveIndex, rows []int) ([][]string, error) {
+	if store.slice != nil {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		if len(rows) > MaxProgressiveWindowRows {
+			return nil, ErrIndexWindowLimit
+		}
+		mapped, err := store.slice.mapRows(index, rows)
+		if err != nil {
+			return nil, err
+		}
+		return store.slice.parent.ReadRows(ctx, store.slice.index, mapped)
+	}
 	plan, err := planMappedRows(ctx, index, rows)
 	if err != nil {
 		return nil, err

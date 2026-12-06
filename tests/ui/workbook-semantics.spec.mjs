@@ -263,10 +263,10 @@ test(`${variant} applies a file-level format region across reopen and worksheet 
     }
   }
 
-  await page.locator('#workbookSheetSelect').selectOption('2');
+  await page.locator('#workbookTabs [data-sheet-index="2"]').click();
   await expect.poll(async () => (await snapshot(page, [0])).records[0].values?.[0]).toBe('900');
   const otherSheet = await snapshot(page);
-  await page.locator('#workbookSheetSelect').selectOption('1');
+  await page.locator('#workbookTabs [data-sheet-index="1"]').click();
   await expect.poll(async () => {
     const state = await snapshot(page, [0]);
     return { first: state.records[0].values?.[0], ...(large ? {
@@ -494,16 +494,16 @@ test(`${variant} preserves worksheet values through nested predicates and stable
   }
   if (workbook) {
     const failed = page.waitForResponse(r => new URL(r.url()).pathname === (large ? '/api/worksheet' : '/api/open'));
-    await page.locator('#workbookSheetSelect').selectOption('3');
+    await page.locator('#workbookTabs [data-sheet-index="3"]').click();
     expect((await failed).ok()).toBe(false);
     await expect(page.locator('body')).toHaveAttribute('data-workbook-sheet', 'Data');
     await assertRows(page, request, retained, csvPadding);
-    await page.locator('#workbookSheetSelect').selectOption('2');
+    await page.locator('#workbookTabs [data-sheet-index="2"]').click();
     await expect(page.locator('body')).toHaveAttribute('data-workbook-sheet', 'Other');
     await expect.poll(async () => (await snapshot(page, [0])).records[0].values?.slice(0, 4))
       .toEqual(['900', epoch1904 ? '1904-01-01' : '1900-01-01', '', 'Other']);
     await expect(page.locator('#workbookNotice')).toBeHidden();
-    await page.locator('#workbookSheetSelect').selectOption('1');
+    await page.locator('#workbookTabs [data-sheet-index="1"]').click();
     await expect(page.locator('body')).toHaveAttribute('data-workbook-sheet', 'Data');
     if (large) await expect.poll(async () => (await snapshot(page)).largeRead?.state).toBe('ready');
     await assertRows(page, request, sources, csvPadding);

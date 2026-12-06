@@ -54,6 +54,7 @@ globalThis.__alphaRead = (indices = [], includeSearchPage = false) => ({
 
 export const test = base.extend({
   observeResources: [false, { option: true }],
+  mergeMatchingSheets: [undefined, { option: true }],
   serverLaunch: [{ executable: binary, args: ['serve'], addrFlag: '-addr', webFlag: '-web', env: {} }, { scope: 'worker' }],
   server: [async ({ serverLaunch }, use, workerInfo) => {
     if (workerInfo.project.name === 'performance' || workerInfo.project.name === 'large-read-perf') {
@@ -97,7 +98,10 @@ export const test = base.extend({
     finally { await stop(); }
   }, { scope: 'worker' }],
   baseURL: async ({ server }, use) => { await use(server.url); },
-  page: async ({ page, observeResources }, use, info) => {
+  page: async ({ page, observeResources, mergeMatchingSheets }, use, info) => {
+    if (mergeMatchingSheets !== undefined) {
+      await page.addInitScript(value => localStorage.setItem('opencsv-merge-matching-sheets', String(value)), mergeMatchingSheets);
+    }
     const policy = desktopTestPolicy();
     const checkWindow = async phase => {
       if (!policy.desktop || info.project.use.headless === true) return;

@@ -3689,6 +3689,8 @@ func openMaterializedDocument(path string, metadata csvcore.FileMetadata, previe
 		// CSV is only the working representation; keep the workbook save target.
 		workbook := *metadata.Workbook
 		workbook.Sheets = append([]csvcore.WorkbookSheetInfo(nil), workbook.Sheets...)
+		workbook.MergedSheets = append([]csvcore.WorkbookSheetInfo(nil), workbook.MergedSheets...)
+		workbook.MatchingSheets = append([]csvcore.WorkbookSheetInfo(nil), workbook.MatchingSheets...)
 		document.Metadata.Workbook = &workbook
 		document.Metadata.Path = metadata.Path
 		document.Metadata.SizeBytes = metadata.SizeBytes

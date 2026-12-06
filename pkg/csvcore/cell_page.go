@@ -88,6 +88,13 @@ func (store *RowStore) ReadCellPage(ctx context.Context, index ProgressiveIndex,
 	if row < 0 || row >= index.Rows || column < 0 {
 		return CellPage{}, ErrCellPage
 	}
+	if store.slice != nil {
+		mapped, err := store.slice.mapRows(index, []int{row})
+		if err != nil {
+			return CellPage{}, err
+		}
+		return store.slice.parent.ReadCellPage(ctx, store.slice.index, mapped[0], column, offset, limit)
+	}
 	begin, err := index.offset(row)
 	if err != nil {
 		return CellPage{}, err

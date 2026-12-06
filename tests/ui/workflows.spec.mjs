@@ -138,7 +138,7 @@ test('large XLSX upload switches sheets without reopening a guessed path', async
   expect(source.sealed).toBe(false);
   expect(source.received).toBeLessThan(source.size);
   const switchReply = page.waitForResponse(response => response.url().endsWith('/api/worksheet'));
-  await page.locator('#workbookSheetSelect').selectOption('2');
+  await page.locator('#workbookTabs [data-sheet-index="2"]').click();
   const switched = await (await switchReply).json();
   expect(switched.documentId).toBe(opened.documentId);
   expect(switched.sourceId).toBe(opened.sourceId);
@@ -148,7 +148,7 @@ test('large XLSX upload switches sheets without reopening a guessed path', async
   await expect(page.locator('#largeReadRowInput')).toHaveValue('1');
   expect(await populatedPixels(page)).toBeGreaterThan(10);
   await page.screenshot({ path: info.outputPath('worksheet-switch.png') });
-  await page.locator('#workbookSheetSelect').selectOption('1');
+  await page.locator('#workbookTabs [data-sheet-index="1"]').click();
   await expect.poll(async () => (await snapshot(page)).largeRead?.generation).toBe(3);
   await expect.poll(async () => (await snapshot(page, [0])).records[0].values).toEqual(['1', 'value']);
   expect((await snapshot(page)).documentId).toBe(opened.documentId);

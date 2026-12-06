@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"reflect"
 
 	"github.com/opencsv/opencsv/pkg/csvcore"
 	"github.com/opencsv/opencsv/pkg/xlsx"
@@ -13,6 +14,7 @@ import (
 // Mutable fields belong to the producer. Readers consume session snapshots,
 // never these counters, and retain the row store through their window epoch.
 type workbookReadState struct {
+	ranges                                     []xlsx.SheetRange
 	store                                      *csvcore.RowStore
 	prepared                                   *preparedWorkbook
 	workBytes, processed, missingFormulaCaches int64
@@ -28,6 +30,7 @@ type preparedWorkbook struct {
 	file      *os.File
 	closeFile func()
 	book      *xlsx.StreamWorkbook
+	sheets    []xlsx.WorksheetInfo
 }
 
 func (prepared *preparedWorkbook) close() error {
@@ -137,7 +140,30 @@ func (manager *Manager) prepareWorkbookPreview(ctx context.Context, large *large
 	if err != nil {
 		return csvcore.Document{}, nil, index, base, err
 	}
-	workBytes, err := book.SheetBytes(selectedOptions)
+	prepared.sheets = []xlsx.WorksheetInfo{selected}
+	var mergeWarning string
+	var matching []xlsx.WorksheetInfo
+	if options.HasHeader == nil || *options.HasHeader {
+		matched, matchErr := book.MatchingSheets(ownedCtx, selectedOptions)
+		if matchErr != nil && ownedCtx.Err() != nil {
+			err = matchErr
+			return csvcore.Document{}, nil, index, base, err
+		} else if matchErr != nil {
+			if options.MergeMatchingSheets {
+				mergeWarning = matchErr.Error()
+			}
+		} else {
+			matching = matched
+			if options.MergeMatchingSheets {
+				prepared.sheets = matched
+			}
+		}
+	}
+	if len(prepared.sheets) > 1 {
+		hasHeader := true
+		options.HasHeader = &hasHeader
+	}
+	workBytes, err := book.SheetsBytes(prepared.sheets)
 	if err != nil {
 		return csvcore.Document{}, nil, index, base, err
 	}
@@ -157,7 +183,7 @@ func (manager *Manager) prepareWorkbookPreview(ctx context.Context, large *large
 	}
 	limit = min(limit, 160)
 	stopped := false
-	err = book.WalkSheet(ownedCtx, selectedOptions, func(row xlsx.StreamRow) error {
+	err = book.WalkSheetRanges(ownedCtx, prepared.sheets, options.NumberFormatRegion, func(row xlsx.StreamRow) error {
 		for store.Rows() < row.Index {
 			if err := store.Append(ctx, nil); err != nil {
 				return err
@@ -178,7 +204,7 @@ func (manager *Manager) prepareWorkbookPreview(ctx context.Context, large *large
 			return xlsx.ErrStopRows
 		}
 		return nil
-	})
+	}, func(span xlsx.SheetRange) { state.ranges = append(state.ranges, span) })
 	if err != nil {
 		return csvcore.Document{}, nil, index, base, err
 	}
@@ -209,6 +235,15 @@ func (manager *Manager) prepareWorkbookPreview(ctx context.Context, large *large
 	}
 	doc.Metadata.SizeBytes, doc.RowIndex.SizeBytes = size, size
 	doc.Metadata.Workbook = workbookInfo(book.Sheets, selected)
+	doc.Metadata.Workbook.MergeWarning = mergeWarning
+	if len(matching) > 1 {
+		doc.Metadata.Workbook.MatchingSheets = workbookSheetInfos(matching)
+	}
+	if len(prepared.sheets) > 1 {
+		for _, sheet := range prepared.sheets {
+			doc.Metadata.Workbook.MergedSheets = append(doc.Metadata.Workbook.MergedSheets, csvcore.WorkbookSheetInfo{Index: sheet.Index, Name: sheet.Name, Path: sheet.Path})
+		}
+	}
 	// Disarm request cancellation before handing the reader to a different job.
 	// A cancellation that won the race still fails admission and closes the bundle.
 	stopRequest()
@@ -294,7 +329,8 @@ func (manager *Manager) runWorkbookIndex(id string, large *largeReadSession, job
 		lastRows, lastBytes = state.store.Rows(), state.processed
 		return nil
 	}
-	failure = book.WalkSheet(job.ctx, xlsx.DecodeOptions{SheetName: large.options.SheetName, SheetIndex: large.options.SheetIndex, NumberFormatRegion: large.options.NumberFormatRegion}, func(row xlsx.StreamRow) error {
+	state.ranges = nil
+	failure = book.WalkSheetRanges(job.ctx, prepared.sheets, large.options.NumberFormatRegion, func(row xlsx.StreamRow) error {
 		if row.Index < resumeRows {
 			return nil
 		}
@@ -318,7 +354,7 @@ func (manager *Manager) runWorkbookIndex(id string, large *largeReadSession, job
 			return publish(false)
 		}
 		return nil
-	})
+	}, func(span xlsx.SheetRange) { state.ranges = append(state.ranges, span) })
 	if job.ctx.Err() == nil {
 		complete := failure == nil
 		if complete {
@@ -330,6 +366,98 @@ func (manager *Manager) runWorkbookIndex(id string, large *largeReadSession, job
 
 func (manager *Manager) SwitchWorksheetContext(ctx context.Context, id string, generation uint64, sheetName string, sheetIndex int) (*Session, error) {
 	return manager.restartLargeContext(ctx, id, generation, &csvcore.OpenOptions{SheetName: sheetName, SheetIndex: sheetIndex}, nil, nil)
+}
+
+func workbookSheetInfos(sheets []xlsx.WorksheetInfo) []csvcore.WorkbookSheetInfo {
+	result := make([]csvcore.WorkbookSheetInfo, 0, len(sheets))
+	for _, sheet := range sheets {
+		result = append(result, csvcore.WorkbookSheetInfo{Index: sheet.Index, Name: sheet.Name, Path: sheet.Path})
+	}
+	return result
+}
+
+func (manager *Manager) SwitchWorkbookViewContext(ctx context.Context, id string, generation uint64, sheetName string, sheetIndex int, merge bool) (*Session, error) {
+	if generation == 0 && merge {
+		return manager.mergeSmallWorkbookContext(ctx, id, sheetName, sheetIndex)
+	}
+	return manager.restartLargeContext(ctx, id, generation, &csvcore.OpenOptions{SheetName: sheetName, SheetIndex: sheetIndex, MergeMatchingSheets: merge}, nil, nil)
+}
+
+// Promote in place so uploaded sources keep their existing owner and closing a
+// different tab cannot remove the source of a merged view.
+func (manager *Manager) mergeSmallWorkbookContext(ctx context.Context, id, sheetName string, sheetIndex int) (*Session, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	previous, ok := manager.snapshot(id)
+	if !ok {
+		return nil, errors.New("document not found")
+	}
+	workbook := previous.Document.Metadata.Workbook
+	if previous.large != nil || previous.LargeRead != nil || workbook == nil || previous.Dirty {
+		return nil, errors.New("a clean single-workbook session is required")
+	}
+	if (sheetName != "" && sheetName != workbook.SelectedSheetName) || (sheetIndex != 0 && sheetIndex != workbook.SelectedSheetIndex) {
+		return nil, errors.New("select the worksheet before merging")
+	}
+	options := csvcore.OpenOptions{PreviewRows: 160, SheetIndex: workbook.SelectedSheetIndex, NumberFormatRegion: workbook.NumberFormatRegion, MergeMatchingSheets: true}
+	large := &largeReadSession{options: options, windows: newWindowEpoch()}
+	path := previous.Document.Metadata.Path
+	doc, state, index, base, err := manager.prepareWorkbookPreview(ctx, large, path, previous.DisplayName, options)
+	if err != nil {
+		return nil, err
+	}
+	admitted := false
+	defer func() {
+		if !admitted {
+			_ = state.close()
+		}
+	}()
+	if doc.Metadata.Workbook.MergeWarning != "" {
+		return nil, errors.New(doc.Metadata.Workbook.MergeWarning)
+	}
+	if len(doc.Metadata.Workbook.MergedSheets) < 2 {
+		return nil, errors.New("no other sheet has matching column headers")
+	}
+	large.workbook, large.index, large.base = state, index, base
+	manager.mu.Lock()
+	defer manager.mu.Unlock()
+	if manager.closed {
+		return nil, ErrManagerClosed
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	current := manager.sessions[id]
+	if current == nil || current.large != nil || current.Dirty || current.WorkingPath != previous.WorkingPath || !reflect.DeepEqual(current.Document.Metadata, previous.Document.Metadata) {
+		return nil, errors.New("document changed while preparing merged worksheets")
+	}
+	count := 0
+	for _, session := range manager.sessions {
+		if session.large != nil {
+			count++
+		}
+	}
+	if count >= maxLargeSessions {
+		return nil, errors.New("large-file session limit reached; close a large-file tab")
+	}
+	if err := current.releaseWorkingCopy(path); err != nil {
+		return nil, err
+	}
+	removeHistorySnapshots(current.UndoStack)
+	removeHistorySnapshots(current.RedoStack)
+	*current = Session{ID: id, SourceKind: current.SourceKind, DisplayName: current.DisplayName, OriginalPath: current.OriginalPath,
+		WorkingPath: path, Document: doc, Edits: make(map[Cell]string), ReadOnly: true, large: large,
+		LargeRead: &LargeReadStatus{Mode: "large-read", Reason: "large-file-read-only", Generation: 1, State: "queued",
+			FileBytes: doc.Metadata.SizeBytes, ProcessedBytes: index.ProcessedBytes, IndexedRows: index.Rows, AvailableRows: index.Rows}}
+	setWorkbookStatus(current, state)
+	current.recordKnownFileState()
+	manager.largeSessions.Add(1)
+	large.viewVersion = 1
+	manager.notifyLargeLocked(large)
+	manager.startIndexLocked(current)
+	admitted = true
+	return cloneSession(current), nil
 }
 
 func (manager *Manager) ReopenWorkbookRegionContext(ctx context.Context, id string, generation uint64, region string) (*Session, error) {

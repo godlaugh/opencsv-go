@@ -187,7 +187,7 @@ test('XLSX whole-sheet search reveals a filtered-out source row without restarti
   await page.locator('#findRevealButton').click();
   await expect.poll(async () => (await snapshot(page)).selected.row).toBe(2);
   await expect.poll(async () => (await snapshot(page, [2])).records[0].values[0]).toBe('3');
-  await page.locator('#workbookSheetSelect').selectOption('Other');
+  await page.getByRole('tab', { name: 'Other', exact: true }).click();
   await expect(page.locator('#findMatchCount')).toHaveText('0/0');
   await expect(page.locator('#findSourcePreview')).toBeHidden();
 });

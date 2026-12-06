@@ -290,7 +290,7 @@ test('XLSX filters missing cells, searches its mapped tail, and invalidates the 
   await page.locator('#findPrevButton').click();
   await expect.poll(async () => (await snapshot(page)).selected.row).toBe(298);
   expect((await snapshot(page, [298])).records[0].values).toEqual(['299', 'value']);
-  await page.locator('#workbookSheetSelect').selectOption('2');
+  await page.locator('#workbookTabs [data-sheet-index="2"]').click();
   await expect.poll(async () => (await snapshot(page)).largeRead.generation).toBe(2);
   await expect.poll(async () => (await snapshot(page, [0])).records[0].values).toEqual(['900', 'other-sheet']);
   expect((await snapshot(page)).largeView.active).toBe(false);
