@@ -3,11 +3,14 @@ package document
 import (
 	"archive/zip"
 	"bufio"
+	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -398,6 +401,88 @@ func TestPersistentCacheCSVEndToEndAcrossRestarts(t *testing.T) {
 	if cache2.Stats().Pinned != 0 {
 		t.Fatalf("expected 0 pinned entries after CloseAll, got %+v", cache2.Stats())
 	}
+}
+
+func TestPersistentCacheCSVUnsampledEditAcrossRestarts(t *testing.T) {
+	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
+		t.Skip("path fingerprints include file change time only on Linux and Darwin")
+	}
+	dir := t.TempDir()
+	path := writeLargeTestCSV(t, dir, "sample.csv", 170000, "\n")
+	const marker = "payload-row-040000"
+	reopen := func(wantRow int, wantHit bool) {
+		t.Helper()
+		cache, err := NewPersistentCache(filepath.Join(dir, "cache"), 512<<20)
+		if err != nil {
+			t.Fatal(err)
+		}
+		m := NewManager()
+		m.SetPersistentCache(cache)
+		defer m.CloseAll()
+		s, err := m.OpenPath(path, SourceFile, "sample.csv", csvcore.OpenOptions{PreviewRows: 160})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if s.LargeRead == nil {
+			t.Fatal("expected large CSV session")
+		}
+		if (s.LargeRead.State == "ready" && s.LargeRead.TotalRowsFinal) != wantHit {
+			t.Errorf("want immediate index hit=%t, got %+v", wantHit, s.LargeRead)
+		}
+		waitForIndexReady(t, m, s.ID)
+		start, err := m.StartLargeSearch(context.Background(), s.ID, s.LargeRead.Generation, FindOptions{Query: marker, Scope: SearchSource})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if (start.State == "ready" && start.TotalFinal) != wantHit {
+			t.Errorf("want immediate search hit=%t, got %+v", wantHit, start)
+		}
+		ready := waitForSearchReady(t, m, start.QueryIdentity)
+		page, err := m.LargeSearchPage(context.Background(), ready.QueryIdentity, 0, 2)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ready.Matches != 1 || len(page.Matches) != 1 || page.Matches[0].Row != wantRow || page.Matches[0].Col != 3 {
+			t.Fatalf("want one match at row %d column 3, got %+v", wantRow, page)
+		}
+	}
+
+	reopen(40001, false) // The header occupies row zero.
+	reopen(40001, true)
+
+	// Move the match by one row without changing the match count or any row length.
+	before, info, err := computeSourceFingerprint(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const next = "payload-row-040001"
+	first := int64(bytes.Index(data, []byte(marker)))
+	second := int64(bytes.Index(data, []byte(next)))
+	if first < fingerprintSampleBytes || second <= first || second+int64(len(next)) > (info.Size()-fingerprintSampleBytes)/2 {
+		t.Fatal("expected both markers between the first and middle samples")
+	}
+	f, err := os.OpenFile(path, os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err1 := f.WriteAt([]byte(next), first)
+	_, err2 := f.WriteAt([]byte(marker), second)
+	if err := errors.Join(err1, err2, f.Close(), os.Chtimes(path, info.ModTime(), info.ModTime())); err != nil {
+		t.Fatal(err)
+	}
+	after, current, err := computeSourceFingerprint(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !os.SameFile(info, current) || before.Size != after.Size || before.ModTimeUnixNano != after.ModTimeUnixNano || before.SampleHash != after.SampleHash || before.Change == after.Change {
+		t.Fatalf("expected only change time to differ: before=%+v after=%+v", before, after)
+	}
+	reopen(40002, false)
+	reopen(40002, true)
 }
 
 func TestPersistentCacheNormalizedCSVAndMergedXLSX(t *testing.T) {
