@@ -2,7 +2,11 @@
 
 GO_BUILD_CACHE ?= $(CURDIR)/.cache/go-build
 
-.PHONY: test-pgo test-native-storage-diagnostics test-large-workflows-cycles
+.PHONY: test-pgo test-native-storage-diagnostics test-large-workflows-cycles test-cloud
+
+test-cloud:
+	CGO_ENABLED=1 go test -mod=readonly ./pkg/document ./pkg/appserver -run 'PersistentCache|WorkbookSheetCache|StaticAssets' -count=1
+	ALPHA_RUN=cloud OPENCSV_REGENERATE=1 npx playwright test --project=reopen -g 'C100|X250'
 
 fmt:
 	gofmt -w cmd pkg

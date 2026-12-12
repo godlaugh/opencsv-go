@@ -920,19 +920,22 @@ func serve(args []string) error {
 	flags := flag.NewFlagSet("serve", flag.ExitOnError)
 	addr := flags.String("addr", "127.0.0.1:43255", "listen address")
 	webDir := flags.String("web", "web", "static web directory")
+	cacheDir := flags.String("cache-dir", "", "persistent index/query cache directory (default user cache dir; set 'off' to disable)")
+	cacheMaxBytes := flags.Int64("cache-max-bytes", 0, "persistent cache size limit in bytes (default 4 GiB)")
 	diagnostics := flags.Bool("diagnostics", false, "enable read-only runtime memory diagnostics")
 	nativeStorage := flags.Bool("native-storage-diagnostics", false, "enable native spill lifetime profiling and diagnostics (measurement overhead)")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
 	appruntime.Configure()
-	if *nativeStorage {
-		return appserver.ListenAndServeWithNativeStorageDiagnostics(*addr, *webDir)
-	}
-	if *diagnostics {
-		return appserver.ListenAndServeWithDiagnostics(*addr, *webDir)
-	}
-	return appserver.ListenAndServe(*addr, *webDir)
+	return appserver.ListenAndServeWithOptions(appserver.ServerOptions{
+		Addr:          *addr,
+		WebDir:        *webDir,
+		Diagnostics:   *diagnostics || *nativeStorage,
+		NativeStorage: *nativeStorage,
+		CacheDir:      *cacheDir,
+		CacheMaxBytes: *cacheMaxBytes,
+	})
 }
 
 func bench(args []string) error {

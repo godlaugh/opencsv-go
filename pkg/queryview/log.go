@@ -25,6 +25,8 @@ type RowLog struct {
 	writerClosed         atomic.Bool
 	writeOnce, closeOnce sync.Once
 	writeErr, closeErr   error
+	readOnly             bool
+	onClose              func()
 }
 
 func NewRowLog(root string, width int) (_ *RowLog, err error) {
@@ -58,6 +60,43 @@ func NewRowLog(root string, width int) (_ *RowLog, err error) {
 	}
 	log.buffer = bufio.NewWriterSize(log.writer, 64<<10)
 	return log, nil
+}
+
+// OpenRowLog opens an immutable persisted row log read-only without owning its directory.
+func OpenRowLog(path string, width int, rows int64, onClose func()) (*RowLog, error) {
+	if width < 1 || width > 3 || rows < 0 {
+		return nil, errors.New("invalid persisted row log metadata")
+	}
+	reader, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	info, err := reader.Stat()
+	if err != nil {
+		_ = reader.Close()
+		return nil, err
+	}
+	if !info.Mode().IsRegular() || info.Size() < rows*int64(width)*8 {
+		_ = reader.Close()
+		return nil, errors.New("truncated persisted row log")
+	}
+	log := &RowLog{
+		reader:   reader,
+		width:    width,
+		rows:     rows,
+		readOnly: true,
+		onClose:  onClose,
+	}
+	log.published.Store(rows)
+	log.writerClosed.Store(true)
+	return log, nil
+}
+
+func (log *RowLog) SourcePath() string {
+	if log == nil || log.reader == nil {
+		return ""
+	}
+	return log.reader.Name()
 }
 
 func (log *RowLog) Append(ctx context.Context, values ...int64) error {
@@ -134,7 +173,14 @@ func (log *RowLog) Close() error {
 		if log.reader != nil {
 			log.closeErr = errors.Join(log.closeErr, log.reader.Close())
 		}
-		log.closeErr = errors.Join(log.closeErr, os.RemoveAll(log.dir))
+		if !log.readOnly {
+			log.closeErr = errors.Join(log.closeErr, os.RemoveAll(log.dir))
+		}
+		if log.onClose != nil {
+			onClose := log.onClose
+			log.onClose = nil
+			onClose()
+		}
 	})
 	return log.closeErr
 }

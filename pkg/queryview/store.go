@@ -51,6 +51,8 @@ type Store struct {
 	recovered    bool
 	metrics      *nativeStorageCollector
 	profile      *nativeStorageProfile
+	readOnly     bool
+	onClose      func()
 }
 
 func New(ctx context.Context, root string, keys int) (_ *Store, err error) {
@@ -350,7 +352,65 @@ func (s *Store) Window(start int64, count int) ([]int64, error) {
 
 func (s *Store) Rows() int64 { return s.rows }
 
+// OpenSealedStore opens a persisted sealed sort row map read-only without owning its directory.
+func OpenSealedStore(rowsPath, searchMapPath string, keys int, rows int64, version string, recovered bool, onClose func()) (*Store, error) {
+	if keys < 1 || keys > 64 || rows < 0 {
+		return nil, errors.New("invalid persisted sort store metadata")
+	}
+	view, err := os.Open(rowsPath)
+	if err != nil {
+		return nil, err
+	}
+	info, err := view.Stat()
+	if err != nil {
+		_ = view.Close()
+		return nil, err
+	}
+	if !info.Mode().IsRegular() || info.Size() < rows*8 {
+		_ = view.Close()
+		return nil, errors.New("truncated persisted sort row map")
+	}
+	if searchMapPath != "" {
+		mapInfo, err := os.Stat(searchMapPath)
+		if err != nil || !mapInfo.Mode().IsRegular() {
+			searchMapPath = ""
+		}
+	}
+	return &Store{
+		view:      view,
+		keys:      keys,
+		rows:      rows,
+		version:   version,
+		searchMap: searchMapPath,
+		sealed:    true,
+		recovered: recovered,
+		readOnly:  true,
+		onClose:   onClose,
+	}, nil
+}
+
+func (s *Store) SourcePaths() (string, string) {
+	if s == nil || s.closed || !s.sealed || s.view == nil {
+		return "", ""
+	}
+	return s.view.Name(), s.searchMap
+}
+
 func (s *Store) DiskBytes() (int64, error) {
+	if s.readOnly {
+		var size int64
+		if s.view != nil {
+			if info, err := s.view.Stat(); err == nil {
+				size += info.Size()
+			}
+		}
+		if s.searchMap != "" {
+			if info, err := os.Stat(s.searchMap); err == nil {
+				size += info.Size()
+			}
+		}
+		return size, nil
+	}
 	var size int64
 	err := filepath.WalkDir(s.dir, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil || entry.IsDir() {
@@ -378,7 +438,15 @@ func (s *Store) Close() error {
 	if s.view != nil {
 		err = errors.Join(err, s.view.Close())
 	}
-	return errors.Join(err, os.RemoveAll(s.dir))
+	if !s.readOnly {
+		err = errors.Join(err, os.RemoveAll(s.dir))
+	}
+	if s.onClose != nil {
+		onClose := s.onClose
+		s.onClose = nil
+		onClose()
+	}
+	return err
 }
 
 func (s *Store) closeNative() error {

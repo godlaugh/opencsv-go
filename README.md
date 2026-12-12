@@ -27,6 +27,9 @@ The current direction is `Go core + browser-grade Canvas UI`, with the desktop s
 
 ## Run
 
+[Cloud setup and repeat-open checks](docs/reopen.md) cover synthetic fixtures,
+cache storage, invalidation and headless tests.
+
 Use Go 1.24 or newer. The approved large-file query engine uses DuckDB through
 CGO; its package/tests require `CGO_ENABLED=1` and a C/C++ toolchain (Xcode Command
 Line Tools on the macOS reference machine). The native query foundation is being

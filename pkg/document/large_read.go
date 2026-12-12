@@ -44,27 +44,29 @@ type LargeReadStatus struct {
 }
 
 type largeReadSession struct {
-	control       sync.Mutex
-	base          os.FileInfo
-	options       csvcore.OpenOptions
-	index         csvcore.ProgressiveIndex
-	offsets       *csvcore.PagedOffsets
-	ranges        *bytesource.Ranges
-	workbook      *workbookReadState
-	workbookCache []*cachedWorkbook
-	normalized    *normalizedCSVState
-	job           *indexJob
-	windows       *windowEpoch
-	restarting    bool
-	restartCancel context.CancelFunc
-	closing       bool
-	changed       chan struct{}
-	nextQuery     uint64
-	search        *largeSearch
-	viewVersion   uint64
-	view          *largeView
-	values        *largeValues
-	sort          *largeSort
+	control           sync.Mutex
+	base              os.FileInfo
+	options           csvcore.OpenOptions
+	index             csvcore.ProgressiveIndex
+	offsets           *csvcore.PagedOffsets
+	ranges            *bytesource.Ranges
+	workbook          *workbookReadState
+	workbookCache     []*cachedWorkbook
+	normalized        *normalizedCSVState
+	datasetKey        string
+	uploadFingerprint SourceFingerprint
+	job               *indexJob
+	windows           *windowEpoch
+	restarting        bool
+	restartCancel     context.CancelFunc
+	closing           bool
+	changed           chan struct{}
+	nextQuery         uint64
+	search            *largeSearch
+	viewVersion       uint64
+	view              *largeView
+	values            *largeValues
+	sort              *largeSort
 }
 
 type indexJob struct {
@@ -87,7 +89,8 @@ func newWindowEpoch() *windowEpoch {
 
 func sameFileVersion(base, current os.FileInfo) bool {
 	return base != nil && current != nil && current.Mode().IsRegular() && os.SameFile(base, current) &&
-		base.Size() == current.Size() && base.ModTime().Equal(current.ModTime())
+		base.Size() == current.Size() && base.ModTime().Equal(current.ModTime()) &&
+		fileChangeID(base) == fileChangeID(current)
 }
 
 func checkLargeVersion(path string, file *os.File, base os.FileInfo) error {
@@ -171,25 +174,93 @@ func (manager *Manager) openLargePathContext(ctx context.Context, path string, k
 	options.HeaderColumns = cloneOpenOption(options.HeaderColumns)
 	options.Encoding = cloneOpenOption(options.Encoding)
 	options.LineEnding = cloneOpenOption(options.LineEnding)
-	doc, normalized, index, base, err := manager.prepareLargePreview(ctx, path, options)
+	large := &largeReadSession{options: options, windows: newWindowEpoch()}
+	return manager.openLarge(ctx, large, path, displayName, kind, false)
+}
+
+// prepareLarge fills a new, unpublished session. Sheet switches can also borrow
+// an existing immutable store from the current workbook.
+func (manager *Manager) prepareLarge(ctx context.Context, large *largeReadSession, path, name string, kind SourceKind, workbook bool, retained *cachedWorkbook) (doc csvcore.Document, ready bool, err error) {
+	options := large.options
+	cache := manager.persistentCache()
+	var fpInfo os.FileInfo
+	if cache != nil {
+		fp := large.uploadFingerprint
+		if kind == SourceFile && path != "" {
+			fp, fpInfo, _ = computeSourceFingerprint(path)
+		}
+		large.datasetKey = indexCacheKey(fp, options, workbook)
+	}
+	if retained != nil {
+		doc = cloneDocument(retained.document)
+		large.workbook, large.index, large.base = retained.state, retained.index, retained.base
+		ready = true
+	} else if key := large.datasetKey; key != "" {
+		if workbook {
+			doc, large.workbook, large.index, ready = cache.LoadXLSX(key)
+		} else {
+			doc, large.offsets, large.index, ready = cache.LoadCSVOffsets(key)
+			if !ready {
+				doc, large.normalized, large.index, ready = cache.LoadCSVNormalized(key)
+			}
+		}
+		if ready {
+			large.base = fpInfo
+			if err = checkLargeSource(large, path, nil, fpInfo); err != nil {
+				_ = large.closeIndex()
+				return csvcore.Document{}, false, err
+			}
+		}
+	}
+	if !ready {
+		switch {
+		case workbook:
+			doc, large.workbook, large.index, large.base, err = manager.prepareWorkbookPreview(ctx, large, path, name, options)
+		case large.ranges != nil:
+			doc, large.normalized, large.index, err = manager.prepareRangePreview(ctx, large.ranges, name, options)
+		default:
+			doc, large.normalized, large.index, large.base, err = manager.prepareLargePreview(ctx, path, options)
+		}
+	}
+	if fpInfo != nil && !sameFileVersion(fpInfo, large.base) {
+		large.datasetKey = ""
+	}
+	return doc, ready, err
+}
+
+func (large *largeReadSession) closeIndex() error {
+	switch {
+	case large.offsets != nil:
+		return large.offsets.Close()
+	case large.workbook != nil:
+		return large.workbook.close()
+	case large.normalized != nil:
+		return large.normalized.store.Close()
+	}
+	return nil
+}
+
+func (manager *Manager) openLarge(ctx context.Context, large *largeReadSession, path, name string, kind SourceKind, workbook bool) (*Session, error) {
+	doc, ready, err := manager.prepareLarge(ctx, large, path, name, kind, workbook, nil)
 	if err != nil {
 		return nil, err
 	}
-	large := &largeReadSession{base: base, options: options, index: index, normalized: normalized, windows: newWindowEpoch()}
-	session, err := manager.admitLarge(ctx, path, displayName, kind, doc, large)
-	if err != nil && normalized != nil {
-		_ = normalized.store.Close()
+	session, err := manager.admitLarge(ctx, path, name, kind, doc, large, ready)
+	if err != nil {
+		_ = large.closeIndex()
 	}
 	return session, err
 }
 
-// OpenRangeContext transfers source ownership only after successful admission.
-// An unsealed browser source is readable only through its blocking range reader.
 func (manager *Manager) OpenRangeContext(ctx context.Context, source *bytesource.Ranges, displayName string) (*Session, error) {
 	return manager.OpenRangeOptionsContext(ctx, source, displayName, csvcore.OpenOptions{PreviewRows: 160})
 }
 
 func (manager *Manager) OpenRangeOptionsContext(ctx context.Context, source *bytesource.Ranges, displayName string, options csvcore.OpenOptions) (*Session, error) {
+	return manager.OpenBrowserFile(ctx, source, displayName, options, "", 0)
+}
+
+func (manager *Manager) OpenBrowserFile(ctx context.Context, source *bytesource.Ranges, displayName string, options csvcore.OpenOptions, sampleHash string, modifiedMs int64) (*Session, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -205,29 +276,12 @@ func (manager *Manager) OpenRangeOptionsContext(ctx context.Context, source *byt
 	options.HeaderColumns = cloneOpenOption(options.HeaderColumns)
 	options.Encoding = cloneOpenOption(options.Encoding)
 	options.LineEnding = cloneOpenOption(options.LineEnding)
-	if isXLSXPath(displayName) {
-		large := &largeReadSession{ranges: source, options: options, windows: newWindowEpoch()}
-		doc, state, index, base, err := manager.prepareWorkbookPreview(ctx, large, "", displayName, options)
-		if err != nil {
-			return nil, err
-		}
-		large.workbook, large.index, large.base = state, index, base
-		session, err := manager.admitLarge(ctx, "", displayName, SourceUpload, doc, large)
-		if err != nil {
-			_ = state.close()
-		}
-		return session, err
+	large := &largeReadSession{ranges: source, options: options, windows: newWindowEpoch()}
+	if len(sampleHash) == 64 && modifiedMs > 0 && modifiedMs <= 1<<43 {
+		large.uploadFingerprint = SourceFingerprint{Source: "browser:" + displayName,
+			Size: source.Size(), SampleHash: sampleHash, ModTimeUnixNano: modifiedMs * 1_000_000}
 	}
-	doc, normalized, index, err := manager.prepareRangePreview(ctx, source, displayName, options)
-	if err != nil {
-		return nil, err
-	}
-	large := &largeReadSession{ranges: source, options: options, index: index, normalized: normalized, windows: newWindowEpoch()}
-	session, err := manager.admitLarge(ctx, "", displayName, SourceUpload, doc, large)
-	if err != nil && normalized != nil {
-		_ = normalized.store.Close()
-	}
-	return session, err
+	return manager.openLarge(ctx, large, "", displayName, SourceUpload, isXLSXPath(displayName))
 }
 
 func (manager *Manager) prepareRangePreview(ctx context.Context, source *bytesource.Ranges, name string, options csvcore.OpenOptions) (csvcore.Document, *normalizedCSVState, csvcore.ProgressiveIndex, error) {
@@ -243,7 +297,7 @@ func (manager *Manager) prepareRangePreview(ctx context.Context, source *bytesou
 	return doc, nil, index, err
 }
 
-func (manager *Manager) admitLarge(ctx context.Context, path, displayName string, kind SourceKind, doc csvcore.Document, large *largeReadSession) (*Session, error) {
+func (manager *Manager) admitLarge(ctx context.Context, path, displayName string, kind SourceKind, doc csvcore.Document, large *largeReadSession, preloaded bool) (*Session, error) {
 	manager.mu.Lock()
 	defer manager.mu.Unlock()
 	if manager.closed {
@@ -287,9 +341,24 @@ func (manager *Manager) admitLarge(ctx context.Context, path, displayName string
 	manager.largeSessions.Add(1)
 	manager.sessions[id] = session
 	large.viewVersion = 1
-	manager.notifyLargeLocked(large)
-	manager.startIndexLocked(session)
+	manager.beginIndexLocked(session, preloaded)
 	return cloneSession(session), nil
+}
+
+func (manager *Manager) beginIndexLocked(session *Session, ready bool) {
+	large := session.large
+	if ready {
+		session.LargeRead.State, session.LargeRead.TotalRowsFinal = "ready", true
+		session.Document.RowIndex.Complete = true
+		done := make(chan struct{})
+		close(done)
+		jobCtx, cancel := context.WithCancel(context.Background())
+		large.job = &indexJob{ctx: jobCtx, cancel: cancel, done: done, generation: session.LargeRead.Generation}
+	}
+	manager.notifyLargeLocked(large)
+	if !ready {
+		manager.startIndexLocked(session)
+	}
 }
 
 func cloneOpenOption[T any](value *T) *T {
@@ -387,6 +456,22 @@ func (manager *Manager) runIndex(id string, large *largeReadSession, job *indexJ
 	})
 	if failure == nil {
 		failure = checkLargeSource(large, path, nil, base)
+	}
+	if failure == nil && result.Complete && job.ctx.Err() == nil {
+		if cache := manager.persistentCache(); cache != nil {
+			manager.mu.Lock()
+			current := manager.sessions[id]
+			var key string
+			var doc csvcore.Document
+			if current != nil && current.large == large && large.job == job && current.LargeRead.State != "stale" {
+				key = large.datasetKey
+				doc = cloneDocument(current.Document)
+			}
+			manager.mu.Unlock()
+			if key != "" {
+				_ = cache.PutCSVOffsets(key, doc, result, offsets)
+			}
+		}
 	}
 }
 
@@ -617,34 +702,40 @@ func (manager *Manager) readLargeSourceWindow(ctx context.Context, id string, ge
 	if err := manager.largeWindowContextError(ctx, id, large); err != nil {
 		return LargeWindow{}, err
 	}
-	reader, file, err := openLargeSource(ctx, large, path, base)
-	if err != nil {
-		if errors.Is(err, ErrLargeSourceStale) {
+	var file *os.File
+	var source io.ReaderAt
+	if store != nil && large.ranges == nil && manager.windowSource == nil {
+		if versionErr := checkLargeSource(large, path, nil, base); versionErr != nil {
+			if err := manager.largeWindowContextError(ctx, id, large); err != nil {
+				return LargeWindow{}, err
+			}
 			manager.markLargeStale(id, large, generation)
+			return LargeWindow{}, versionErr
 		}
-		return LargeWindow{}, err
-	}
-	defer reader.Close()
-	if file != nil {
-		defer closeFileOnCancel(ctx, file)()
-	}
-	versionErr := checkLargeSource(large, path, file, base)
-	if err := manager.largeWindowContextError(ctx, id, large); err != nil {
-		return LargeWindow{}, err
-	}
-	if versionErr != nil {
-		manager.markLargeStale(id, large, generation)
-		return LargeWindow{}, versionErr
-	}
-	var source io.ReaderAt = reader
-	if file != nil && manager.windowSource != nil {
-		source = manager.windowSource(ctx, file)
+	} else {
+		var reader largeReader
+		var err error
+		reader, file, err = openLargeSource(ctx, large, path, base)
+		if err != nil {
+			if errors.Is(err, ErrLargeSourceStale) {
+				manager.markLargeStale(id, large, generation)
+			}
+			return LargeWindow{}, err
+		}
+		defer reader.Close()
+		if file != nil {
+			defer closeFileOnCancel(ctx, file)()
+		}
+		source = reader
+		if file != nil && manager.windowSource != nil {
+			source = manager.windowSource(ctx, file)
+		}
 	}
 	window, err := read(ctx, source, metadata, index, store)
 	if err := manager.largeWindowContextError(ctx, id, large); err != nil {
 		return LargeWindow{}, err
 	}
-	versionErr = checkLargeSource(large, path, file, base)
+	versionErr := checkLargeSource(large, path, file, base)
 	if err := manager.largeWindowContextError(ctx, id, large); err != nil {
 		return LargeWindow{}, err
 	}
@@ -785,7 +876,7 @@ func (manager *Manager) restartLargeContext(ctx context.Context, id string, gene
 		manager.retainWorkbook(id, large)
 	}
 	manager.mu.Lock()
-	path, name, options := manager.sessions[id].WorkingPath, manager.sessions[id].DisplayName, large.options
+	path, name, kind, options := manager.sessions[id].WorkingPath, manager.sessions[id].DisplayName, manager.sessions[id].SourceKind, large.options
 	manager.mu.Unlock()
 	if sheet != nil {
 		options.SheetName, options.SheetIndex = sheet.SheetName, sheet.SheetIndex
@@ -797,49 +888,37 @@ func (manager *Manager) restartLargeContext(ctx context.Context, id string, gene
 	if numberFormatRegion != nil {
 		options.NumberFormatRegion = *numberFormatRegion
 	}
-	var doc csvcore.Document
-	var index csvcore.ProgressiveIndex
-	var base os.FileInfo
-	var workbook *workbookReadState
-	var normalized *normalizedCSVState
 	var cached *cachedWorkbook
-	if large.workbook != nil {
-		if sheet != nil {
-			cached, err = large.cachedWorkbook(ctx, path, options)
+	if sheet != nil {
+		cached, err = large.cachedWorkbook(ctx, path, options)
+		if err != nil {
+			return nil, err
 		}
-		if err == nil && cached != nil {
-			doc, workbook, index, base = cloneDocument(cached.document), cached.state, cached.index, cached.base
-		} else if err == nil {
-			doc, workbook, index, base, err = manager.prepareWorkbookPreview(ctx, large, path, name, options)
-		}
-	} else if large.ranges != nil {
-		doc, normalized, index, err = manager.prepareRangePreview(ctx, large.ranges, name, options)
-	} else {
-		doc, normalized, index, base, err = manager.prepareLargePreview(ctx, path, options)
 	}
+	next := &largeReadSession{ranges: large.ranges, options: options, uploadFingerprint: large.uploadFingerprint}
+	doc, ready, err := manager.prepareLarge(ctx, next, path, name, kind, large.workbook != nil, cached)
 	if err != nil {
 		return nil, err
 	}
 	manager.mu.Lock()
 	if err := ctx.Err(); err != nil {
 		manager.mu.Unlock()
-		if workbook != nil && cached == nil {
-			_ = workbook.close()
-		}
-		if normalized != nil {
-			_ = normalized.store.Close()
+		if cached == nil {
+			_ = next.closeIndex()
 		}
 		return nil, err
 	}
+	workbook, normalized, base, index := next.workbook, next.normalized, next.base, next.index
 	session := manager.sessions[id]
 	oldOffsets := large.offsets
 	oldWorkbook := large.workbook
 	oldBase := large.base
 	oldNormalized := large.normalized
-	large.offsets = nil
+	large.offsets = next.offsets
 	large.workbook, large.options = workbook, options
 	large.normalized = normalized
 	large.base, large.index = base, index
+	large.datasetKey = next.datasetKey
 	large.windows = newWindowEpoch()
 	session.Document = doc
 	session.LargeRead = &LargeReadStatus{Mode: "large-read", Reason: "large-file-read-only", Generation: generation + 1, State: "queued",
@@ -851,16 +930,7 @@ func (manager *Manager) restartLargeContext(ctx context.Context, id string, gene
 		setNormalizedCSVStatus(session, normalized)
 	}
 	session.recordKnownFileState()
-	if cached != nil {
-		session.LargeRead.State, session.LargeRead.TotalRowsFinal = "ready", true
-		done := make(chan struct{})
-		close(done)
-		jobCtx, cancel := context.WithCancel(context.Background())
-		large.job = &indexJob{ctx: jobCtx, cancel: cancel, done: done, generation: generation + 1}
-		manager.notifyLargeLocked(large)
-	} else {
-		manager.startIndexLocked(session)
-	}
+	manager.beginIndexLocked(session, ready)
 	manager.mu.Unlock()
 	manager.retireSearch(large)
 	manager.retireView(large)
@@ -911,16 +981,7 @@ func (manager *Manager) closeLarge(id string, large *largeReadSession) (*Session
 	if large.ranges != nil {
 		sourceErr = large.ranges.Close()
 	}
-	if large.offsets != nil {
-		sourceErr = errors.Join(sourceErr, large.offsets.Close())
-	}
-	if large.workbook != nil {
-		sourceErr = errors.Join(sourceErr, large.workbook.close())
-	}
-	sourceErr = errors.Join(sourceErr, large.closeWorkbookCache())
-	if large.normalized != nil {
-		sourceErr = errors.Join(sourceErr, large.normalized.store.Close())
-	}
+	sourceErr = errors.Join(sourceErr, large.closeIndex(), large.closeWorkbookCache())
 	return snapshot, sourceErr
 }
 

@@ -69,16 +69,7 @@ func (manager *Manager) OpenLargeWorkbookPathContext(ctx context.Context, path s
 	options.HasHeader = cloneOpenOption(options.HasHeader)
 	options.HeaderColumns = cloneOpenOption(options.HeaderColumns)
 	large := &largeReadSession{options: options, windows: newWindowEpoch()}
-	doc, state, index, base, err := manager.prepareWorkbookPreview(ctx, large, path, name, options)
-	if err != nil {
-		return nil, err
-	}
-	large.workbook, large.index, large.base = state, index, base
-	session, err := manager.admitLarge(ctx, path, name, kind, doc, large)
-	if err != nil {
-		_ = state.close()
-	}
-	return session, err
+	return manager.openLarge(ctx, large, path, name, kind, true)
 }
 
 func (manager *Manager) prepareWorkbookPreview(ctx context.Context, large *largeReadSession, path, name string, options csvcore.OpenOptions) (_ csvcore.Document, state *workbookReadState, index csvcore.ProgressiveIndex, base os.FileInfo, err error) {
@@ -301,6 +292,12 @@ func (manager *Manager) runWorkbookIndex(id string, large *largeReadSession, job
 	manager.mu.Unlock()
 	if result.Complete {
 		failure = checkLargeSource(large, path, nil, base)
+		if failure == nil {
+			failure = errors.Join(failure, state.store.CloseWriter())
+		}
+		if failure == nil && job.ctx.Err() == nil {
+			manager.persistWorkbook(id, large, job, state, result)
+		}
 		return
 	}
 	if failure = checkLargeSource(large, path, prepared.file, base); failure != nil {
@@ -362,6 +359,38 @@ func (manager *Manager) runWorkbookIndex(id string, large *largeReadSession, job
 		}
 		failure = errors.Join(failure, publish(complete))
 	}
+	if failure == nil && result.Complete && job.ctx.Err() == nil {
+		failure = errors.Join(failure, state.store.CloseWriter())
+		if failure == nil {
+			failure = checkLargeSource(large, path, nil, base)
+		}
+		if failure == nil {
+			manager.persistWorkbook(id, large, job, state, result)
+		}
+	}
+}
+
+func (manager *Manager) persistWorkbook(id string, large *largeReadSession, job *indexJob, state *workbookReadState, result csvcore.ProgressiveIndex) {
+	cache := manager.persistentCache()
+	if cache == nil {
+		return
+	}
+	manager.mu.Lock()
+	current := manager.sessions[id]
+	var key string
+	var doc csvcore.Document
+	if current != nil && current.large == large && large.job == job && current.LargeRead.State != "stale" {
+		key = large.datasetKey
+		doc = cloneDocument(current.Document)
+		if doc.Metadata.Workbook != nil {
+			doc.Metadata.Workbook.MissingFormulaCaches = state.missingFormulaCaches
+			doc.Metadata.Workbook.AmbiguousNumberFormats = state.ambiguousNumberFormats
+		}
+	}
+	manager.mu.Unlock()
+	if key != "" {
+		_ = cache.PutXLSX(key, doc, state, result)
+	}
 }
 
 func (manager *Manager) SwitchWorksheetContext(ctx context.Context, id string, generation uint64, sheetName string, sheetIndex int) (*Session, error) {
@@ -403,10 +432,11 @@ func (manager *Manager) mergeSmallWorkbookContext(ctx context.Context, id, sheet
 	options := csvcore.OpenOptions{PreviewRows: 160, SheetIndex: workbook.SelectedSheetIndex, NumberFormatRegion: workbook.NumberFormatRegion, MergeMatchingSheets: true}
 	large := &largeReadSession{options: options, windows: newWindowEpoch()}
 	path := previous.Document.Metadata.Path
-	doc, state, index, base, err := manager.prepareWorkbookPreview(ctx, large, path, previous.DisplayName, options)
+	doc, preloaded, err := manager.prepareLarge(ctx, large, path, previous.DisplayName, previous.SourceKind, true, nil)
 	if err != nil {
 		return nil, err
 	}
+	state, index := large.workbook, large.index
 	admitted := false
 	defer func() {
 		if !admitted {
@@ -419,7 +449,6 @@ func (manager *Manager) mergeSmallWorkbookContext(ctx context.Context, id, sheet
 	if len(doc.Metadata.Workbook.MergedSheets) < 2 {
 		return nil, errors.New("no other sheet has matching column headers")
 	}
-	large.workbook, large.index, large.base = state, index, base
 	manager.mu.Lock()
 	defer manager.mu.Unlock()
 	if manager.closed {
@@ -454,8 +483,7 @@ func (manager *Manager) mergeSmallWorkbookContext(ctx context.Context, id, sheet
 	current.recordKnownFileState()
 	manager.largeSessions.Add(1)
 	large.viewVersion = 1
-	manager.notifyLargeLocked(large)
-	manager.startIndexLocked(current)
+	manager.beginIndexLocked(current, preloaded)
 	admitted = true
 	return cloneSession(current), nil
 }

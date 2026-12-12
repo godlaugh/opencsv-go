@@ -48,6 +48,7 @@ type largeSearch struct {
 	matcher       matcher
 	options       FindOptions
 	view          *largeView
+	cacheKey      string
 	status        SearchStatus // manager.mu protects all status fields
 }
 
@@ -108,6 +109,15 @@ func (manager *Manager) StartLargeSearch(ctx context.Context, id string, generat
 	if options.Scope == SearchSource {
 		view = nil
 	}
+	datasetKey := large.datasetKey
+	header := session.Document.Metadata.Dialect.HasHeader
+	indexReady := session.LargeRead.State == "ready" && session.LargeRead.TotalRowsFinal && large.index.Complete
+	viewKey := ""
+	viewReady := true
+	if view != nil {
+		viewKey = view.cacheKey
+		viewReady = view.status.State == "ready" && view.status.TotalFinal
+	}
 	if job := large.search; job != nil {
 		_, _, valid := manager.searchLocked(job.status.QueryIdentity)
 		if valid == nil && job.status.State == "ready" && job.status.TotalFinal && job.view == view &&
@@ -128,6 +138,35 @@ func (manager *Manager) StartLargeSearch(ctx context.Context, id string, generat
 	if view != nil {
 		width = 3
 	}
+	searchKey := ""
+	if datasetKey != "" && (view == nil || viewKey != "") {
+		searchKey = searchQueryCacheKey(datasetKey, viewKey, options, header)
+	}
+	if cache := manager.persistentCache(); cache != nil && indexReady && viewReady && searchKey != "" {
+		if log, meta, ok := cache.LoadSearch(searchKey, width); ok {
+			manager.mu.Lock()
+			defer manager.mu.Unlock()
+			session = manager.sessions[id]
+			if large.closing || session == nil || session.LargeRead.State == "stale" || ctx.Err() != nil || (view != nil && large.view != view) {
+				_ = log.Close()
+				return SearchStatus{}, errors.New("source is unavailable for search")
+			}
+			large.nextQuery++
+			jobContext, cancel := context.WithCancel(context.Background())
+			readContext, cancelReaders := context.WithCancel(context.Background())
+			identity := QueryIdentity{DocumentID: id, Generation: generation, JobID: large.nextQuery, ViewVersion: large.viewVersion}
+			if workbook := session.Document.Metadata.Workbook; workbook != nil {
+				identity.Worksheet = workbook.SelectedSheetPath
+			}
+			job := &largeSearch{ctx: jobContext, cancel: cancel, done: make(chan struct{}), readContext: readContext, cancelReaders: cancelReaders,
+				log: log, matcher: match, options: options, view: view, cacheKey: searchKey,
+				status: SearchStatus{QueryIdentity: identity, Scope: scope, State: "ready", Phase: "complete",
+					ProcessedRows: meta.ProcessedRows, Matches: meta.Matches, TotalFinal: true, SourceRowsScanned: meta.SourceRowsScanned}}
+			close(job.done)
+			large.search = job
+			return job.status, nil
+		}
+	}
 	log, err := queryview.NewRowLog("", width)
 	if err != nil {
 		return SearchStatus{}, err
@@ -147,7 +186,7 @@ func (manager *Manager) StartLargeSearch(ctx context.Context, id string, generat
 		identity.Worksheet = workbook.SelectedSheetPath
 	}
 	job := &largeSearch{ctx: jobContext, cancel: cancel, done: make(chan struct{}), readContext: readContext, cancelReaders: cancelReaders,
-		log: log, matcher: match, options: options, view: view, status: SearchStatus{QueryIdentity: identity, Scope: scope, State: "running"}}
+		log: log, matcher: match, options: options, view: view, cacheKey: searchKey, status: SearchStatus{QueryIdentity: identity, Scope: scope, State: "running"}}
 	if view != nil {
 		view.readers.Add(1)
 	}
@@ -260,6 +299,21 @@ func (manager *Manager) runLargeSearch(large *largeReadSession, epoch *windowEpo
 	stopEpoch()
 	stopWriter()
 	err = errors.Join(err, job.log.CloseWriter())
+	if err == nil && job.ctx.Err() == nil && job.cacheKey != "" {
+		if cache := manager.persistentCache(); cache != nil {
+			manager.mu.Lock()
+			matches, processed, scanned := job.status.Matches, job.status.ProcessedRows, job.status.SourceRowsScanned
+			viewComplete := job.view == nil || (job.view.status.State == "ready" && job.view.status.TotalFinal)
+			manager.mu.Unlock()
+			if viewComplete {
+				width := 2
+				if job.view != nil {
+					width = 3
+				}
+				_ = cache.PutSearch(job.cacheKey, job.log, width, matches, processed, scanned)
+			}
+		}
+	}
 	manager.mu.Lock()
 	defer manager.mu.Unlock()
 	if job.ctx.Err() != nil {

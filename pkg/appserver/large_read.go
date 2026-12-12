@@ -1,12 +1,14 @@
 package appserver
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
 	"strconv"
+	"sync"
 
 	"github.com/opencsv/opencsv/pkg/bytesource"
 	"github.com/opencsv/opencsv/pkg/csvcore"
@@ -56,9 +58,23 @@ func writeSessionJSON(w http.ResponseWriter, r *http.Request, session *docstore.
 	return writeJSONDelivery(w, r, value, limit)
 }
 
+var jsonDeliveryBufferPool = sync.Pool{
+	New: func() any {
+		return bytes.NewBuffer(make([]byte, 0, 16<<10))
+	},
+}
+
 func writeJSONDelivery(w http.ResponseWriter, r *http.Request, value any, limit int) error {
-	data, err := json.Marshal(value)
-	if err == nil && limit > 0 && len(data)+1 > limit {
+	buf := jsonDeliveryBufferPool.Get().(*bytes.Buffer)
+	buf.Reset()
+	defer func() {
+		if buf.Cap() <= 256<<10 {
+			buf.Reset()
+			jsonDeliveryBufferPool.Put(buf)
+		}
+	}()
+	err := json.NewEncoder(buf).Encode(value)
+	if err == nil && limit > 0 && buf.Len() > limit {
 		err = errors.New("response exceeds its byte budget")
 	}
 	if err != nil {
@@ -68,10 +84,11 @@ func writeJSONDelivery(w http.ResponseWriter, r *http.Request, value any, limit 
 	if err := r.Context().Err(); err != nil {
 		return err
 	}
+	data := buf.Bytes()
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Content-Length", strconv.Itoa(len(data)))
 	w.WriteHeader(http.StatusOK)
-	data = append(data, '\n')
 	n, err := w.Write(data)
 	if err == nil && n != len(data) {
 		err = io.ErrShortWrite

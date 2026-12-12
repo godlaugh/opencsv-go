@@ -1,7 +1,11 @@
 package appserver
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -67,6 +71,10 @@ func (server *Server) Handler() http.Handler {
 	return server.mux
 }
 
+func (server *Server) SetPersistentCache(cache *docstore.PersistentCache) {
+	server.documents.SetPersistentCache(cache)
+}
+
 func (server *Server) Close() {
 	server.documents.CloseAll()
 	server.closeSources()
@@ -81,6 +89,8 @@ func (server *Server) Close() {
 func (server *Server) routes() {
 	server.mux.HandleFunc("GET /api/health", server.handleHealth)
 	server.mux.HandleFunc("GET /api/commands", server.handleCommands)
+	server.mux.HandleFunc("GET /api/cache/status", server.handleCacheStatus)
+	server.mux.HandleFunc("POST /api/cache/clear", server.handleCacheClear)
 	server.mux.HandleFunc("GET /api/update-check", server.handleUpdateCheck)
 	server.mux.HandleFunc("POST /api/open", server.handleOpen)
 	server.mux.HandleFunc("POST /api/file-sample", server.handleFileSample)
@@ -172,15 +182,88 @@ func (server *Server) routes() {
 	server.mux.HandleFunc("POST /api/sql", server.handleSQL)
 	server.mux.HandleFunc("POST /api/sql-result/open", server.handleOpenSQLResult)
 	server.mux.HandleFunc("POST /api/profile", server.handleProfile)
-	server.mux.Handle("/", http.FileServer(http.Dir(server.webDir)))
+	server.mux.Handle("/", newStaticAssetHandler(server.webDir))
+}
+
+var (
+	preencodedHealthJSON = []byte("{\"status\":\"ok\"}\n")
+	commandsPayloadOnce  sync.Once
+	commandsPayloadRaw   []byte
+	commandsPayloadGzip  []byte
+	commandsPayloadETag  string
+)
+
+func loadPreencodedCommands() ([]byte, []byte, string) {
+	commandsPayloadOnce.Do(func() {
+		raw, err := json.Marshal(map[string]any{"commands": commands.Registry()})
+		if err != nil {
+			return
+		}
+		raw = append(raw, '\n')
+		commandsPayloadRaw = raw
+		sum := sha256.Sum256(raw)
+		commandsPayloadETag = `"` + hex.EncodeToString(sum[:16]) + `"`
+		var buf bytes.Buffer
+		zw, err := gzip.NewWriterLevel(&buf, gzip.DefaultCompression)
+		if err == nil {
+			if _, werr := zw.Write(raw); werr == nil && zw.Close() == nil && buf.Len() < len(raw) {
+				commandsPayloadGzip = buf.Bytes()
+			}
+		}
+	})
+	return commandsPayloadRaw, commandsPayloadGzip, commandsPayloadETag
 }
 
 func (server *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Content-Length", strconv.Itoa(len(preencodedHealthJSON)))
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(preencodedHealthJSON)
 }
 
 func (server *Server) handleCommands(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{"commands": commands.Registry()})
+	raw, compressed, etag := loadPreencodedCommands()
+	if len(raw) == 0 {
+		writeJSON(w, http.StatusOK, map[string]any{"commands": commands.Registry()})
+		return
+	}
+	headers := w.Header()
+	headers.Set("ETag", etag)
+	headers.Set("Cache-Control", "public, max-age=0, must-revalidate")
+	headers.Set("Vary", "Accept-Encoding")
+	if etagMatches(r.Header.Get("If-None-Match"), etag) {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	headers.Set("Content-Type", "application/json")
+	payload := raw
+	if len(compressed) > 0 && acceptsGzip(r.Header.Get("Accept-Encoding")) {
+		headers.Set("Content-Encoding", "gzip")
+		payload = compressed
+	}
+	headers.Set("Content-Length", strconv.Itoa(len(payload)))
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(payload)
+}
+
+func (server *Server) handleCacheStatus(w http.ResponseWriter, r *http.Request) {
+	stats := server.documents.PersistentCacheStats()
+	writeJSON(w, http.StatusOK, map[string]any{
+		"enabled":  stats.Dir != "",
+		"dir":      stats.Dir,
+		"maxBytes": stats.MaxBytes,
+		"bytes":    stats.Bytes,
+		"entries":  stats.Entries,
+		"pinned":   stats.Pinned,
+	})
+}
+
+func (server *Server) handleCacheClear(w http.ResponseWriter, r *http.Request) {
+	if err := server.documents.ClearPersistentCache(); err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	server.handleCacheStatus(w, r)
 }
 
 func (server *Server) handleUpdateCheck(w http.ResponseWriter, r *http.Request) {
@@ -402,21 +485,16 @@ func (server *Server) handleSession(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, errors.New("documentId is required"))
 		return
 	}
-	session, ok := server.documents.Snapshot(id)
-	if !ok {
-		writeError(w, http.StatusBadRequest, errors.New("document not found"))
-		return
-	}
-	if session.LargeRead != nil {
+	if server.documents.IsLargeSession(id) {
 		if _, err := server.documents.IndexStatus(id); err != nil {
 			writeError(w, http.StatusBadRequest, err)
 			return
 		}
-		session, ok = server.documents.Snapshot(id)
-		if !ok {
-			writeError(w, http.StatusBadRequest, errors.New("document not found"))
-			return
-		}
+	}
+	session, ok := server.documents.Snapshot(id)
+	if !ok {
+		writeError(w, http.StatusBadRequest, errors.New("document not found"))
+		return
 	}
 	_ = writeSessionJSON(w, r, session, map[string]any{
 		"session":     sessionForBrowser(session),
@@ -798,7 +876,7 @@ func (server *Server) handleWindow(w http.ResponseWriter, r *http.Request) {
 	id := r.URL.Query().Get("id")
 	start := queryInt(r, "start", 0)
 	count := queryInt(r, "count", 80)
-	if session, ok := server.documents.Snapshot(id); ok && session.LargeRead != nil {
+	if server.documents.IsLargeSession(id) {
 		server.handleLargeWindow(w, r, id, start, count)
 		return
 	}
@@ -2260,32 +2338,72 @@ func ResolveWebDir(value string) string {
 	return filepath.Join(".", "web")
 }
 
+type ServerOptions struct {
+	Addr          string
+	WebDir        string
+	Diagnostics   bool
+	NativeStorage bool
+	CacheDir      string
+	CacheMaxBytes int64
+}
+
 func ListenAndServe(addr string, webDir string) error {
-	return listenAndServe(addr, webDir, false, false)
+	return ListenAndServeWithOptions(ServerOptions{Addr: addr, WebDir: webDir})
 }
 
 func ListenAndServeWithDiagnostics(addr string, webDir string) error {
-	return listenAndServe(addr, webDir, true, false)
+	return ListenAndServeWithOptions(ServerOptions{Addr: addr, WebDir: webDir, Diagnostics: true})
 }
 
 // ListenAndServeWithNativeStorageDiagnostics includes memory diagnostics and
 // explicitly opts into native lifetime profiling and its measurement overhead.
 func ListenAndServeWithNativeStorageDiagnostics(addr string, webDir string) error {
-	return listenAndServe(addr, webDir, true, true)
+	return ListenAndServeWithOptions(ServerOptions{Addr: addr, WebDir: webDir, Diagnostics: true, NativeStorage: true})
 }
 
-func listenAndServe(addr string, webDir string, diagnostics, nativeStorage bool) error {
+func resolvePersistentCache(cacheDir string, maxBytes int64) (*docstore.PersistentCache, error) {
+	dir := strings.TrimSpace(cacheDir)
+	if dir == "" {
+		dir = strings.TrimSpace(os.Getenv("OPENCSV_CACHE_DIR"))
+	}
+	if strings.EqualFold(dir, "off") || strings.EqualFold(dir, "none") || strings.EqualFold(dir, "disabled") {
+		return nil, nil
+	}
+	if dir == "" {
+		defaultDir, err := docstore.DefaultPersistentCacheDir()
+		if err != nil {
+			return nil, err
+		}
+		dir = defaultDir
+	}
+	if maxBytes <= 0 {
+		if raw := strings.TrimSpace(os.Getenv("OPENCSV_CACHE_MAX_BYTES")); raw != "" {
+			if parsed, err := strconv.ParseInt(raw, 10, 64); err == nil && parsed > 0 {
+				maxBytes = parsed
+			}
+		}
+	}
+	return docstore.NewPersistentCache(dir, maxBytes)
+}
+
+func ListenAndServeWithOptions(options ServerOptions) error {
+	addr := options.Addr
 	if addr == "" {
 		addr = "127.0.0.1:43255"
 	}
 	var server *Server
-	if nativeStorage {
-		server = NewWithNativeStorageDiagnostics(ResolveWebDir(webDir))
+	if options.NativeStorage {
+		server = NewWithNativeStorageDiagnostics(ResolveWebDir(options.WebDir))
 	} else {
-		server = New(ResolveWebDir(webDir))
+		server = New(ResolveWebDir(options.WebDir))
 	}
 	defer server.Close()
-	if diagnostics {
+	if cache, err := resolvePersistentCache(options.CacheDir, options.CacheMaxBytes); err != nil {
+		fmt.Fprintf(os.Stderr, "opencsv: persistent cache disabled: %v\n", err)
+	} else if cache != nil {
+		server.SetPersistentCache(cache)
+	}
+	if options.Diagnostics {
 		server.EnableDiagnostics()
 	}
 	fmt.Printf("opencsv listening on http://%s\n", addr)

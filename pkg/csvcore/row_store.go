@@ -30,6 +30,8 @@ type RowStore struct {
 	writerErr      error
 	closeOnce      sync.Once
 	closeErr       error
+	readOnly       bool
+	onClose        func()
 }
 
 type rowCountingWriter struct {
@@ -80,8 +82,50 @@ func NewRowStore(root string) (store *RowStore, err error) {
 	return store, nil
 }
 
+// OpenRowStore opens an immutable persisted row store read-only without owning its directory.
+func OpenRowStore(rowsPath, offsetsPath string, index ProgressiveIndex, columns int, onClose func()) (*RowStore, error) {
+	reader, err := os.Open(rowsPath)
+	if err != nil {
+		return nil, rowStorageError(err)
+	}
+	info, err := reader.Stat()
+	if err != nil {
+		_ = reader.Close()
+		return nil, rowStorageError(err)
+	}
+	if !info.Mode().IsRegular() || info.Size() < index.IndexedBytes {
+		_ = reader.Close()
+		return nil, ErrIndexStorage
+	}
+	offsets, err := OpenPagedOffsets(offsetsPath, int64(index.Rows), nil)
+	if err != nil {
+		_ = reader.Close()
+		return nil, rowStorageError(err)
+	}
+	index.offsets = offsets
+	index.publishedRows = index.Rows
+	index.publishedBytes = index.IndexedBytes
+	index.Complete = true
+	index.OffsetBytes = int64(index.Rows) * 8
+	return &RowStore{
+		reader:   reader,
+		offsets:  offsets,
+		index:    index,
+		columns:  columns,
+		readOnly: true,
+		onClose:  onClose,
+	}, nil
+}
+
+func (store *RowStore) SourcePaths() (string, string) {
+	if store == nil || store.slice != nil || store.reader == nil || store.offsets == nil {
+		return "", ""
+	}
+	return store.reader.Name(), store.offsets.SourcePath()
+}
+
 func (store *RowStore) Append(ctx context.Context, record []string) error {
-	if store.slice != nil {
+	if store.slice != nil || store.readOnly {
 		return ErrIndexStorage
 	}
 	if err := ctx.Err(); err != nil {
@@ -129,7 +173,7 @@ func (store *RowStore) Append(ctx context.Context, record []string) error {
 }
 
 func (store *RowStore) Publish(ctx context.Context, complete bool) (ProgressiveIndex, error) {
-	if store.slice != nil {
+	if store.slice != nil || store.readOnly {
 		return store.Snapshot(), ErrIndexStorage
 	}
 	if err := ctx.Err(); err != nil {
@@ -341,7 +385,14 @@ func (store *RowStore) Close() error {
 		if store.offsets != nil {
 			store.closeErr = errors.Join(store.closeErr, store.offsets.Close())
 		}
-		store.closeErr = errors.Join(store.closeErr, os.RemoveAll(store.dir))
+		if !store.readOnly {
+			store.closeErr = errors.Join(store.closeErr, os.RemoveAll(store.dir))
+		}
+		if store.onClose != nil {
+			onClose := store.onClose
+			store.onClose = nil
+			onClose()
+		}
 	})
 	return rowStorageError(store.closeErr)
 }

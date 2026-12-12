@@ -36,6 +36,8 @@ type PagedOffsets struct {
 	cacheBytes, cacheLimit int
 	closed                 bool
 	closeError             error
+	readOnly               bool
+	onClose                func()
 }
 
 type offsetPage struct {
@@ -68,6 +70,64 @@ func newPagedOffsets(root string, cacheBytes int) (*PagedOffsets, error) {
 	}
 	return &PagedOffsets{dir: dir, writer: writer, reader: reader,
 		buffer: bufio.NewWriterSize(writer, offsetPageBytes), pages: make(map[int64]*list.Element), cacheLimit: cacheBytes}, nil
+}
+
+// OpenPagedOffsets opens an immutable offset file read-only without owning its directory.
+func OpenPagedOffsets(path string, rows int64, onClose func()) (*PagedOffsets, error) {
+	if rows < 0 {
+		return nil, fmt.Errorf("%w: negative row count", ErrIndexStorage)
+	}
+	reader, err := os.Open(path)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrIndexStorage, err)
+	}
+	info, err := reader.Stat()
+	if err != nil {
+		_ = reader.Close()
+		return nil, fmt.Errorf("%w: %w", ErrIndexStorage, err)
+	}
+	if !info.Mode().IsRegular() || info.Size() < rows*8 {
+		_ = reader.Close()
+		return nil, fmt.Errorf("%w: truncated offset file", ErrIndexStorage)
+	}
+	store := &PagedOffsets{
+		reader:     reader,
+		rows:       rows,
+		pages:      make(map[int64]*list.Element),
+		cacheLimit: OffsetCacheBytes,
+		readOnly:   true,
+		onClose:    onClose,
+	}
+	store.published.Store(rows)
+	store.writerClosed.Store(true)
+	return store, nil
+}
+
+func NewPagedProgressiveIndex(sizeBytes, processedBytes, indexedBytes int64, rows int, complete bool, offsets *PagedOffsets) ProgressiveIndex {
+	var offsetBytes int64
+	if offsets != nil {
+		offsetBytes = int64(rows) * 8
+	}
+	return ProgressiveIndex{
+		SizeBytes:      sizeBytes,
+		ProcessedBytes: processedBytes,
+		IndexedBytes:   indexedBytes,
+		Rows:           rows,
+		Complete:       complete,
+		OffsetBytes:    offsetBytes,
+		offsets:        offsets,
+		publishedRows:  rows,
+		publishedBytes: indexedBytes,
+	}
+}
+
+func (store *PagedOffsets) SourcePath() string {
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	if store.closed || store.reader == nil {
+		return ""
+	}
+	return store.reader.Name()
 }
 
 func (store *PagedOffsets) append(offset int64) error {
@@ -160,7 +220,9 @@ func (store *PagedOffsets) DiskBytes() (int64, error) {
 func (store *PagedOffsets) CloseWriter() error {
 	store.writerOnce.Do(func() {
 		store.writerClosed.Store(true)
-		store.writerError = store.writer.Close()
+		if store.writer != nil {
+			store.writerError = store.writer.Close()
+		}
 	})
 	return store.writerError
 }
@@ -168,13 +230,26 @@ func (store *PagedOffsets) CloseWriter() error {
 func (store *PagedOffsets) Close() error {
 	writerErr := store.CloseWriter()
 	store.mu.Lock()
-	defer store.mu.Unlock()
-	if !store.closed {
-		store.closed = true
-		store.pages = nil
-		store.lru.Init()
-		store.cacheBytes = 0
+	if store.closed {
+		err := store.closeError
+		store.mu.Unlock()
+		return err
+	}
+	store.closed = true
+	store.pages = nil
+	store.lru.Init()
+	store.cacheBytes = 0
+	if store.readOnly {
+		store.closeError = errors.Join(writerErr, store.reader.Close())
+	} else {
 		store.closeError = errors.Join(writerErr, store.reader.Close(), os.RemoveAll(store.dir))
 	}
-	return store.closeError
+	err := store.closeError
+	onClose := store.onClose
+	store.onClose = nil
+	store.mu.Unlock()
+	if onClose != nil {
+		onClose()
+	}
+	return err
 }

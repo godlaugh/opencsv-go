@@ -257,7 +257,7 @@ func TestFileCloseTabShortcutDefault(t *testing.T) {
 }
 
 func TestCommandMacroRecordingIsWired(t *testing.T) {
-	appJS, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "app.js"))
+	appJS, err := readFrontendAppSource()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -345,7 +345,7 @@ func TestCommandMacroRecordingIsWired(t *testing.T) {
 }
 
 func TestCommandPaletteShellLocalizationIsWired(t *testing.T) {
-	appJS, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "app.js"))
+	appJS, err := readFrontendAppSource()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -400,7 +400,7 @@ func TestCommandPaletteShellLocalizationIsWired(t *testing.T) {
 }
 
 func TestInspectorShellLocalizationIsWired(t *testing.T) {
-	appJS, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "app.js"))
+	appJS, err := readFrontendAppSource()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -444,7 +444,7 @@ func TestInspectorShellLocalizationIsWired(t *testing.T) {
 }
 
 func TestCloseTabShortcutDispatchWiring(t *testing.T) {
-	appJS, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "app.js"))
+	appJS, err := readFrontendAppSource()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -460,7 +460,7 @@ func TestCloseTabShortcutDispatchWiring(t *testing.T) {
 }
 
 func TestPrintableTypingAndIMEEditingAreWired(t *testing.T) {
-	appJS, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "app.js"))
+	appJS, err := readFrontendAppSource()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -482,7 +482,7 @@ func TestPrintableTypingAndIMEEditingAreWired(t *testing.T) {
 }
 
 func TestInlineEditorLineBreakShortcutIsWired(t *testing.T) {
-	appJS, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "app.js"))
+	appJS, err := readFrontendAppSource()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -503,7 +503,7 @@ func TestInlineEditorLineBreakShortcutIsWired(t *testing.T) {
 }
 
 func TestURLLocationReversedRangeNormalizationIsWired(t *testing.T) {
-	appJS, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "app.js"))
+	appJS, err := readFrontendAppSource()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -524,7 +524,7 @@ func TestURLLocationReversedRangeNormalizationIsWired(t *testing.T) {
 }
 
 func TestPasteBelowAndRightCommandsAreWired(t *testing.T) {
-	appJS, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "app.js"))
+	appJS, err := readFrontendAppSource()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -551,7 +551,7 @@ func TestPasteBelowAndRightCommandsAreWired(t *testing.T) {
 }
 
 func TestRowColumnCopyAsFormatsAreWired(t *testing.T) {
-	appJS, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "app.js"))
+	appJS, err := readFrontendAppSource()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -593,7 +593,7 @@ func TestRowColumnCopyAsFormatsAreWired(t *testing.T) {
 }
 
 func TestCopyExportLocalizationIsWired(t *testing.T) {
-	appJS, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "app.js"))
+	appJS, err := readFrontendAppSource()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -637,7 +637,7 @@ func TestCopyExportLocalizationIsWired(t *testing.T) {
 }
 
 func TestShellAccessibilityI18nIsWired(t *testing.T) {
-	appJS, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "app.js"))
+	appJS, err := readFrontendAppSource()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -678,7 +678,7 @@ func TestShellAccessibilityI18nIsWired(t *testing.T) {
 }
 
 func TestTabularCopyWritesHTMLFlavorWhenAvailable(t *testing.T) {
-	appJS, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "app.js"))
+	appJS, err := readFrontendAppSource()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -704,7 +704,7 @@ func TestTabularCopyWritesHTMLFlavorWhenAvailable(t *testing.T) {
 }
 
 func TestSpreadsheetHTMLPasteIsWired(t *testing.T) {
-	appJS, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "app.js"))
+	appJS, err := readFrontendAppSource()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -728,7 +728,7 @@ func TestSpreadsheetHTMLPasteIsWired(t *testing.T) {
 }
 
 func TestSpreadsheetPasteCanExtendGrid(t *testing.T) {
-	appJS, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "app.js"))
+	appJS, err := readFrontendAppSource()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -752,7 +752,7 @@ func TestSpreadsheetPasteCanExtendGrid(t *testing.T) {
 }
 
 func TestPlainTextCSVPasteIsWired(t *testing.T) {
-	appJS, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "app.js"))
+	appJS, err := readFrontendAppSource()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -779,7 +779,7 @@ func TestPlainTextCSVPasteIsWired(t *testing.T) {
 }
 
 func TestClipboardPasteStatusLocalizationIsWired(t *testing.T) {
-	appJS, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "app.js"))
+	appJS, err := readFrontendAppSource()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -808,7 +808,7 @@ func TestClipboardPasteStatusLocalizationIsWired(t *testing.T) {
 }
 
 func TestEditorGroupLayoutPersistenceIsWired(t *testing.T) {
-	appJS, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "app.js"))
+	appJS, err := readFrontendAppSource()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -836,7 +836,7 @@ func TestEditorGroupLayoutPersistenceIsWired(t *testing.T) {
 }
 
 func TestSelectionAggregateStatsAreCachedAndLimited(t *testing.T) {
-	appJS, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "app.js"))
+	appJS, err := readFrontendAppSource()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -859,7 +859,7 @@ func TestSelectionAggregateStatsAreCachedAndLimited(t *testing.T) {
 }
 
 func TestSelectionAggregateLocalizationIsWired(t *testing.T) {
-	appJS, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "app.js"))
+	appJS, err := readFrontendAppSource()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -904,7 +904,7 @@ func TestSelectionAggregateLocalizationIsWired(t *testing.T) {
 }
 
 func TestGridInteractionLocalizationIsWired(t *testing.T) {
-	appJS, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "app.js"))
+	appJS, err := readFrontendAppSource()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -946,7 +946,7 @@ func TestGridInteractionLocalizationIsWired(t *testing.T) {
 }
 
 func TestOpenFileTabsAreWired(t *testing.T) {
-	appJS, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "app.js"))
+	appJS, err := readFrontendAppSource()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -995,7 +995,7 @@ func TestOpenFileTabsAreWired(t *testing.T) {
 }
 
 func TestSQLConsolePerTabStateIsWired(t *testing.T) {
-	appJS, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "app.js"))
+	appJS, err := readFrontendAppSource()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1053,7 +1053,7 @@ func TestSQLConsolePerTabStateIsWired(t *testing.T) {
 }
 
 func TestSettingsSectionModifiedBadgesAreWired(t *testing.T) {
-	appJS, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "app.js"))
+	appJS, err := readFrontendAppSource()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1115,7 +1115,7 @@ func TestSettingsSectionModifiedBadgesAreWired(t *testing.T) {
 }
 
 func TestSettingsShellLocalizationIsWired(t *testing.T) {
-	appJS, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "app.js"))
+	appJS, err := readFrontendAppSource()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1390,7 +1390,7 @@ func TestSettingsShellLocalizationIsWired(t *testing.T) {
 }
 
 func TestFormatPresetsPersistQuoteRules(t *testing.T) {
-	appJS, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "app.js"))
+	appJS, err := readFrontendAppSource()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1419,7 +1419,7 @@ func TestFormatPresetsPersistQuoteRules(t *testing.T) {
 }
 
 func TestDirtyDraftRecoveryIsWired(t *testing.T) {
-	appJS, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "app.js"))
+	appJS, err := readFrontendAppSource()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1466,7 +1466,7 @@ func TestDirtyDraftRecoveryIsWired(t *testing.T) {
 }
 
 func TestExternalOverwriteGuardIsWired(t *testing.T) {
-	appJS, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "app.js"))
+	appJS, err := readFrontendAppSource()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1510,7 +1510,7 @@ func TestExternalOverwriteGuardIsWired(t *testing.T) {
 }
 
 func TestSaveRestoreLocalizationIsWired(t *testing.T) {
-	appJS, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "app.js"))
+	appJS, err := readFrontendAppSource()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1557,7 +1557,7 @@ func TestSaveRestoreLocalizationIsWired(t *testing.T) {
 }
 
 func TestSplitWorkbenchLocalizationIsWired(t *testing.T) {
-	appJS, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "app.js"))
+	appJS, err := readFrontendAppSource()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1604,7 +1604,7 @@ func TestSplitWorkbenchLocalizationIsWired(t *testing.T) {
 }
 
 func TestXLSXWorksheetLocalizationIsWired(t *testing.T) {
-	appJS, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "app.js"))
+	appJS, err := readFrontendAppSource()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1651,7 +1651,7 @@ func TestXLSXWorksheetLocalizationIsWired(t *testing.T) {
 }
 
 func TestFileOpenLocalizationIsWired(t *testing.T) {
-	appJS, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "app.js"))
+	appJS, err := readFrontendAppSource()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1701,7 +1701,7 @@ func TestFileOpenLocalizationIsWired(t *testing.T) {
 }
 
 func TestStructuralEditLocalizationIsWired(t *testing.T) {
-	appJS, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "app.js"))
+	appJS, err := readFrontendAppSource()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1752,7 +1752,7 @@ func TestStructuralEditLocalizationIsWired(t *testing.T) {
 }
 
 func TestCellToolLocalizationIsWired(t *testing.T) {
-	appJS, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "app.js"))
+	appJS, err := readFrontendAppSource()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1806,7 +1806,7 @@ func TestCellToolLocalizationIsWired(t *testing.T) {
 }
 
 func TestSmartSelectionStatusLocalizationIsWired(t *testing.T) {
-	appJS, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "app.js"))
+	appJS, err := readFrontendAppSource()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1844,7 +1844,7 @@ func TestSmartSelectionStatusLocalizationIsWired(t *testing.T) {
 }
 
 func TestImplementedCommandsHaveFrontendDispatch(t *testing.T) {
-	appJS, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "app.js"))
+	appJS, err := readFrontendAppSource()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1873,7 +1873,7 @@ func TestImplementedCommandsHaveFrontendDispatch(t *testing.T) {
 }
 
 func TestImplementedCommandsHaveSimplifiedChineseLocalization(t *testing.T) {
-	appJS, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "app.js"))
+	appJS, err := readFrontendAppSource()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1897,7 +1897,7 @@ func TestImplementedCommandsHaveSimplifiedChineseLocalization(t *testing.T) {
 }
 
 func TestSQLResultFormatsHaveCommandsAndSelectOptions(t *testing.T) {
-	appJS, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "app.js"))
+	appJS, err := readFrontendAppSource()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1985,7 +1985,7 @@ func TestSQLResultFormatsHaveCommandsAndSelectOptions(t *testing.T) {
 }
 
 func TestDiffResultFiltersAreWired(t *testing.T) {
-	appJS, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "app.js"))
+	appJS, err := readFrontendAppSource()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -2032,7 +2032,7 @@ func TestDiffResultFiltersAreWired(t *testing.T) {
 }
 
 func TestDiffURLGotoIsWired(t *testing.T) {
-	appJS, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "app.js"))
+	appJS, err := readFrontendAppSource()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -2055,7 +2055,7 @@ func TestDiffURLGotoIsWired(t *testing.T) {
 }
 
 func TestDiffEditableCellsAreWired(t *testing.T) {
-	appJS, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "app.js"))
+	appJS, err := readFrontendAppSource()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -2095,7 +2095,7 @@ func TestDiffEditableCellsAreWired(t *testing.T) {
 }
 
 func TestDiffViewI18nIsWired(t *testing.T) {
-	appJS, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "app.js"))
+	appJS, err := readFrontendAppSource()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -2196,7 +2196,7 @@ func TestDiffViewI18nIsWired(t *testing.T) {
 }
 
 func TestSQLConsoleI18nIsWired(t *testing.T) {
-	appJS, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "app.js"))
+	appJS, err := readFrontendAppSource()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -2256,7 +2256,7 @@ func TestSQLConsoleI18nIsWired(t *testing.T) {
 }
 
 func TestFindReplaceI18nIsWired(t *testing.T) {
-	appJS, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "app.js"))
+	appJS, err := readFrontendAppSource()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -2329,7 +2329,7 @@ func TestFindReplaceI18nIsWired(t *testing.T) {
 }
 
 func TestLongOperationCancellationIsWired(t *testing.T) {
-	appJS, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "app.js"))
+	appJS, err := readFrontendAppSource()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -2398,7 +2398,7 @@ func TestLongOperationCancellationIsWired(t *testing.T) {
 }
 
 func TestFilterURLBootAndStreamingMarkerIsWired(t *testing.T) {
-	appJS, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "app.js"))
+	appJS, err := readFrontendAppSource()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -2422,7 +2422,7 @@ func TestFilterURLBootAndStreamingMarkerIsWired(t *testing.T) {
 }
 
 func TestConditionBuilderI18nIsWired(t *testing.T) {
-	appJS, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "app.js"))
+	appJS, err := readFrontendAppSource()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -2623,7 +2623,7 @@ func TestConditionBuilderI18nIsWired(t *testing.T) {
 }
 
 func TestStableSortOptionIsWired(t *testing.T) {
-	appJS, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "app.js"))
+	appJS, err := readFrontendAppSource()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -2669,7 +2669,7 @@ func TestStableSortOptionIsWired(t *testing.T) {
 }
 
 func TestShowAllRowsCommandIsWired(t *testing.T) {
-	appJS, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "app.js"))
+	appJS, err := readFrontendAppSource()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -2698,7 +2698,7 @@ func TestShowAllRowsCommandIsWired(t *testing.T) {
 }
 
 func TestStartPageNewFileIsWired(t *testing.T) {
-	appJS, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "app.js"))
+	appJS, err := readFrontendAppSource()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -2720,7 +2720,7 @@ func TestStartPageNewFileIsWired(t *testing.T) {
 }
 
 func TestAboutSupportSurfaceIsWired(t *testing.T) {
-	appJS, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "app.js"))
+	appJS, err := readFrontendAppSource()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -2766,7 +2766,7 @@ func TestAboutSupportSurfaceIsWired(t *testing.T) {
 }
 
 func TestKeyboardShortcutsShellEntryIsWired(t *testing.T) {
-	appJS, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "app.js"))
+	appJS, err := readFrontendAppSource()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -2820,7 +2820,7 @@ func TestKeyboardShortcutsShellEntryIsWired(t *testing.T) {
 }
 
 func TestKeyboardShortcutResetAllIsWired(t *testing.T) {
-	appJS, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "app.js"))
+	appJS, err := readFrontendAppSource()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -2860,7 +2860,7 @@ func TestKeyboardShortcutResetAllIsWired(t *testing.T) {
 }
 
 func TestNonGridStatusbarVisibilityIsWired(t *testing.T) {
-	appJS, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "app.js"))
+	appJS, err := readFrontendAppSource()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -2897,7 +2897,7 @@ func TestNonGridStatusbarVisibilityIsWired(t *testing.T) {
 }
 
 func TestAppTitleStateIsWired(t *testing.T) {
-	appJS, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "app.js"))
+	appJS, err := readFrontendAppSource()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -2919,7 +2919,7 @@ func TestAppTitleStateIsWired(t *testing.T) {
 }
 
 func TestWindowGeometryStateIsWired(t *testing.T) {
-	appJS, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "app.js"))
+	appJS, err := readFrontendAppSource()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -2944,7 +2944,7 @@ func TestWindowGeometryStateIsWired(t *testing.T) {
 }
 
 func TestDirtyCloseDiscardPanelIsWired(t *testing.T) {
-	appJS, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "app.js"))
+	appJS, err := readFrontendAppSource()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -2993,7 +2993,7 @@ func TestDirtyCloseDiscardPanelIsWired(t *testing.T) {
 }
 
 func TestPlatformDialogButtonOrderIsWired(t *testing.T) {
-	appJS, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "app.js"))
+	appJS, err := readFrontendAppSource()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -3035,7 +3035,7 @@ func TestPlatformDialogButtonOrderIsWired(t *testing.T) {
 }
 
 func TestTransposeLocalizationIsWired(t *testing.T) {
-	appJS, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "app.js"))
+	appJS, err := readFrontendAppSource()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -3089,7 +3089,7 @@ func TestTransposeLocalizationIsWired(t *testing.T) {
 }
 
 func TestLaunchURLFlagsAreWired(t *testing.T) {
-	appJS, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "app.js"))
+	appJS, err := readFrontendAppSource()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -3109,7 +3109,7 @@ func TestLaunchURLFlagsAreWired(t *testing.T) {
 }
 
 func TestCLIStdinURLBootIsWired(t *testing.T) {
-	appJS, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "app.js"))
+	appJS, err := readFrontendAppSource()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -3132,7 +3132,7 @@ func TestCLIStdinURLBootIsWired(t *testing.T) {
 }
 
 func TestMultiOpenURLBootIsWired(t *testing.T) {
-	appJS, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "app.js"))
+	appJS, err := readFrontendAppSource()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -3155,7 +3155,7 @@ func TestMultiOpenURLBootIsWired(t *testing.T) {
 }
 
 func TestProfileViewI18nIsWired(t *testing.T) {
-	appJS, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "app.js"))
+	appJS, err := readFrontendAppSource()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -3271,7 +3271,7 @@ func TestProfileViewI18nIsWired(t *testing.T) {
 }
 
 func TestQuoteRuleListEditingIsWired(t *testing.T) {
-	appJS, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "app.js"))
+	appJS, err := readFrontendAppSource()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -3464,7 +3464,7 @@ func TestQuoteRuleListEditingIsWired(t *testing.T) {
 }
 
 func TestCustomCellLinkPromptIsWired(t *testing.T) {
-	appJS, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "app.js"))
+	appJS, err := readFrontendAppSource()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -3519,7 +3519,7 @@ func TestCustomCellLinkPromptIsWired(t *testing.T) {
 }
 
 func TestExternalLinkSecurityAuditIsWired(t *testing.T) {
-	appJS, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "app.js"))
+	appJS, err := readFrontendAppSource()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -3543,7 +3543,7 @@ func TestExternalLinkSecurityAuditIsWired(t *testing.T) {
 }
 
 func TestAutoFillNamedSequencesAreWired(t *testing.T) {
-	appJS, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "app.js"))
+	appJS, err := readFrontendAppSource()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -3608,4 +3608,27 @@ func TestHTMLDataCommandsAreRegistered(t *testing.T) {
 	if len(missing) > 0 {
 		t.Fatalf("html data-command ids missing registry entries: %s", strings.Join(missing, ", "))
 	}
+}
+
+func readFrontendAppSource() ([]byte, error) {
+	base, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "app.js"))
+	if err != nil {
+		return nil, err
+	}
+	locales, err := filepath.Glob(filepath.Join("..", "..", "web", "src", "locales", "*.js"))
+	if err != nil {
+		return base, nil
+	}
+	sort.Strings(locales)
+	out := make([]byte, 0, len(base)+256<<10)
+	out = append(out, base...)
+	for _, path := range locales {
+		chunk, err := os.ReadFile(path)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, '\n')
+		out = append(out, chunk...)
+	}
+	return out, nil
 }

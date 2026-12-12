@@ -84,7 +84,7 @@ export const test = base.extend({
     };
     const start = async () => {
       child = spawn(serverLaunch.executable, [...serverLaunch.args, serverLaunch.addrFlag, `127.0.0.1:${port}`, serverLaunch.webFlag, resolve('web')], {
-        env: { ...process.env, ...serverLaunch.env },
+        env: { OPENCSV_CACHE_DIR: 'off', ...process.env, ...serverLaunch.env },
       });
       child.stdout.on('data', (data) => { output += data; });
       child.stderr.on('data', (data) => { output += data; });
@@ -100,7 +100,10 @@ export const test = base.extend({
   baseURL: async ({ server }, use) => { await use(server.url); },
   page: async ({ page, observeResources, mergeMatchingSheets }, use, info) => {
     if (mergeMatchingSheets !== undefined) {
-      await page.addInitScript(value => localStorage.setItem('opencsv-merge-matching-sheets', String(value)), mergeMatchingSheets);
+      await page.addInitScript(value => {
+        if (location.protocol !== 'http:' && location.protocol !== 'https:') return;
+        try { localStorage.setItem('opencsv-merge-matching-sheets', String(value)); } catch {}
+      }, mergeMatchingSheets);
     }
     const policy = desktopTestPolicy();
     const checkWindow = async phase => {

@@ -1,0 +1,22 @@
+export default {
+  "nav.grid": "Raster",
+  "nav.profile": "Profil",
+  "nav.settings": "Einstellungen",
+  "file.open": "Öffnen",
+  "edit.copy": "Kopieren",
+  "view.filter": "Filtern",
+  "view.sort": "Sortieren",
+  "edit.find": "Suchen",
+  "edit.replace": "Ersetzen",
+  "diff.compare": "Vergleichen",
+  "file.export": "Exportieren",
+  "file.save": "Speichern",
+  "settings.title": "Einstellungen",
+  "settings.language": "Sprache",
+  "settings.resetLanguage": "Sprache zurücksetzen",
+  "settings.searchPlaceholder": "Einstellungen suchen",
+  "start.openCsv": "CSV/TSV öffnen",
+  "start.chooseFile": "Datei wählen",
+  "file.recent": "Zuletzt",
+  "status.ready": "Bereit"
+};

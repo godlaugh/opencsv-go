@@ -140,6 +140,12 @@ func (manager *Manager) runNormalizedCSVIndex(id string, large *largeReadSession
 	manager.mu.Unlock()
 	if result.Complete {
 		failure = checkLargeSource(large, path, nil, base)
+		if failure == nil {
+			failure = errors.Join(failure, state.store.CloseWriter())
+		}
+		if failure == nil && job.ctx.Err() == nil {
+			manager.persistNormalizedCSV(id, large, job, state, result)
+		}
 		return
 	}
 	reader, file, err := openLargeSource(job.ctx, large, path, base)
@@ -211,5 +217,33 @@ func (manager *Manager) runNormalizedCSVIndex(id string, large *largeReadSession
 	}
 	if job.ctx.Err() == nil {
 		failure = errors.Join(failure, publish(failure == nil))
+	}
+	if failure == nil && result.Complete && job.ctx.Err() == nil {
+		failure = errors.Join(failure, state.store.CloseWriter())
+		if failure == nil {
+			failure = checkLargeSource(large, path, nil, base)
+		}
+		if failure == nil {
+			manager.persistNormalizedCSV(id, large, job, state, result)
+		}
+	}
+}
+
+func (manager *Manager) persistNormalizedCSV(id string, large *largeReadSession, job *indexJob, state *normalizedCSVState, result csvcore.ProgressiveIndex) {
+	cache := manager.persistentCache()
+	if cache == nil {
+		return
+	}
+	manager.mu.Lock()
+	current := manager.sessions[id]
+	var key string
+	var doc csvcore.Document
+	if current != nil && current.large == large && large.job == job && current.LargeRead.State != "stale" {
+		key = large.datasetKey
+		doc = cloneDocument(current.Document)
+	}
+	manager.mu.Unlock()
+	if key != "" {
+		_ = cache.PutCSVNormalized(key, doc, state, result)
 	}
 }

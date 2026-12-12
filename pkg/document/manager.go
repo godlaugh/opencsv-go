@@ -140,6 +140,7 @@ type Manager struct {
 	nativeStorage *queryview.NativeStorageTracker
 	windowSource  func(context.Context, *os.File) io.ReaderAt
 	previewSource func(*os.File) io.ReaderAt
+	cache         *PersistentCache
 	largeSessions sync.WaitGroup // Includes sessions removed from the map but still cleaning up.
 }
 
@@ -161,6 +162,37 @@ func NewManagerWithNativeStorageMetrics() *Manager {
 // spill/profile files, not all storage owned by the document manager.
 func (manager *Manager) NativeStorageMetrics() queryview.NativeStorageMetrics {
 	return manager.nativeStorage.Snapshot()
+}
+
+func (manager *Manager) SetPersistentCache(cache *PersistentCache) {
+	manager.mu.Lock()
+	defer manager.mu.Unlock()
+	manager.cache = cache
+}
+
+func (manager *Manager) persistentCache() *PersistentCache {
+	manager.mu.Lock()
+	defer manager.mu.Unlock()
+	return manager.cache
+}
+
+func (manager *Manager) PersistentCacheStats() PersistentCacheStats {
+	return manager.persistentCache().Stats()
+}
+
+func (manager *Manager) PersistentCacheEnabled() bool {
+	return manager.persistentCache() != nil
+}
+
+func (manager *Manager) ClearPersistentCache() error {
+	return manager.persistentCache().Clear()
+}
+
+func (manager *Manager) IsLargeSession(id string) bool {
+	manager.mu.Lock()
+	defer manager.mu.Unlock()
+	session := manager.sessions[id]
+	return session != nil && session.LargeRead != nil
 }
 
 func (manager *Manager) OpenPath(path string, kind SourceKind, displayName string, options csvcore.OpenOptions) (*Session, error) {

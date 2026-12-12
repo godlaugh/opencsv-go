@@ -63,7 +63,7 @@ test('queued close event cannot discard a newer chooser retry', async ({ page },
     };
   });
   let uploads = 0;
-  await page.route('**/api/upload-open', async route => {
+  await page.route('**/api/upload-open*', async route => {
     if (++uploads === 1) await route.fulfill({ status: 400, contentType: 'application/json',
       body: JSON.stringify({ error: 'test storage failure', code: 'cache-storage' }) });
     else await route.continue();

@@ -1,0 +1,22 @@
+export default {
+  "nav.grid": "Grade",
+  "nav.profile": "Perfil",
+  "nav.settings": "Configurações",
+  "file.open": "Abrir",
+  "edit.copy": "Copiar",
+  "view.filter": "Filtrar",
+  "view.sort": "Ordenar",
+  "edit.find": "Localizar",
+  "edit.replace": "Substituir",
+  "diff.compare": "Comparar",
+  "file.export": "Exportar",
+  "file.save": "Salvar",
+  "settings.title": "Configurações",
+  "settings.language": "Idioma",
+  "settings.resetLanguage": "Redefinir idioma",
+  "settings.searchPlaceholder": "Pesquisar configurações",
+  "start.openCsv": "Abrir CSV/TSV",
+  "start.chooseFile": "Escolher arquivo",
+  "file.recent": "Recentes",
+  "status.ready": "Pronto"
+};

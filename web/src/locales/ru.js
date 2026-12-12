@@ -1,0 +1,22 @@
+export default {
+  "nav.grid": "Таблица",
+  "nav.profile": "Профиль",
+  "nav.settings": "Настройки",
+  "file.open": "Открыть",
+  "edit.copy": "Копировать",
+  "view.filter": "Фильтр",
+  "view.sort": "Сортировка",
+  "edit.find": "Найти",
+  "edit.replace": "Заменить",
+  "diff.compare": "Сравнить",
+  "file.export": "Экспорт",
+  "file.save": "Сохранить",
+  "settings.title": "Настройки",
+  "settings.language": "Язык",
+  "settings.resetLanguage": "Сбросить язык",
+  "settings.searchPlaceholder": "Поиск настроек",
+  "start.openCsv": "Открыть CSV/TSV",
+  "start.chooseFile": "Выбрать файл",
+  "file.recent": "Недавние",
+  "status.ready": "Готово"
+};

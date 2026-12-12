@@ -1,0 +1,22 @@
+export default {
+  "nav.grid": "그리드",
+  "nav.profile": "프로필",
+  "nav.settings": "설정",
+  "file.open": "열기",
+  "edit.copy": "복사",
+  "view.filter": "필터",
+  "view.sort": "정렬",
+  "edit.find": "찾기",
+  "edit.replace": "바꾸기",
+  "diff.compare": "비교",
+  "file.export": "내보내기",
+  "file.save": "저장",
+  "settings.title": "설정",
+  "settings.language": "언어",
+  "settings.resetLanguage": "언어 재설정",
+  "settings.searchPlaceholder": "설정 검색",
+  "start.openCsv": "CSV/TSV 열기",
+  "start.chooseFile": "파일 선택",
+  "file.recent": "최근",
+  "status.ready": "준비됨"
+};

@@ -36,6 +36,7 @@ type largeSort struct {
 	replayUnavailable bool
 	filter            *LargeFilterOptions
 	match             func([]string) (bool, error)
+	cacheKey          string
 	status            LargeSortStatus // manager.mu protects status; store transfers only after done
 }
 
@@ -123,6 +124,12 @@ func (manager *Manager) startLargeSortLocked(ctx context.Context, id string, lar
 	input, filter := large.view, cloneLargeFilter(options.Filter)
 	current := input
 	header := session.Document.Metadata.Dialect.HasHeader
+	datasetKey := large.datasetKey
+	indexReady := session.LargeRead.State == "ready" && session.LargeRead.TotalRowsFinal && large.index.Complete
+	inputReady := true
+	if input != nil {
+		inputReady = input.status.State == "ready" && input.status.TotalFinal
+	}
 	var headers []string
 	if header && len(session.Document.Preview) > 0 {
 		headers = append([]string(nil), session.Document.Headers()...)
@@ -135,6 +142,7 @@ func (manager *Manager) startLargeSortLocked(ctx context.Context, id string, lar
 			return LargeSortStatus{}, err
 		}
 		input = nil
+		inputReady = true
 	} else if input != nil {
 		filter = cloneLargeFilter(input.filter)
 	}
@@ -163,6 +171,50 @@ func (manager *Manager) startLargeSortLocked(ctx context.Context, id string, lar
 		large.sort = job
 		return cloneLargeSortStatus(job.status), nil
 	}
+	sortKey := ""
+	if !replayUnavailable && datasetKey != "" {
+		sortKey = sortQueryCacheKey(datasetKey, filter, replayKeys, header)
+	}
+	if cache := manager.persistentCache(); cache != nil && indexReady && inputReady && sortKey != "" {
+		if store, meta, ok := cache.LoadSort(sortKey); ok {
+			manager.retireSort(large)
+			manager.retireViewSearch(large)
+			manager.retireValues(large)
+			manager.mu.Lock()
+			if large.closing || session.LargeRead.State == "stale" || ctx.Err() != nil {
+				manager.mu.Unlock()
+				_ = store.Close()
+				return LargeSortStatus{}, ErrQueryIdentity
+			}
+			old := large.view
+			large.viewVersion++
+			large.nextQuery++
+			jobIdentity := identity
+			jobIdentity.JobID = large.nextQuery
+			viewIdentity := jobIdentity
+			viewIdentity.ViewVersion = large.viewVersion
+			viewCtx, viewCancel := context.WithCancel(context.Background())
+			readCtx, cancelReaders := context.WithCancel(context.Background())
+			view := &largeView{ctx: viewCtx, cancel: viewCancel, done: make(chan struct{}), readContext: readCtx, cancelReaders: cancelReaders,
+				sorted: store, filter: filter, cacheKey: sortKey, changed: make(chan struct{}),
+				status: LargeViewStatus{QueryIdentity: viewIdentity, Active: true, State: "ready",
+					Rows: meta.Rows, ProcessedRows: meta.ProcessedRows, TotalFinal: true,
+					SortKeys: append([]SortKey(nil), keys...), ReplayKeys: append([]SortKey(nil), meta.ReplayKeys...), ReplayUnavailable: meta.ReplayUnavailable}}
+			close(view.done)
+			large.view = view
+			result := cloneLargeViewStatus(view.status)
+			jobContext, cancel := context.WithCancel(context.Background())
+			job := &largeSort{ctx: jobContext, cancel: cancel, done: make(chan struct{}), keys: keys, replayKeys: meta.ReplayKeys, replayUnavailable: meta.ReplayUnavailable, filter: filter, cacheKey: sortKey,
+				status: LargeSortStatus{QueryIdentity: jobIdentity, State: "ready", Phase: "cached", ProcessedRows: meta.ProcessedRows, Rows: result.Rows, Result: &result,
+					RecoveryEngine: store.Info().RecoveryEngine}}
+			close(job.done)
+			large.sort = job
+			status := cloneLargeSortStatus(job.status)
+			manager.mu.Unlock()
+			releaseLargeView(old)
+			return status, nil
+		}
+	}
 	manager.retireSort(large)
 	manager.mu.Lock()
 	defer manager.mu.Unlock()
@@ -173,7 +225,7 @@ func (manager *Manager) startLargeSortLocked(ctx context.Context, id string, lar
 	identity.JobID = large.nextQuery
 	jobContext, cancel := context.WithCancel(context.Background())
 	job := &largeSort{ctx: jobContext, cancel: cancel, done: make(chan struct{}),
-		input: input, keys: keys, replayKeys: replayKeys, replayUnavailable: replayUnavailable, filter: filter, match: match,
+		input: input, keys: keys, replayKeys: replayKeys, replayUnavailable: replayUnavailable, filter: filter, match: match, cacheKey: sortKey,
 		status: LargeSortStatus{QueryIdentity: identity, State: "running", Phase: "queued"}}
 	if input != nil {
 		input.readers.Add(1)
@@ -279,6 +331,16 @@ func (manager *Manager) runLargeSort(epoch *windowEpoch, job *largeSort, header 
 	if err != nil {
 		err = errors.Join(err, job.store.Close())
 		job.store = nil
+	} else if job.cacheKey != "" && !job.replayUnavailable {
+		if cache := manager.persistentCache(); cache != nil {
+			manager.mu.Lock()
+			processed := job.status.ProcessedRows
+			inputComplete := job.input == nil || (job.input.status.State == "ready" && job.input.status.TotalFinal)
+			manager.mu.Unlock()
+			if inputComplete {
+				_ = cache.PutSort(job.cacheKey, job.store, 1, processed, job.replayKeys, job.replayUnavailable)
+			}
+		}
 	}
 	manager.mu.Lock()
 	defer manager.mu.Unlock()
@@ -360,7 +422,7 @@ func (manager *Manager) LargeSortStatus(identity QueryIdentity) (LargeSortStatus
 		ctx, cancel := context.WithCancel(context.Background())
 		readCtx, cancelReaders := context.WithCancel(context.Background())
 		view := &largeView{ctx: ctx, cancel: cancel, done: make(chan struct{}), readContext: readCtx, cancelReaders: cancelReaders,
-			sorted: job.store, filter: job.filter, changed: make(chan struct{}), status: LargeViewStatus{QueryIdentity: resultIdentity,
+			sorted: job.store, filter: job.filter, cacheKey: job.cacheKey, changed: make(chan struct{}), status: LargeViewStatus{QueryIdentity: resultIdentity,
 				Active: true, State: "ready", Rows: job.status.Rows, ProcessedRows: job.status.ProcessedRows, TotalFinal: true,
 				SortKeys: append([]SortKey(nil), job.keys...), ReplayKeys: append([]SortKey(nil), job.replayKeys...), ReplayUnavailable: job.replayUnavailable}}
 		close(view.done)

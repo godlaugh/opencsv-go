@@ -4,6 +4,22 @@ function sourceError(payload, fallback) {
   return error;
 }
 
+// Sample the selected File locally. A warm open need not transfer whole 4 MiB
+// blocks just to identify the source. Older browsers can still open uncached.
+async function cacheHeaders(file) {
+  if (!globalThis.crypto?.subtle || !Number.isSafeInteger(file.lastModified) || file.lastModified <= 0) return {};
+  const size = 64 * 1024;
+  const samples = Array.from({ length: 9 }, (_, i) => {
+    const start = Math.floor((file.size - size) * (i / 8));
+    return file.slice(start, start + size);
+  });
+  const hash = await crypto.subtle.digest("SHA-256", await new Blob(samples).arrayBuffer());
+  return {
+    "X-OpenCSV-Sample": Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, "0")).join(""),
+    "X-OpenCSV-Modified": String(file.lastModified),
+  };
+}
+
 export async function createRangeUpload(file, onError) {
   if (!Number.isSafeInteger(file.size) || file.size < 0) throw new Error("invalid browser file size");
   const created = await fetch("/api/sources", {
@@ -14,6 +30,8 @@ export async function createRangeUpload(file, onError) {
   const source = await created.json();
   if (!created.ok) throw sourceError(source, "file source creation failed");
   const url = `/api/sources/${encodeURIComponent(source.id)}`;
+  const openHeaders = created.headers?.get("X-OpenCSV-Cache") === "sample-v1"
+    ? await cacheHeaders(file).catch(() => ({})) : {};
   let controller = new AbortController();
   let closed = false;
   let sealed = false;
@@ -122,6 +140,6 @@ export async function createRangeUpload(file, onError) {
     return retrying;
   };
   done = pump(controller.signal);
-  return { id: source.id, openURL: `${url}/open`, close, pause, retry,
+  return { id: source.id, openURL: `${url}/open`, openHeaders, close, pause, retry,
     get signal() { return controller.signal; }, get done() { return done; }, get failure() { return failure; } };
 }

@@ -27,6 +27,7 @@ export default defineConfig({
   },
   projects: [
     { name: 'workbench', testMatch: /workbench\.spec\.mjs/ },
+    { name: 'reopen', testMatch: /reopen\.spec\.mjs/, timeout: 600_000, use: { headless: true, permissions: [], trace: 'off' } },
     { name: 'desktop-preflight', testMatch: /desktop-preflight\.spec\.mjs/, use: { permissions: [], trace: 'off' } },
     { name: 'query-scroll', testMatch: /query-scroll\.spec\.mjs/, use: { ...singleWorksheet, permissions: [], trace: 'off' } },
     { name: 'native-clipboard', testMatch: /native-clipboard\.spec\.mjs/, use: { ...singleWorksheet, trace: 'off' } },

@@ -58,6 +58,7 @@ type largeView struct {
 	log           *queryview.RowLog
 	sorted        *queryview.Store
 	filter        *LargeFilterOptions
+	cacheKey      string
 	status        LargeViewStatus // manager.mu protects status and changed
 	changed       chan struct{}
 }
@@ -173,6 +174,8 @@ func (manager *Manager) StartLargeFilter(ctx context.Context, id string, generat
 	identity := sourceViewStatus(session).QueryIdentity
 	var sortKeys []SortKey
 	filter := cloneLargeFilter(&options)
+	datasetKey := large.datasetKey
+	indexReady := session.LargeRead.State == "ready" && session.LargeRead.TotalRowsFinal && large.index.Complete
 	current := large.view
 	reuse := current != nil && current.log != nil && current.sorted == nil && current.ctx.Err() == nil &&
 		current.status.State == "ready" && current.status.TotalFinal && reflect.DeepEqual(filter, current.filter)
@@ -206,6 +209,37 @@ func (manager *Manager) StartLargeFilter(ctx context.Context, id string, generat
 		}
 		return cloneLargeViewStatus(current.status), nil
 	}
+	filterKey := filterQueryCacheKey(datasetKey, options, header)
+	if cache := manager.persistentCache(); cache != nil && indexReady && filterKey != "" {
+		if log, rows, processed, ok := cache.LoadFilter(filterKey); ok {
+			manager.mu.Lock()
+			unavailable := large.closing || session.LargeRead.State == "stale" || ctx.Err() != nil
+			manager.mu.Unlock()
+			if unavailable {
+				_ = log.Close()
+				return LargeViewStatus{}, errors.New("source is unavailable for filtering")
+			}
+			manager.retireViewSearch(large)
+			manager.retireView(large)
+			manager.mu.Lock()
+			defer manager.mu.Unlock()
+			if large.closing || session.LargeRead.State == "stale" || ctx.Err() != nil {
+				_ = log.Close()
+				return LargeViewStatus{}, context.Canceled
+			}
+			large.viewVersion++
+			large.nextQuery++
+			identity.ViewVersion, identity.JobID = large.viewVersion, large.nextQuery
+			jobContext, cancel := context.WithCancel(context.Background())
+			readContext, cancelReaders := context.WithCancel(context.Background())
+			view := &largeView{ctx: jobContext, cancel: cancel, done: make(chan struct{}), readContext: readContext,
+				cancelReaders: cancelReaders, log: log, filter: filter, cacheKey: filterKey, changed: make(chan struct{}),
+				status: LargeViewStatus{QueryIdentity: identity, Active: true, State: "ready", ProcessedRows: processed, Rows: rows, TotalFinal: true}}
+			close(view.done)
+			large.view = view
+			return cloneLargeViewStatus(view.status), nil
+		}
+	}
 	log, err := queryview.NewRowLog("", 1)
 	if err != nil {
 		return LargeViewStatus{}, err
@@ -231,7 +265,7 @@ func (manager *Manager) StartLargeFilter(ctx context.Context, id string, generat
 	jobContext, cancel := context.WithCancel(context.Background())
 	readContext, cancelReaders := context.WithCancel(context.Background())
 	view := &largeView{ctx: jobContext, cancel: cancel, done: make(chan struct{}), readContext: readContext,
-		cancelReaders: cancelReaders, log: log, filter: filter, changed: make(chan struct{}),
+		cancelReaders: cancelReaders, log: log, filter: filter, cacheKey: filterKey, changed: make(chan struct{}),
 		status: LargeViewStatus{QueryIdentity: identity, Active: true, State: "running"}}
 	large.view = view
 	epoch := large.windows
@@ -276,6 +310,14 @@ func (manager *Manager) runLargeFilter(epoch *windowEpoch, view *largeView, head
 	stopEpoch()
 	stopWriter()
 	err = errors.Join(err, view.log.CloseWriter())
+	if err == nil && view.ctx.Err() == nil && view.cacheKey != "" {
+		if cache := manager.persistentCache(); cache != nil {
+			manager.mu.Lock()
+			rows, processed := view.status.Rows, view.status.ProcessedRows
+			manager.mu.Unlock()
+			_ = cache.PutFilter(view.cacheKey, view.log, rows, processed)
+		}
+	}
 	manager.mu.Lock()
 	defer manager.mu.Unlock()
 	if view.ctx.Err() != nil {
