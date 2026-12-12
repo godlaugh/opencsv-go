@@ -57,6 +57,10 @@ func (handler *staticAssetHandler) ServeHTTP(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	info, err := os.Stat(fullPath)
+	if os.IsNotExist(err) && r.URL.Path == "/favicon.ico" && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
 	if err != nil {
 		http.NotFound(w, r)
 		return

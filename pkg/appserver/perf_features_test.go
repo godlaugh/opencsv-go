@@ -18,6 +18,27 @@ import (
 	docstore "github.com/opencsv/opencsv/pkg/document"
 )
 
+func TestStaticAssetsMissingFavicon(t *testing.T) {
+	webDir := t.TempDir()
+	handler := newStaticAssetHandler(webDir)
+	check := func(method, path string, status int, body string) {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequest(method, path, nil))
+		if rec.Code != status || (status != http.StatusNotFound && rec.Body.String() != body) {
+			t.Fatalf("%s %s: got %d %q, want %d %q", method, path, rec.Code, rec.Body.String(), status, body)
+		}
+	}
+	check(http.MethodGet, "/favicon.ico", http.StatusNoContent, "")
+	check(http.MethodHead, "/favicon.ico", http.StatusNoContent, "")
+	check(http.MethodGet, "/other/favicon.ico", http.StatusNotFound, "")
+	check(http.MethodGet, "/missing.js", http.StatusNotFound, "")
+	if err := os.WriteFile(filepath.Join(webDir, "favicon.ico"), []byte("icon"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	check(http.MethodGet, "/favicon.ico", http.StatusOK, "icon")
+}
+
 func TestStaticAssetsGzipETagAndReload(t *testing.T) {
 	webDir := t.TempDir()
 	body := strings.Repeat("console.log('opencsv-static-cache');\n", 120)
