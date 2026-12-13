@@ -45,6 +45,7 @@ type LargeReadStatus struct {
 }
 
 type largeReadSession struct {
+	snapshot          os.FileInfo
 	control           sync.Mutex
 	base              os.FileInfo
 	options           csvcore.OpenOptions
@@ -985,6 +986,11 @@ func (manager *Manager) closeLarge(id string, large *largeReadSession) (*Session
 		sourceErr = large.ranges.Close()
 	}
 	sourceErr = errors.Join(sourceErr, large.closeIndex(), large.closeWorkbookCache())
+	if large.snapshot != nil {
+		if current, err := os.Lstat(snapshot.WorkingPath); err == nil && os.SameFile(current, large.snapshot) {
+			sourceErr = errors.Join(sourceErr, os.Remove(snapshot.WorkingPath))
+		}
+	}
 	return snapshot, sourceErr
 }
 

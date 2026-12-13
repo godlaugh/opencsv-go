@@ -26,7 +26,7 @@ func TestWritePatchedPreservesRawSpans(t *testing.T) {
 	}
 	var dst bytes.Buffer
 	changes := []CellPatch{{2, 2, ""}, {1, 2, "a,b"}, {0, 0, "new"}, {1, 0, "乙"}, {2, 1, "one\n\"two\""}}
-	if err := index.writePatched(ctx, &dst, src, meta, changes); err != nil {
+	if err := index.WritePatched(ctx, &dst, src, meta, changes); err != nil {
 		t.Fatal(err)
 	}
 	const want = bom + "new,note,tail\r\n\r\n\"乙\",\"hello\r\n\"\"world\"\"\",\"a,b\"\r\nend,\"one\r\n\"\"two\"\"\",\"\""
@@ -34,7 +34,7 @@ func TestWritePatchedPreservesRawSpans(t *testing.T) {
 		t.Fatalf("got %q want %q", dst.String(), want)
 	}
 	for _, bad := range [][]CellPatch{{{0, 3, "x"}}, {{3, 0, "x"}}, {{1, 1, "x"}, {1, 1, "y"}}, {{1, 0, "\r"}}} {
-		if err := index.writePatched(ctx, io.Discard, src, meta, bad); err == nil {
+		if err := index.WritePatched(ctx, io.Discard, src, meta, bad); err == nil {
 			t.Errorf("accepted %+v", bad)
 		}
 	}

@@ -35,11 +35,15 @@ func (server *Server) handleLargeEdit(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	value, err := server.documents.EditLargeCopy(r.Context(), request)
+	result, err := server.documents.EditLarge(r.Context(), request)
 	if err != nil {
 		writeError(w, requestContextStatus(err, http.StatusBadRequest), err)
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, http.StatusOK, map[string]string{"value": value})
+	if result.Session != nil {
+		server.deliverOpen(w, r, result.Session)
+		return
+	}
+	writeJSON(w, http.StatusOK, result)
 }

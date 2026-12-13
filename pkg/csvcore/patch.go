@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"unicode/utf8"
 )
 
@@ -102,9 +103,9 @@ func (index ProgressiveIndex) PatchValue(src io.ReaderAt, meta FileMetadata, row
 	return rec.values[column], nil
 }
 
-// writePatched copies untouched spans directly from the source. Only a single
+// WritePatched copies untouched spans directly from the source. Only a single
 // affected record and the bounded patch list need to fit in memory.
-func (index ProgressiveIndex) writePatched(ctx context.Context, dst io.Writer, src io.ReaderAt, meta FileMetadata, changes []CellPatch) error {
+func (index ProgressiveIndex) WritePatched(ctx context.Context, dst io.Writer, src io.ReaderAt, meta FileMetadata, changes []CellPatch) error {
 	patches := append([]CellPatch(nil), changes...)
 	sort.Slice(patches, func(i, j int) bool {
 		if patches[i].Row != patches[j].Row {
@@ -165,6 +166,10 @@ func (index ProgressiveIndex) writePatched(ctx context.Context, dst io.Writer, s
 // SavePatchedCopy publishes the completed copy without replacing any existing
 // entry. Revalidate the source after the last potentially long disk operation.
 func (index ProgressiveIndex) SavePatchedCopy(ctx context.Context, path string, src io.ReaderAt, meta FileMetadata, changes []CellPatch, check func() error) error {
+	return SaveEditCopy(path, func(out io.Writer) error { return index.WritePatched(ctx, out, src, meta, changes) }, check)
+}
+
+func SaveEditCopy(path string, write func(io.Writer) error, check func() error) error {
 	if _, err := os.Lstat(path); err == nil {
 		return os.ErrExist
 	} else if !os.IsNotExist(err) {
@@ -176,7 +181,7 @@ func (index ProgressiveIndex) SavePatchedCopy(ctx context.Context, path string, 
 	}
 	defer os.Remove(tmp.Name())
 	defer tmp.Close()
-	if err = index.writePatched(ctx, tmp, src, meta, changes); err != nil {
+	if err = write(tmp); err != nil {
 		return err
 	}
 	if err = tmp.Sync(); err != nil {
@@ -194,4 +199,97 @@ func (index ProgressiveIndex) SavePatchedCopy(ctx context.Context, path string, 
 	}
 	syncParentDir(path)
 	return nil
+}
+
+// Serialize in-process replacements, including the final source-version check.
+var replaceMu sync.Mutex
+
+// ReplaceWithBackup stages the output and an independent, byte-exact original.
+// Never rename before the backup is durable and the source has been rechecked.
+func ReplaceWithBackup(ctx context.Context, path string, src *os.File, write func(io.Writer) error, check func() error) (string, error) {
+	info, err := src.Stat()
+	if err != nil {
+		return "", err
+	}
+	if info.Mode().Perm()&0222 == 0 {
+		return "", os.ErrPermission
+	}
+	validate := func() error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		entry, err := os.Lstat(path)
+		if err != nil || !entry.Mode().IsRegular() || !os.SameFile(info, entry) {
+			return ErrIndexSourceChanged
+		}
+		return check()
+	}
+	if err = validate(); err != nil {
+		return "", err
+	}
+	dir := filepath.Dir(path)
+	tmp, err := os.CreateTemp(dir, ".opencsv-replace-*")
+	if err != nil {
+		return "", err
+	}
+	defer os.Remove(tmp.Name())
+	defer tmp.Close()
+	if err = write(tmp); err != nil {
+		return "", err
+	}
+	if err = tmp.Chmod(info.Mode().Perm()); err != nil {
+		return "", err
+	}
+	if err = tmp.Sync(); err != nil {
+		return "", err
+	}
+	if err = tmp.Close(); err != nil {
+		return "", err
+	}
+	replaceMu.Lock()
+	defer replaceMu.Unlock()
+	if err = validate(); err != nil {
+		return "", err
+	}
+	prefix := filepath.Base(path)
+	if len(prefix) > 140 {
+		prefix = "opencsv"
+	}
+	backup, err := os.CreateTemp(dir, prefix+".backup-*"+filepath.Ext(path))
+	if err != nil {
+		return "", err
+	}
+	keep := false
+	defer func() {
+		backup.Close()
+		if !keep {
+			os.Remove(backup.Name())
+		}
+	}()
+	if _, err = io.CopyN(backup, io.NewSectionReader(contextReaderAt{ctx: ctx, source: src}, 0, info.Size()), info.Size()); err != nil {
+		return "", err
+	}
+	if err = backup.Sync(); err != nil {
+		return "", err
+	}
+	if err = backup.Close(); err != nil {
+		return "", err
+	}
+	parent, err := os.Open(dir)
+	if err != nil {
+		return "", err
+	}
+	defer parent.Close()
+	if err = parent.Sync(); err != nil {
+		return "", err
+	}
+	if err = validate(); err != nil {
+		return "", err
+	}
+	if err = os.Rename(tmp.Name(), path); err != nil {
+		return "", err
+	}
+	keep = true
+	syncParentDir(path)
+	return backup.Name(), nil
 }
