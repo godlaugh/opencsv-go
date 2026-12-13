@@ -23,7 +23,7 @@ go test ./...
 检查首次响应已返回最终行数、尾部搜索、1% 过滤和过滤后的三键排序。
 核对首尾各 160 条结果及来源行号。测试结束清理此轮生成的数据和缓存。
 另用 10 万行 CSV 在两次选择间移动唯一的搜索命中，保持文件名、大小和修改时间不变，
-检查新旧版本各自的首次计算和重启命中。报告在 `.cache/alpha/cloud-ui-results.json`。需要覆盖 500 万行 CSV 和
+检查新旧版本各自的首次计算和重启命中。当前命令还会运行 [P1 编辑与恢复](large-file-edit.md) 回归。报告在 `.cache/alpha/cloud-ui-results.json`。需要覆盖 500 万行 CSV 和
 三张工作表合并的 150 万行 XLSX 时，运行 `npx playwright test --project=reopen`。
 缺失的样本会自动生成。macOS 参考性能、真实桌面帧率和系统剪贴板另行验证。
 

@@ -2,11 +2,12 @@
 
 ## Status
 
-**P1 · Local large-file editing.** [Edit a CSV or TSV copy](large-file-edit.md)
-adds sparse cell changes, operation-level undo/redo, browser draft recovery and
-streaming save to a new file. The original grid and queries remain read-only.
-Editing uploaded files and workbooks, structural changes and in-place replacement
-remain open under M2/M6.
+**P1 · Large-file editing (Linux headless).** [Grid editing and recovery](large-file-edit.md)
+cover local and browser-selected CSV, TSV and XLSX files. Edit in a paged grid,
+paste, fill, insert or delete rows and columns, and query a read-only snapshot
+of the draft. Eligible local files support replacement with an independent backup.
+Workbook structural edits export values only. Formula recalculation, desktop
+acceptance and cross-platform recovery remain outside this checkpoint.
 
 **2026-12-13 · P0 large-file reopen (Linux headless).** The
 [reopen verification](reopen.md#p0-cloud) covers persistent CSV/XLSX indexes
@@ -30,11 +31,11 @@ checkpoint replaces the uncompleted original milestone requirements.
 | --- | --- | --- |
 | M0 | Complete | Completed in `v0.1`. |
 | M1 | Bounded reading and large CSV/XLSX opening accepted | Unified opening and bounded XLSX preparation pass. Native picker/desktop integration and broader format/platform scope remain separate. |
-| M2 | Small-file Alpha editing/fidelity/recovery accepted; not fully complete | Operation-based undo instead of general full-record snapshots and large-file editing/recovery. |
+| M2 | Small-file Alpha editing/fidelity/recovery accepted; not fully complete | General operation-based undo, broader workbook fidelity and desktop recovery acceptance beyond P1. |
 | M3 | Common interactions and 60 Hz million-row scrolling accepted; not fully complete | Column pinning and the remaining original grid UX scope. |
 | M4 | Bounded Alpha and full-dataset CSV/XLSX query workflow accepted | Search, filters and stable global sorting pass complete-result, first-use and composition gates. Type-confidence/sample explanations and broader scope remain. |
 | M5 | Bounded Alpha SQL workflows accepted; not fully complete | Typed schema overrides, saved query snippets and broader numeric/date/error behavior. |
-| M6 | 1 GB reading and large-query scale/resource slice accepted | Full-query latency, RSS, spill/storage, lifecycle, real-display, clipboard and legacy regressions pass. Large edits, desktop integration and cross-platform packaging remain separate. |
+| M6 | 1 GB reading and large-query scale/resource slice accepted | Full-query latency, RSS, spill/storage, lifecycle, real-display, clipboard and legacy regressions pass. Large-edit resource budgets, desktop integration and cross-platform packaging remain separate. |
 | M7 | Not started as a user-facing extension system | Internal commands are not yet a public extension API, plugin system or AI workflow. |
 
 **Completed checkpoint (2026-11-11):** [Local Alpha Acceptance](next-goal-alpha.md).
