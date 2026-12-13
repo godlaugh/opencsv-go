@@ -5,9 +5,9 @@ GO_BUILD_CACHE ?= $(CURDIR)/.cache/go-build
 .PHONY: test-pgo test-native-storage-diagnostics test-large-workflows-cycles test-cloud
 
 test-cloud:
-	node --test tests/ui/range-upload.test.mjs
-	CGO_ENABLED=1 go test -mod=readonly ./pkg/csvcore ./pkg/document ./pkg/appserver -run 'PersistentCache|WorkbookSheetCache|StaticAssets|WritePatched|LargeEditCopy' -count=1
-	ALPHA_RUN=cloud OPENCSV_REGENERATE=1 npx playwright test --project=reopen -g 'C100|X250|same-metadata|million-row CSV copy'
+	node --test tests/ui/range-upload.test.mjs tests/ui/edit-history.test.mjs
+	CGO_ENABLED=1 go test -mod=readonly ./pkg/csvcore ./pkg/document ./pkg/appserver ./pkg/xlsx -run 'PersistentCache|WorkbookSheetCache|StaticAssets|WritePatched|LargeEdit|EditRows|PatchSheet|WriteTable' -count=1
+	ALPHA_RUN=cloud OPENCSV_REGENERATE=1 npx playwright test --project=reopen -g 'C100|X250|same-metadata|million-row CSV copy|P1 '
 
 fmt:
 	gofmt -w cmd pkg

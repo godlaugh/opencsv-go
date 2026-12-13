@@ -83,11 +83,34 @@ const workbookTabs = document.querySelector("#workbookTabs");
 const workbookMergeMembers = document.querySelector("#workbookMergeMembers");
 const mergeMatchingSheetsCheckbox = document.querySelector("#mergeMatchingSheetsCheckbox");
 const readOnlyStatus = document.querySelector("#readOnlyStatus");
-const syncCopyEditor = setupCopyEditor({ t, tf, selection: () => {
-  if (largeRead?.state !== "ready" || !largeRead.editVersion) return null;
-  return { documentId, generation: largeRead.generation, version: largeRead.editVersion,
-    row: rowSource.get(selected.row) ?? (largeView?.active ? -1 : selected.row + dataStartRow), column: selected.col };
-} });
+const syncCopyEditor = setupCopyEditor({ t, tf, parseTSV,
+  openQuery(payload) {
+    beginDocumentActivation();
+    captureActiveOpenFileTabState();
+    saveCurrentScrollPosition();
+    documentId = payload.documentId;
+    metadata = payload.document.metadata;
+    readOnly = true;
+    externalFileChanged = false;
+    clearStructureClipboard();
+    loadDocument(payload.document, payload.largeRead, payload.largeView);
+    const name = t("copyEdit.queryName") + " · " + documentId;
+    updateFileList(name, name, totalRows, { remember: false, documentId, sourceKind: payload.sourceKind });
+    document.body.dataset.openDisplayName = name;
+    draw();
+    canvas.focus();
+  },
+  replaced(notice) {
+    applyLargeReadStatus({ ...largeRead, state: "stale", totalRowsFinal: false, availableRows: 0 });
+    status.textContent = notice;
+    alert(notice);
+  },
+  selection: () => {
+    if (largeRead?.state !== "ready" || !largeRead.editVersion) return null;
+    return { documentId, generation: largeRead.generation, version: largeRead.editVersion,
+      row: rowSource.get(selected.row) ?? (largeView?.active ? -1 : selected.row + dataStartRow), column: sourceColFor(selected.col) };
+  },
+});
 const largeReadBar = document.querySelector("#largeReadBar");
 const largeReadMode = document.querySelector("#largeReadMode");
 const largeReadState = document.querySelector("#largeReadState");
@@ -22494,6 +22517,10 @@ canvas.addEventListener("dblclick", (event) => {
     return;
   }
   if (y < headerHeight || x < rowNumberWidth) return;
+  if (largeRead?.state === "ready" && largeRead.editVersion) {
+    document.querySelector("#editLargeCopy").click();
+    return;
+  }
   openEditor();
 });
 

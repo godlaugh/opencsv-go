@@ -227,3 +227,16 @@ body[data-has-document="false"] .statusbar > :not(#status) { display: none; }
 #copyEditor :is(textarea, select) { width: 100%; min-width: 0; box-sizing: border-box; }
 #copyEditor textarea { resize: vertical; }
 #copyEditor #copyMessage { min-height: 1.5em; margin-bottom: 0; color: var(--text); }
+#copyEditor { width: min(1000px, 94vw); max-height: 94vh; box-sizing: border-box; }
+#copyEditor .dialog-heading { margin-bottom: 6px; }
+#copyEditor p { margin: 4px 0; }
+#copyEditor .copy-table { max-height: 32vh; overflow: auto; border: 1px solid var(--border); }
+#copyGrid { table-layout: fixed; width: 100%; border-collapse: collapse; min-width: 640px; }
+#copyGrid :is(td,th) { padding: 0; border: 1px solid var(--border); }
+#copyGrid th { background: var(--panel-subtle); font-size: 11px; height: 22px; color: var(--muted); }
+#copyGrid th:first-child { width: 80px; }
+#copyEditor #copyGrid textarea { display: block; height: 28px; padding: 4px 6px; border: none; resize: none; border-radius: 0; white-space: pre; font: inherit; }
+#copyEditor #copyGrid textarea.changed { background: var(--accent-quiet); }
+#copyEditor #copyGrid textarea:focus { outline: 2px solid var(--accent); outline-offset: -2px; }
+#copyEditor #copyReplace { background: var(--input-bg); color: var(--text); border-color: var(--border); }
+#copyEditor #copyHeight, #copyEditor #copyWidth { width: 72px; }

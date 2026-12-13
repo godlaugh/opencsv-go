@@ -1252,20 +1252,38 @@
           <label><span data-i18n="copyEdit.col"></span> <input id="copyCol" type="number" min="1"></label>
           <button id="copyLoad" data-i18n="copyEdit.load"></button>
         </div>
-        <label for="copyValue" id="copyAddress"></label>
-        <textarea id="copyValue" rows="4" spellcheck="false"></textarea>
+        <div class="copy-tools">
+          <button id="copyPrev" data-i18n="copyEdit.prev"></button>
+          <button id="copyNext" data-i18n="copyEdit.next"></button>
+          <span id="copySize"></span>
+          <button id="copyInsertRow" data-i18n="copyEdit.insertRow"></button>
+          <button id="copyDeleteRow" data-i18n="copyEdit.deleteRow"></button>
+          <button id="copyInsertColumn" data-i18n="copyEdit.insertColumn"></button>
+          <button id="copyDeleteColumn" data-i18n="copyEdit.deleteColumn"></button>
+        </div>
+        <div class="copy-table"><table id="copyGrid"></table></div>
+        <div class="copy-tools">
+          <label for="copyValue" id="copyAddress"></label>
+          <label><span data-i18n="copyEdit.rows"></span> <input id="copyHeight" type="number" min="1" max="10000" value="1"></label>
+          <label><span data-i18n="copyEdit.cols"></span> <input id="copyWidth" type="number" min="1" max="10000" value="1"></label>
+          <button id="copyFill" data-i18n="copyEdit.fill"></button>
+        </div>
+        <textarea id="copyValue" rows="2" spellcheck="false"></textarea>
         <div class="copy-tools">
           <button id="copyApply" data-i18n="copyEdit.apply"></button>
           <button id="copyUndo" data-i18n="copyEdit.undo"></button>
           <button id="copyRedo" data-i18n="copyEdit.redo"></button>
+          <button id="copyQuery" data-i18n="copyEdit.query"></button>
           <button id="copyDiscard" data-i18n="copyEdit.discard"></button>
         </div>
         <label for="copyList" id="copyCount"></label>
         <select id="copyList" size="3"></select>
+        <p id="copyFormat"></p>
         <label for="copyPath" data-i18n="copyEdit.path"></label>
         <div class="file-open">
           <input id="copyPath" type="text" spellcheck="false">
           <button id="copySave" data-i18n="copyEdit.save"></button>
+          <button id="copyReplace" data-i18n="copyEdit.replace" hidden></button>
         </div>
       </fieldset>
       <p id="copyMessage" role="status"></p>
