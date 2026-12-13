@@ -2,7 +2,13 @@
 
 ## Status
 
-Status updated: 2026-11-15. Historical accepted reading implementation: `0954430`.
+**2026-12-13 · P0 large-file reopen (Linux headless).** The
+[reopen verification](reopen.md#p0-cloud) covers persistent CSV/XLSX indexes
+and search/filter/sort across service restarts, including same-metadata CSV
+edits through both opening routes. This advances M1/M4/M6. The desktop acceptance
+below applies to the earlier workflow release. P1 large-file editing remains open.
+
+Historical status (2026-11-15). Accepted reading implementation: `0954430`.
 The accepted large-file workflow implementation is frozen at `c29b383`: all three
 phases have completed, including final desktop acceptance on clean `808e880`.
 LQ-01 through LQ-12 and LQP-01 through LQP-08 pass within the agreed local scope;
