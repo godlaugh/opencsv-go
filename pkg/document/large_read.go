@@ -24,6 +24,7 @@ var (
 )
 
 type LargeReadStatus struct {
+	EditVersion            string `json:"editVersion,omitempty"`
 	Mode                   string `json:"mode"`
 	Reason                 string `json:"reason"`
 	Generation             uint64 `json:"generation"`
@@ -349,6 +350,7 @@ func (manager *Manager) beginIndexLocked(session *Session, ready bool) {
 	large := session.large
 	if ready {
 		session.LargeRead.State, session.LargeRead.TotalRowsFinal = "ready", true
+		session.LargeRead.EditVersion = editVersion(session)
 		session.Document.RowIndex.Complete = true
 		done := make(chan struct{})
 		close(done)
@@ -518,6 +520,7 @@ func (manager *Manager) finishIndex(id string, large *largeReadSession, job *ind
 	switch {
 	case err == nil && index.Complete:
 		status.State, status.TotalRowsFinal = "ready", true
+		status.EditVersion = editVersion(session)
 		large.index.Complete = true
 		session.Document.RowIndex.Complete = true
 	case errors.Is(err, context.Canceled):
