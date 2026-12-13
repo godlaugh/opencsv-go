@@ -6,8 +6,8 @@ GO_BUILD_CACHE ?= $(CURDIR)/.cache/go-build
 
 test-cloud:
 	node --test tests/ui/range-upload.test.mjs
-	CGO_ENABLED=1 go test -mod=readonly ./pkg/document ./pkg/appserver -run 'PersistentCache|WorkbookSheetCache|StaticAssets' -count=1
-	ALPHA_RUN=cloud OPENCSV_REGENERATE=1 npx playwright test --project=reopen -g 'C100|X250|same-metadata'
+	CGO_ENABLED=1 go test -mod=readonly ./pkg/csvcore ./pkg/document ./pkg/appserver -run 'PersistentCache|WorkbookSheetCache|StaticAssets|WritePatched|LargeEditCopy' -count=1
+	ALPHA_RUN=cloud OPENCSV_REGENERATE=1 npx playwright test --project=reopen -g 'C100|X250|same-metadata|million-row CSV copy'
 
 fmt:
 	gofmt -w cmd pkg

@@ -124,6 +124,7 @@
               <span id="largeReadCounts"></span>
             </div>
             <div class="large-read-actions">
+              <button id="editLargeCopy" type="button" hidden></button>
               <button id="cancelIndexButton" class="index-icon-button" type="button" title="Cancel indexing" aria-label="Cancel indexing"><span class="index-icon index-stop" aria-hidden="true"></span></button>
               <button id="retryIndexButton" class="index-icon-button" type="button" title="Retry indexing" aria-label="Retry indexing"><span class="index-icon index-retry" aria-hidden="true"></span></button>
               <button id="largeEncodingButton" class="index-icon-button" type="button" title="Reopen with encoding" aria-label="Reopen with encoding">Reopen with encoding</button>
@@ -1239,5 +1240,35 @@
     <section id="gridContextMenu" class="grid-context-menu" role="menu" aria-label="Grid context menu" hidden></section>
 
     <script type="module" src="./src/app.js?v=command-i18n-complete-1"></script>
+    <dialog id="copyEditor" class="open-file-dialog" aria-labelledby="copyTitle">
+      <div class="dialog-heading">
+        <h2 id="copyTitle" data-i18n="copyEdit.title"></h2>
+        <button id="copyClose" data-i18n="copyEdit.close"></button>
+      </div>
+      <p data-i18n="copyEdit.help"></p>
+      <fieldset>
+        <div class="copy-tools">
+          <label><span data-i18n="copyEdit.row"></span> <input id="copyRow" type="number" min="1"></label>
+          <label><span data-i18n="copyEdit.col"></span> <input id="copyCol" type="number" min="1"></label>
+          <button id="copyLoad" data-i18n="copyEdit.load"></button>
+        </div>
+        <label for="copyValue" id="copyAddress"></label>
+        <textarea id="copyValue" rows="4" spellcheck="false"></textarea>
+        <div class="copy-tools">
+          <button id="copyApply" data-i18n="copyEdit.apply"></button>
+          <button id="copyUndo" data-i18n="copyEdit.undo"></button>
+          <button id="copyRedo" data-i18n="copyEdit.redo"></button>
+          <button id="copyDiscard" data-i18n="copyEdit.discard"></button>
+        </div>
+        <label for="copyList" id="copyCount"></label>
+        <select id="copyList" size="3"></select>
+        <label for="copyPath" data-i18n="copyEdit.path"></label>
+        <div class="file-open">
+          <input id="copyPath" type="text" spellcheck="false">
+          <button id="copySave" data-i18n="copyEdit.save"></button>
+        </div>
+      </fieldset>
+      <p id="copyMessage" role="status"></p>
+    </dialog>
   </body>
 </html>

@@ -2,11 +2,17 @@
 
 ## Status
 
+**P1 · Local large-file editing.** [Edit a CSV or TSV copy](large-file-edit.md)
+adds sparse cell changes, operation-level undo/redo, browser draft recovery and
+streaming save to a new file. The original grid and queries remain read-only.
+Editing uploaded files and workbooks, structural changes and in-place replacement
+remain open under M2/M6.
+
 **2026-12-13 · P0 large-file reopen (Linux headless).** The
 [reopen verification](reopen.md#p0-cloud) covers persistent CSV/XLSX indexes
 and search/filter/sort across service restarts, including same-metadata CSV
 edits through both opening routes. This advances M1/M4/M6. The desktop acceptance
-below applies to the earlier workflow release. P1 large-file editing remains open.
+below applies to the earlier workflow release. P1 editing is tracked separately above.
 
 Historical status (2026-11-15). Accepted reading implementation: `0954430`.
 The accepted large-file workflow implementation is frozen at `c29b383`: all three

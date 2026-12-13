@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdtemp, rm, utimes, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { test as base, binary, expect, snapshot, waitForObservedApp, populatedPixels } from './helpers.mjs';
+import { test as base, binary, expect, openFile, snapshot, waitForObservedApp, populatedPixels } from './helpers.mjs';
 import { compositionFilter, compositionKeys, compositionRow, compositionSources } from '../large-workflows/composition-oracle.mjs';
 import { performanceFixtures } from '../large-workflows/performance-oracle.mjs';
 
@@ -206,4 +206,60 @@ test('CSV chooser invalidates same-metadata edits outside legacy samples', async
       assert.equal((await api(server, 'cache/status')).pinned, 0);
     }
   }
+});
+
+test('million-row CSV copy editor restores changes after restart and never replaces the source', async ({ page, server, serverLaunch }) => {
+  const path = join(serverLaunch.env.TMPDIR, 'million.csv');
+  const output = join(serverLaunch.env.TMPDIR, 'edited.csv');
+  const line = 'original,unchanged\n';
+  await writeFile(path, 'name,value\n' + line.repeat(1_000_000));
+  const show = async () => {
+    await page.goto('/');
+    await waitForObservedApp(page);
+    await openFile(page, path);
+    await page.locator('#editLargeCopy').click();
+    await expect(page.locator('#copyValue')).toBeEnabled();
+  };
+  await show();
+  await page.locator('#copyRow').fill('1000001');
+  await page.locator('#copyCol').fill('1');
+  await page.locator('#copyLoad').click();
+  await expect(page.locator('#copyAddress')).toContainText('1000001');
+  const value = page.locator('#copyValue');
+  await expect(value).toHaveValue('original');
+  await value.fill('edited,"last"');
+  await page.locator('#copyApply').click();
+  await page.locator('#copyUndo').click();
+  await expect(value).toHaveValue('original');
+  await page.locator('#copyRedo').click();
+  await expect(value).toHaveValue('edited,"last"');
+  await page.goto('about:blank');
+  await server.restart();
+  await show();
+  await expect(page.locator('#copyList option')).toHaveCount(1);
+  await page.locator('#copyList').selectOption('1000000:0');
+  await expect(value).toHaveValue('edited,"last"');
+  const save = async target => {
+    await page.locator('#copyPath').fill(target);
+    const received = page.waitForResponse(r => r.url().endsWith('/api/large/edit-copy'));
+    await page.locator('#copySave').click();
+    return (await received).status();
+  };
+  assert.equal(await save(path), 400);
+  await expect(page.locator('#copyList option')).toHaveCount(1);
+  assert.equal(await save(output), 200);
+  await expect(page.locator('#copyMessage')).toContainText(output);
+  await expect(page.locator('#copyList option')).toHaveCount(0);
+  await page.locator('#copyClose').click();
+  const { documentId, largeRead } = await openFile(page, output);
+  await complete(largeRead, false, () => api(server, 'index-status?id=' + documentId));
+  const tail = await api(server, `window?id=${documentId}&generation=${largeRead.generation}&start=1000000&count=1`);
+  assert.deepEqual(tail.rows, [['edited,"last"', 'unchanged']]);
+  await page.locator('#editLargeCopy').click();
+  await expect(value).toBeEnabled();
+  await expect(page.locator('#copyList option')).toHaveCount(0);
+  await page.locator('#copyClose').click();
+  const source = 'name,value\n' + line.repeat(1_000_000);
+  assert.ok(await readFile(path, 'utf8') === source);
+  assert.ok(await readFile(output, 'utf8') === source.slice(0, -line.length) + '"edited,""last""",unchanged\n');
 });

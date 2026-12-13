@@ -1,3 +1,4 @@
+import { setupCopyEditor } from "./copy-editor.js";
 import { recoveryStore } from "./recovery-store.js";
 import { mountWorkbench } from "./workbench.js";
 import { createRangeUpload } from "./range-upload.js";
@@ -82,6 +83,11 @@ const workbookTabs = document.querySelector("#workbookTabs");
 const workbookMergeMembers = document.querySelector("#workbookMergeMembers");
 const mergeMatchingSheetsCheckbox = document.querySelector("#mergeMatchingSheetsCheckbox");
 const readOnlyStatus = document.querySelector("#readOnlyStatus");
+const syncCopyEditor = setupCopyEditor({ t, tf, selection: () => {
+  if (largeRead?.state !== "ready" || !largeRead.editVersion) return null;
+  return { documentId, generation: largeRead.generation, version: largeRead.editVersion,
+    row: rowSource.get(selected.row) ?? (largeView?.active ? -1 : selected.row + dataStartRow), column: selected.col };
+} });
 const largeReadBar = document.querySelector("#largeReadBar");
 const largeReadMode = document.querySelector("#largeReadMode");
 const largeReadState = document.querySelector("#largeReadState");
@@ -12218,6 +12224,7 @@ function syncLargeReadUI() {
   workbookNotice.hidden = !documentId || !workbook || notices.length === 0 || largeRead?.state === "stale";
   workbookNotice.textContent = workbookNotice.hidden ? "" : notices.join(" ");
   largeReadBar.hidden = !largeRead;
+  syncCopyEditor();
   document.body.dataset.largeReadState = largeRead?.state || "";
   document.body.dataset.largeReadGeneration = String(largeRead?.generation || "");
   document.body.dataset.largeReadAvailableRows = String(largeRead?.availableRows ?? "");
