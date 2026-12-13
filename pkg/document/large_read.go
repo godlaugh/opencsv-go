@@ -260,7 +260,7 @@ func (manager *Manager) OpenRangeOptionsContext(ctx context.Context, source *byt
 	return manager.OpenBrowserFile(ctx, source, displayName, options, "", 0)
 }
 
-func (manager *Manager) OpenBrowserFile(ctx context.Context, source *bytesource.Ranges, displayName string, options csvcore.OpenOptions, sampleHash string, modifiedMs int64) (*Session, error) {
+func (manager *Manager) OpenBrowserFile(ctx context.Context, source *bytesource.Ranges, displayName string, options csvcore.OpenOptions, contentHash string, modifiedMs int64) (*Session, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -277,9 +277,9 @@ func (manager *Manager) OpenBrowserFile(ctx context.Context, source *bytesource.
 	options.Encoding = cloneOpenOption(options.Encoding)
 	options.LineEnding = cloneOpenOption(options.LineEnding)
 	large := &largeReadSession{ranges: source, options: options, windows: newWindowEpoch()}
-	if len(sampleHash) == 64 && modifiedMs > 0 && modifiedMs <= 1<<43 {
-		large.uploadFingerprint = SourceFingerprint{Source: "browser:" + displayName,
-			Size: source.Size(), SampleHash: sampleHash, ModTimeUnixNano: modifiedMs * 1_000_000}
+	if len(contentHash) == 64 && modifiedMs > 0 && modifiedMs <= 1<<43 {
+		large.uploadFingerprint = SourceFingerprint{Source: "browser-v2:" + displayName,
+			Size: source.Size(), SampleHash: contentHash, ModTimeUnixNano: modifiedMs * 1_000_000}
 	}
 	return manager.openLarge(ctx, large, "", displayName, SourceUpload, isXLSXPath(displayName))
 }

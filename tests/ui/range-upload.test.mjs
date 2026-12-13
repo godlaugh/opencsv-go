@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { createRangeUpload } from '../../web/src/range-upload.js';
 
 const deferred = () => { let resolve; const promise = new Promise(done => { resolve = done; }); return { promise, resolve }; };
@@ -250,4 +251,64 @@ test('rejected or mismatched source retry stays stopped and can be retried expli
     assert.equal(attempts, 2);
     t.mock.restoreAll();
   }
+});
+
+function cacheServer(t, version = 'content-v2') {
+  let size;
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    if (url === '/api/sources') {
+      size = JSON.parse(init.body).size;
+      return Response.json({ id: 'owned' }, { headers: { 'X-OpenCSV-Cache': version } });
+    }
+    if (init.method === 'DELETE') return new Response(null, { status: 204 });
+    return Response.json({ source: { id: 'owned', size, sealed: true } });
+  });
+}
+
+test('content-v2 hashes ordered raw block digests including a partial tail', async t => {
+  cacheServer(t);
+  const data = Buffer.alloc(file.size - 1);
+  const block = 4 << 20;
+  const hash = createHash('sha256');
+  for (let i = 0; i < data.length; i += block) {
+    data[i] = i / block;
+    hash.update(createHash('sha256').update(data.subarray(i, i + block)).digest());
+  }
+  const upload = await createRangeUpload(new File([data], file.name, { lastModified: 1234 }));
+  assert.deepEqual(upload.openHeaders, {
+    'X-OpenCSV-Content-V2': hash.digest('hex'),
+    'X-OpenCSV-Modified': '1234',
+  });
+  await upload.close();
+});
+
+test('legacy cache negotiation never starts a file scan', async t => {
+  cacheServer(t, 'sample-v1');
+  const slice = t.mock.fn(file.slice);
+  const upload = await createRangeUpload({ ...file, lastModified: 1234, slice });
+  assert.deepEqual(upload.openHeaders, {});
+  assert.equal(slice.mock.callCount(), 0);
+  await upload.close();
+});
+
+test('a short read cannot supply a cache key', async t => {
+  cacheServer(t);
+  const upload = await createRangeUpload({ ...file, lastModified: 1234, slice: () => new Blob(['short']) });
+  assert.deepEqual(upload.openHeaders, {});
+  await upload.close();
+});
+
+test('a stalled scan opens uncached and stops reading after timeout', async t => {
+  cacheServer(t);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const started = deferred(), read = deferred();
+  const slice = t.mock.fn(() => ({ arrayBuffer() { started.resolve(); return read.promise; } }));
+  const opening = createRangeUpload({ ...file, lastModified: 1234, slice });
+  await started.promise;
+  t.mock.timers.tick(2000);
+  const upload = await opening;
+  assert.deepEqual(upload.openHeaders, {});
+  read.resolve(new ArrayBuffer(4 << 20));
+  await upload.close();
+  assert.equal(slice.mock.callCount(), 1);
 });

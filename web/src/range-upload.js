@@ -4,20 +4,42 @@ function sourceError(payload, fallback) {
   return error;
 }
 
-// Sample the selected File locally. A warm open need not transfer whole 4 MiB
-// blocks just to identify the source. Older browsers can still open uncached.
+// Hash all bytes locally. V2 is SHA-256 of the ordered, raw SHA-256
+// digests of 4 MiB blocks (including the final partial block).
+async function contentHash(file, signal) {
+  const block = 4 * 1024 * 1024;
+  const digests = new Uint8Array(Math.ceil(file.size / block) * 32);
+  for (let offset = 0; offset < file.size; offset += block) {
+    signal.throwIfAborted();
+    const end = Math.min(offset + block, file.size);
+    const bytes = await file.slice(offset, end).arrayBuffer();
+    if (bytes.byteLength !== end - offset) throw new Error("short file read");
+    signal.throwIfAborted();
+    const digest = await crypto.subtle.digest("SHA-256", bytes);
+    digests.set(new Uint8Array(digest), offset / block * 32);
+  }
+  return crypto.subtle.digest("SHA-256", digests);
+}
+
+// Slow storage must not hold up preview or expire the pending source.
+// Never use a partial digest, even if a read finishes after the deadline.
 async function cacheHeaders(file) {
   if (!globalThis.crypto?.subtle || !Number.isSafeInteger(file.lastModified) || file.lastModified <= 0) return {};
-  const size = 64 * 1024;
-  const samples = Array.from({ length: 9 }, (_, i) => {
-    const start = Math.floor((file.size - size) * (i / 8));
-    return file.slice(start, start + size);
-  });
-  const hash = await crypto.subtle.digest("SHA-256", await new Blob(samples).arrayBuffer());
-  return {
-    "X-OpenCSV-Sample": Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, "0")).join(""),
-    "X-OpenCSV-Modified": String(file.lastModified),
-  };
+  const controller = new AbortController();
+  let timer;
+  try {
+    const deadline = new Promise(resolve => {
+      timer = setTimeout(() => { controller.abort(); resolve(null); }, 2000);
+    });
+    const hash = await Promise.race([contentHash(file, controller.signal), deadline]);
+    if (!hash) return {};
+    return {
+      "X-OpenCSV-Content-V2": Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, "0")).join(""),
+      "X-OpenCSV-Modified": String(file.lastModified),
+    };
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export async function createRangeUpload(file, onError) {
@@ -30,7 +52,7 @@ export async function createRangeUpload(file, onError) {
   const source = await created.json();
   if (!created.ok) throw sourceError(source, "file source creation failed");
   const url = `/api/sources/${encodeURIComponent(source.id)}`;
-  const openHeaders = created.headers?.get("X-OpenCSV-Cache") === "sample-v1"
+  const openHeaders = created.headers?.get("X-OpenCSV-Cache") === "content-v2"
     ? await cacheHeaders(file).catch(() => ({})) : {};
   let controller = new AbortController();
   let closed = false;

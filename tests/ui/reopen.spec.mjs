@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, utimes, writeFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { test as base, binary, expect, snapshot, waitForObservedApp, populatedPixels } from './helpers.mjs';
@@ -40,6 +40,14 @@ async function complete(status, warm, poll) {
     status = await poll();
   }
   return status;
+}
+
+async function closeChooser(page, documentId) {
+  const closed = page.waitForResponse(r => new URL(r.url()).pathname === '/api/close');
+  await page.locator(`.file-tab-row[data-document-id="${documentId}"] .file-tab-close`).click();
+  expect((await closed).ok()).toBe(true);
+  await expect.poll(async () => (await snapshot(page)).documentId).toBeFalsy();
+  await page.goto('about:blank');
 }
 
 async function distribution(callback) {
@@ -146,11 +154,7 @@ for (const spec of workloads) for (const chooser of [false, true]) {
         }
       }
       if (chooser) {
-        const closed = page.waitForResponse(r => new URL(r.url()).pathname === '/api/close');
-        await page.locator(`.file-tab-row[data-document-id="${documentId}"] .file-tab-close`).click();
-        expect((await closed).ok()).toBe(true);
-        await expect.poll(async () => (await snapshot(page)).documentId).toBeFalsy();
-        await page.goto('about:blank');
+        await closeChooser(page, documentId);
       } else {
         await api(server, 'close', { documentId, force: true });
       }
@@ -165,3 +169,41 @@ for (const spec of workloads) for (const chooser of [false, true]) {
     await info.attach('reopen-ms', { body: JSON.stringify(samples), contentType: 'application/json' });
   });
 }
+
+test('CSV chooser invalidates same-metadata edits outside legacy samples', async ({ page, server, serverLaunch }) => {
+  const path = join(serverLaunch.env.TMPDIR, 'same.csv');
+  const line = 'ordinary,' + 'x'.repeat(100) + '\n';
+  const header = 'name,note\n';
+  const data = Buffer.from(header + line.repeat(100000));
+  const modified = new Date('2025-01-01T00:00:00Z');
+  await api(server, 'cache/clear', {});
+  // Both edits fall in the last partial 4 MiB block, between legacy samples 7 and 8.
+  for (const row of [93000, 93001]) {
+    data.write('ordinary', header.length + (row - 2) * line.length);
+    data.write('needle42', header.length + (row - 1) * line.length);
+    await writeFile(path, data);
+    await utimes(path, modified, modified);
+    for (const warm of [false, true]) {
+      await server.restart();
+      await page.goto('/');
+      await waitForObservedApp(page);
+      await page.unrouteAll({ behavior: 'wait' });
+      const received = page.waitForResponse(r => /^\/api\/sources\/[^/]+\/open$/.test(new URL(r.url()).pathname));
+      await page.locator('#fileInput').setInputFiles(path);
+      const { documentId, largeRead } = await (await received).json();
+      assert.equal(largeRead.state === 'ready', warm, 'index reuse');
+      await complete(largeRead, warm, () => api(server, 'index-status?id=' + documentId));
+      const start = await api(server, 'search/start', {
+        documentId, generation: largeRead.generation,
+        options: { scope: 'source', wholeCell: true, query: 'needle42' },
+      });
+      assert.equal(start.state === 'ready', warm, 'search reuse');
+      const search = await complete(start, warm, () => api(server, 'search/status', identity(start)));
+      const hits = await api(server, 'search/page', { ...identity(search), offset: 0, limit: 2 });
+      assert.equal(search.matches, 1);
+      assert.deepEqual(hits.matches.map(m => m.row), [row]);
+      await closeChooser(page, documentId);
+      assert.equal((await api(server, 'cache/status')).pinned, 0);
+    }
+  }
+});

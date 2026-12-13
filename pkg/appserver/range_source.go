@@ -85,7 +85,7 @@ func (server *Server) handleCreateSource(w http.ResponseWriter, r *http.Request)
 		server.sourceMu.Unlock()
 	}()
 	if request.Purpose == "" && server.documents.PersistentCacheEnabled() {
-		w.Header().Set("X-OpenCSV-Cache", "sample-v1")
+		w.Header().Set("X-OpenCSV-Cache", "content-v2")
 	}
 	if err := writeJSONDelivery(w, r, source.Status(), 16<<10); err != nil {
 		_ = source.Close()
@@ -178,13 +178,13 @@ func (server *Server) handleOpenSource(w http.ResponseWriter, r *http.Request) {
 	source.opening = true
 	source.expiry.Stop()
 	source.mu.Unlock()
-	sample := r.Header.Get("X-OpenCSV-Sample")
+	contentHash := r.Header.Get("X-OpenCSV-Content-V2")
 	modified, _ := strconv.ParseInt(r.Header.Get("X-OpenCSV-Modified"), 10, 64)
-	if _, err := hex.DecodeString(sample); err != nil {
-		sample = ""
+	if _, err := hex.DecodeString(contentHash); err != nil {
+		contentHash = ""
 	}
 	options := csvcore.OpenOptions{PreviewRows: 160, Encoding: encoding, NumberFormatRegion: region, MergeMatchingSheets: r.URL.Query().Get("mergeMatchingSheets") == "true"}
-	session, err := server.documents.OpenBrowserFile(r.Context(), source.data, source.name, options, sample, modified)
+	session, err := server.documents.OpenBrowserFile(r.Context(), source.data, source.name, options, contentHash, modified)
 	source.mu.Lock()
 	source.opening = false
 	source.opened = err == nil
